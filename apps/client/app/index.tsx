@@ -1,0 +1,15 @@
+import {
+  getClientEntryRoute,
+  MobileLoading,
+  useMobileSession,
+} from "@undugu/mobile-runtime";
+import { Redirect } from "expo-router";
+
+export default function ClientEntryRoute() {
+  const { state } = useMobileSession();
+  const target = getClientEntryRoute(state);
+  if (target === "/loading") {
+    return <MobileLoading label="Restoring your Client session" />;
+  }
+  return <Redirect href={target} />;
+}

@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import {
+  getAdminEntryRoute,
+  getClientEntryRoute,
+} from "./navigation";
+import type { MobileSessionState } from "./session";
+
+describe("mobile app audience routing", () => {
+  it("resumes Client onboarding only in the Client app", () => {
+    const onboarding: MobileSessionState = {
+      kind: "onboarding",
+      status: {
+        email_verified: true,
+        membership_status: "pending",
+        missing_fields: ["first_name"],
+        onboarding_state: "profile_incomplete",
+        profile: {},
+        profile_complete: false,
+      },
+    };
+
+    expect(getClientEntryRoute(onboarding)).toBe("/onboarding");
+    expect(getAdminEntryRoute(onboarding)).toBe("/login");
+  });
+
+  it("routes authenticated app sessions to their own starting surfaces", () => {
+    const member = {
+      kind: "client",
+      member: {
+        profile_id: "profile-1",
+        profile: {},
+        membership: {
+          id: "membership-1",
+          status: "active",
+          cbo: { id: "cbo-1", name: "Community" },
+        },
+      },
+    } satisfies MobileSessionState;
+    const admin = {
+      kind: "admin",
+      selectedAssignmentId: "assignment-1",
+      workspace: {
+        assignments: [],
+        selected_assignment_id: "assignment-1",
+      },
+    } satisfies MobileSessionState;
+
+    expect(getClientEntryRoute(member)).toBe("/member");
+    expect(getAdminEntryRoute(member)).toBe("/login");
+    expect(getAdminEntryRoute(admin)).toBe("/workspace");
+    expect(getClientEntryRoute(admin)).toBe("/login");
+  });
+
+  it("keeps app-specific challenges inside their matching login flow", () => {
+    const clientChallenge: MobileSessionState = {
+      audience: "client",
+      flow: {
+        kind: "two_factor_required",
+        message: "Verify your sign in.",
+        tempToken: "temporary-token",
+      },
+      kind: "challenge",
+    };
+    const onboardingChallenge: MobileSessionState = {
+      audience: "onboarding",
+      flow: { message: "Check your email.", tempToken: "temporary-token" },
+      kind: "challenge",
+    };
+
+    expect(getClientEntryRoute(clientChallenge)).toBe("/login");
+    expect(getAdminEntryRoute(clientChallenge)).toBe("/login");
+    expect(getClientEntryRoute(onboardingChallenge)).toBe("/join");
+    expect(getAdminEntryRoute(onboardingChallenge)).toBe("/login");
+  });
+});

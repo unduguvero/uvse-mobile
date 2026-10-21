@@ -1,0 +1,24 @@
+{
+  "name": "uvse-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "android:admin": "pnpm --filter @undugu/admin-mobile exec expo run:android",
+    "android:client": "pnpm --filter @undugu/client-mobile exec expo run:android",
+    "build": "turbo run build",
+    "contracts:check": "node scripts/check-generated-openapi.mjs",
+    "contracts:generate": "node scripts/generate-openapi-types.mjs",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "test": "turbo run test --concurrency=1",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "eslint": "catalog:",
+    "turbo": "catalog:"
+  }
+}

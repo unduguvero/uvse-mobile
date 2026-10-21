@@ -1,0 +1,156 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+allowedDeprecatedVersions:
+  glob: "7"
+  inflight: "1"
+  uuid: "7"
+  whatwg-encoding: "3"
+catalog:
+  "@eslint/js": "9.39.5"
+  "@tanstack/react-query": "5.104.1"
+  "@testing-library/react": "16.3.3"
+  "@types/file-saver": "2.0.7"
+  "@types/lodash": "4.17.25"
+  "@types/node": "24.13.6"
+  "@types/react-dom": "19.3.0"
+  "@vitejs/plugin-react": "6.1.2"
+  classnames: "2.5.1"
+  clsx: "2.1.1"
+  date-fns: "4.4.0"
+  eslint: "10.12.0"
+  file-saver: "2.0.5"
+  jiti: "2.7.0"
+  jsdom: "30.1.2"
+  lodash: "4.18.1"
+  moment: "2.31.0"
+  moment-timezone: "0.6.5"
+  prettier: "3.9.9"
+  tailwindcss: "4.3.3"
+  turbo: "2.11.7"
+  typescript: "5.9.3"
+  typescript-eslint: "8.71.1"
+  vitest: "5.0.3"
+  xlsx: "0.18.0"
+catalogs:
+  native:
+    "@expo/dom-webview": "58.0.2"
+    "@expo/metro-runtime": "58.0.15"
+    "@expo/vector-icons": "15.1.1"
+    "@react-native/jest-preset": "0.88.0"
+    "@testing-library/react-native": "14.0.1"
+    "@types/jest": "30.0.0"
+    "@types/react": "19.3.0"
+    babel-preset-expo: "58.0.10"
+    expo: "58.0.17"
+    expo-blur: "58.0.3"
+    expo-constants: "58.0.10"
+    expo-font: "58.0.7"
+    expo-haptics: "58.0.5"
+    expo-image: "58.0.12"
+    expo-image-picker: "58.0.10"
+    expo-linking: "58.0.11"
+    expo-router: "58.0.25"
+    expo-secure-store: "58.0.2"
+    expo-splash-screen: "58.0.6"
+    expo-status-bar: "58.0.4"
+    expo-system-ui: "58.0.6"
+    jest: "30.5.2"
+    typescript: "6.0.3"
+    react: "19.3.0"
+    react-dom: "19.3.0"
+    react-native: "0.88.0"
+    react-native-gesture-handler: "3.2.1"
+    react-native-reanimated: "4.7.0"
+    react-native-safe-area-context: "5.10.1"
+    react-native-screens: "4.30.0"
+    react-native-web: "0.21.4"
+    react-native-worklets: "0.13.0"
+onlyBuiltDependencies:
+  - "core-js"
+  - "sharp"
+  - "unrs-resolver"
+allowBuilds:
+  '@parcel/watcher': true
+  core-js: true
+  sharp: true
+  unrs-resolver: true
+# Expo SDK 58 bundles Worklets 0.13.0; expo-modules-core 58.0.13 has a stale peer range.
+peerDependencyRules:
+  allowedVersions:
+    react-native-worklets: "0.13.0"
+overrides:
+  "@react-native/babel-plugin-codegen@0.88.0-rc.3": "0.88.0"
+  "@react-native/metro-config@0.88.0-rc.3": "0.88.0"
+  "brace-expansion@<1.1.20": "1.1.20"
+  "brace-expansion@>=3.0.0 <5.0.11": "5.0.11"
+  "browserslist@<=4.28.6": "4.28.7"
+  "compression@<1.8.2": "1.8.2"
+  "dompurify@<=3.4.12": "3.4.13"
+  "js-yaml@<3.15.2": "3.15.2"
+  "js-yaml@>=4.0.0 <4.3.2": "4.3.2"
+  "postcss@<8.5.23": "8.5.26"
+  "shell-quote@<1.11.0": "1.11.0"
+  "source-map-js@<1.2.2": "1.2.2"
+  "uuid@<11.1.1": "11.1.1"
+  "vite@>=8.0.0 <=8.1.5": "8.1.6"
+  "@xmldom/xmldom@>=0.7.0 <0.8.15": "0.8.15"
+  "@xmldom/xmldom@>=0.9.0 <0.9.12": "0.9.12"
+minimumReleaseAgeExclude:
+  - '@expo/cli@56.1.18 || 57.0.11 || 58.1.4 || 58.1.14'
+  - '@expo/config-plugins@56.0.11 || 58.0.6 || 58.0.10'
+  - '@expo/config-types@56.0.7'
+  - '@expo/config@56.0.11 || 58.0.3 || 58.0.7'
+  - '@expo/dom-webview@56.0.6'
+  - '@expo/fingerprint@0.19.6 || 0.21.6'
+  - '@expo/log-box@56.0.14 || 57.0.2 || 58.0.10 || 58.0.13'
+  - '@expo/metro-config@56.0.16 || 58.0.9 || 58.0.16'
+  - '@expo/metro-runtime@56.0.16 || 57.0.8 || 58.0.12 || 58.0.15'
+  - '@expo/prebuild-config@56.0.18 || 57.0.10 || 58.0.9 || 58.0.15'
+  - '@expo/router-server@56.0.15 || 58.0.9 || 58.0.16'
+  - '@expo/ui@56.0.20 || 57.0.8'
+  - babel-preset-expo@56.0.16 || 57.0.5 || 58.0.10 || 58.0.19
+  - expo-asset@56.0.18 || 57.0.8 || 58.0.12 || 58.0.18
+  - expo-constants@56.0.20 || 57.0.8 || 58.0.10 || 58.0.13
+  - expo-linking@56.0.15 || 58.0.11 || 58.0.14
+  - expo-image-picker@56.0.20
+  - expo-modules-autolinking@56.0.18 || 58.0.9 || 58.0.14
+  - expo-modules-core@56.0.19 || 57.0.8 || 58.0.13 || 58.0.24
+  - expo-router@56.2.14 || 57.0.9 || 58.0.15 || 58.0.25
+  - expo-splash-screen@56.0.12 || 58.0.6
+  - expo@56.0.15 || 57.0.9 || 58.0.5 || 58.0.17
+  - '@expo/inline-modules@0.1.4 || 0.2.3 || 0.2.7'
+  - '@expo/local-build-cache-provider@57.0.5 || 58.0.3 || 58.0.7'
+  - expo-system-ui@57.0.2
+  - jsdom@30.0.1
+  - '@typescript-eslint/eslint-plugin@8.71.1'
+  - '@typescript-eslint/parser@8.71.1'
+  - '@typescript-eslint/project-service@8.71.1'
+  - '@typescript-eslint/scope-manager@8.71.1'
+  - '@typescript-eslint/tsconfig-utils@8.71.1'
+  - '@typescript-eslint/type-utils@8.71.1'
+  - '@typescript-eslint/types@8.71.1'
+  - '@typescript-eslint/typescript-estree@8.71.1'
+  - '@typescript-eslint/utils@8.71.1'
+  - '@typescript-eslint/visitor-keys@8.71.1'
+  - '@vitejs/plugin-react@6.1.2'
+  - typescript-eslint@8.71.1
+  - '@expo/image-utils@0.12.4'
+  - '@expo/metro-file-map@58.0.4'
+  - '@expo/require-utils@58.0.3'
+  - expo-file-system@58.0.6
+  - expo-font@58.0.7
+  - expo-haptics@58.0.5
+  - expo-image@58.0.12
+  - expo-modules-jsi@58.0.9 || 58.0.17
+  - '@expo/env@2.5.3'
+  - '@noxcturnal/noxcturnal-darwin-arm64@0.1.8'
+  - '@noxcturnal/noxcturnal-darwin-x64@0.1.8'
+  - '@noxcturnal/noxcturnal-linux-arm64-gnu@0.1.8'
+  - '@noxcturnal/noxcturnal-linux-arm64-musl@0.1.8'
+  - '@noxcturnal/noxcturnal-linux-x64-gnu@0.1.8'
+  - '@noxcturnal/noxcturnal-linux-x64-musl@0.1.8'
+  - '@noxcturnal/noxcturnal-win32-arm64-msvc@0.1.8'
+  - '@noxcturnal/noxcturnal-win32-x64-msvc@0.1.8'
+  - expo-status-bar@58.0.4
+  - noxcturnal@0.1.8

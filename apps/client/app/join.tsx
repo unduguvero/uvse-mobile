@@ -1,0 +1,158 @@
+import {
+  MobileButton,
+  MobileField,
+  MobileHeading,
+  MobileNotice,
+  MobileScreen,
+  useMobileSession,
+} from "@undugu/mobile-runtime";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
+
+export default function MemberInvitationScreen() {
+  const params = useLocalSearchParams<{ email?: string; token?: string }>();
+  const {
+    acceptInvitation,
+    error,
+    isBusy,
+    resendOnboardingVerification,
+    state,
+    verify,
+  } = useMobileSession();
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  useEffect(() => {
+    setEmail(Array.isArray(params.email) ? params.email[0] ?? "" : params.email ?? "");
+  }, [params.email]);
+  useEffect(() => {
+    if (state.kind === "onboarding") {
+      router.replace("/onboarding");
+    }
+  }, [state.kind]);
+
+  const challenge =
+    state.kind === "challenge" && state.audience === "onboarding"
+      ? state.flow
+      : null;
+
+  async function accept() {
+    setLocalError(null);
+    try {
+      await acceptInvitation({
+        email: email.trim(),
+        password,
+        token: Array.isArray(params.token) ? params.token[0] ?? "" : params.token ?? "",
+        username: username.trim(),
+      });
+    } catch (requestError) {
+      setLocalError(
+        requestError instanceof Error
+          ? requestError.message
+          : "The invitation could not be accepted. Retry.",
+      );
+    }
+  }
+
+  async function confirmCode() {
+    setLocalError(null);
+    try {
+      await verify(code);
+      router.replace("/");
+    } catch (requestError) {
+      setLocalError(
+        requestError instanceof Error
+          ? requestError.message
+          : "The verification code could not be confirmed. Retry.",
+      );
+    }
+  }
+
+  const token = Array.isArray(params.token) ? params.token[0] : params.token;
+  return (
+    <MobileScreen>
+      <MobileHeading
+        subtitle={
+          challenge?.message ??
+          "Create your invited Member account. Your invitation link provides the enrollment token."
+        }
+        title={challenge ? "Verify your email" : "Join as a Member"}
+      />
+      {error || localError ? (
+        <MobileNotice message={localError ?? error ?? ""} tone="error" />
+      ) : null}
+      {challenge ? (
+        <>
+          <MobileField
+            accessibilityHint="Enter the six digit code sent to your email."
+            keyboardType="number-pad"
+            label="Email verification code"
+            maxLength={6}
+            onChangeText={setCode}
+            value={code}
+          />
+          <MobileButton
+            disabled={code.trim().length !== 6}
+            label="Verify and continue"
+            loading={isBusy}
+            onPress={() => void confirmCode()}
+          />
+          <MobileButton
+            label="Resend code"
+            loading={isBusy}
+            onPress={() => {
+              setLocalError(null);
+              void resendOnboardingVerification().then(setInfo).catch((requestError: unknown) => {
+                setLocalError(
+                  requestError instanceof Error
+                    ? requestError.message
+                    : "A new code could not be sent. Retry later.",
+                );
+              });
+            }}
+            variant="secondary"
+          />
+          {info ? <MobileNotice message={info} tone="success" /> : null}
+        </>
+      ) : token ? (
+        <>
+          <MobileField
+            autoComplete="email"
+            editable={false}
+            keyboardType="email-address"
+            label="Invited email"
+            value={email}
+          />
+          <MobileField
+            autoComplete="username"
+            label="Username"
+            onChangeText={setUsername}
+            value={username}
+          />
+          <MobileField
+            autoComplete="new-password"
+            label="Create password"
+            onChangeText={setPassword}
+            secureTextEntry
+            textContentType="newPassword"
+            value={password}
+          />
+          <MobileButton
+            disabled={!email.trim() || !username.trim() || password.length < 10}
+            label="Accept invitation"
+            loading={isBusy}
+            onPress={() => void accept()}
+          />
+        </>
+      ) : (
+        <MobileNotice
+          message="Open the secure invitation link sent to your email to begin enrollment."
+          tone="info"
+        />
+      )}
+    </MobileScreen>
+  );
+}

@@ -1,0 +1,39 @@
+{
+  "name": "@undugu/client-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "build": "env -u NO_COLOR -u FORCE_COLOR expo export --platform web",
+    "dev": "env -u NO_COLOR -u FORCE_COLOR expo start",
+    "lint": "eslint . --max-warnings=0",
+    "test": "jest --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "catalog:native",
+    "@undugu/mobile-runtime": "workspace:*",
+    "expo": "catalog:native",
+    "expo-router": "catalog:native",
+    "expo-secure-store": "catalog:native",
+    "expo-status-bar": "catalog:native",
+    "expo-system-ui": "catalog:native",
+    "react": "catalog:native",
+    "react-dom": "catalog:native",
+    "react-native": "catalog:native",
+    "react-native-safe-area-context": "catalog:native",
+    "react-native-screens": "catalog:native",
+    "react-native-web": "catalog:native"
+  },
+  "devDependencies": {
+    "@react-native/jest-preset": "catalog:native",
+    "@testing-library/react-native": "catalog:native",
+    "@types/jest": "catalog:native",
+    "@types/react": "catalog:native",
+    "@undugu/config": "workspace:*",
+    "babel-preset-expo": "catalog:native",
+    "eslint": "catalog:",
+    "jest": "catalog:native",
+    "typescript": "catalog:native"
+  }
+}

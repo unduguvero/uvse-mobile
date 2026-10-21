@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Undugu Admin",
+    "slug": "undugu-admin",
+    "scheme": "undugu-admin",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nanelabs.undugu.admin"
+    },
+    "android": {
+      "package": "com.nanelabs.undugu.admin"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
