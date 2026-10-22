@@ -99,6 +99,17 @@ store submission, and release HTTPS configuration require the approved
 external signing/deployment environment and are not checked into this
 repository.
 
+## Android IDE import after migration
+
+The Admin and Client Android Gradle roots use distinct `uvse-mobile-*` names so
+they do not collide with projects previously imported from `unduguclient`.
+If VS Code or Eclipse reports a duplicate `*-android` project after moving the
+workspace, remove the stale project from the IDE's Java/Gradle project view
+(remove the workspace entry, not files), then reload the current app's
+`android/` Gradle project. The IDE will regenerate its `.settings` metadata
+during import. `.settings` is generated workspace state and must not be added
+to the repository; Gradle project discovery does not require this IDE metadata.
+
 ## Backend contract refresh
 
 From this repository, regenerate the generated TypeScript contract after the

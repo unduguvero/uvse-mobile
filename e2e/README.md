@@ -17,12 +17,18 @@ resend, verification, and profile completion in one Maestro run.
 
 Run flows only against an isolated local development database and a local API.
 The invitation token, passwords, OTPs, and identity values must be supplied at
-runtime; never commit them, put them in screenshots or logs, or use production
+runtime; never commit them, put them in evidence screenshots, or use production
 accounts. Verification codes should be read from the local test database by the
-authorized test operator and passed to Maestro as environment values.
+authorized test operator and passed to Maestro as environment values. Follow
+the private transient-output requirement below because Maestro serializes those
+values into its local debug log.
 
-Start an Android emulator, then invoke the flows with Maestro's `-e NAME=value`
-options. Supply verification codes at runtime from the local E2E server's
+Start an Android emulator and keep the Admin Metro dev server running while
+testing a debug APK. From the `uvse-mobile` root, run
+`pnpm --filter @undugu/admin-mobile dev` in a separate terminal and configure
+the emulator's Metro port with `adb reverse tcp:8081 tcp:8081`. Then invoke the
+flows with Maestro's `-e NAME=value` options. Supply verification codes at
+runtime from the local E2E server's
 configured `E2E_VERIFICATION_CODE` or the isolated test database; never hardcode
 them in the flow. The Client invitation flow uses the
 `undugu-client:///join?email=<url-encoded-email>&token=<invitation-token>` deep
@@ -40,6 +46,11 @@ backend integration suite covers Foundation Admin, Branch Admin, CBO Admin,
 and Group Leader invitation scopes; the Maestro flow can be repeated for each
 role using a fresh invitation.
 
+`admin-login.yaml` verifies Admin sign-in and the resulting assigned workspace.
+Supply `ADMIN_EXPECTED_WORKSPACE_NAME` and `ADMIN_EXPECTED_WORKSPACE_ROLE` at
+runtime so the flow asserts the authenticated account's scope and role rather
+than only the generic workspace screen.
+
 `client-invitation-code-onboarding.yaml` and
 `admin-staff-invitation-code-onboarding.yaml` exercise the email-code fallback
 from the first-launch Invite entry point through verification and onboarding.
@@ -52,6 +63,20 @@ simulate an interrupted device journey, and re-enters the same email and code.
 The backend sends a fresh onboarding verification code; completing it resumes
 the saved profile step and finishes at the Member approval-pending or assigned
 Admin workspace state.
+
+Maestro includes `-e` values in its local debug output. For flows that pass
+invitation links, passwords, or verification codes, direct `--debug-output` and
+`--test-output-dir` to a private transient directory (preferably tmpfs), do not
+upload or archive those files, and remove them immediately after the run. Do
+not use the default `~/.maestro/tests` output for sensitive flows.
+
+The identity, invitation, login, and approval flows include `takeScreenshot`
+checkpoints for the blank-field and completed states. They are written beneath
+Maestro's test-output directory; review each image for identity or code leakage
+before copying it into `unduguip/evidence/screenshots/mobile/`. Capture both
+light and dark themes and record role, state, device, source revision, and
+verification result in the screenshot manifest. Do not promote screenshots
+from failed or incomplete flows to evidence.
 
 For an Admin-created invitation followed by Client onboarding, run
 `admin-create-member-invitation.yaml` with an authorized Admin account and a

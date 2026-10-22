@@ -5,22 +5,31 @@ appId: com.nanelabs.undugu.admin
 - extendedWaitUntil:
     visible: "Undugu Admin"
     timeout: 90000
+- takeScreenshot:
+    path: admin/01-welcome
 - tapOn: "Invite"
 - extendedWaitUntil:
     visible: "Accept staff invitation"
     timeout: 30000
+- takeScreenshot:
+    path: admin/02-join-email
 - tapOn: "Work email"
 - inputText: ${ADMIN_STAFF_EMAIL}
 - tapOn: "Continue with invitation code"
 - extendedWaitUntil:
     visible: "Verify invitation code"
     timeout: 30000
+- takeScreenshot:
+    path: admin/03-invitation-code
 - tapOn: "Invitation code"
 - inputText: ${ADMIN_STAFF_INVITATION_CODE}
+- hideKeyboard
 - tapOn: "Verify code"
 - extendedWaitUntil:
     visible: "Create your staff account"
     timeout: 30000
+- takeScreenshot:
+    path: admin/04-create-account
 - tapOn: "Username"
 - inputText: ${ADMIN_STAFF_USERNAME}
 - tapOn: "Create password"
@@ -30,12 +39,16 @@ appId: com.nanelabs.undugu.admin
 - extendedWaitUntil:
     visible: "Verify your email"
     timeout: 30000
+- takeScreenshot:
+    path: admin/05-email-verification
 - tapOn: "Email verification code"
 - inputText: ${ADMIN_STAFF_OTP}
 - tapOn: "Verify and continue"
 - extendedWaitUntil:
     visible: "Complete staff onboarding"
     timeout: 30000
+- takeScreenshot:
+    path: admin/06-profile-onboarding
 - launchApp:
     clearState: true
 - extendedWaitUntil:
@@ -53,25 +66,34 @@ appId: com.nanelabs.undugu.admin
     timeout: 30000
 - tapOn: "Invitation code"
 - inputText: ${ADMIN_STAFF_INVITATION_CODE}
+- hideKeyboard
 - tapOn: "Verify code"
 - extendedWaitUntil:
     visible: "Verify your email"
     timeout: 30000
+- takeScreenshot:
+    path: admin/07-resume-email-verification
 - tapOn: "Email verification code"
 - inputText: ${ADMIN_STAFF_OTP}
 - tapOn: "Verify and continue"
 - extendedWaitUntil:
     visible: "Complete staff onboarding"
     timeout: 30000
+- takeScreenshot:
+    path: admin/08-resumed-profile-onboarding
 - tapOn: "First name"
 - inputText: ${ADMIN_STAFF_FIRST_NAME}
 - tapOn: "Last name"
 - inputText: ${ADMIN_STAFF_LAST_NAME}
 - tapOn: "Phone number"
 - inputText: ${ADMIN_STAFF_PHONE}
+- hideKeyboard
 - tapOn: "Save profile"
 - extendedWaitUntil:
     visible: "Your required profile details are saved. Continue to your assigned workspace."
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Complete onboarding and continue"
     timeout: 30000
 - tapOn: "Complete onboarding and continue"
 - extendedWaitUntil:
@@ -79,3 +101,5 @@ appId: com.nanelabs.undugu.admin
     timeout: 30000
 - assertVisible: ${ADMIN_STAFF_WORKSPACE_NAME}
 - assertVisible: ${ADMIN_STAFF_WORKSPACE_ROLE}
+- takeScreenshot:
+    path: admin/09-assigned-workspace

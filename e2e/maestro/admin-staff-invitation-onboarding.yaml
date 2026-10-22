@@ -5,10 +5,14 @@ appId: com.nanelabs.undugu.admin
 - extendedWaitUntil:
     visible: "Undugu Admin"
     timeout: 90000
+- takeScreenshot:
+    path: admin/link-invitation/01-welcome
 - openLink: ${ADMIN_STAFF_INVITATION_URL}
 - extendedWaitUntil:
     visible: "Accept staff invitation"
     timeout: 30000
+- takeScreenshot:
+    path: admin/link-invitation/02-join
 - tapOn: "Invited work email"
 - inputText: ${ADMIN_STAFF_EMAIL}
 - tapOn: "Username"
@@ -19,12 +23,16 @@ appId: com.nanelabs.undugu.admin
 - extendedWaitUntil:
     visible: "Verify your email"
     timeout: 30000
+- takeScreenshot:
+    path: admin/link-invitation/03-email-verification
 - tapOn: "Email verification code"
 - inputText: ${ADMIN_STAFF_OTP}
 - tapOn: "Verify and continue"
 - extendedWaitUntil:
     visible: "Complete staff onboarding"
     timeout: 30000
+- takeScreenshot:
+    path: admin/link-invitation/04-profile-onboarding
 - tapOn: "First name"
 - inputText: ${ADMIN_STAFF_FIRST_NAME}
 - tapOn: "Last name"
@@ -35,9 +43,12 @@ appId: com.nanelabs.undugu.admin
 - extendedWaitUntil:
     visible: "Your required profile details are saved. Continue to your assigned workspace."
     timeout: 30000
+- hideKeyboard
 - tapOn: "Complete onboarding and continue"
 - extendedWaitUntil:
     visible: "Admin workspaces"
     timeout: 30000
 - assertVisible: ${ADMIN_STAFF_WORKSPACE_NAME}
 - assertVisible: ${ADMIN_STAFF_WORKSPACE_ROLE}
+- takeScreenshot:
+    path: admin/link-invitation/05-assigned-workspace

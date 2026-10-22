@@ -4,11 +4,17 @@ appId: com.nanelabs.undugu.admin
 - extendedWaitUntil:
     visible: "Admin workspaces"
     timeout: 90000
+- takeScreenshot:
+    path: admin/approval/01-workspace
 - tapOn: "Review eligible Member applications"
 - extendedWaitUntil:
     visible: ${MEMBER_NAME}
     timeout: 30000
+- takeScreenshot:
+    path: admin/approval/02-eligible-member
 - tapOn: "Approve membership"
 - extendedWaitUntil:
     visible: "Membership approved for ${MEMBER_NAME}."
     timeout: 30000
+- takeScreenshot:
+    path: admin/approval/03-approved

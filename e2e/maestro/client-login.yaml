@@ -5,17 +5,31 @@ appId: com.nanelabs.undugu.member
 - extendedWaitUntil:
     visible: "Undugu Client"
     timeout: 90000
+- takeScreenshot:
+    path: client/login/01-welcome
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Email address"
+    timeout: 30000
+- takeScreenshot:
+    path: client/login/02-sign-in
 - tapOn: "Email address"
 - inputText: ${CLIENT_EMAIL}
 - tapOn: "Password"
 - inputText: ${CLIENT_PASSWORD}
+- hideKeyboard
 - tapOn: "Sign in"
 - extendedWaitUntil:
     visible: "Verify sign in"
     timeout: 30000
+- takeScreenshot:
+    path: client/login/03-two-factor
 - tapOn: "Verification code"
 - inputText: ${CLIENT_LOGIN_OTP}
+- hideKeyboard
 - tapOn: "Verify and continue"
 - extendedWaitUntil:
     visible: "Member home"
     timeout: 30000
+- takeScreenshot:
+    path: client/login/04-member-home

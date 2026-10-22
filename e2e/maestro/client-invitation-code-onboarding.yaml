@@ -5,22 +5,31 @@ appId: com.nanelabs.undugu.member
 - extendedWaitUntil:
     visible: "Undugu Client"
     timeout: 90000
+- takeScreenshot:
+    path: client/01-welcome
 - tapOn: "Invite"
 - extendedWaitUntil:
     visible: "Join as a Member"
     timeout: 30000
+- takeScreenshot:
+    path: client/02-join-email
 - tapOn: "Email address"
 - inputText: ${CLIENT_CODE_EMAIL}
 - tapOn: "Continue with invitation code"
 - extendedWaitUntil:
     visible: "Verify invitation code"
     timeout: 30000
+- takeScreenshot:
+    path: client/03-invitation-code
 - tapOn: "Invitation code"
 - inputText: ${CLIENT_INVITATION_CODE}
+- hideKeyboard
 - tapOn: "Verify code"
 - extendedWaitUntil:
     visible: "Create your Member account"
     timeout: 30000
+- takeScreenshot:
+    path: client/04-create-account
 - tapOn: "Username"
 - inputText: ${CLIENT_USERNAME}
 - tapOn: "Create password"
@@ -30,12 +39,16 @@ appId: com.nanelabs.undugu.member
 - extendedWaitUntil:
     visible: "Verify your email"
     timeout: 30000
+- takeScreenshot:
+    path: client/05-email-verification
 - tapOn: "Email verification code"
 - inputText: ${CLIENT_REGISTRATION_OTP}
 - tapOn: "Verify and continue"
 - extendedWaitUntil:
     visible: "Complete your profile"
     timeout: 30000
+- takeScreenshot:
+    path: client/06-profile-onboarding
 - launchApp:
     clearState: true
 - extendedWaitUntil:
@@ -53,24 +66,35 @@ appId: com.nanelabs.undugu.member
     timeout: 30000
 - tapOn: "Invitation code"
 - inputText: ${CLIENT_INVITATION_CODE}
+- hideKeyboard
 - tapOn: "Verify code"
 - extendedWaitUntil:
     visible: "Verify your email"
     timeout: 30000
+- takeScreenshot:
+    path: client/07-resume-email-verification
 - tapOn: "Email verification code"
 - inputText: ${CLIENT_REGISTRATION_OTP}
 - tapOn: "Verify and continue"
 - extendedWaitUntil:
     visible: "Complete your profile"
     timeout: 30000
+- takeScreenshot:
+    path: client/08-resumed-profile-onboarding
 - tapOn: "First name"
 - inputText: ${CLIENT_FIRST_NAME}
 - tapOn: "Last name"
 - inputText: ${CLIENT_LAST_NAME}
 - tapOn: "Phone number"
 - inputText: ${CLIENT_PHONE}
+- hideKeyboard
 - tapOn: "Save profile"
+- extendedWaitUntil:
+    visible: "Complete onboarding"
+    timeout: 30000
 - tapOn: "Complete onboarding"
 - extendedWaitUntil:
     visible: "Approval pending"
     timeout: 30000
+- takeScreenshot:
+    path: client/09-approval-pending
