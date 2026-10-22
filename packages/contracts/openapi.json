@@ -129,6 +129,39 @@
         "title": "AdminMobileMembershipCandidatePageSchema",
         "type": "object"
       },
+      "AdminMobileMembershipCandidateQuerySchema": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 20,
+            "maximum": 25,
+            "minimum": 1,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "q": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q"
+          }
+        },
+        "title": "AdminMobileMembershipCandidateQuerySchema",
+        "type": "object"
+      },
       "AdminMobileMembershipCandidateSchema": {
         "properties": {
           "display_name": {
@@ -8182,6 +8215,85 @@
         "title": "NotificationPreferenceUpdateSchema",
         "type": "object"
       },
+      "OnboardingInvitationCodeRedemptionSchema": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "registration_required",
+              "verification_required"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "temp_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Token"
+          }
+        },
+        "required": [
+          "state",
+          "message"
+        ],
+        "title": "OnboardingInvitationCodeRedemptionSchema",
+        "type": "object"
+      },
+      "OnboardingInvitationCodeRegistrationSchema": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code",
+          "username",
+          "password"
+        ],
+        "title": "OnboardingInvitationCodeRegistrationSchema",
+        "type": "object"
+      },
+      "OnboardingInvitationCodeSchema": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "OnboardingInvitationCodeSchema",
+        "type": "object"
+      },
       "OnboardingInvitationCreateSchema": {
         "properties": {
           "email": {
@@ -10757,6 +10869,74 @@
         "title": "SetPinSchema",
         "type": "object"
       },
+      "StaffOnboardingStatusSchema": {
+        "properties": {
+          "email_verified": {
+            "title": "Email Verified",
+            "type": "boolean"
+          },
+          "invited_role": {
+            "enum": [
+              "foundation_admin",
+              "branch_admin",
+              "cbo_admin",
+              "group_leader"
+            ],
+            "title": "Invited Role",
+            "type": "string"
+          },
+          "invited_scope_id": {
+            "title": "Invited Scope Id",
+            "type": "string"
+          },
+          "invited_scope_name": {
+            "title": "Invited Scope Name",
+            "type": "string"
+          },
+          "invited_scope_type": {
+            "enum": [
+              "foundation",
+              "branch",
+              "cbo",
+              "group"
+            ],
+            "title": "Invited Scope Type",
+            "type": "string"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Fields",
+            "type": "array"
+          },
+          "onboarding_state": {
+            "const": "profile_incomplete",
+            "title": "Onboarding State",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/OnboardingProfileSchema"
+          },
+          "profile_complete": {
+            "title": "Profile Complete",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email_verified",
+          "onboarding_state",
+          "profile_complete",
+          "missing_fields",
+          "profile",
+          "invited_role",
+          "invited_scope_type",
+          "invited_scope_id",
+          "invited_scope_name"
+        ],
+        "title": "StaffOnboardingStatusSchema",
+        "type": "object"
+      },
       "TempAuthTokenRequestSchema": {
         "properties": {
           "temp_token": {
@@ -12965,6 +13145,83 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/auth/invitations": {
+      "post": {
+        "operationId": "users_api_create_admin_onboarding_invitation",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingInvitationCreateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInvitationSchema"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Create Admin Onboarding Invitation",
+        "tags": [
+          "1.1 Admin Authentication"
+        ]
+      }
+    },
     "/api/admin/auth/login": {
       "post": {
         "operationId": "users_api_admin_login",
@@ -13370,12 +13627,19 @@
           {
             "in": "query",
             "name": "q",
-            "required": true,
+            "required": false,
             "schema": {
-              "maxLength": 80,
-              "minLength": 2,
-              "title": "Q",
-              "type": "string"
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           },
           {
@@ -13462,6 +13726,516 @@
         "summary": "List Admin Mobile Membership Candidates",
         "tags": [
           "2.8 Admin Membership"
+        ]
+      }
+    },
+    "/api/admin/onboarding/complete": {
+      "post": {
+        "operationId": "users_api_complete_admin_staff_onboarding",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingLifecycleErrorSchema"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Complete Admin Staff Onboarding",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/invitations/accept": {
+      "post": {
+        "operationId": "users_api_accept_admin_onboarding_invitation",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingInvitationRegistrationSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInvitationRegistrationSuccessSchema"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Accept Admin Onboarding Invitation",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/invitations/accept-code": {
+      "post": {
+        "operationId": "users_api_accept_staff_onboarding_invitation_code",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingInvitationCodeRegistrationSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInvitationRegistrationSuccessSchema"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Accept Staff Onboarding Invitation Code",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/invitations/redeem": {
+      "post": {
+        "operationId": "users_api_redeem_staff_onboarding_invitation_code",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingInvitationCodeSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInvitationCodeRedemptionSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Redeem Staff Onboarding Invitation Code",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/invitations/resend-verification": {
+      "post": {
+        "operationId": "users_api_resend_admin_invitation_verification",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TempAuthTokenRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Resend Admin Invitation Verification",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/invitations/verify-registration": {
+      "post": {
+        "operationId": "users_api_verify_admin_onboarding_registration",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorVerificationSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Verify Admin Onboarding Registration",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/logout": {
+      "post": {
+        "operationId": "users_api_logout_admin_onboarding_session",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Logout Admin Onboarding Session",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/profile": {
+      "patch": {
+        "operationId": "users_api_update_admin_staff_onboarding_profile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingProfileUpdateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingProfileSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Update Admin Staff Onboarding Profile",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/refresh": {
+      "post": {
+        "operationId": "users_api_refresh_admin_onboarding_session",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshedTokenSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          }
+        },
+        "summary": "Refresh Admin Onboarding Session",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
+    "/api/admin/onboarding/status": {
+      "get": {
+        "operationId": "users_api_admin_staff_onboarding_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOnboardingStatusSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Admin Staff Onboarding Status",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
         ]
       }
     },
@@ -24839,6 +25613,68 @@
         ]
       }
     },
+    "/api/users/auth/invitations/accept-code": {
+      "post": {
+        "operationId": "users_api_accept_member_onboarding_invitation_code",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingInvitationCodeRegistrationSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInvitationRegistrationSuccessSchema"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Accept Member Onboarding Invitation Code",
+        "tags": [
+          "1.1 Users: Users & Authentication"
+        ]
+      }
+    },
     "/api/users/auth/invitations/bulk": {
       "post": {
         "operationId": "users_api_create_bulk_onboarding_invitations",
@@ -24978,6 +25814,68 @@
           }
         ],
         "summary": "Preview Bulk Onboarding Invitations",
+        "tags": [
+          "1.1 Users: Users & Authentication"
+        ]
+      }
+    },
+    "/api/users/auth/invitations/redeem": {
+      "post": {
+        "operationId": "users_api_redeem_member_onboarding_invitation_code",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingInvitationCodeSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingInvitationCodeRedemptionSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Redeem Member Onboarding Invitation Code",
         "tags": [
           "1.1 Users: Users & Authentication"
         ]

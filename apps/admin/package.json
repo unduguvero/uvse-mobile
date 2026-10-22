@@ -15,6 +15,7 @@
     "@undugu/contracts": "workspace:*",
     "@undugu/mobile-runtime": "workspace:*",
     "expo": "catalog:native",
+    "expo-crypto": "catalog:native",
     "expo-router": "catalog:native",
     "expo-secure-store": "catalog:native",
     "expo-status-bar": "catalog:native",

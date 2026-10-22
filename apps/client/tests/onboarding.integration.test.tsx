@@ -3,6 +3,7 @@ import {
   userEvent,
   waitFor,
 } from "@testing-library/react-native";
+import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import {
   getClientEntryRoute,
@@ -13,7 +14,13 @@ import {
 import ClientLoginScreen from "../app/login";
 import MemberScreen from "../app/member";
 import MemberInvitationScreen from "../app/join";
+import MemberInvitationCodeScreen from "../app/invitation-code";
 import MemberOnboardingScreen from "../app/onboarding";
+import ClientWelcomeScreen from "../app/welcome";
+
+jest.mock("expo-crypto", () => ({
+  randomUUID: jest.fn(() => "1ccf0a6d-8ef6-4de3-90fb-703067c32e13"),
+}));
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn() },
@@ -231,6 +238,73 @@ describe("Client onboarding application", () => {
     expect(
       await SecureStore.getItemAsync("undugu.auth.onboarding.challenge"),
     ).toBeNull();
+  });
+
+  it("offers invitation-code recovery before account creation", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{ url: string; body: string }> = [];
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      requests.push({
+        url,
+        body: typeof init?.body === "string" ? init.body : "",
+      });
+      if (url.endsWith("/api/users/auth/invitations/redeem")) {
+        return jsonResponse({
+          message: "Invitation verified.",
+          state: "registration_required",
+        });
+      }
+      if (url.endsWith("/api/users/auth/invitations/accept-code")) {
+        return jsonResponse({
+          message: "Registration started. Check your email.",
+          temp_token: "member-code-temp-token",
+        });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MemberInvitationCodeScreen />
+      </MobileSessionProvider>,
+    );
+    await app.findByText("Verify invitation code");
+    await user.type(app.getByLabelText("Invitation code"), "ABCD2345EFGH");
+    await user.press(app.getByRole("button", { name: "Verify code" }));
+    await app.findByText("Create your Member account");
+    await user.type(app.getByLabelText("Username"), "member_code");
+    await user.type(app.getByLabelText("Create password"), "member-test-password");
+    await user.press(app.getByRole("button", { name: "Accept invitation" }));
+
+    await waitFor(() =>
+      expect(requests.map(({ url }) => url)).toEqual([
+        "https://api.example.test/api/users/auth/invitations/redeem",
+        "https://api.example.test/api/users/auth/invitations/accept-code",
+      ]),
+    );
+    expect(JSON.parse(requests[0]?.body ?? "{}")).toEqual({
+      code: "ABCD2345EFGH",
+      email: "member@example.test",
+    });
+    expect(
+      await SecureStore.getItemAsync("undugu.auth.onboarding.challenge"),
+    ).toBe("member-code-temp-token");
+  });
+
+  it("presents the Invite and Log in choices on first launch", async () => {
+    const user = userEvent.setup();
+    const app = await render(<ClientWelcomeScreen />);
+
+    expect(app.getByRole("button", { name: "Invite" })).toBeTruthy();
+    expect(app.getByRole("button", { name: "Log in" })).toBeTruthy();
+    await user.press(app.getByRole("button", { name: "Invite" }));
+    expect(router.push).toHaveBeenCalledWith("/join");
+    await user.press(app.getByRole("button", { name: "Log in" }));
+    expect(router.push).toHaveBeenCalledWith("/login");
   });
 
   it("opens the personal Member home after Client sign-in with audience-specific tokens", async () => {

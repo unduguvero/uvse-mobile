@@ -3,6 +3,7 @@ import {
   MobileHeading,
   MobileNotice,
   MobileScreen,
+  canInviteMemberFromWorkspace,
   useMobileTheme,
   useMobileSession,
 } from "@undugu/mobile-runtime";
@@ -109,6 +110,17 @@ export default function AdminWorkspaceScreen() {
           </Text>
         </View>
       )}
+      {canInviteMemberFromWorkspace(selected) ? (
+        <MobileButton
+          label="Invite a Member"
+          onPress={() => router.push("./invite-member")}
+        />
+      ) : selected ? (
+        <MobileNotice
+          message="Member invitations are available from an assigned CBO Admin or Group Leader workspace."
+          tone="info"
+        />
+      ) : null}
       <MobileButton
         label="Refresh assignments"
         loading={isBusy}

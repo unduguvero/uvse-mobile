@@ -6,6 +6,13 @@ import {
 import type { MobileSessionState } from "./session";
 
 describe("mobile app audience routing", () => {
+  it("shows the invite-or-login entry screen when no session is available", () => {
+    const signedOut: MobileSessionState = { kind: "signed_out" };
+
+    expect(getClientEntryRoute(signedOut)).toBe("/welcome");
+    expect(getAdminEntryRoute(signedOut)).toBe("/welcome");
+  });
+
   it("resumes Client onboarding only in the Client app", () => {
     const onboarding: MobileSessionState = {
       kind: "onboarding",
@@ -21,6 +28,26 @@ describe("mobile app audience routing", () => {
 
     expect(getClientEntryRoute(onboarding)).toBe("/onboarding");
     expect(getAdminEntryRoute(onboarding)).toBe("/login");
+  });
+
+  it("resumes scoped staff onboarding only in the Admin app", () => {
+    const onboarding: MobileSessionState = {
+      kind: "staff_onboarding",
+      status: {
+        email_verified: true,
+        invited_role: "branch_admin",
+        invited_scope_id: "branch-1",
+        invited_scope_name: "North Branch",
+        invited_scope_type: "branch",
+        missing_fields: ["first_name", "last_name", "phone"],
+        onboarding_state: "profile_incomplete",
+        profile: {},
+        profile_complete: false,
+      },
+    };
+
+    expect(getAdminEntryRoute(onboarding)).toBe("/staff-onboarding");
+    expect(getClientEntryRoute(onboarding)).toBe("/login");
   });
 
   it("routes authenticated app sessions to their own starting surfaces", () => {
@@ -70,6 +97,6 @@ describe("mobile app audience routing", () => {
     expect(getClientEntryRoute(clientChallenge)).toBe("/login");
     expect(getAdminEntryRoute(clientChallenge)).toBe("/login");
     expect(getClientEntryRoute(onboardingChallenge)).toBe("/join");
-    expect(getAdminEntryRoute(onboardingChallenge)).toBe("/login");
+    expect(getAdminEntryRoute(onboardingChallenge)).toBe("/join");
   });
 });

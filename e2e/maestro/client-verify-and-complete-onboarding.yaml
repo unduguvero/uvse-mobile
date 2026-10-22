@@ -1,0 +1,23 @@
+appId: com.nanelabs.undugu.member
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Verify your email"
+    timeout: 30000
+- tapOn: "Email verification code"
+- inputText: ${CLIENT_REGISTRATION_OTP}
+- tapOn: "Verify and continue"
+- extendedWaitUntil:
+    visible: "Complete your profile"
+    timeout: 30000
+- tapOn: "First name"
+- inputText: ${CLIENT_FIRST_NAME}
+- tapOn: "Last name"
+- inputText: ${CLIENT_LAST_NAME}
+- tapOn: "Phone number"
+- inputText: ${CLIENT_PHONE}
+- tapOn: "Save profile"
+- tapOn: "Complete onboarding"
+- extendedWaitUntil:
+    visible: "Approval pending"
+    timeout: 30000

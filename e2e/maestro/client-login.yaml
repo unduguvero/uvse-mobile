@@ -1,0 +1,21 @@
+appId: com.nanelabs.undugu.member
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Undugu Client"
+    timeout: 90000
+- tapOn: "Email address"
+- inputText: ${CLIENT_EMAIL}
+- tapOn: "Password"
+- inputText: ${CLIENT_PASSWORD}
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Verify sign in"
+    timeout: 30000
+- tapOn: "Verification code"
+- inputText: ${CLIENT_LOGIN_OTP}
+- tapOn: "Verify and continue"
+- extendedWaitUntil:
+    visible: "Member home"
+    timeout: 30000

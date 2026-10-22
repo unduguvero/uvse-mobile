@@ -1,0 +1,14 @@
+appId: com.nanelabs.undugu.admin
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Admin workspaces"
+    timeout: 90000
+- tapOn: "Review eligible Member applications"
+- extendedWaitUntil:
+    visible: ${MEMBER_NAME}
+    timeout: 30000
+- tapOn: "Approve membership"
+- extendedWaitUntil:
+    visible: "Membership approved for ${MEMBER_NAME}."
+    timeout: 30000

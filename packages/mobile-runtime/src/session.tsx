@@ -5,15 +5,22 @@ import type {
   CboMembershipApprovalCreateSchema,
   ClientMemberSelfSchema,
   ClientOnboardingStatusSchema,
+  OnboardingInvitationCodeRegistrationSchema,
+  OnboardingInvitationCreateSchema,
+  OnboardingInvitationSchema,
   OnboardingInvitationRegistrationSchema,
   OnboardingProfileUpdateSchema,
+  StaffOnboardingStatusSchema,
 } from "@undugu/contracts";
 import type { AuthFlowResult, AppAuthAudience } from "@undugu/api";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createMobileIdempotencyKey } from "./idempotency";
 import {
   createMobileApiServices,
   type MobileApiServices,
 } from "./services";
+
+export { createMobileIdempotencyKey } from "./idempotency";
 
 type VerificationFlow = Extract<
   AuthFlowResult,
@@ -30,6 +37,7 @@ export type MobileSessionState =
     }
   | { kind: "challenge"; audience: AppAuthAudience; flow: VerificationFlow }
   | { kind: "onboarding"; status: ClientOnboardingStatusSchema }
+  | { kind: "staff_onboarding"; status: StaffOnboardingStatusSchema }
   | { kind: "client"; member: ClientMemberSelfSchema }
   | {
       kind: "admin";
@@ -37,8 +45,26 @@ export type MobileSessionState =
       workspace: AdminWorkspaceContextSchema;
     };
 
+export function canInviteMemberFromWorkspace(
+  assignment:
+    | AdminWorkspaceContextSchema["assignments"][number]
+    | undefined,
+): assignment is AdminWorkspaceContextSchema["assignments"][number] {
+  return (
+    assignment !== undefined &&
+    ((assignment.scope_type === "cbo" && assignment.role === "cbo_admin") ||
+      (assignment.scope_type === "group" && assignment.role === "group_leader"))
+  );
+}
+
 interface MobileSessionContextValue {
   acceptInvitation: (
+    payload: OnboardingInvitationRegistrationSchema,
+  ) => Promise<void>;
+  acceptInvitationWithCode: (
+    payload: OnboardingInvitationCodeRegistrationSchema,
+  ) => Promise<void>;
+  acceptStaffInvitation: (
     payload: OnboardingInvitationRegistrationSchema,
   ) => Promise<void>;
   approveMembershipCandidate: (
@@ -47,6 +73,9 @@ interface MobileSessionContextValue {
     targetGroupId?: string,
     referrerProfileId?: string | null,
   ) => Promise<void>;
+  createMemberInvitation: (
+    email: string,
+  ) => Promise<OnboardingInvitationSchema>;
   completeOnboarding: () => Promise<void>;
   error: string | null;
   isBusy: boolean;
@@ -57,6 +86,10 @@ interface MobileSessionContextValue {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  redeemInvitationCode: (
+    email: string,
+    code: string,
+  ) => Promise<"registration_required" | "verification_required">;
   resendOnboardingVerification: () => Promise<string>;
   selectWorkspace: (assignmentId: string) => Promise<void>;
   state: MobileSessionState;
@@ -172,6 +205,44 @@ export function MobileSessionProvider({
           });
           return;
         }
+      } else {
+        const onboardingTokens =
+          await services.adminOnboardingTokenManager.getTokens();
+        if (onboardingTokens) {
+          try {
+            const accessToken =
+              await services.adminOnboardingTokenManager.getValidAccessToken();
+            if (accessToken) {
+              const status =
+                await services.adminOnboardingApi.getStaffOnboardingStatus();
+              setState({ kind: "staff_onboarding", status });
+              return;
+            }
+          } catch (sessionError) {
+            if (!isExpiredSession(sessionError)) {
+              throw sessionError;
+            }
+            await services.adminOnboardingTokenManager.clear();
+            await services.clearPendingOnboardingToken();
+            setError(
+              "Your staff onboarding session has expired. Reopen your invitation to continue.",
+            );
+          }
+        }
+
+        const pendingTempToken =
+          await services.readPendingOnboardingToken();
+        if (pendingTempToken) {
+          setState({
+            audience: "onboarding",
+            flow: {
+              message: "Continue verifying the email address on your invitation.",
+              tempToken: pendingTempToken,
+            },
+            kind: "challenge",
+          });
+          return;
+        }
       }
 
       setState({ kind: "signed_out" });
@@ -205,6 +276,100 @@ export function MobileSessionProvider({
             },
             kind: "challenge",
           });
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
+      async acceptStaffInvitation(payload) {
+        if (audience !== "admin") {
+          throw new Error("Staff invitations must be accepted in the Admin app.");
+        }
+        setError(null);
+        setIsBusy(true);
+        try {
+          const response =
+            await services.anonymousApi.acceptStaffInvitation(payload);
+          await services.appTokenManager.clear();
+          await services.adminOnboardingTokenManager.clear();
+          await services.savePendingOnboardingToken(response.temp_token);
+          setState({
+            audience: "onboarding",
+            flow: {
+              message: response.message,
+              tempToken: response.temp_token,
+            },
+            kind: "challenge",
+          });
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
+      async acceptInvitationWithCode(payload) {
+        setError(null);
+        setIsBusy(true);
+        try {
+          const response =
+            audience === "admin"
+              ? await services.anonymousApi.acceptStaffInvitationWithCode(payload)
+              : await services.anonymousApi.acceptMemberInvitationWithCode(payload);
+          await services.appTokenManager.clear();
+          if (audience === "admin") {
+            await services.adminOnboardingTokenManager.clear();
+          } else {
+            await services.onboardingTokenManager.clear();
+          }
+          await services.savePendingOnboardingToken(response.temp_token);
+          setState({
+            audience: "onboarding",
+            flow: {
+              message: response.message,
+              tempToken: response.temp_token,
+            },
+            kind: "challenge",
+          });
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
+      async redeemInvitationCode(email, code) {
+        setError(null);
+        setIsBusy(true);
+        try {
+          const payload = { code: code.trim(), email: email.trim() };
+          const response =
+            audience === "admin"
+              ? await services.anonymousApi.redeemStaffInvitationCode(payload)
+              : await services.anonymousApi.redeemMemberInvitationCode(payload);
+          if (response.state === "verification_required") {
+            if (!response.temp_token) {
+              throw new Error("The invitation resume session was not created.");
+            }
+            await services.appTokenManager.clear();
+            if (audience === "admin") {
+              await services.adminOnboardingTokenManager.clear();
+            } else {
+              await services.onboardingTokenManager.clear();
+            }
+            await services.savePendingOnboardingToken(response.temp_token);
+            setState({
+              audience: "onboarding",
+              flow: {
+                message: response.message,
+                tempToken: response.temp_token,
+              },
+              kind: "challenge",
+            });
+          }
+          return response.state;
         } catch (requestError) {
           setError(errorMessage(requestError));
           throw requestError;
@@ -260,7 +425,62 @@ export function MobileSessionProvider({
           payload,
         );
       },
+      async createMemberInvitation(email) {
+        if (audience !== "admin" || state.kind !== "admin") {
+          throw new Error("An authorized Admin workspace is required.");
+        }
+        const selectedWorkspace = state.workspace.assignments.find(
+          (assignment) =>
+            assignment.assignment_id === state.selectedAssignmentId,
+        );
+        if (!canInviteMemberFromWorkspace(selectedWorkspace)) {
+          throw new Error(
+            "Select an authorized CBO Admin or Group Leader workspace to invite Members.",
+          );
+        }
+        const normalizedEmail = email.trim();
+        if (!normalizedEmail) {
+          throw new Error("A Member email address is required.");
+        }
+        const payload: OnboardingInvitationCreateSchema = {
+          email: normalizedEmail,
+          scope_id: selectedWorkspace.scope_id,
+          scope_type: selectedWorkspace.scope_type,
+          target_role: "member",
+        };
+        setError(null);
+        setIsBusy(true);
+        try {
+          return await services.appApi.createOnboardingInvitation(payload);
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
       async completeOnboarding() {
+        if (state.kind === "staff_onboarding") {
+          setError(null);
+          setIsBusy(true);
+          try {
+            const result =
+              await services.adminOnboardingApi.completeStaffInvitationOnboarding();
+            if (result.kind !== "authenticated") {
+              throw new Error("Staff onboarding did not return an Admin session.");
+            }
+            await services.adminOnboardingTokenManager.clear();
+            await services.clearPendingOnboardingToken();
+            await services.appTokenManager.setTokens(result.tokens);
+            await refresh();
+          } catch (requestError) {
+            setError(errorMessage(requestError));
+            throw requestError;
+          } finally {
+            setIsBusy(false);
+          }
+          return;
+        }
         if (state.kind !== "onboarding") {
           throw new Error("An active onboarding session is required.");
         }
@@ -315,6 +535,9 @@ export function MobileSessionProvider({
             if (audience === "client") {
               await services.onboardingTokenManager.clear();
               await services.clearPendingOnboardingToken();
+            } else {
+              await services.adminOnboardingTokenManager.clear();
+              await services.clearPendingOnboardingToken();
             }
             await services.appTokenManager.setTokens(result.tokens);
             await refresh();
@@ -330,16 +553,30 @@ export function MobileSessionProvider({
       },
       async logout() {
         setError(null);
-        const tokenManager =
-          state.kind === "onboarding"
-            || (state.kind === "challenge" &&
-              state.audience === "onboarding")
+        const isStaffOnboarding =
+          state.kind === "staff_onboarding" ||
+          (state.kind === "challenge" &&
+            state.audience === "onboarding" &&
+            audience === "admin");
+        const isMemberOnboarding =
+          state.kind === "onboarding" ||
+          (state.kind === "challenge" &&
+            state.audience === "onboarding" &&
+            audience === "client");
+        const tokenManager = isStaffOnboarding
+          ? services.adminOnboardingTokenManager
+          : isMemberOnboarding
             ? services.onboardingTokenManager
             : services.appTokenManager;
         const tokens = await tokenManager.getTokens();
         try {
           if (tokens) {
-            if (state.kind === "onboarding") {
+            if (isStaffOnboarding) {
+              await services.adminOnboardingApi.logoutAdminOnboarding({
+                all_sessions: false,
+                refresh: tokens.refreshToken,
+              });
+            } else if (isMemberOnboarding) {
               await services.onboardingApi.logoutMemberOnboarding({
                 all_sessions: false,
                 refresh: tokens.refreshToken,
@@ -355,7 +592,10 @@ export function MobileSessionProvider({
           setError(errorMessage(requestError));
         } finally {
           await tokenManager.clear();
-          if (audience === "client") {
+          if (audience === "admin") {
+            await services.adminOnboardingTokenManager.clear();
+            await services.clearPendingOnboardingToken();
+          } else {
             await services.onboardingTokenManager.clear();
             await services.clearPendingOnboardingToken();
           }
@@ -368,15 +608,16 @@ export function MobileSessionProvider({
           state.kind !== "challenge" ||
           state.audience !== "onboarding"
         ) {
-          throw new Error("There is no active Member email verification.");
+          throw new Error("There is no active invitation email verification.");
         }
         setError(null);
         setIsBusy(true);
         try {
+          const payload = { temp_token: state.flow.tempToken };
           const response =
-            await services.anonymousApi.resendMemberInvitationVerification({
-              temp_token: state.flow.tempToken,
-            });
+            audience === "admin"
+              ? await services.anonymousApi.resendStaffInvitationVerification(payload)
+              : await services.anonymousApi.resendMemberInvitationVerification(payload);
           return response.message;
         } catch (requestError) {
           setError(errorMessage(requestError));
@@ -400,6 +641,22 @@ export function MobileSessionProvider({
       },
       state,
       async updateOnboardingProfile(payload) {
+        if (state.kind === "staff_onboarding") {
+          setError(null);
+          setIsBusy(true);
+          try {
+            await services.adminOnboardingApi.updateStaffOnboardingProfile(payload);
+            const status =
+              await services.adminOnboardingApi.getStaffOnboardingStatus();
+            setState({ kind: "staff_onboarding", status });
+          } catch (requestError) {
+            setError(errorMessage(requestError));
+            throw requestError;
+          } finally {
+            setIsBusy(false);
+          }
+          return;
+        }
         if (state.kind !== "onboarding") {
           throw new Error("An active onboarding session is required.");
         }
@@ -425,12 +682,22 @@ export function MobileSessionProvider({
         setIsBusy(true);
         try {
           if (state.audience === "onboarding") {
-            const onboarding = await services.anonymousApi.verifyMemberInvitation({
-              code: code.trim(),
-              temp_token: state.flow.tempToken,
-            });
+            const onboarding =
+              audience === "admin"
+                ? await services.anonymousApi.verifyStaffInvitation({
+                    code: code.trim(),
+                    temp_token: state.flow.tempToken,
+                  })
+                : await services.anonymousApi.verifyMemberInvitation({
+                    code: code.trim(),
+                    temp_token: state.flow.tempToken,
+                  });
             await services.appTokenManager.clear();
-            await services.onboardingTokenManager.setTokens(onboarding.tokens);
+            const onboardingTokenManager =
+              audience === "admin"
+                ? services.adminOnboardingTokenManager
+                : services.onboardingTokenManager;
+            await onboardingTokenManager.setTokens(onboarding.tokens);
             await services.clearPendingOnboardingToken();
             await refresh();
             return;
@@ -482,23 +749,4 @@ export function useMobileSession() {
     throw new Error("useMobileSession must be used inside MobileSessionProvider.");
   }
   return value;
-}
-
-export function createMobileIdempotencyKey(): string {
-  const cryptoApi = globalThis.crypto;
-  if (!cryptoApi?.getRandomValues) {
-    throw new Error("Secure random generation is unavailable on this device.");
-  }
-
-  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"));
-  return [
-    hex.slice(0, 4).join(""),
-    hex.slice(4, 6).join(""),
-    hex.slice(6, 8).join(""),
-    hex.slice(8, 10).join(""),
-    hex.slice(10, 16).join(""),
-  ].join("-");
 }

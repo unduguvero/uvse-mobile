@@ -148,10 +148,32 @@ export default function MemberInvitationScreen() {
           />
         </>
       ) : (
-        <MobileNotice
-          message="Open the secure invitation link sent to your email to begin enrollment."
-          tone="info"
-        />
+        <>
+          <MobileField
+            autoComplete="email"
+            keyboardType="email-address"
+            label="Email address"
+            onChangeText={setEmail}
+            placeholder="name@example.com"
+            textContentType="emailAddress"
+            value={email}
+          />
+          <MobileButton
+            disabled={!email.trim()}
+            label="Continue with invitation code"
+            onPress={() =>
+              router.push({
+                pathname: "/invitation-code",
+                params: { email: email.trim() },
+              })
+            }
+          />
+          <MobileButton
+            label="Back to log in"
+            onPress={() => router.replace("/login")}
+            variant="secondary"
+          />
+        </>
       )}
     </MobileScreen>
   );

@@ -10,9 +10,14 @@ export default function AdminRootLayout() {
       <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="welcome" />
         <Stack.Screen name="login" />
+        <Stack.Screen name="join" />
+        <Stack.Screen name="invitation-code" />
+        <Stack.Screen name="staff-onboarding" />
         <Stack.Screen name="workspace" />
         <Stack.Screen name="approvals" />
+        <Stack.Screen name="invite-member" />
       </Stack>
     </MobileSessionProvider>
   );

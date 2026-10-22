@@ -102,6 +102,58 @@ describe("undugu domain api", () => {
     expect(requests[4]?.body).toBe(JSON.stringify({ first_name: "Miriam", phone: "+254712345678" }));
   });
 
+  it("redeems invitation codes only through the role-specific onboarding routes", async () => {
+    const requests: Array<{ url: string; method: string; body: string }> = [];
+    const client = createApiClient({
+      baseUrl: "https://api.example.com",
+      fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requests.push({
+          url,
+          method: init?.method ?? "GET",
+          body: typeof init?.body === "string" ? init.body : "",
+        });
+        if (url.endsWith("/invitations/redeem")) {
+          return Response.json({
+            message: "Invitation verified.",
+            state: "registration_required",
+          });
+        }
+        if (url.endsWith("/invitations/accept-code")) {
+          return Response.json({
+            message: "Check your email.",
+            temp_token: "onboarding-temp-token",
+          });
+        }
+        return Response.json({ detail: "unexpected route" }, { status: 404 });
+      },
+    });
+    const api = createUnduguApi(client);
+    const codePayload = {
+      code: "ABCD2345EFGH",
+      email: "invitee@example.test",
+    };
+
+    await expect(api.redeemMemberInvitationCode(codePayload)).resolves.toMatchObject({
+      state: "registration_required",
+    });
+    await expect(api.acceptStaffInvitationWithCode({
+      ...codePayload,
+      password: "member-test-password",
+      username: "invitee",
+    })).resolves.toMatchObject({ temp_token: "onboarding-temp-token" });
+
+    expect(requests.map(({ url, method }) => [method, url])).toEqual([
+      ["POST", "https://api.example.com/api/users/auth/invitations/redeem"],
+      ["POST", "https://api.example.com/api/admin/onboarding/invitations/accept-code"],
+    ]);
+    expect(JSON.parse(requests[1]?.body ?? "{}")).toEqual({
+      ...codePayload,
+      password: "member-test-password",
+      username: "invitee",
+    });
+  });
+
   it("classifies backend login device verification challenges by HTTP status", async () => {
     const client = createApiClient({
       baseUrl: "https://api.example.com",
@@ -124,6 +176,52 @@ describe("undugu domain api", () => {
       message: "Verify this device",
       verificationToken: "device-token",
     });
+  });
+
+  it("creates Admin invitations through the Admin auth route", async () => {
+    const requests: Array<{ url: string; method: string }> = [];
+    const client = createApiClient({
+      baseUrl: "https://api.example.com",
+      fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          url: String(input),
+          method: init?.method ?? "GET",
+        });
+        return Response.json({
+          id: "00000000-0000-4000-8000-000000000001",
+          recipient_email: "member@example.test",
+          target_role: "member",
+          scope_type: "cbo",
+          scope_object_id: "cbo-1",
+          status: "pending",
+          delivery_status: "delivered",
+          referrer_profile_id: null,
+          expires_at: "2026-01-01T00:00:00Z",
+          correlation_id: "00000000-0000-4000-8000-000000000002",
+        });
+      },
+    });
+    const api = createUnduguApi(client);
+
+    await expect(
+      api.createOnboardingInvitation({
+        email: "member@example.test",
+        target_role: "member",
+        scope_type: "cbo",
+        scope_id: "cbo-1",
+      }),
+    ).resolves.toMatchObject({
+      recipient_email: "member@example.test",
+      scope_type: "cbo",
+      scope_object_id: "cbo-1",
+    });
+
+    expect(requests).toEqual([
+      {
+        url: "https://api.example.com/api/admin/auth/invitations",
+        method: "POST",
+      },
+    ]);
   });
 
   it("uses fixed Client and Admin auth route families", async () => {
@@ -259,6 +357,20 @@ describe("undugu domain api", () => {
         if (url.endsWith("/approve")) {
           return Response.json({ id: "approval-1" }, { status: 201 });
         }
+        if (url.endsWith("/api/admin/auth/invitations")) {
+          return Response.json({
+            correlation_id: "invitation-1",
+            delivery_status: "delivered",
+            expires_at: "2026-10-28T00:00:00Z",
+            id: "invitation-1",
+            recipient_email: "member@example.test",
+            referrer_profile_id: null,
+            scope_object_id: "cbo-1",
+            scope_type: "cbo",
+            status: "pending",
+            target_role: "member",
+          }, { status: 201 });
+        }
         return Response.json({ detail: "unexpected route" }, { status: 404 });
       },
     });
@@ -288,6 +400,15 @@ describe("undugu domain api", () => {
       },
       "00000000-0000-4000-8000-000000000001",
     );
+    await expect(api.createOnboardingInvitation({
+      email: "member@example.test",
+      scope_id: "cbo-1",
+      scope_type: "cbo",
+      target_role: "member",
+    })).resolves.toMatchObject({
+      delivery_status: "delivered",
+      scope_object_id: "cbo-1",
+    });
 
     expect(requests.map(({ method, url }) => [method, url])).toEqual([
       ["POST", "https://api.example.com/api/client/onboarding/complete"],
@@ -298,6 +419,7 @@ describe("undugu domain api", () => {
         "https://api.example.com/api/admin/memberships/cbos/cbo%2F1/eligible-candidates?q=Miriam&page=2&page_size=5",
       ],
       ["POST", "https://api.example.com/api/admin/memberships/cbos/cbo%2F1/approve"],
+      ["POST", "https://api.example.com/api/admin/auth/invitations"],
     ]);
     expect(requests[4]?.headers.get("Idempotency-Key")).toBe(
       "00000000-0000-4000-8000-000000000001",
@@ -305,6 +427,12 @@ describe("undugu domain api", () => {
     expect(requests[4]?.body).toBe(JSON.stringify({
       invitation_correlation_id: "invitation-1",
       profile_id: "profile-1",
+    }));
+    expect(requests[5]?.body).toBe(JSON.stringify({
+      email: "member@example.test",
+      scope_id: "cbo-1",
+      scope_type: "cbo",
+      target_role: "member",
     }));
   });
 

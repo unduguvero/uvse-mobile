@@ -30,6 +30,12 @@ export type AdminMobileMembershipCandidatePageSchema = {
   results: Array<AdminMobileMembershipCandidateSchema>;
 };
 
+export type AdminMobileMembershipCandidateQuerySchema = {
+  page?: number;
+  page_size?: number;
+  q?: string | null;
+};
+
 export type AdminMobileMembershipCandidateSchema = {
   display_name: string;
   invitation_correlation_id: string;
@@ -1451,6 +1457,24 @@ export type NotificationPreferenceUpdateSchema = {
   preferences: Array<NotificationPreferenceSchema>;
 };
 
+export type OnboardingInvitationCodeRedemptionSchema = {
+  message: string;
+  state: "registration_required" | "verification_required";
+  temp_token?: string | null;
+};
+
+export type OnboardingInvitationCodeRegistrationSchema = {
+  code: string;
+  email: string;
+  password: string;
+  username: string;
+};
+
+export type OnboardingInvitationCodeSchema = {
+  code: string;
+  email: string;
+};
+
 export type OnboardingInvitationCreateSchema = {
   email: string;
   referrer_profile_id?: string | null;
@@ -1921,6 +1945,18 @@ export type SetPinSchema = {
   pin: string;
 };
 
+export type StaffOnboardingStatusSchema = {
+  email_verified: boolean;
+  invited_role: "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
+  invited_scope_id: string;
+  invited_scope_name: string;
+  invited_scope_type: "foundation" | "branch" | "cbo" | "group";
+  missing_fields: Array<string>;
+  onboarding_state: "profile_incomplete";
+  profile: OnboardingProfileSchema;
+  profile_complete: boolean;
+};
+
 export type TempAuthTokenRequestSchema = {
   temp_token: string;
 };
@@ -2299,6 +2335,22 @@ export type wallets__schemas__MoneySchema = {
 };
 
 export interface OpenApiOperations {
+  "/api/admin/auth/invitations": {
+    post: {
+  operationId: "users_api_create_admin_onboarding_invitation";
+  requestBody: OnboardingInvitationCreateSchema;
+  responses: {
+    ok: OnboardingInvitationSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: ErrorOut;
+    notFound: ErrorOut;
+    tooManyRequests: unknown;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
   "/api/admin/auth/login": {
     post: {
   operationId: "users_api_admin_login";
@@ -2406,6 +2458,166 @@ export interface OpenApiOperations {
     badRequest: ApiDetailErrorSchema;
     forbidden: ApiDetailErrorSchema;
     notFound: ApiDetailErrorSchema;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/admin/onboarding/complete": {
+    post: {
+  operationId: "users_api_complete_admin_staff_onboarding";
+  requestBody: never;
+  responses: {
+    ok: TokenSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: OnboardingLifecycleErrorSchema;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/admin/onboarding/invitations/accept": {
+    post: {
+  operationId: "users_api_accept_admin_onboarding_invitation";
+  requestBody: OnboardingInvitationRegistrationSchema;
+  responses: {
+    ok: OnboardingInvitationRegistrationSuccessSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
+  "/api/admin/onboarding/invitations/accept-code": {
+    post: {
+  operationId: "users_api_accept_staff_onboarding_invitation_code";
+  requestBody: OnboardingInvitationCodeRegistrationSchema;
+  responses: {
+    ok: OnboardingInvitationRegistrationSuccessSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: ErrorOut;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
+  "/api/admin/onboarding/invitations/redeem": {
+    post: {
+  operationId: "users_api_redeem_staff_onboarding_invitation_code";
+  requestBody: OnboardingInvitationCodeSchema;
+  responses: {
+    ok: OnboardingInvitationCodeRedemptionSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: ErrorOut;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
+  "/api/admin/onboarding/invitations/resend-verification": {
+    post: {
+  operationId: "users_api_resend_admin_invitation_verification";
+  requestBody: TempAuthTokenRequestSchema;
+  responses: {
+    ok: MessageOut;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: ErrorOut;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
+  "/api/admin/onboarding/invitations/verify-registration": {
+    post: {
+  operationId: "users_api_verify_admin_onboarding_registration";
+  requestBody: TwoFactorVerificationSchema;
+  responses: {
+    ok: TokenSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/admin/onboarding/logout": {
+    post: {
+  operationId: "users_api_logout_admin_onboarding_session";
+  requestBody: LogoutSchema;
+  responses: {
+    ok: MessageOut;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/admin/onboarding/profile": {
+    patch: {
+  operationId: "users_api_update_admin_staff_onboarding_profile";
+  requestBody: OnboardingProfileUpdateSchema;
+  responses: {
+    ok: OnboardingProfileSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/admin/onboarding/refresh": {
+    post: {
+  operationId: "users_api_refresh_admin_onboarding_session";
+  requestBody: RefreshTokenRequestSchema;
+  responses: {
+    ok: RefreshedTokenSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/admin/onboarding/status": {
+    get: {
+  operationId: "users_api_admin_staff_onboarding_status";
+  requestBody: never;
+  responses: {
+    ok: StaffOnboardingStatusSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
     tooManyRequests: unknown;
     serviceUnavailable: unknown;
   };
@@ -6211,6 +6423,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/users/auth/invitations/accept-code": {
+    post: {
+  operationId: "users_api_accept_member_onboarding_invitation_code";
+  requestBody: OnboardingInvitationCodeRegistrationSchema;
+  responses: {
+    ok: OnboardingInvitationRegistrationSuccessSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: ErrorOut;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
   "/api/users/auth/invitations/bulk": {
     post: {
   operationId: "users_api_create_bulk_onboarding_invitations";
@@ -6240,6 +6468,22 @@ export interface OpenApiOperations {
     notFound: ErrorOut;
     tooManyRequests: unknown;
     serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/users/auth/invitations/redeem": {
+    post: {
+  operationId: "users_api_redeem_member_onboarding_invitation_code";
+  requestBody: OnboardingInvitationCodeSchema;
+  responses: {
+    ok: OnboardingInvitationCodeRedemptionSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: ErrorOut;
+    serviceUnavailable: ErrorOut;
   };
 };
   };
@@ -7480,6 +7724,7 @@ export interface OpenApiOperations {
 }
 
 export const openApiPaths = [
+  "/api/admin/auth/invitations",
   "/api/admin/auth/login",
   "/api/admin/auth/logout",
   "/api/admin/auth/refresh",
@@ -7487,6 +7732,16 @@ export const openApiPaths = [
   "/api/admin/auth/verify-login-2fa",
   "/api/admin/memberships/cbos/{cbo_id}/approve",
   "/api/admin/memberships/cbos/{cbo_id}/eligible-candidates",
+  "/api/admin/onboarding/complete",
+  "/api/admin/onboarding/invitations/accept",
+  "/api/admin/onboarding/invitations/accept-code",
+  "/api/admin/onboarding/invitations/redeem",
+  "/api/admin/onboarding/invitations/resend-verification",
+  "/api/admin/onboarding/invitations/verify-registration",
+  "/api/admin/onboarding/logout",
+  "/api/admin/onboarding/profile",
+  "/api/admin/onboarding/refresh",
+  "/api/admin/onboarding/status",
   "/api/admin/workspaces/current",
   "/api/analytics/recent-logins",
   "/api/analytics/recent-registrations",
@@ -7693,8 +7948,10 @@ export const openApiPaths = [
   "/api/users/auth/forgot-password",
   "/api/users/auth/invitations",
   "/api/users/auth/invitations/accept",
+  "/api/users/auth/invitations/accept-code",
   "/api/users/auth/invitations/bulk",
   "/api/users/auth/invitations/bulk/preview",
+  "/api/users/auth/invitations/redeem",
   "/api/users/auth/invitations/{invitation_id}/revoke",
   "/api/users/auth/login",
   "/api/users/auth/logout",
@@ -7766,6 +8023,7 @@ export const openApiPaths = [
 export type OpenApiPath = (typeof openApiPaths)[number];
 
 export const openApiOperationIds = [
+  "users_api_create_admin_onboarding_invitation",
   "users_api_admin_login",
   "users_api_admin_logout",
   "users_api_admin_refresh",
@@ -7773,6 +8031,16 @@ export const openApiOperationIds = [
   "users_api_admin_verify_login_2fa",
   "organization_api_mobile_admin_approve_admin_mobile_cbo_membership",
   "organization_api_mobile_admin_list_admin_mobile_membership_candidates",
+  "users_api_complete_admin_staff_onboarding",
+  "users_api_accept_admin_onboarding_invitation",
+  "users_api_accept_staff_onboarding_invitation_code",
+  "users_api_redeem_staff_onboarding_invitation_code",
+  "users_api_resend_admin_invitation_verification",
+  "users_api_verify_admin_onboarding_registration",
+  "users_api_logout_admin_onboarding_session",
+  "users_api_update_admin_staff_onboarding_profile",
+  "users_api_refresh_admin_onboarding_session",
+  "users_api_admin_staff_onboarding_status",
   "users_mobile_api_get_admin_workspace_context",
   "analytics_api_get_recent_logins",
   "analytics_api_get_recent_registrations",
@@ -8014,8 +8282,10 @@ export const openApiOperationIds = [
   "users_api_forgot_password",
   "users_api_create_onboarding_invitation",
   "users_api_accept_onboarding_invitation",
+  "users_api_accept_member_onboarding_invitation_code",
   "users_api_create_bulk_onboarding_invitations",
   "users_api_preview_bulk_onboarding_invitations",
+  "users_api_redeem_member_onboarding_invitation_code",
   "users_api_revoke_invitation",
   "users_api_login_user",
   "users_api_logout_user",

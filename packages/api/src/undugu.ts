@@ -17,6 +17,7 @@ import type {
   BranchSchema,
   BranchUpdateSchema,
   ClientOnboardingStatusSchema,
+  StaffOnboardingStatusSchema,
   ClientMemberSelfSchema,
   CboMembershipApprovalCreateSchema,
   CBOCreateSchema,
@@ -76,6 +77,11 @@ import type {
   MembershipApprovalAdminSchema,
   MembershipLifecycleStateSchema,
   MembershipLifecycleTransitionSchema,
+  OnboardingInvitationCreateSchema,
+  OnboardingInvitationCodeRedemptionSchema,
+  OnboardingInvitationCodeRegistrationSchema,
+  OnboardingInvitationCodeSchema,
+  OnboardingInvitationSchema,
   MGRContributionCreateSchema,
   MGRLeaderContributionCreateSchema,
   MGRLeaderMandateCreateSchema,
@@ -425,6 +431,106 @@ export function createUnduguApi(client: UnduguApiClient) {
       );
     },
 
+    async redeemMemberInvitationCode(payload: OnboardingInvitationCodeSchema) {
+      return client.post<OnboardingInvitationCodeRedemptionSchema>(
+        "/api/users/auth/invitations/redeem",
+        payload,
+      );
+    },
+
+    async acceptMemberInvitationWithCode(
+      payload: OnboardingInvitationCodeRegistrationSchema,
+    ) {
+      return client.post<OnboardingInvitationRegistrationSuccessSchema>(
+        "/api/users/auth/invitations/accept-code",
+        payload,
+      );
+    },
+
+    async acceptStaffInvitation(
+      payload: OnboardingInvitationRegistrationSchema,
+    ) {
+      return client.post<OnboardingInvitationRegistrationSuccessSchema>(
+        "/api/admin/onboarding/invitations/accept",
+        payload,
+      );
+    },
+
+    async redeemStaffInvitationCode(payload: OnboardingInvitationCodeSchema) {
+      return client.post<OnboardingInvitationCodeRedemptionSchema>(
+        "/api/admin/onboarding/invitations/redeem",
+        payload,
+      );
+    },
+
+    async acceptStaffInvitationWithCode(
+      payload: OnboardingInvitationCodeRegistrationSchema,
+    ) {
+      return client.post<OnboardingInvitationRegistrationSuccessSchema>(
+        "/api/admin/onboarding/invitations/accept-code",
+        payload,
+      );
+    },
+
+    async resendStaffInvitationVerification(
+      payload: TempAuthTokenRequestSchema,
+    ) {
+      return client.post<MessageOut>(
+        "/api/admin/onboarding/invitations/resend-verification",
+        payload,
+      );
+    },
+
+    async verifyStaffInvitation(
+      payload: TwoFactorVerificationSchema,
+    ): Promise<OnboardingFlowResult> {
+      const tokenPayload = await client.post<TokenSchema>(
+        "/api/admin/onboarding/invitations/verify-registration",
+        payload,
+      );
+      return {
+        kind: "onboarding",
+        tokens: toTokenPair(tokenPayload),
+        user: tokenPayload.user,
+      };
+    },
+
+    async refreshAdminOnboarding(refreshToken: string) {
+      return client.post<RefreshedTokenSchema>(
+        "/api/admin/onboarding/refresh",
+        { refresh: refreshToken },
+      );
+    },
+
+    async logoutAdminOnboarding(payload: LogoutSchema) {
+      return client.post<MessageOut>(
+        "/api/admin/onboarding/logout",
+        payload,
+      );
+    },
+
+    async getStaffOnboardingStatus() {
+      return client.get<StaffOnboardingStatusSchema>(
+        "/api/admin/onboarding/status",
+      );
+    },
+
+    async updateStaffOnboardingProfile(
+      payload: OnboardingProfileUpdateSchema,
+    ) {
+      return client.patch<OnboardingProfileSchema>(
+        "/api/admin/onboarding/profile",
+        payload,
+      );
+    },
+
+    async completeStaffInvitationOnboarding(): Promise<AuthFlowResult> {
+      const tokenPayload = await client.post<TokenSchema>(
+        "/api/admin/onboarding/complete",
+      );
+      return authSuccessFromPayload(tokenPayload);
+    },
+
     async resendMemberInvitationVerification(
       payload: TempAuthTokenRequestSchema,
     ) {
@@ -490,6 +596,13 @@ export function createUnduguApi(client: UnduguApiClient) {
     async getAdminWorkspaceContext() {
       return client.get<AdminWorkspaceContextSchema>(
         "/api/admin/workspaces/current",
+      );
+    },
+
+    async createOnboardingInvitation(payload: OnboardingInvitationCreateSchema) {
+      return client.post<OnboardingInvitationSchema>(
+        "/api/admin/auth/invitations",
+        payload,
       );
     },
 

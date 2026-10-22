@@ -26,6 +26,8 @@ export interface MobileApiServices {
   anonymousApi: ReturnType<typeof createUnduguApi>;
   appApi: ReturnType<typeof createUnduguApi>;
   appTokenManager: TokenManager;
+  adminOnboardingApi: ReturnType<typeof createUnduguApi>;
+  adminOnboardingTokenManager: TokenManager;
   onboardingApi: ReturnType<typeof createUnduguApi>;
   onboardingTokenManager: TokenManager;
   clearApprovalIdempotencyKey: (
@@ -91,11 +93,25 @@ export function createMobileApiServices(
       ),
     storage: createTokenStorage("undugu.auth.tokens.onboarding"),
   });
+  const adminOnboardingTokenManager = createTokenManager({
+    clearTokensOnRefreshFailure: shouldClearSession,
+    refreshTokens: async (refreshToken) =>
+      createTokenPair(
+        await anonymousApi.refreshAdminOnboarding(refreshToken),
+      ),
+    storage: createTokenStorage("undugu.auth.tokens.admin-onboarding"),
+  });
   const appApi = createUnduguApi(
     createApiClient({ baseUrl, tokenManager: appTokenManager }),
   );
   const onboardingApi = createUnduguApi(
     createApiClient({ baseUrl, tokenManager: onboardingTokenManager }),
+  );
+  const adminOnboardingApi = createUnduguApi(
+    createApiClient({
+      baseUrl,
+      tokenManager: adminOnboardingTokenManager,
+    }),
   );
 
   function approvalStorageKey(
@@ -175,6 +191,8 @@ export function createMobileApiServices(
     anonymousApi,
     appApi,
     appTokenManager,
+    adminOnboardingApi,
+    adminOnboardingTokenManager,
     clearApprovalIdempotencyKey: async (cboId, payload) => {
       await deleteLocalItem(approvalStorageKey(cboId, payload));
     },
