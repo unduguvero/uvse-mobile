@@ -98,6 +98,73 @@
         "title": "ActionChallengeVerifySchema",
         "type": "object"
       },
+      "ActiveLegalDocumentSchema": {
+        "properties": {
+          "body": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Body",
+            "type": "array"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "effective_at": {
+            "title": "Effective At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "privacy",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "version",
+          "title",
+          "effective_at",
+          "content_hash",
+          "body"
+        ],
+        "title": "ActiveLegalDocumentSchema",
+        "type": "object"
+      },
+      "ActiveLegalDocumentsSchema": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/ActiveLegalDocumentSchema"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "title": "ActiveLegalDocumentsSchema",
+        "type": "object"
+      },
       "AdminMobileMembershipCandidatePageSchema": {
         "properties": {
           "count": {
@@ -2081,6 +2148,17 @@
       },
       "ClientOnboardingStatusSchema": {
         "properties": {
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingAssetStatusSchema"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
           "email_verified": {
             "title": "Email Verified",
             "type": "boolean"
@@ -2119,6 +2197,7 @@
           }
         },
         "required": [
+          "email",
           "email_verified",
           "membership_status",
           "onboarding_state",
@@ -3285,6 +3364,22 @@
           "escalate_to_role"
         ],
         "title": "EscalationRuleCreateSchema",
+        "type": "object"
+      },
+      "FinalConsentSubmissionSchema": {
+        "properties": {
+          "legal_consents": {
+            "items": {
+              "$ref": "#/components/schemas/LegalConsentAcceptanceSchema"
+            },
+            "title": "Legal Consents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "legal_consents"
+        ],
+        "title": "FinalConsentSubmissionSchema",
         "type": "object"
       },
       "FinanceAdminBulkJobSchema": {
@@ -4574,6 +4669,38 @@
           "organization_type"
         ],
         "title": "LeadershipInfoSchema",
+        "type": "object"
+      },
+      "LegalConsentAcceptanceSchema": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "privacy",
+              "terms"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "content_hash",
+          "accepted"
+        ],
+        "title": "LegalConsentAcceptanceSchema",
         "type": "object"
       },
       "LoanApplicationCreateSchema": {
@@ -8215,6 +8342,60 @@
         "title": "NotificationPreferenceUpdateSchema",
         "type": "object"
       },
+      "OnboardingAssetStatusSchema": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "avatar",
+              "national_id_front",
+              "national_id_back",
+              "passport"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "processing",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ],
+        "title": "OnboardingAssetStatusSchema",
+        "type": "object"
+      },
+      "OnboardingAssetUploadSchema": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "avatar",
+              "national_id_front",
+              "national_id_back",
+              "passport"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "const": "ready",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ],
+        "title": "OnboardingAssetUploadSchema",
+        "type": "object"
+      },
       "OnboardingInvitationCodeRedemptionSchema": {
         "properties": {
           "message": {
@@ -8257,6 +8438,13 @@
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "legal_consents": {
+            "items": {
+              "$ref": "#/components/schemas/LegalConsentAcceptanceSchema"
+            },
+            "title": "Legal Consents",
+            "type": "array"
           },
           "password": {
             "title": "Password",
@@ -8339,6 +8527,13 @@
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "legal_consents": {
+            "items": {
+              "$ref": "#/components/schemas/LegalConsentAcceptanceSchema"
+            },
+            "title": "Legal Consents",
+            "type": "array"
           },
           "password": {
             "title": "Password",
@@ -9366,6 +9561,18 @@
             ],
             "title": "Referred By"
           },
+          "sanity_profile_id": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sanity Profile Id"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -9549,6 +9756,18 @@
             ],
             "default": "pending",
             "title": "Profile Status"
+          },
+          "sanity_profile_id": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sanity Profile Id"
           }
         },
         "title": "ProfileUpdateSchema",
@@ -10871,6 +11090,17 @@
       },
       "StaffOnboardingStatusSchema": {
         "properties": {
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingAssetStatusSchema"
+            },
+            "title": "Assets",
+            "type": "array"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
           "email_verified": {
             "title": "Email Verified",
             "type": "boolean"
@@ -10924,6 +11154,7 @@
           }
         },
         "required": [
+          "email",
           "email_verified",
           "onboarding_state",
           "profile_complete",
@@ -12182,6 +12413,13 @@
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "legal_consents": {
+            "items": {
+              "$ref": "#/components/schemas/LegalConsentAcceptanceSchema"
+            },
+            "title": "Legal Consents",
+            "type": "array"
           },
           "password": {
             "title": "Password",
@@ -13729,10 +13967,123 @@
         ]
       }
     },
+    "/api/admin/onboarding/assets": {
+      "post": {
+        "operationId": "users_api_upload_admin_onboarding_asset",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "title": "Kind",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "file"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingAssetUploadSchema"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Upload Admin Onboarding Asset",
+        "tags": [
+          "1.2 Admin Invitation Onboarding"
+        ]
+      }
+    },
     "/api/admin/onboarding/complete": {
       "post": {
         "operationId": "users_api_complete_admin_staff_onboarding",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalConsentSubmissionSchema"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -13763,6 +14114,36 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingLifecycleErrorSchema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingLifecycleErrorSchema"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -14712,10 +15093,123 @@
         ]
       }
     },
+    "/api/client/onboarding/assets": {
+      "post": {
+        "operationId": "users_api_upload_client_onboarding_asset",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "title": "Kind",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "file"
+                ],
+                "title": "MultiPartBodyParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingAssetUploadSchema"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Upload Client Onboarding Asset",
+        "tags": [
+          "1.2 Client Onboarding"
+        ]
+      }
+    },
     "/api/client/onboarding/complete": {
       "post": {
         "operationId": "users_api_complete_client_onboarding",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalConsentSubmissionSchema"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -14756,6 +15250,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingLifecycleErrorSchema"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -20245,6 +20749,38 @@
         "tags": [
           "6.1 Help Desk",
           "6.1 Help Desk - User"
+        ]
+      }
+    },
+    "/api/legal/documents/active": {
+      "get": {
+        "operationId": "api_api_active_legal_documents",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveLegalDocumentsSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Active Legal Documents",
+        "tags": [
+          "1.2 Legal Documents"
         ]
       }
     },

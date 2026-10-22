@@ -4,6 +4,102 @@ import { createApiClient } from "./client";
 import { createUnduguApi } from "./undugu";
 
 describe("undugu domain api", () => {
+  it("loads legal documents and uploads onboarding assets with idempotency", async () => {
+    const requests: Array<{ init?: RequestInit; url: string }> = [];
+    const api = createUnduguApi(
+      createApiClient({
+        baseUrl: "https://api.example.com",
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          requests.push({ init, url });
+          if (url.endsWith("/api/legal/documents/active")) {
+            return Response.json({
+              documents: [
+                {
+                  body: [],
+                  content_hash: `sha256:${"a".repeat(64)}`,
+                  effective_at: "2025-01-01T00:00:00Z",
+                  id: "legalDocument-privacy-1",
+                  kind: "privacy",
+                  title: "Privacy Policy",
+                  version: "1.0.0",
+                },
+                {
+                  body: [],
+                  content_hash: `sha256:${"b".repeat(64)}`,
+                  effective_at: "2025-01-01T00:00:00Z",
+                  id: "legalDocument-terms-1",
+                  kind: "terms",
+                  title: "Terms of Service",
+                  version: "1.0.0",
+                },
+              ],
+            });
+          }
+          if (url.endsWith("/assets")) {
+            return Response.json(
+              { kind: "avatar", status: "ready" },
+              { status: 201 },
+            );
+          }
+          return Response.json({
+            assets: [],
+            email: "member@example.test",
+            email_verified: true,
+            membership_status: "pending",
+            missing_fields: [],
+            onboarding_state: "pending_membership",
+            profile: {},
+            profile_complete: true,
+          });
+        },
+      }),
+    );
+
+    await expect(api.getActiveLegalDocuments()).resolves.toMatchObject({
+      documents: [{ kind: "privacy" }, { kind: "terms" }],
+    });
+    await api.uploadMemberOnboardingAsset(
+      "avatar",
+      new Blob(["image bytes"], { type: "image/png" }),
+      "avatar.png",
+      "onboarding-upload-key",
+    );
+    const uploadBody = requests[1]?.init?.body;
+    expect(uploadBody).toBeInstanceOf(FormData);
+    if (!(uploadBody instanceof FormData)) {
+      throw new Error("Expected onboarding upload to use multipart FormData.");
+    }
+    expect(uploadBody.get("kind")).toBe("avatar");
+    expect(new Headers(requests[1]?.init?.headers).get("Idempotency-Key")).toBe(
+      "onboarding-upload-key",
+    );
+
+    await api.completeMemberOnboarding(
+      [
+        {
+          accepted: true,
+          content_hash: `sha256:${"a".repeat(64)}`,
+          kind: "privacy",
+          version: "1.0.0",
+        },
+        {
+          accepted: true,
+          content_hash: `sha256:${"b".repeat(64)}`,
+          kind: "terms",
+          version: "1.0.0",
+        },
+      ],
+      "onboarding-completion-key",
+    );
+    expect(JSON.parse(String(requests[2]?.init?.body))).toHaveProperty(
+      "legal_consents",
+    );
+    expect(new Headers(requests[2]?.init?.headers).get("Idempotency-Key")).toBe(
+      "onboarding-completion-key",
+    );
+  });
+
   it("uses the restricted onboarding routes and generated request contracts", async () => {
     const requests: Array<{ url: string; method: string; body: string }> = [];
     const client = createApiClient({
@@ -376,7 +472,23 @@ describe("undugu domain api", () => {
     });
     const api = createUnduguApi(client);
 
-    await expect(api.completeMemberOnboarding()).resolves.toMatchObject({
+    await expect(api.completeMemberOnboarding(
+      [
+        {
+          accepted: true,
+          content_hash: `sha256:${"a".repeat(64)}`,
+          kind: "privacy",
+          version: "1.0.0",
+        },
+        {
+          accepted: true,
+          content_hash: `sha256:${"b".repeat(64)}`,
+          kind: "terms",
+          version: "1.0.0",
+        },
+      ],
+      "onboarding-completion-key",
+    )).resolves.toMatchObject({
       onboarding_state: "pending_membership",
       profile_complete: true,
     });

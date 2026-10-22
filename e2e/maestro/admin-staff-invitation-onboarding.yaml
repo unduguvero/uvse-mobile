@@ -19,6 +19,11 @@ appId: com.nanelabs.undugu.admin
 - inputText: ${ADMIN_STAFF_USERNAME}
 - tapOn: "Create password"
 - inputText: ${ADMIN_STAFF_PASSWORD}
+- extendedWaitUntil:
+    visible: "Consent documents"
+    timeout: 30000
+- tapOn: ${LEGAL_PRIVACY_ACCEPT_ACCESSIBILITY_LABEL}
+- tapOn: ${LEGAL_TERMS_ACCEPT_ACCESSIBILITY_LABEL}
 - tapOn: "Accept invitation"
 - extendedWaitUntil:
     visible: "Verify your email"
@@ -39,12 +44,22 @@ appId: com.nanelabs.undugu.admin
 - inputText: ${ADMIN_STAFF_LAST_NAME}
 - tapOn: "Phone number"
 - inputText: ${ADMIN_STAFF_PHONE}
-- tapOn: "Save profile"
+- tapOn: "Save profile and continue"
 - extendedWaitUntil:
-    visible: "Your required profile details are saved. Continue to your assigned workspace."
+    visible: "Identity documents"
     timeout: 30000
-- hideKeyboard
-- tapOn: "Complete onboarding and continue"
+- takeScreenshot:
+    path: admin/link-invitation/05-identity-documents
+- assertVisible: "Choose avatar: optional"
+- tapOn: "Review details"
+- extendedWaitUntil:
+    visible: "Consent documents"
+    timeout: 30000
+- takeScreenshot:
+    path: admin/link-invitation/06-review-consent
+- tapOn: ${LEGAL_PRIVACY_ACCEPT_ACCESSIBILITY_LABEL}
+- tapOn: ${LEGAL_TERMS_ACCEPT_ACCESSIBILITY_LABEL}
+- tapOn: "Complete onboarding and open workspace"
 - extendedWaitUntil:
     visible: "Admin workspaces"
     timeout: 30000

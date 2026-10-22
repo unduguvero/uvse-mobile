@@ -78,6 +78,17 @@ light and dark themes and record role, state, device, source revision, and
 verification result in the screenshot manifest. Do not promote screenshots
 from failed or incomplete flows to evidence.
 
+The current staged onboarding flows also accept both active legal documents at
+invitation acceptance, exercise the profile-to-KYC-to-review path, and accept
+the same exact document versions before final completion. Provide
+`LEGAL_PRIVACY_ACCEPT_ACCESSIBILITY_LABEL` and
+`LEGAL_TERMS_ACCEPT_ACCESSIBILITY_LABEL` at runtime; each value must exactly
+match the current accessibility label exposed by the app, for example
+`Accept <document title>, version <version>`. Use an isolated Sanity dataset
+with approved, effective test-only legal documents. Seeded legal templates are
+drafts and deliberately cannot be accepted by onboarding until an authorized
+legal reviewer approves and publishes appropriate test versions.
+
 For an Admin-created invitation followed by Client onboarding, run
 `admin-create-member-invitation.yaml` with an authorized Admin account and a
 test invitee email. Use a local-only email sender that captures the invitation

@@ -35,6 +35,11 @@ appId: com.nanelabs.undugu.member
 - tapOn: "Create password"
 - inputText: ${CLIENT_PASSWORD}
 - hideKeyboard
+- extendedWaitUntil:
+    visible: "Consent documents"
+    timeout: 30000
+- tapOn: ${LEGAL_PRIVACY_ACCEPT_ACCESSIBILITY_LABEL}
+- tapOn: ${LEGAL_TERMS_ACCEPT_ACCESSIBILITY_LABEL}
 - tapOn: "Accept invitation"
 - extendedWaitUntil:
     visible: "Verify your email"
@@ -87,14 +92,24 @@ appId: com.nanelabs.undugu.member
 - inputText: ${CLIENT_LAST_NAME}
 - tapOn: "Phone number"
 - inputText: ${CLIENT_PHONE}
-- hideKeyboard
-- tapOn: "Save profile"
+- tapOn: "Save profile and continue"
 - extendedWaitUntil:
-    visible: "Complete onboarding"
+    visible: "Identity documents"
     timeout: 30000
+- takeScreenshot:
+    path: client/09-identity-documents
+- assertVisible: "Choose avatar: optional"
+- tapOn: "Review details"
+- extendedWaitUntil:
+    visible: "Consent documents"
+    timeout: 30000
+- takeScreenshot:
+    path: client/10-review-consent
+- tapOn: ${LEGAL_PRIVACY_ACCEPT_ACCESSIBILITY_LABEL}
+- tapOn: ${LEGAL_TERMS_ACCEPT_ACCESSIBILITY_LABEL}
 - tapOn: "Complete onboarding"
 - extendedWaitUntil:
     visible: "Approval pending"
     timeout: 30000
 - takeScreenshot:
-    path: client/09-approval-pending
+    path: client/11-approval-pending

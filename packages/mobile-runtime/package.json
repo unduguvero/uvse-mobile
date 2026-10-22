@@ -18,6 +18,7 @@
     "@undugu/contracts": "workspace:*",
     "@undugu/design-tokens": "workspace:*",
     "expo-crypto": "catalog:native",
+    "expo-image-picker": "catalog:native",
     "expo-secure-store": "catalog:native",
     "react": "catalog:native",
     "react-native": "catalog:native"

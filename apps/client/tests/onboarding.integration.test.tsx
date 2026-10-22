@@ -22,6 +22,13 @@ jest.mock("expo-crypto", () => ({
   randomUUID: jest.fn(() => "1ccf0a6d-8ef6-4de3-90fb-703067c32e13"),
 }));
 
+jest.mock("expo-image-picker", () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({
+    assets: [],
+    canceled: true,
+  })),
+}));
+
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => ({
@@ -80,6 +87,43 @@ function jsonResponse(payload: unknown, status = 200) {
   return Response.json(payload, { status });
 }
 
+const activeLegalDocuments = {
+  documents: [
+    {
+      body: [
+        {
+          _type: "block",
+          children: [{ _type: "span", marks: [], text: "Privacy terms." }],
+          markDefs: [],
+          style: "normal",
+        },
+      ],
+      content_hash: `sha256:${"a".repeat(64)}`,
+      effective_at: "2025-01-01T00:00:00Z",
+      id: "legalDocument-privacy-1",
+      kind: "privacy" as const,
+      title: "Privacy Policy",
+      version: "1.0.0",
+    },
+    {
+      body: [
+        {
+          _type: "block",
+          children: [{ _type: "span", marks: [], text: "Terms of use." }],
+          markDefs: [],
+          style: "normal",
+        },
+      ],
+      content_hash: `sha256:${"b".repeat(64)}`,
+      effective_at: "2025-01-01T00:00:00Z",
+      id: "legalDocument-terms-1",
+      kind: "terms" as const,
+      title: "Terms of Service",
+      version: "1.0.0",
+    },
+  ],
+};
+
 describe("Client onboarding application", () => {
   const originalFetch = globalThis.fetch;
 
@@ -114,6 +158,9 @@ describe("Client onboarding application", () => {
       init?: RequestInit,
     ) => {
       const url = String(input);
+      if (url.endsWith("/api/legal/documents/active")) {
+        return jsonResponse(activeLegalDocuments);
+      }
       if (url.endsWith("/api/users/auth/invitations/accept")) {
         invitationAttempts += 1;
         if (invitationAttempts === 1) {
@@ -134,6 +181,8 @@ describe("Client onboarding application", () => {
       }
       if (url.endsWith("/api/client/onboarding/status")) {
         return jsonResponse({
+          assets: [],
+          email: "member@example.test",
           email_verified: true,
           membership_status: "pending",
           missing_fields: profileComplete ? [] : ["first_name", "last_name", "phone"],
@@ -152,6 +201,8 @@ describe("Client onboarding application", () => {
       if (url.endsWith("/api/client/onboarding/complete")) {
         onboardingCompleted = true;
         return jsonResponse({
+          assets: [],
+          email: "member@example.test",
           email_verified: true,
           membership_status: "pending",
           missing_fields: [],
@@ -165,6 +216,16 @@ describe("Client onboarding application", () => {
 
     const firstLaunch = await renderClientApplication("/join");
     await firstLaunch.findByText("Join as a Member");
+    await user.press(
+      await firstLaunch.findByRole("checkbox", {
+        name: "Accept Privacy Policy, version 1.0.0",
+      }),
+    );
+    await user.press(
+      firstLaunch.getByRole("checkbox", {
+        name: "Accept Terms of Service, version 1.0.0",
+      }),
+    );
     await user.type(firstLaunch.getByLabelText("Username"), "member_one");
     await user.type(
       firstLaunch.getByLabelText("Create password"),
@@ -203,8 +264,33 @@ describe("Client onboarding application", () => {
     await user.type(resumedLaunch.getByLabelText("First name"), "Miriam");
     await user.type(resumedLaunch.getByLabelText("Last name"), "Member");
     await user.type(resumedLaunch.getByLabelText("Phone number"), "+254700000001");
-    await user.press(resumedLaunch.getByRole("button", { name: "Save profile" }));
+    await user.press(
+      resumedLaunch.getByRole("button", {
+        name: "Save profile and continue",
+      }),
+    );
     await waitFor(() => expect(profileComplete).toBe(true));
+    await resumedLaunch.findByText("Identity documents");
+    expect(
+      resumedLaunch.getByRole("button", { name: "Choose avatar: optional" }),
+    ).toBeTruthy();
+    await user.press(resumedLaunch.getByRole("button", { name: "Back to profile" }));
+    await resumedLaunch.findByText("Complete your profile");
+    await user.press(
+      resumedLaunch.getByRole("button", { name: "Save profile and continue" }),
+    );
+    await resumedLaunch.findByText("Identity documents");
+    await user.press(resumedLaunch.getByRole("button", { name: "Review details" }));
+    await user.press(
+      await resumedLaunch.findByRole("checkbox", {
+        name: "Accept Privacy Policy, version 1.0.0",
+      }),
+    );
+    await user.press(
+      resumedLaunch.getByRole("checkbox", {
+        name: "Accept Terms of Service, version 1.0.0",
+      }),
+    );
     await user.press(resumedLaunch.getByRole("button", { name: "Complete onboarding" }));
     await waitFor(() =>
       expect(resumedLaunch.getByText("Approval pending")).toBeTruthy(),
@@ -213,7 +299,7 @@ describe("Client onboarding application", () => {
       resumedLaunch.getByText(/Membership status: pending/),
     ).toBeTruthy();
     expect(invitationAttempts).toBe(2);
-  }, 15_000);
+  }, 30_000);
 
   it("clears an expired onboarding session and explains how to resume", async () => {
     await SecureStore.setItemAsync(
@@ -252,6 +338,9 @@ describe("Client onboarding application", () => {
         url,
         body: typeof init?.body === "string" ? init.body : "",
       });
+      if (url.endsWith("/api/legal/documents/active")) {
+        return jsonResponse(activeLegalDocuments);
+      }
       if (url.endsWith("/api/users/auth/invitations/redeem")) {
         return jsonResponse({
           message: "Invitation verified.",
@@ -276,17 +365,31 @@ describe("Client onboarding application", () => {
     await user.type(app.getByLabelText("Invitation code"), "ABCD2345EFGH");
     await user.press(app.getByRole("button", { name: "Verify code" }));
     await app.findByText("Create your Member account");
+    await user.press(
+      await app.findByRole("checkbox", {
+        name: "Accept Privacy Policy, version 1.0.0",
+      }),
+    );
+    await user.press(
+      app.getByRole("checkbox", {
+        name: "Accept Terms of Service, version 1.0.0",
+      }),
+    );
     await user.type(app.getByLabelText("Username"), "member_code");
     await user.type(app.getByLabelText("Create password"), "member-test-password");
     await user.press(app.getByRole("button", { name: "Accept invitation" }));
 
     await waitFor(() =>
       expect(requests.map(({ url }) => url)).toEqual([
+        "https://api.example.test/api/legal/documents/active",
         "https://api.example.test/api/users/auth/invitations/redeem",
         "https://api.example.test/api/users/auth/invitations/accept-code",
       ]),
     );
-    expect(JSON.parse(requests[0]?.body ?? "{}")).toEqual({
+    const redemptionRequest = requests.find(({ url }) =>
+      url.endsWith("/api/users/auth/invitations/redeem"),
+    );
+    expect(JSON.parse(redemptionRequest?.body ?? "{}")).toEqual({
       code: "ABCD2345EFGH",
       email: "member@example.test",
     });

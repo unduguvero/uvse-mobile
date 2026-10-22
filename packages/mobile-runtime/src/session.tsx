@@ -1,5 +1,6 @@
 import { ApiError } from "@undugu/api";
 import type {
+  ActiveLegalDocumentsSchema,
   AdminMobileMembershipCandidatePageSchema,
   AdminWorkspaceContextSchema,
   CboMembershipApprovalCreateSchema,
@@ -9,7 +10,9 @@ import type {
   OnboardingInvitationCreateSchema,
   OnboardingInvitationSchema,
   OnboardingInvitationRegistrationSchema,
+  OnboardingAssetUploadSchema,
   OnboardingProfileUpdateSchema,
+  LegalConsentAcceptanceSchema,
   StaffOnboardingStatusSchema,
 } from "@undugu/contracts";
 import type { AuthFlowResult, AppAuthAudience } from "@undugu/api";
@@ -21,6 +24,7 @@ import {
 } from "./services";
 
 export { createMobileIdempotencyKey } from "./idempotency";
+export type { LegalConsentAcceptanceSchema } from "@undugu/contracts";
 
 type VerificationFlow = Extract<
   AuthFlowResult,
@@ -76,8 +80,12 @@ interface MobileSessionContextValue {
   createMemberInvitation: (
     email: string,
   ) => Promise<OnboardingInvitationSchema>;
-  completeOnboarding: () => Promise<void>;
+  completeOnboarding: (
+    legalConsents: LegalConsentAcceptanceSchema[],
+    idempotencyKey: string,
+  ) => Promise<void>;
   error: string | null;
+  getActiveLegalDocuments: () => Promise<ActiveLegalDocumentsSchema>;
   isBusy: boolean;
   loadMembershipCandidates: (
     query?: string,
@@ -93,6 +101,12 @@ interface MobileSessionContextValue {
   resendOnboardingVerification: () => Promise<string>;
   selectWorkspace: (assignmentId: string) => Promise<void>;
   state: MobileSessionState;
+  uploadOnboardingAsset: (
+    kind: OnboardingAssetUploadSchema["kind"],
+    file: Blob,
+    filename: string,
+    idempotencyKey: string,
+  ) => Promise<void>;
   updateOnboardingProfile: (
     payload: OnboardingProfileUpdateSchema,
   ) => Promise<void>;
@@ -253,6 +267,11 @@ export function MobileSessionProvider({
       setIsBusy(false);
     }
   }, [audience, services]);
+
+  const loadActiveLegalDocuments = useCallback(
+    () => services.anonymousApi.getActiveLegalDocuments(),
+    [services],
+  );
 
   useEffect(() => {
     void refresh();
@@ -459,13 +478,16 @@ export function MobileSessionProvider({
           setIsBusy(false);
         }
       },
-      async completeOnboarding() {
+      async completeOnboarding(legalConsents, idempotencyKey) {
         if (state.kind === "staff_onboarding") {
           setError(null);
           setIsBusy(true);
           try {
             const result =
-              await services.adminOnboardingApi.completeStaffInvitationOnboarding();
+              await services.adminOnboardingApi.completeStaffInvitationOnboarding(
+                legalConsents,
+                idempotencyKey,
+              );
             if (result.kind !== "authenticated") {
               throw new Error("Staff onboarding did not return an Admin session.");
             }
@@ -487,7 +509,10 @@ export function MobileSessionProvider({
         setError(null);
         setIsBusy(true);
         try {
-          const status = await services.onboardingApi.completeMemberOnboarding();
+          const status = await services.onboardingApi.completeMemberOnboarding(
+            legalConsents,
+            idempotencyKey,
+          );
           setState({ kind: "onboarding", status });
         } catch (requestError) {
           setError(errorMessage(requestError));
@@ -497,6 +522,7 @@ export function MobileSessionProvider({
         }
       },
       error,
+      getActiveLegalDocuments: loadActiveLegalDocuments,
       isBusy,
       async loadMembershipCandidates(query, page = 1) {
         if (audience !== "admin" || state.kind !== "admin") {
@@ -674,6 +700,50 @@ export function MobileSessionProvider({
           setIsBusy(false);
         }
       },
+      async uploadOnboardingAsset(kind, file, filename, idempotencyKey) {
+        if (state.kind === "staff_onboarding") {
+          setError(null);
+          setIsBusy(true);
+          try {
+            await services.adminOnboardingApi.uploadStaffOnboardingAsset(
+              kind,
+              file,
+              filename,
+              idempotencyKey,
+            );
+            const status =
+              await services.adminOnboardingApi.getStaffOnboardingStatus();
+            setState({ kind: "staff_onboarding", status });
+          } catch (requestError) {
+            setError(errorMessage(requestError));
+            throw requestError;
+          } finally {
+            setIsBusy(false);
+          }
+          return;
+        }
+        if (state.kind !== "onboarding") {
+          throw new Error("An active onboarding session is required.");
+        }
+        setError(null);
+        setIsBusy(true);
+        try {
+          await services.onboardingApi.uploadMemberOnboardingAsset(
+            kind,
+            file,
+            filename,
+            idempotencyKey,
+          );
+          const status =
+            await services.onboardingApi.getMemberOnboardingStatus();
+          setState({ kind: "onboarding", status });
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
       async verify(code) {
         if (state.kind !== "challenge") {
           throw new Error("There is no active verification challenge.");
@@ -733,7 +803,7 @@ export function MobileSessionProvider({
         }
       },
     }),
-    [audience, error, isBusy, refresh, services, state],
+    [audience, error, isBusy, loadActiveLegalDocuments, refresh, services, state],
   );
 
   return (

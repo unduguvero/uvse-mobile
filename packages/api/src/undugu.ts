@@ -3,6 +3,7 @@ import type {
   ActionChallengeCreateSchema,
   ActionChallengeSchema,
   ActionChallengeVerifySchema,
+  ActiveLegalDocumentsSchema,
   AdminMobileMembershipCandidatePageSchema,
   AdminWorkspaceContextSchema,
   AdminUserCreateSchema,
@@ -43,6 +44,8 @@ import type {
   OnboardingInvitationRegistrationSuccessSchema,
   OnboardingProfileSchema,
   OnboardingProfileUpdateSchema,
+  OnboardingAssetUploadSchema,
+  LegalConsentAcceptanceSchema,
   GuarantorActionSchema,
   DashboardStatsSchema,
   DeviceVerificationRequiredSchema,
@@ -381,6 +384,12 @@ export function createUnduguApi(client: UnduguApiClient) {
       return loginForAudience(audience, payload);
     },
 
+    async getActiveLegalDocuments() {
+      return client.get<ActiveLegalDocumentsSchema>(
+        "/api/legal/documents/active",
+      );
+    },
+
     async refreshTokensForAudience(
       audience: AppAuthAudience,
       refreshToken: string,
@@ -524,11 +533,32 @@ export function createUnduguApi(client: UnduguApiClient) {
       );
     },
 
-    async completeStaffInvitationOnboarding(): Promise<AuthFlowResult> {
+    async completeStaffInvitationOnboarding(
+      legalConsents: LegalConsentAcceptanceSchema[],
+      idempotencyKey: string,
+    ): Promise<AuthFlowResult> {
       const tokenPayload = await client.post<TokenSchema>(
         "/api/admin/onboarding/complete",
+        { legal_consents: legalConsents },
+        { headers: { "Idempotency-Key": idempotencyKey } },
       );
       return authSuccessFromPayload(tokenPayload);
+    },
+
+    async uploadStaffOnboardingAsset(
+      kind: OnboardingAssetUploadSchema["kind"],
+      file: Blob,
+      filename: string,
+      idempotencyKey: string,
+    ) {
+      const formData = new FormData();
+      formData.append("kind", kind);
+      formData.append("file", file, filename);
+      return client.post<OnboardingAssetUploadSchema>(
+        "/api/admin/onboarding/assets",
+        formData,
+        { headers: { "Idempotency-Key": idempotencyKey } },
+      );
     },
 
     async resendMemberInvitationVerification(
@@ -574,9 +604,30 @@ export function createUnduguApi(client: UnduguApiClient) {
       );
     },
 
-    async completeMemberOnboarding() {
+    async completeMemberOnboarding(
+      legalConsents: LegalConsentAcceptanceSchema[],
+      idempotencyKey: string,
+    ) {
       return client.post<ClientOnboardingStatusSchema>(
         "/api/client/onboarding/complete",
+        { legal_consents: legalConsents },
+        { headers: { "Idempotency-Key": idempotencyKey } },
+      );
+    },
+
+    async uploadMemberOnboardingAsset(
+      kind: OnboardingAssetUploadSchema["kind"],
+      file: Blob,
+      filename: string,
+      idempotencyKey: string,
+    ) {
+      const formData = new FormData();
+      formData.append("kind", kind);
+      formData.append("file", file, filename);
+      return client.post<OnboardingAssetUploadSchema>(
+        "/api/client/onboarding/assets",
+        formData,
+        { headers: { "Idempotency-Key": idempotencyKey } },
       );
     },
 

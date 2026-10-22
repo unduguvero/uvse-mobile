@@ -74,6 +74,31 @@ Set `EXPO_PUBLIC_API_URL` to the emulator-reachable HTTPS backend for release
 builds. Development may use the existing emulator/loopback default. Do not put
 provider secrets, credentials, or tokens in Expo public variables.
 
+## Invitation and onboarding
+
+Both apps use the same staged onboarding flow after email verification:
+
+1. Complete and save the required profile fields.
+2. Optionally select an avatar, National ID front/back, or passport image.
+   Uploads go to the audience-specific onboarding API and are encrypted by the
+   backend before Sanity storage; the apps receive only upload status.
+3. Review the profile and asset statuses, read the current approved Terms and
+   Privacy documents, and accept their exact versions and hashes.
+4. Complete onboarding. Members wait for scoped membership approval; staff
+   enter only their assigned Admin workspace.
+
+Profile and KYC steps can be revisited before completion. Active legal
+documents are read from the backend, not bundled in the app. If no approved,
+effective Terms and Privacy versions are available, onboarding remains blocked.
+The invitation-link and email-code acceptance paths also require the exact
+current legal versions.
+
+The end-to-end Maestro flows live in `e2e/maestro/`. They require an isolated
+backend/database, private test email capture, active test legal documents, and
+runtime-only invitation, OTP, and legal accessibility-label values. Never use
+production identities or documents. See `e2e/README.md` for invocation
+constraints.
+
 ## Verification
 
 ```bash

@@ -1,4 +1,8 @@
 import { nativeTheme } from "@undugu/design-tokens";
+import type {
+  ActiveLegalDocumentSchema,
+  LegalConsentAcceptanceSchema,
+} from "@undugu/contracts";
 import {
   ActivityIndicator,
   Pressable,
@@ -207,6 +211,192 @@ export function MobileNotice({
         {message}
       </Text>
     </View>
+  );
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null;
+}
+
+function portableTextToPlainText(document: ActiveLegalDocumentSchema): string {
+  return document.body
+    .map((block) => {
+      if (block._type !== "block" || !Array.isArray(block.children)) {
+        return "";
+      }
+      const markDefs = Array.isArray(block.markDefs)
+        ? block.markDefs
+            .map(asRecord)
+            .filter(
+              (item): item is Record<string, unknown> => item !== null,
+            )
+        : [];
+      return block.children
+        .map((child) => {
+          const span = asRecord(child);
+          if (!span || typeof span.text !== "string") return "";
+          const marks = Array.isArray(span.marks) ? span.marks : [];
+          const links = markDefs
+            .filter(
+              (definition) =>
+                typeof definition._key === "string" &&
+                marks.includes(definition._key) &&
+                typeof definition.href === "string",
+            )
+            .map((definition) => ` (${definition.href})`);
+          return `${span.text}${links.join("")}`;
+        })
+        .join("");
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export function MobileLegalConsent({
+  documents,
+  value,
+  onChange,
+}: {
+  documents: ActiveLegalDocumentSchema[];
+  value: LegalConsentAcceptanceSchema[];
+  onChange: (nextValue: LegalConsentAcceptanceSchema[]) => void;
+}) {
+  const theme = useMobileTheme();
+  return (
+    <View style={{ gap: 16 }}>
+      {documents.map((document) => {
+        const accepted = value.some(
+          (consent) =>
+            consent.kind === document.kind &&
+            consent.version === document.version &&
+            consent.content_hash === document.content_hash &&
+            consent.accepted,
+        );
+        const effectiveDate = new Date(document.effective_at);
+        const effectiveDateLabel = Number.isNaN(effectiveDate.getTime())
+          ? document.effective_at
+          : effectiveDate.toLocaleDateString();
+        return (
+          <View
+            key={`${document.kind}:${document.version}:${document.content_hash}`}
+            style={{
+              backgroundColor: theme.colors.surfaceRaised,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.card,
+              borderWidth: 1,
+              gap: 12,
+              padding: 16,
+            }}
+          >
+            <Text
+              accessibilityRole="header"
+              style={{
+                color: theme.colors.text,
+                fontSize: 18,
+                fontWeight: "700",
+              }}
+            >
+              {document.title}
+            </Text>
+            <Text style={{ color: theme.colors.muted, fontSize: 14 }}>
+              Version {document.version} · Effective {effectiveDateLabel}
+            </Text>
+            <Text
+              accessibilityRole="text"
+              style={{
+                color: theme.colors.text,
+                fontSize: 14,
+                lineHeight: 21,
+              }}
+            >
+              {portableTextToPlainText(document)}
+            </Text>
+            <Pressable
+              accessibilityLabel={`Accept ${document.title}, version ${document.version}`}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: accepted }}
+              onPress={() => {
+                const withoutDocument = value.filter(
+                  (consent) => consent.kind !== document.kind,
+                );
+                onChange(
+                  accepted
+                    ? withoutDocument
+                    : [
+                        ...withoutDocument,
+                        {
+                          accepted: true,
+                          content_hash: document.content_hash,
+                          kind: document.kind,
+                          version: document.version,
+                        },
+                      ],
+                );
+              }}
+              style={{
+                borderColor: accepted ? theme.colors.primary : theme.colors.border,
+                borderRadius: theme.radii.control,
+                borderWidth: 1,
+                minHeight: 48,
+                justifyContent: "center",
+                paddingHorizontal: 14,
+              }}
+            >
+              <Text style={{ color: theme.colors.text, fontWeight: "600" }}>
+                {accepted ? "Accepted" : "I accept this document"}
+              </Text>
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export function MobileLegalConsentSection({
+  documents,
+  error,
+  isLoading,
+  onChange,
+  onRetry,
+  value,
+}: {
+  documents: ActiveLegalDocumentSchema[];
+  error: string | null;
+  isLoading: boolean;
+  onChange: (nextValue: LegalConsentAcceptanceSchema[]) => void;
+  onRetry: () => void;
+  value: LegalConsentAcceptanceSchema[];
+}) {
+  if (error) {
+    return (
+      <View style={{ gap: 12 }}>
+        <MobileNotice message={error} tone="error" />
+        <MobileButton
+          label="Retry loading legal documents"
+          onPress={onRetry}
+          variant="secondary"
+        />
+      </View>
+    );
+  }
+  if (isLoading || documents.length === 0) {
+    return <MobileNotice message="Loading current legal documents…" />;
+  }
+  return (
+    <>
+      <MobileHeading
+        subtitle="Review the current legal documents and accept each one to continue."
+        title="Consent documents"
+      />
+      <MobileLegalConsent
+        documents={documents}
+        onChange={onChange}
+        value={value}
+      />
+    </>
   );
 }
 

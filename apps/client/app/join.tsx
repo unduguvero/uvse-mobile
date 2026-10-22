@@ -1,11 +1,15 @@
 import {
+  areLegalDocumentsAccepted,
   MobileButton,
   MobileField,
   MobileHeading,
+  MobileLegalConsentSection,
   MobileNotice,
   MobileScreen,
+  useActiveLegalDocuments,
   useMobileSession,
 } from "@undugu/mobile-runtime";
+import type { LegalConsentAcceptanceSchema } from "@undugu/mobile-runtime";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 
@@ -19,10 +23,19 @@ export default function MemberInvitationScreen() {
     state,
     verify,
   } = useMobileSession();
+  const {
+    documents: legalDocuments,
+    error: legalDocumentsError,
+    isLoading: legalDocumentsLoading,
+    retry: retryLegalDocuments,
+  } = useActiveLegalDocuments();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [legalConsents, setLegalConsents] = useState<
+    LegalConsentAcceptanceSchema[]
+  >([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   useEffect(() => {
@@ -47,6 +60,7 @@ export default function MemberInvitationScreen() {
         password,
         token: Array.isArray(params.token) ? params.token[0] ?? "" : params.token ?? "",
         username: username.trim(),
+        legal_consents: legalConsents,
       });
     } catch (requestError) {
       setLocalError(
@@ -119,6 +133,14 @@ export default function MemberInvitationScreen() {
         </>
       ) : token ? (
         <>
+          <MobileLegalConsentSection
+            documents={legalDocuments}
+            error={legalDocumentsError}
+            isLoading={legalDocumentsLoading}
+            onChange={setLegalConsents}
+            onRetry={retryLegalDocuments}
+            value={legalConsents}
+          />
           <MobileField
             autoComplete="email"
             editable={false}
@@ -141,7 +163,12 @@ export default function MemberInvitationScreen() {
             value={password}
           />
           <MobileButton
-            disabled={!email.trim() || !username.trim() || password.length < 10}
+            disabled={
+              !email.trim() ||
+              !username.trim() ||
+              password.length < 10 ||
+              !areLegalDocumentsAccepted(legalDocuments, legalConsents)
+            }
             label="Accept invitation"
             loading={isBusy}
             onPress={() => void accept()}

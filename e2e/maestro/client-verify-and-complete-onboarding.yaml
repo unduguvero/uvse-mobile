@@ -16,7 +16,17 @@ appId: com.nanelabs.undugu.member
 - inputText: ${CLIENT_LAST_NAME}
 - tapOn: "Phone number"
 - inputText: ${CLIENT_PHONE}
-- tapOn: "Save profile"
+- tapOn: "Save profile and continue"
+- extendedWaitUntil:
+    visible: "Identity documents"
+    timeout: 30000
+- assertVisible: "Choose avatar: optional"
+- tapOn: "Review details"
+- extendedWaitUntil:
+    visible: "Consent documents"
+    timeout: 30000
+- tapOn: ${LEGAL_PRIVACY_ACCEPT_ACCESSIBILITY_LABEL}
+- tapOn: ${LEGAL_TERMS_ACCEPT_ACCESSIBILITY_LABEL}
 - tapOn: "Complete onboarding"
 - extendedWaitUntil:
     visible: "Approval pending"

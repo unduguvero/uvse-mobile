@@ -29,6 +29,7 @@ describe("generated OpenAPI contracts", () => {
 
   it("type-checks request and response shapes used by mobile workflows", () => {
     const onboardingCompletionResponse: OpenApiOperations["/api/client/onboarding/complete"]["post"]["responses"]["ok"] = {
+      email: "ada@example.test",
       email_verified: true,
       membership_status: "pending",
       missing_fields: [],

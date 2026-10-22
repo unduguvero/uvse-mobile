@@ -39,6 +39,13 @@ jest.mock("expo-crypto", () => ({
   randomUUID: jest.fn(() => "1ccf0a6d-8ef6-4de3-90fb-703067c32e13"),
 }));
 
+jest.mock("expo-image-picker", () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({
+    assets: [],
+    canceled: true,
+  })),
+}));
+
 jest.mock("expo-router", () => ({
   router: {
     push: (target: AdminRoute | "./invite-member" | { pathname: AdminRoute }) => {
@@ -129,6 +136,43 @@ async function renderAdminApplication(
 function jsonResponse(payload: unknown, status = 200) {
   return Response.json(payload, { status });
 }
+
+const activeLegalDocuments = {
+  documents: [
+    {
+      body: [
+        {
+          _type: "block",
+          children: [{ _type: "span", marks: [], text: "Privacy terms." }],
+          markDefs: [],
+          style: "normal",
+        },
+      ],
+      content_hash: `sha256:${"a".repeat(64)}`,
+      effective_at: "2025-01-01T00:00:00Z",
+      id: "legalDocument-privacy-1",
+      kind: "privacy" as const,
+      title: "Privacy Policy",
+      version: "1.0.0",
+    },
+    {
+      body: [
+        {
+          _type: "block",
+          children: [{ _type: "span", marks: [], text: "Terms of use." }],
+          markDefs: [],
+          style: "normal",
+        },
+      ],
+      content_hash: `sha256:${"b".repeat(64)}`,
+      effective_at: "2025-01-01T00:00:00Z",
+      id: "legalDocument-terms-1",
+      kind: "terms" as const,
+      title: "Terms of Service",
+      version: "1.0.0",
+    },
+  ],
+};
 
 const cboWorkspace = {
   assignments: [
@@ -465,6 +509,9 @@ describe("Admin mobile application", () => {
     ) => {
       const url = String(input);
       requests.push(`${init?.method ?? "GET"} ${url}`);
+      if (url.endsWith("/api/legal/documents/active")) {
+        return jsonResponse(activeLegalDocuments);
+      }
       if (url.endsWith("/api/admin/onboarding/invitations/accept")) {
         return jsonResponse({
           message: "Check your email for a verification code.",
@@ -490,6 +537,8 @@ describe("Admin mobile application", () => {
       }
       if (url.endsWith("/api/admin/onboarding/status")) {
         return jsonResponse({
+          assets: [],
+          email: "branch-admin@example.test",
           email_verified: true,
           invited_role: "branch_admin",
           invited_scope_id: "branch-1",
@@ -567,6 +616,16 @@ describe("Admin mobile application", () => {
     const user = userEvent.setup();
     const app = await renderAdminApplication("/join");
     await app.findByText("Accept staff invitation");
+    await user.press(
+      await app.findByRole("checkbox", {
+        name: "Accept Privacy Policy, version 1.0.0",
+      }),
+    );
+    await user.press(
+      app.getByRole("checkbox", {
+        name: "Accept Terms of Service, version 1.0.0",
+      }),
+    );
     await user.type(app.getByLabelText("Invited work email"), "branch-admin@example.test");
     await user.type(app.getByLabelText("Username"), "branch_admin");
     await user.type(app.getByLabelText("Create password"), "staff-test-password");
@@ -574,25 +633,50 @@ describe("Admin mobile application", () => {
     await app.findByText("Verify your email");
     await user.type(app.getByLabelText("Email verification code"), "123456");
     await user.press(app.getByRole("button", { name: "Verify and continue" }));
-    await app.findByText("Complete staff onboarding");
+    await app.findByText("Complete staff profile");
     await user.type(app.getByLabelText("First name"), "Amina");
     await user.type(app.getByLabelText("Last name"), "Admin");
     await user.type(app.getByLabelText("Phone number"), "+254712345678");
-    await user.press(app.getByRole("button", { name: "Save profile" }));
+    await user.press(
+      app.getByRole("button", { name: "Save profile and continue" }),
+    );
+    await app.findByText("Identity documents");
+    expect(
+      app.getByRole("button", { name: "Choose avatar: optional" }),
+    ).toBeTruthy();
+    await user.press(app.getByRole("button", { name: "Back to profile" }));
+    await app.findByText("Complete staff profile");
+    await user.press(
+      app.getByRole("button", { name: "Save profile and continue" }),
+    );
+    await app.findByText("Identity documents");
     await waitFor(() =>
       expect(requests).toContainEqual(
         expect.stringContaining("PATCH https://api.example.test/api/admin/onboarding/profile"),
       ),
     );
+    await user.press(
+      await app.findByRole("button", { name: "Review details" }),
+    );
+    await user.press(
+      await app.findByRole("checkbox", {
+        name: "Accept Privacy Policy, version 1.0.0",
+      }),
+    );
+    await user.press(
+      app.getByRole("checkbox", {
+        name: "Accept Terms of Service, version 1.0.0",
+      }),
+    );
     await waitFor(() =>
       expect(
         app.getByRole("button", {
-          name: "Complete onboarding and continue",
+          name: "Complete onboarding and open workspace",
         }),
       ).toBeEnabled(),
     );
     await user.press(
-      app.getByRole("button", { name: "Complete onboarding and continue" }),
+      app.getByRole("button", { name: "Complete onboarding and open workspace" }),
     );
     await app.findByText("Admin workspaces");
 
@@ -627,6 +711,9 @@ describe("Admin mobile application", () => {
           state: "registration_required",
         });
       }
+      if (url.endsWith("/api/legal/documents/active")) {
+        return jsonResponse(activeLegalDocuments);
+      }
       if (url.endsWith("/api/admin/onboarding/invitations/accept-code")) {
         return jsonResponse({
           message: "Registration started. Check your email.",
@@ -655,6 +742,8 @@ describe("Admin mobile application", () => {
           request.includes("PATCH https://api.example.test/api/admin/onboarding/profile"),
         );
         return jsonResponse({
+          assets: [],
+          email: "branch-admin@example.test",
           email_verified: true,
           invited_role: "branch_admin",
           invited_scope_id: "branch-1",
@@ -725,24 +814,49 @@ describe("Admin mobile application", () => {
     await user.type(app.getByLabelText("Invitation code"), "ABCD2345EFGH");
     await user.press(app.getByRole("button", { name: "Verify code" }));
     await app.findByText("Create your staff account");
+    await user.press(
+      await app.findByRole("checkbox", {
+        name: "Accept Privacy Policy, version 1.0.0",
+      }),
+    );
+    await user.press(
+      app.getByRole("checkbox", {
+        name: "Accept Terms of Service, version 1.0.0",
+      }),
+    );
     await user.type(app.getByLabelText("Username"), "branch_admin");
     await user.type(app.getByLabelText("Create password"), "staff-test-password");
     await user.press(app.getByRole("button", { name: "Accept invitation" }));
     await app.findByText("Verify your email");
     await user.type(app.getByLabelText("Email verification code"), "123456");
     await user.press(app.getByRole("button", { name: "Verify and continue" }));
-    await app.findByText("Complete staff onboarding");
+    await app.findByText("Complete staff profile");
     await user.type(app.getByLabelText("First name"), "Amina");
     await user.type(app.getByLabelText("Last name"), "Admin");
     await user.type(app.getByLabelText("Phone number"), "+254712345678");
-    await user.press(app.getByRole("button", { name: "Save profile" }));
+    await user.press(
+      app.getByRole("button", { name: "Save profile and continue" }),
+    );
+    await user.press(
+      await app.findByRole("button", { name: "Review details" }),
+    );
+    await user.press(
+      await app.findByRole("checkbox", {
+        name: "Accept Privacy Policy, version 1.0.0",
+      }),
+    );
+    await user.press(
+      app.getByRole("checkbox", {
+        name: "Accept Terms of Service, version 1.0.0",
+      }),
+    );
     await waitFor(() =>
       expect(
-        app.getByRole("button", { name: "Complete onboarding and continue" }),
+        app.getByRole("button", { name: "Complete onboarding and open workspace" }),
       ).toBeEnabled(),
     );
     await user.press(
-      app.getByRole("button", { name: "Complete onboarding and continue" }),
+      app.getByRole("button", { name: "Complete onboarding and open workspace" }),
     );
     await app.findByText("Admin workspaces");
 

@@ -17,6 +17,7 @@ describe("mobile app audience routing", () => {
     const onboarding: MobileSessionState = {
       kind: "onboarding",
       status: {
+        email: "member@example.test",
         email_verified: true,
         membership_status: "pending",
         missing_fields: ["first_name"],
@@ -34,6 +35,7 @@ describe("mobile app audience routing", () => {
     const onboarding: MobileSessionState = {
       kind: "staff_onboarding",
       status: {
+        email: "staff@example.test",
         email_verified: true,
         invited_role: "branch_admin",
         invited_scope_id: "branch-1",

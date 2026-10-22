@@ -23,6 +23,22 @@ export type ActionChallengeVerifySchema = {
   pin?: string | null;
 };
 
+export type ActiveLegalDocumentSchema = {
+  body: Array<{
+  [key: string]: unknown;
+}>;
+  content_hash: string;
+  effective_at: string;
+  id: string;
+  kind: "privacy" | "terms";
+  title: string;
+  version: string;
+};
+
+export type ActiveLegalDocumentsSchema = {
+  documents: Array<ActiveLegalDocumentSchema>;
+};
+
 export type AdminMobileMembershipCandidatePageSchema = {
   count: number;
   page: number;
@@ -398,6 +414,8 @@ export type ClientMembershipSchema = {
 };
 
 export type ClientOnboardingStatusSchema = {
+  assets?: Array<OnboardingAssetStatusSchema>;
+  email: string;
   email_verified: boolean;
   membership_status: "pending" | "active" | "suspended" | "ended";
   missing_fields: Array<string>;
@@ -596,6 +614,10 @@ export type EscalationRuleCreateSchema = {
   max_escalation_level?: number;
   name: string;
   priority: string;
+};
+
+export type FinalConsentSubmissionSchema = {
+  legal_consents: Array<LegalConsentAcceptanceSchema>;
 };
 
 export type FinanceAdminBulkJobSchema = {
@@ -851,6 +873,13 @@ export type LeadershipInfoSchema = {
   organization_name: string;
   organization_type: string;
   role_name: string;
+};
+
+export type LegalConsentAcceptanceSchema = {
+  accepted: boolean;
+  content_hash: string;
+  kind: "privacy" | "terms";
+  version: string;
 };
 
 export type LoanApplicationCreateSchema = {
@@ -1457,6 +1486,16 @@ export type NotificationPreferenceUpdateSchema = {
   preferences: Array<NotificationPreferenceSchema>;
 };
 
+export type OnboardingAssetStatusSchema = {
+  kind: "avatar" | "national_id_front" | "national_id_back" | "passport";
+  status: "processing" | "ready" | "failed";
+};
+
+export type OnboardingAssetUploadSchema = {
+  kind: "avatar" | "national_id_front" | "national_id_back" | "passport";
+  status: "ready";
+};
+
 export type OnboardingInvitationCodeRedemptionSchema = {
   message: string;
   state: "registration_required" | "verification_required";
@@ -1466,6 +1505,7 @@ export type OnboardingInvitationCodeRedemptionSchema = {
 export type OnboardingInvitationCodeRegistrationSchema = {
   code: string;
   email: string;
+  legal_consents?: Array<LegalConsentAcceptanceSchema>;
   password: string;
   username: string;
 };
@@ -1485,6 +1525,7 @@ export type OnboardingInvitationCreateSchema = {
 
 export type OnboardingInvitationRegistrationSchema = {
   email: string;
+  legal_consents?: Array<LegalConsentAcceptanceSchema>;
   password: string;
   token: string;
   username: string;
@@ -1661,6 +1702,7 @@ export type ProfileSchema = {
   phone_verified?: boolean;
   profile_status?: string;
   referred_by?: string | null;
+  sanity_profile_id?: string | null;
   updated_at: string;
   updated_by?: string | null;
 };
@@ -1679,6 +1721,7 @@ export type ProfileUpdateSchema = {
   phone?: string | null;
   phone_verified?: boolean | null;
   profile_status?: string | null;
+  sanity_profile_id?: string | null;
 };
 
 export type RecentUserSchema = {
@@ -1946,6 +1989,8 @@ export type SetPinSchema = {
 };
 
 export type StaffOnboardingStatusSchema = {
+  assets?: Array<OnboardingAssetStatusSchema>;
+  email: string;
   email_verified: boolean;
   invited_role: "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
   invited_scope_id: string;
@@ -2166,6 +2211,7 @@ export type UpdatePasswordSchema = {
 
 export type UserCreateSchema = {
   email: string;
+  legal_consents?: Array<LegalConsentAcceptanceSchema>;
   password: string;
   username: string;
 };
@@ -2463,19 +2509,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/admin/onboarding/assets": {
+    post: {
+  operationId: "users_api_upload_admin_onboarding_asset";
+  requestBody: {
+  file: Blob | File;
+  kind: string;
+};
+  responses: {
+    ok: OnboardingAssetUploadSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
   "/api/admin/onboarding/complete": {
     post: {
   operationId: "users_api_complete_admin_staff_onboarding";
-  requestBody: never;
+  requestBody: FinalConsentSubmissionSchema;
   responses: {
     ok: TokenSchema;
     accepted: unknown;
     nonAuthoritative: unknown;
     badRequest: OnboardingLifecycleErrorSchema;
-    forbidden: unknown;
+    forbidden: ErrorOut;
     notFound: unknown;
     tooManyRequests: unknown;
-    serviceUnavailable: unknown;
+    serviceUnavailable: OnboardingLifecycleErrorSchema;
   };
 };
   };
@@ -2799,10 +2864,29 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/client/onboarding/assets": {
+    post: {
+  operationId: "users_api_upload_client_onboarding_asset";
+  requestBody: {
+  file: Blob | File;
+  kind: string;
+};
+  responses: {
+    ok: OnboardingAssetUploadSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: ErrorOut;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: ErrorOut;
+  };
+};
+  };
   "/api/client/onboarding/complete": {
     post: {
   operationId: "users_api_complete_client_onboarding";
-  requestBody: never;
+  requestBody: FinalConsentSubmissionSchema;
   responses: {
     ok: ClientOnboardingStatusSchema;
     accepted: unknown;
@@ -2811,7 +2895,7 @@ export interface OpenApiOperations {
     forbidden: ErrorOut;
     notFound: unknown;
     tooManyRequests: unknown;
-    serviceUnavailable: unknown;
+    serviceUnavailable: OnboardingLifecycleErrorSchema;
   };
 };
   };
@@ -4802,6 +4886,22 @@ export interface OpenApiOperations {
     notFound: unknown;
     tooManyRequests: unknown;
     serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/legal/documents/active": {
+    get: {
+  operationId: "api_api_active_legal_documents";
+  requestBody: never;
+  responses: {
+    ok: ActiveLegalDocumentsSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: unknown;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: ErrorOut;
   };
 };
   };
@@ -7732,6 +7832,7 @@ export const openApiPaths = [
   "/api/admin/auth/verify-login-2fa",
   "/api/admin/memberships/cbos/{cbo_id}/approve",
   "/api/admin/memberships/cbos/{cbo_id}/eligible-candidates",
+  "/api/admin/onboarding/assets",
   "/api/admin/onboarding/complete",
   "/api/admin/onboarding/invitations/accept",
   "/api/admin/onboarding/invitations/accept-code",
@@ -7753,6 +7854,7 @@ export const openApiPaths = [
   "/api/client/auth/verify-device",
   "/api/client/auth/verify-login-2fa",
   "/api/client/member/me",
+  "/api/client/onboarding/assets",
   "/api/client/onboarding/complete",
   "/api/client/onboarding/logout",
   "/api/client/onboarding/profile",
@@ -7861,6 +7963,7 @@ export const openApiPaths = [
   "/api/helpdesk/tickets/{ticket_id}/feedback",
   "/api/helpdesk/tickets/{ticket_id}/feedback-form",
   "/api/helpdesk/tickets/{ticket_id}/reply",
+  "/api/legal/documents/active",
   "/api/operations/{idempotency_key}",
   "/api/org/branches/{branch_id}",
   "/api/org/branches/{branch_id}/cbos",
@@ -8031,6 +8134,7 @@ export const openApiOperationIds = [
   "users_api_admin_verify_login_2fa",
   "organization_api_mobile_admin_approve_admin_mobile_cbo_membership",
   "organization_api_mobile_admin_list_admin_mobile_membership_candidates",
+  "users_api_upload_admin_onboarding_asset",
   "users_api_complete_admin_staff_onboarding",
   "users_api_accept_admin_onboarding_invitation",
   "users_api_accept_staff_onboarding_invitation_code",
@@ -8052,6 +8156,7 @@ export const openApiOperationIds = [
   "users_api_client_verify_device",
   "users_api_client_verify_login_2fa",
   "users_mobile_api_get_client_member_self",
+  "users_api_upload_client_onboarding_asset",
   "users_api_complete_client_onboarding",
   "users_api_logout_client_onboarding_session",
   "users_api_update_client_onboarding_profile",
@@ -8179,6 +8284,7 @@ export const openApiOperationIds = [
   "helpdesk_api_user_submit_customer_feedback",
   "helpdesk_api_user_get_satisfaction_survey",
   "helpdesk_api_user_reply_to_ticket",
+  "api_api_active_legal_documents",
   "core_api_get_operation_status",
   "organization_api_branches_get_branch_details",
   "organization_api_branches_update_branch_details",
