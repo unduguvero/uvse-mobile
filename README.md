@@ -65,6 +65,16 @@ documents before release.
 
 ## Development
 
+Generate the app-local, ignored `.env.local` files from the shared local
+credential sources before starting Expo:
+
+```bash
+python3 assets/credentials/generate_env.py
+```
+
+Run that command from the workspace root; its source and permissions policy is
+documented in `../assets/credentials/README.md`.
+
 ```bash
 pnpm --filter @undugu/client-mobile dev
 pnpm --filter @undugu/admin-mobile dev
