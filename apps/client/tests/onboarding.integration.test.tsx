@@ -9,6 +9,8 @@ import * as SecureStore from "expo-secure-store";
 import {
   getClientEntryRoute,
   MobileBiometricReentry,
+  MobileAccountDeletion,
+  MobileAccountDeletionCancellation,
   MobileLoading,
   MobileNumberMatchingApproval,
   MobilePasswordRecovery,
@@ -229,6 +231,205 @@ describe("Client onboarding application", () => {
     jest.restoreAllMocks();
   });
 
+  it("requires step-up and confirmation before scheduling account deletion", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{
+      body: unknown;
+      headers: Headers;
+      method: string;
+      url: string;
+    }> = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      requests.push({
+        body,
+        headers: new Headers(init?.headers),
+        method,
+        url,
+      });
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: false,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { first_name: "Miriam", last_name: "Member", phone: "" },
+          profile_id: "profile-1",
+        });
+      }
+      if (url.endsWith("/api/v1/users/me/deletion/")) {
+        return jsonResponse(
+          {
+            code: "ACCOUNT_DELETION_NOT_FOUND",
+            error: "No account-deletion request exists.",
+          },
+          404,
+        );
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/step-up/verify",
+        )
+      ) {
+        return jsonResponse({
+          expires_in_seconds: 300,
+          step_up_token: "step-up-token",
+        });
+      }
+      if (url.endsWith("/api/v1/users/me/") && method === "DELETE") {
+        return jsonResponse(
+          {
+            cancellation_email_sent: true,
+            last_error_code: "",
+            request_id: "deletion-1",
+            requested_at: "2026-10-23T12:00:00Z",
+            scheduled_for: "2026-11-22T12:00:00Z",
+            status: "pending",
+          },
+          202,
+        );
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    function AccountApplication() {
+      const { state } = useMobileSession();
+      return state.kind === "client" ? (
+        <MobileAccountDeletion />
+      ) : (
+        <Text>{state.kind}</Text>
+      );
+    }
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <AccountApplication />
+      </MobileSessionProvider>,
+    );
+
+    await user.type(app.getByLabelText("Account password"), "account-password");
+    await user.type(app.getByLabelText("Authenticator code"), "123456");
+    await user.type(app.getByLabelText("Confirmation"), "DELETE");
+    await user.press(
+      app.getByRole("button", { name: "Schedule account deletion" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        app.getByText(/scheduled for deletion on/),
+      ).toBeTruthy();
+    });
+    const verification = requests.find((request) =>
+      request.url.endsWith("/api/client/onboarding/security/step-up/verify"),
+    );
+    const deletionRequest = requests.find(
+      (request) =>
+        request.method === "DELETE" &&
+        request.url.endsWith("/api/v1/users/me/"),
+    );
+    expect(verification?.body).toEqual({
+      password: "account-password",
+      scope: "account.delete",
+      totp_code: "123456",
+    });
+    expect(deletionRequest?.body).toEqual({ confirmation: "DELETE" });
+    expect(deletionRequest?.headers.get("X-Step-Up-Token")).toBe(
+      "step-up-token",
+    );
+    expect(deletionRequest?.headers.get("Idempotency-Key")).toBe(
+      "1ccf0a6d-8ef6-4de3-90fb-703067c32e13",
+    );
+  });
+
+  it("posts a cancellation-link fragment token in the request body", async () => {
+    const token = "a".repeat(64);
+    const requests: Array<{ body: unknown; url: string }> = [];
+    let cancellationAttempts = 0;
+    jest
+      .spyOn(Linking, "getInitialURL")
+      .mockResolvedValue(
+        `undugu-client:///account-deletion/cancel#token=${token}`,
+      );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      requests.push({
+        body:
+          typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+        url,
+      });
+      if (url.endsWith("/api/v1/users/me/deletion/cancel/")) {
+        cancellationAttempts += 1;
+        if (cancellationAttempts === 1) {
+          return jsonResponse({ detail: "Temporary cancellation failure." }, 503);
+        }
+        return jsonResponse({ cancelled: true });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobileAccountDeletionCancellation />
+      </MobileSessionProvider>,
+    );
+
+    await waitFor(() => {
+      expect(Linking.getInitialURL).toHaveBeenCalled();
+      expect(requests).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(app.getByRole("button", { name: "Retry cancellation" })).toBeTruthy();
+    });
+    await userEvent.setup().press(
+      app.getByRole("button", { name: "Retry cancellation" }),
+    );
+    await waitFor(() => {
+      expect(
+        app.getByText("Your deletion request was cancelled. You may sign in again."),
+      ).toBeTruthy();
+    });
+    expect(requests).toEqual([
+      {
+        body: { token },
+        url: "https://api.example.test/api/v1/users/me/deletion/cancel/",
+      },
+      {
+        body: { token },
+        url: "https://api.example.test/api/v1/users/me/deletion/cancel/",
+      },
+    ]);
+    expect(requests.every((request) => !request.url.includes(token))).toBe(true);
+  });
+
   it("registers this device for trusted push approvals", async () => {
     const user = userEvent.setup();
     const requests: Array<{ body: unknown; url: string }> = [];
@@ -428,7 +629,7 @@ describe("Client onboarding application", () => {
     ]);
   });
 
-  it("recovers an invitation after restart and completes the pending-membership journey", async () => {
+  it("recovers an invitation, skips optional KYC, and enters the invited workspace after security setup", async () => {
     const user = userEvent.setup();
     let invitationAttempts = 0;
     let profileComplete = false;
@@ -494,10 +695,10 @@ describe("Client onboarding application", () => {
           assets: [],
           email: "member@example.test",
           email_verified: true,
-          membership_status: "pending",
+          membership_status: onboardingCompleted ? "active" : "pending",
           missing_fields: profileComplete ? [] : ["first_name", "last_name", "phone"],
           onboarding_state: onboardingCompleted
-            ? "pending_membership"
+            ? "active"
             : "profile_incomplete",
           profile: { ...profile },
           profile_complete: profileComplete,
@@ -511,68 +712,76 @@ describe("Client onboarding application", () => {
       if (url.endsWith("/api/client/onboarding/complete")) {
         onboardingCompleted = true;
         return jsonResponse({
-          assets: [],
-          email: "member@example.test",
-          email_verified: true,
-          membership_status: "pending",
-          missing_fields: [],
-          onboarding_state: "pending_membership",
-          profile: { ...profile },
-          profile_complete: true,
+          access: "client-access",
+          audience: "client",
+          refresh: "client-refresh",
+          user: { id: "member-user" },
         });
       }
-      if (url.endsWith("/api/client/onboarding/security-pending/status")) {
+      if (url.endsWith("/api/client/onboarding/security/status")) {
         return jsonResponse(securityStatus);
       }
-      if (url.endsWith("/api/client/onboarding/security-pending/setup-mfa")) {
+      if (url.endsWith("/api/client/onboarding/security/setup-mfa")) {
         const payload = JSON.parse(String(init?.body)) as {
           verification_code?: string;
         };
         if (payload.verification_code) {
           securityStatus.registered_factors = [
             {
-              factor_id: "preapproval-factor",
+              factor_id: "member-factor",
               factor_type: "totp",
               is_primary_default: false,
               is_verified: true,
             },
           ];
           return jsonResponse({
-            factor_id: "preapproval-factor",
+            factor_id: "member-factor",
             factor_type: "totp",
             is_verified: true,
           });
         }
         return jsonResponse({
-          factor_id: "preapproval-factor",
+          factor_id: "member-factor",
           factor_type: "totp",
           otpauth_uri: "otpauth://totp/Undugu%20Vero:member",
           secret: "TEST-SECRET",
         });
       }
-      if (url.endsWith("/api/client/onboarding/security-pending/preferences")) {
+      if (url.endsWith("/api/client/onboarding/security/preferences")) {
         securityStatus.registered_factors[0]!.is_primary_default = true;
         return jsonResponse({
-          default_factor_id: "preapproval-factor",
+          default_factor_id: "member-factor",
           default_factor_type: "totp",
           local_biometrics_enabled: false,
         });
       }
-      if (url.endsWith("/api/client/onboarding/security-pending/wallet-pin")) {
+      if (url.endsWith("/api/client/onboarding/security/wallet-pin")) {
         securityStatus.is_wallet_pin_setup = true;
         return jsonResponse({ saved: true });
       }
       if (
         url.endsWith(
-          "/api/client/onboarding/security-pending/generate-recovery-codes",
+          "/api/client/onboarding/security/generate-recovery-codes",
         )
       ) {
         securityStatus.recovery_codes_remaining = 8;
         return jsonResponse({ codes: recoveryCodes, remaining: 8 });
       }
-      if (url.endsWith("/api/client/onboarding/security-pending/complete")) {
+      if (url.endsWith("/api/client/onboarding/security/complete")) {
         securityStatus.is_mfa_setup_complete = true;
         return jsonResponse({ is_mfa_setup_complete: true });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            group: { id: "group-1", name: "Community Group" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { ...profile },
+          profile_id: "member-profile",
+        });
       }
       return jsonResponse({ detail: "Unexpected test request." }, 404);
     }) as typeof fetch;
@@ -691,12 +900,16 @@ describe("Client onboarding application", () => {
     await user.press(
       resumedLaunch.getByRole("button", { name: "Complete security setup" }),
     );
-    await waitFor(() =>
-      expect(resumedLaunch.getByText("Approval pending")).toBeTruthy(),
-    );
+    await resumedLaunch.findByText("Member home");
     expect(
-      resumedLaunch.getByText(/Membership status: pending/),
+      resumedLaunch.getByText("Member of Community Group, within Community."),
     ).toBeTruthy();
+    expect(
+      await SecureStore.getItemAsync("undugu.auth.tokens.client"),
+    ).toContain("client-access");
+    expect(
+      await SecureStore.getItemAsync("undugu.auth.tokens.onboarding"),
+    ).toBeNull();
     expect(invitationAttempts).toBe(2);
   }, 30_000);
 

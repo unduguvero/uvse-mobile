@@ -1,5 +1,7 @@
 import { ApiError } from "@undugu/api";
 import type {
+  AccountDeletionCancellationResultSchema,
+  AccountDeletionStatusSchema,
   ActiveLegalDocumentsSchema,
   AdminMobileMembershipCandidatePageSchema,
   AdminWorkspaceContextSchema,
@@ -126,6 +128,14 @@ interface MobileSessionContextValue {
   ) => Promise<void>;
   error: string | null;
   getActiveLegalDocuments: () => Promise<ActiveLegalDocumentsSchema>;
+  getAccountDeletionStatus: () => Promise<AccountDeletionStatusSchema | null>;
+  requestAccountDeletion: (
+    stepUpToken: string,
+    idempotencyKey: string,
+  ) => Promise<AccountDeletionStatusSchema>;
+  cancelAccountDeletion: (
+    token: string,
+  ) => Promise<AccountDeletionCancellationResultSchema>;
   completeSecurityOnboarding: () => Promise<void>;
   requestPasswordReset: (
     payload: ForgotPasswordSchema,
@@ -727,24 +737,17 @@ export function MobileSessionProvider({
         setError(null);
         setIsBusy(true);
         try {
-          const status = await services.onboardingApi.completeMemberOnboarding(
+          const result = await services.onboardingApi.completeMemberOnboarding(
             legalConsents,
             idempotencyKey,
           );
-          if (status.onboarding_state === "pending_membership") {
-            const securityStatus =
-              await services.memberPreapprovalSecurityApi
-                .getMemberPreapprovalSecuritySetupStatus();
-            if (!securityStatus.is_mfa_setup_complete) {
-              setState({
-                kind: "security_setup",
-                source: "member_onboarding",
-                status: securityStatus,
-              });
-              return;
-            }
+          if (result.kind !== "authenticated") {
+            throw new Error("Member onboarding did not return a Client session.");
           }
-          setState({ kind: "onboarding", status });
+          await services.onboardingTokenManager.clear();
+          await services.clearPendingOnboardingToken();
+          await services.appTokenManager.setTokens(result.tokens);
+          await refresh(true);
         } catch (requestError) {
           setError(errorMessage(requestError));
           throw requestError;
@@ -754,6 +757,28 @@ export function MobileSessionProvider({
       },
       error,
       getActiveLegalDocuments: loadActiveLegalDocuments,
+      getAccountDeletionStatus() {
+        return services.securityApi.getAccountDeletionStatus();
+      },
+      requestAccountDeletion(stepUpToken, idempotencyKey) {
+        return runSecurityRequest(
+          () =>
+            services.securityApi.requestAccountDeletion(
+              stepUpToken,
+              idempotencyKey,
+            ),
+          false,
+        );
+      },
+      async cancelAccountDeletion(token) {
+        setError(null);
+        try {
+          return await services.anonymousApi.cancelAccountDeletion(token);
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        }
+      },
       async completeSecurityOnboarding() {
         const preapproval =
           state.kind === "security_setup" &&

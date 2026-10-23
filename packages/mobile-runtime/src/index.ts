@@ -7,4 +7,5 @@ export * from "./security-reentry";
 export * from "./password-recovery";
 export * from "./wallet-pin-management";
 export * from "./push-approval";
+export * from "./account-deletion";
 export * from "./ui";

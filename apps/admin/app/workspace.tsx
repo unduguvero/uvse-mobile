@@ -127,6 +127,11 @@ export default function AdminWorkspaceScreen() {
         variant="secondary"
       />
       <MobileButton
+        label="Personal account settings"
+        onPress={() => router.push("./account")}
+        variant="secondary"
+      />
+      <MobileButton
         label="Refresh assignments"
         loading={isBusy}
         onPress={() => void refresh()}

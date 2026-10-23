@@ -1,5 +1,7 @@
 import type { TokenPair } from "@undugu/auth";
 import type {
+  AccountDeletionCancellationResultSchema,
+  AccountDeletionStatusSchema,
   ActionChallengeCreateSchema,
   ActionChallengeSchema,
   ActionChallengeVerifySchema,
@@ -817,12 +819,13 @@ export function createUnduguApi(client: UnduguApiClient) {
     async completeMemberOnboarding(
       legalConsents: LegalConsentAcceptanceSchema[],
       idempotencyKey: string,
-    ) {
-      return client.post<ClientOnboardingStatusSchema>(
+    ): Promise<AuthFlowResult> {
+      const tokenPayload = await client.post<TokenSchema>(
         "/api/client/onboarding/complete",
         { legal_consents: legalConsents },
         { headers: { "Idempotency-Key": idempotencyKey } },
       );
+      return authSuccessFromPayload(tokenPayload);
     },
 
     async uploadMemberOnboardingAsset(
@@ -852,6 +855,44 @@ export function createUnduguApi(client: UnduguApiClient) {
 
     async getClientMemberSelf() {
       return client.get<ClientMemberSelfSchema>("/api/client/member/me");
+    },
+
+    async getAccountDeletionStatus(): Promise<AccountDeletionStatusSchema | null> {
+      try {
+        return await client.get<AccountDeletionStatusSchema>(
+          "/api/v1/users/me/deletion/",
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          return null;
+        }
+        throw error;
+      }
+    },
+
+    async requestAccountDeletion(
+      stepUpToken: string,
+      idempotencyKey: string,
+    ) {
+      return client.delete<AccountDeletionStatusSchema>(
+        "/api/v1/users/me/",
+        {
+          body: { confirmation: "DELETE" },
+          headers: {
+            "Idempotency-Key": idempotencyKey,
+            "X-Step-Up-Token": stepUpToken,
+          },
+        },
+      );
+    },
+
+    async cancelAccountDeletion(
+      token: string,
+    ): Promise<AccountDeletionCancellationResultSchema> {
+      return client.post<AccountDeletionCancellationResultSchema>(
+        "/api/v1/users/me/deletion/cancel/",
+        { token },
+      );
     },
 
     async getAdminWorkspaceContext() {

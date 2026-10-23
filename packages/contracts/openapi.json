@@ -1,6 +1,114 @@
 {
   "components": {
     "schemas": {
+      "AccountDeletionCancellationResultSchema": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled"
+        ],
+        "title": "AccountDeletionCancellationResultSchema",
+        "type": "object"
+      },
+      "AccountDeletionCancellationSchema": {
+        "properties": {
+          "token": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "AccountDeletionCancellationSchema",
+        "type": "object"
+      },
+      "AccountDeletionConfirmationSchema": {
+        "properties": {
+          "confirmation": {
+            "const": "DELETE",
+            "title": "Confirmation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation"
+        ],
+        "title": "AccountDeletionConfirmationSchema",
+        "type": "object"
+      },
+      "AccountDeletionErrorSchema": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "error"
+        ],
+        "title": "AccountDeletionErrorSchema",
+        "type": "object"
+      },
+      "AccountDeletionStatusSchema": {
+        "properties": {
+          "cancellation_email_sent": {
+            "title": "Cancellation Email Sent",
+            "type": "boolean"
+          },
+          "last_error_code": {
+            "title": "Last Error Code",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "format": "date-time",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "processing",
+              "held",
+              "cancelled",
+              "completed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "last_error_code",
+          "requested_at",
+          "scheduled_for",
+          "cancellation_email_sent"
+        ],
+        "title": "AccountDeletionStatusSchema",
+        "type": "object"
+      },
       "AccountRecoverySchema": {
         "properties": {
           "confirm_password": {
@@ -2232,7 +2340,8 @@
           "onboarding_state": {
             "enum": [
               "profile_incomplete",
-              "pending_membership"
+              "pending_membership",
+              "active"
             ],
             "title": "Onboarding State",
             "type": "string"
@@ -18342,7 +18451,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClientOnboardingStatusSchema"
+                  "$ref": "#/components/schemas/TokenSchema"
                 }
               }
             },
@@ -18357,6 +18466,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -34941,6 +35060,162 @@
         "summary": "Update User Location By Admin",
         "tags": [
           "1.2 Users: Profiles"
+        ]
+      }
+    },
+    "/api/v1/users/me/": {
+      "delete": {
+        "operationId": "users_account_deletion_api_request_account_deletion",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletionConfirmationSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionStatusSchema"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionErrorSchema"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionErrorSchema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionErrorSchema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionErrorSchema"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Request Account Deletion",
+        "tags": [
+          "1.5 Account Deletion"
+        ]
+      }
+    },
+    "/api/v1/users/me/deletion/": {
+      "get": {
+        "operationId": "users_account_deletion_api_get_account_deletion_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionStatusSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionErrorSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Get Account Deletion Status",
+        "tags": [
+          "1.5 Account Deletion"
+        ]
+      }
+    },
+    "/api/v1/users/me/deletion/cancel/": {
+      "post": {
+        "operationId": "users_account_deletion_api_cancel_account_deletion",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletionCancellationSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionCancellationResultSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionErrorSchema"
+                }
+              }
+            },
+            "description": "Bad Request"
+          }
+        },
+        "summary": "Cancel Account Deletion",
+        "tags": [
+          "1.5 Account Deletion"
         ]
       }
     },

@@ -29,6 +29,8 @@ export default function ClientRootLayout() {
         <Stack.Screen name="security-setup" />
         <Stack.Screen name="security-reentry" />
         <Stack.Screen name="member" />
+        <Stack.Screen name="account" />
+        <Stack.Screen name="account-deletion/cancel" />
         <Stack.Screen name="wallet-pin" />
         <Stack.Screen name="push-approval" />
       </Stack>

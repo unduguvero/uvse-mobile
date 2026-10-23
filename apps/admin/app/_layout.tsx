@@ -29,6 +29,8 @@ export default function AdminRootLayout() {
         <Stack.Screen name="security-setup" />
         <Stack.Screen name="security-reentry" />
         <Stack.Screen name="workspace" />
+        <Stack.Screen name="account" />
+        <Stack.Screen name="account-deletion/cancel" />
         <Stack.Screen name="wallet-pin" />
         <Stack.Screen name="push-approval" />
         <Stack.Screen name="approvals" />

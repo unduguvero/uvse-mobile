@@ -43,14 +43,10 @@ describe("undugu domain api", () => {
             );
           }
           return Response.json({
-            assets: [],
-            email: "member@example.test",
-            email_verified: true,
-            membership_status: "pending",
-            missing_fields: [],
-            onboarding_state: "pending_membership",
-            profile: {},
-            profile_complete: true,
+            access: "client-access",
+            audience: "client",
+            refresh: "client-refresh",
+            user: { id: "member-user" },
           });
         },
       }),
@@ -471,12 +467,10 @@ describe("undugu domain api", () => {
         });
         if (url.endsWith("/api/client/onboarding/complete")) {
           return Response.json({
-            email_verified: true,
-            membership_status: "pending",
-            missing_fields: [],
-            onboarding_state: "pending_membership",
-            profile: { first_name: "Miriam", last_name: "Member", phone: "+254712345678" },
-            profile_complete: true,
+            access: "client-access",
+            audience: "client",
+            refresh: "client-refresh",
+            user: { id: "member-user" },
           });
         }
         if (url.endsWith("/api/client/member/me")) {
@@ -546,8 +540,11 @@ describe("undugu domain api", () => {
       ],
       "onboarding-completion-key",
     )).resolves.toMatchObject({
-      onboarding_state: "pending_membership",
-      profile_complete: true,
+      kind: "authenticated",
+      tokens: {
+        accessToken: "client-access",
+        refreshToken: "client-refresh",
+      },
     });
     await expect(api.getClientMemberSelf()).resolves.toMatchObject({
       membership: { status: "active" },
@@ -1112,6 +1109,74 @@ describe("undugu domain api", () => {
       },
     ]);
     expect(requests[4]?.headers.get("X-Step-Up-Token")).toBe("step-up-secret");
+  });
+
+  it("uses step-up and idempotency headers for account deletion and posts cancellation tokens", async () => {
+    const requests: Array<{
+      body?: unknown;
+      headers: Headers;
+      method: string;
+      url: string;
+    }> = [];
+    const api = createUnduguApi(
+      createApiClient({
+        baseUrl: "https://api.example.com",
+        fetchImpl: async (input, init) => {
+          requests.push({
+            body:
+              typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+            headers: new Headers(init?.headers),
+            method: init?.method ?? "GET",
+            url: String(input),
+          });
+          if (init?.method === "GET") {
+            return Response.json(
+              {
+                code: "ACCOUNT_DELETION_NOT_FOUND",
+                error: "No account-deletion request exists.",
+              },
+              { status: 404 },
+            );
+          }
+          return Response.json(
+            init?.method === "DELETE"
+              ? {
+                  cancellation_email_sent: true,
+                  last_error_code: "",
+                  request_id: "deletion-1",
+                  requested_at: "2026-10-23T12:00:00Z",
+                  scheduled_for: "2026-11-22T12:00:00Z",
+                  status: "pending",
+                }
+              : { cancelled: true },
+            { status: init?.method === "DELETE" ? 202 : 200 },
+          );
+        },
+      }),
+    );
+
+    await expect(api.getAccountDeletionStatus()).resolves.toBeNull();
+    await api.requestAccountDeletion("step-up-secret", "delete-idempotency-key");
+    await api.cancelAccountDeletion("single-use-email-token");
+
+    expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
+      {
+        method: "GET",
+        url: "https://api.example.com/api/v1/users/me/deletion/",
+      },
+      { method: "DELETE", url: "https://api.example.com/api/v1/users/me/" },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/v1/users/me/deletion/cancel/",
+      },
+    ]);
+    expect(requests[1]?.body).toEqual({ confirmation: "DELETE" });
+    expect(requests[1]?.headers.get("X-Step-Up-Token")).toBe("step-up-secret");
+    expect(requests[1]?.headers.get("Idempotency-Key")).toBe(
+      "delete-idempotency-key",
+    );
+    expect(requests[2]?.body).toEqual({ token: "single-use-email-token" });
+    expect(requests[2]?.url).not.toContain("single-use-email-token");
   });
 
   it("calls mobile workflow endpoints with typed request payloads", async () => {
