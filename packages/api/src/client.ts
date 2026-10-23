@@ -4,6 +4,7 @@ import { redactSensitiveData } from "./redaction";
 export interface ApiClientOptions {
   baseUrl: string;
   fetchImpl?: typeof fetch;
+  headersProvider?: () => Promise<HeadersInit>;
   tokenManager?: TokenManager;
 }
 
@@ -87,13 +88,17 @@ async function parseJson(response: Response): Promise<unknown> {
 export function createApiClient({
   baseUrl,
   fetchImpl = fetch,
+  headersProvider,
   tokenManager,
 }: ApiClientOptions) {
   async function requestWithMeta<T>(
     path: string,
     options: RequestOptions = {},
   ): Promise<ApiResponseMeta<T>> {
-    const normalizedHeaders = new Headers(options.headers);
+    const normalizedHeaders = new Headers(await headersProvider?.());
+    new Headers(options.headers).forEach((value, key) => {
+      normalizedHeaders.set(key, value);
+    });
     const headers: Record<string, string> = {};
 
     normalizedHeaders.forEach((value, key) => {

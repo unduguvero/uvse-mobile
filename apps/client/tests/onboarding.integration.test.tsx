@@ -3,12 +3,19 @@ import {
   userEvent,
   waitFor,
 } from "@testing-library/react-native";
+import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import {
   getClientEntryRoute,
+  MobileBiometricReentry,
   MobileLoading,
+  MobileNumberMatchingApproval,
+  MobilePasswordRecovery,
+  MobilePushNotificationRouter,
+  MobileSecuritySetup,
   MobileSessionProvider,
+  MobileWalletPinManagement,
   useMobileSession,
 } from "@undugu/mobile-runtime";
 import ClientLoginScreen from "../app/login";
@@ -17,9 +24,50 @@ import MemberInvitationScreen from "../app/join";
 import MemberInvitationCodeScreen from "../app/invitation-code";
 import MemberOnboardingScreen from "../app/onboarding";
 import ClientWelcomeScreen from "../app/welcome";
+import { Linking, Text } from "react-native";
 
 jest.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   randomUUID: jest.fn(() => "1ccf0a6d-8ef6-4de3-90fb-703067c32e13"),
+  digestStringAsync: jest.fn(async () => "a".repeat(64)),
+}));
+
+jest.mock("expo-application", () => ({
+  getAndroidId: jest.fn(() => "test-android-id"),
+  getIosIdForVendorAsync: jest.fn(async () => "test-ios-id"),
+}));
+
+jest.mock("expo-device", () => ({
+  isDevice: true,
+  manufacturer: "Test Manufacturer",
+  osVersion: "1.0",
+}));
+
+jest.mock("expo-local-authentication", () => ({
+  authenticateAsync: jest.fn(async () => ({ success: true })),
+  hasHardwareAsync: jest.fn(async () => true),
+  isEnrolledAsync: jest.fn(async () => true),
+}));
+
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: jest.fn(async () => {}),
+}));
+
+jest.mock("expo-print", () => ({
+  printAsync: jest.fn(async () => {}),
+  printToFileAsync: jest.fn(async () => ({ uri: "file:///recovery-codes.pdf" })),
+}));
+
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => {}),
+}));
+
+jest.mock("react-native-passkey", () => ({
+  Passkey: {
+    create: jest.fn(),
+    isSupported: jest.fn(() => false),
+  },
 }));
 
 jest.mock("expo-image-picker", () => ({
@@ -66,6 +114,8 @@ function ClientApplication({
       return <MobileLoading label="Restoring your Client session" />;
     case "/join":
       return <MemberInvitationScreen />;
+    case "/security-setup":
+      return <MobileSecuritySetup />;
     case "/onboarding":
       return <MemberOnboardingScreen />;
     case "/member":
@@ -85,6 +135,30 @@ async function renderClientApplication(signedOutRoute: "/join" | "/login") {
 
 function jsonResponse(payload: unknown, status = 200) {
   return Response.json(payload, { status });
+}
+
+function numberMatchingNotificationResponse(
+  data: Record<string, unknown>,
+): Notifications.NotificationResponse {
+  return {
+    actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
+    notification: {
+      date: Date.now(),
+      request: {
+        identifier: "push-request",
+        content: {
+          body: null,
+          categoryIdentifier: null,
+          data,
+          sound: null,
+          subtitle: null,
+          threadIdentifier: null,
+          title: "Security approval request",
+        },
+        trigger: null,
+      },
+    },
+  };
 }
 
 const activeLegalDocuments = {
@@ -126,21 +200,232 @@ const activeLegalDocuments = {
 
 describe("Client onboarding application", () => {
   const originalFetch = globalThis.fetch;
+  const originalEasProjectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 
   beforeEach(() => {
     process.env.EXPO_PUBLIC_API_URL = "https://api.example.test";
+    process.env.EXPO_PUBLIC_EAS_PROJECT_ID = "test-eas-project";
+    jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(null);
   });
 
   afterEach(async () => {
     globalThis.fetch = originalFetch;
+    if (originalEasProjectId === undefined) {
+      delete process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+    } else {
+      process.env.EXPO_PUBLIC_EAS_PROJECT_ID = originalEasProjectId;
+    }
     await Promise.all(
       [
         "undugu.auth.tokens.client",
         "undugu.auth.tokens.onboarding",
         "undugu.auth.onboarding.challenge",
+        "undugu.auth.tokens.admin",
+        "undugu.auth.tokens.admin-onboarding",
+        "undugu.security.biometric-binding",
       ].map((key) => SecureStore.deleteItemAsync(key)),
     );
     jest.clearAllMocks();
+    jest.restoreAllMocks();
+  });
+
+  it("registers this device for trusted push approvals", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{ body: unknown; url: string }> = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: false,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { first_name: "Miriam", last_name: "Member", phone: "" },
+          profile_id: "profile-1",
+        });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/push/devices/register",
+        )
+      ) {
+        requests.push({
+          body: JSON.parse(String(init?.body)),
+          url,
+        });
+        return jsonResponse({ registered: true });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobileWalletPinManagement onDone={() => {}} />
+      </MobileSessionProvider>,
+    );
+    await user.press(
+      app.getByRole("button", { name: "Enable trusted-device push approvals" }),
+    );
+
+    await waitFor(() => {
+      expect(requests).toHaveLength(1);
+    });
+    expect(requests[0]?.body).toEqual({
+      platform: expect.stringMatching(/^(ios|android)$/),
+      push_token: "test-push-token",
+    });
+    expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledWith({
+      projectId: "test-eas-project",
+    });
+    expect(
+      app.getByText(
+        "This device can approve requests initiated on another trusted device.",
+      ),
+    ).toBeTruthy();
+  }, 15_000);
+
+  it("routes a number-matching notification that launched the app", async () => {
+    const request = {
+      challenge_id: "challenge-123",
+      choices: ["14", "52", "87"],
+      type: "number_matching",
+    };
+    const approvalResponse = numberMatchingNotificationResponse(request);
+    const onApprovalRequest = jest.fn();
+    jest
+      .mocked(Notifications.getLastNotificationResponse)
+      .mockReturnValue(approvalResponse);
+
+    const coldStart = await render(
+      <MobilePushNotificationRouter onApprovalRequest={onApprovalRequest} />,
+    );
+    await waitFor(() => {
+      expect(onApprovalRequest).toHaveBeenCalledWith({
+        challengeId: "challenge-123",
+        choices: ["14", "52", "87"],
+      });
+    });
+    expect(coldStart).toBeTruthy();
+  });
+
+  it("routes number-matching notifications received while the app is open", async () => {
+    const approvalResponse = numberMatchingNotificationResponse({
+      challenge_id: "challenge-123",
+      choices: ["14", "52", "87"],
+      type: "number_matching",
+    });
+    jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(null);
+    const onApprovalRequest = jest.fn();
+    await render(
+      <MobilePushNotificationRouter onApprovalRequest={onApprovalRequest} />,
+    );
+    const addListener = jest.mocked(
+      Notifications.addNotificationResponseReceivedListener,
+    );
+    await waitFor(() => expect(addListener).toHaveBeenCalled());
+    const listener = addListener.mock.calls.at(-1)?.[0];
+    expect(listener).toBeDefined();
+    listener?.(approvalResponse);
+    expect(onApprovalRequest).toHaveBeenCalledWith({
+      challengeId: "challenge-123",
+      choices: ["14", "52", "87"],
+    });
+  });
+
+  it("approves a number-matching request only after choosing a displayed number", async () => {
+    const user = userEvent.setup();
+    const approvals: unknown[] = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: false,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { first_name: "Miriam", last_name: "Member", phone: "" },
+          profile_id: "profile-1",
+        });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/push/challenges/approve",
+        )
+      ) {
+        approvals.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ approved: true });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobileNumberMatchingApproval
+          challengeId="challenge-123"
+          choices={["14", "52", "87"]}
+          onCancel={() => {}}
+        />
+      </MobileSessionProvider>,
+    );
+    await app.findByText(
+      "Choose the two-digit number shown on the other device.",
+    );
+    const matchingChoice = app.getByRole("button", { name: "52" });
+    await waitFor(() => expect(matchingChoice).toBeEnabled());
+    await user.press(matchingChoice);
+
+    await app.findByText(
+      "The request was approved. Return to the device where you started it.",
+    );
+    expect(approvals).toEqual([
+      { challenge_id: "challenge-123", selected_number: "52" },
+    ]);
   });
 
   it("recovers an invitation after restart and completes the pending-membership journey", async () => {
@@ -153,6 +438,31 @@ describe("Client onboarding application", () => {
       last_name: "",
       phone: "",
     };
+    const securityStatus = {
+      allowed_factors: ["totp"] as const,
+      default_factor_type: "totp" as const,
+      is_mfa_setup_complete: false,
+      is_wallet_pin_setup: false,
+      local_biometrics_enabled: false,
+      recovery_codes_remaining: 0,
+      registered_factors: [] as Array<{
+        factor_id: string;
+        factor_type: "totp";
+        is_primary_default: boolean;
+        is_verified: boolean;
+      }>,
+      role: "member" as const,
+    };
+    const recoveryCodes = [
+      "AAAA-BBBB-CCCC-DDDD",
+      "EEEE-FFFF-GGGG-HHHH",
+      "IIII-JJJJ-KKKK-LLLL",
+      "MMMM-NNNN-OOOO-PPPP",
+      "QQQQ-RRRR-SSSS-TTTT",
+      "UUUU-VVVV-WWWW-XXXX",
+      "YYYY-ZZZZ-1111-2222",
+      "3333-4444-5555-6666",
+    ];
     globalThis.fetch = jest.fn(async (
       input: RequestInfo | URL,
       init?: RequestInit,
@@ -210,6 +520,59 @@ describe("Client onboarding application", () => {
           profile: { ...profile },
           profile_complete: true,
         });
+      }
+      if (url.endsWith("/api/client/onboarding/security-pending/status")) {
+        return jsonResponse(securityStatus);
+      }
+      if (url.endsWith("/api/client/onboarding/security-pending/setup-mfa")) {
+        const payload = JSON.parse(String(init?.body)) as {
+          verification_code?: string;
+        };
+        if (payload.verification_code) {
+          securityStatus.registered_factors = [
+            {
+              factor_id: "preapproval-factor",
+              factor_type: "totp",
+              is_primary_default: false,
+              is_verified: true,
+            },
+          ];
+          return jsonResponse({
+            factor_id: "preapproval-factor",
+            factor_type: "totp",
+            is_verified: true,
+          });
+        }
+        return jsonResponse({
+          factor_id: "preapproval-factor",
+          factor_type: "totp",
+          otpauth_uri: "otpauth://totp/Undugu%20Vero:member",
+          secret: "TEST-SECRET",
+        });
+      }
+      if (url.endsWith("/api/client/onboarding/security-pending/preferences")) {
+        securityStatus.registered_factors[0]!.is_primary_default = true;
+        return jsonResponse({
+          default_factor_id: "preapproval-factor",
+          default_factor_type: "totp",
+          local_biometrics_enabled: false,
+        });
+      }
+      if (url.endsWith("/api/client/onboarding/security-pending/wallet-pin")) {
+        securityStatus.is_wallet_pin_setup = true;
+        return jsonResponse({ saved: true });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security-pending/generate-recovery-codes",
+        )
+      ) {
+        securityStatus.recovery_codes_remaining = 8;
+        return jsonResponse({ codes: recoveryCodes, remaining: 8 });
+      }
+      if (url.endsWith("/api/client/onboarding/security-pending/complete")) {
+        securityStatus.is_mfa_setup_complete = true;
+        return jsonResponse({ is_mfa_setup_complete: true });
       }
       return jsonResponse({ detail: "Unexpected test request." }, 404);
     }) as typeof fetch;
@@ -274,13 +637,21 @@ describe("Client onboarding application", () => {
     expect(
       resumedLaunch.getByRole("button", { name: "Choose avatar: optional" }),
     ).toBeTruthy();
+    expect(
+      resumedLaunch.getByRole("button", {
+        name: "Choose KRA PIN document: optional",
+      }),
+    ).toBeTruthy();
     await user.press(resumedLaunch.getByRole("button", { name: "Back to profile" }));
     await resumedLaunch.findByText("Complete your profile");
     await user.press(
       resumedLaunch.getByRole("button", { name: "Save profile and continue" }),
     );
     await resumedLaunch.findByText("Identity documents");
-    await user.press(resumedLaunch.getByRole("button", { name: "Review details" }));
+    await user.press(
+      resumedLaunch.getByRole("button", { name: "Skip KYC and review" }),
+    );
+    await resumedLaunch.findByText("Review and consent");
     await user.press(
       await resumedLaunch.findByRole("checkbox", {
         name: "Accept Privacy Policy, version 1.0.0",
@@ -292,6 +663,34 @@ describe("Client onboarding application", () => {
       }),
     );
     await user.press(resumedLaunch.getByRole("button", { name: "Complete onboarding" }));
+    await resumedLaunch.findByText("Set up sign-in security");
+    await user.press(
+      resumedLaunch.getByRole("button", { name: "Authenticator app" }),
+    );
+    await resumedLaunch.findByText(/Add this secret to your authenticator app/);
+    await user.type(
+      resumedLaunch.getByLabelText("Verification code"),
+      "123456",
+    );
+    await user.press(
+      resumedLaunch.getByRole("button", { name: "Verify factor" }),
+    );
+    await resumedLaunch.findByText("Choose your security preferences");
+    await user.press(
+      resumedLaunch.getByRole("button", { name: "Save and continue" }),
+    );
+    await resumedLaunch.findByText("Create a transaction PIN");
+    await user.type(resumedLaunch.getByLabelText("Six-digit PIN"), "123456");
+    await user.type(resumedLaunch.getByLabelText("Confirm PIN"), "123456");
+    await user.press(resumedLaunch.getByRole("button", { name: "Save PIN" }));
+    await resumedLaunch.findByText("Save your recovery codes");
+    await resumedLaunch.findByText(recoveryCodes[0]!);
+    await user.press(
+      resumedLaunch.getByRole("button", { name: "I saved these codes" }),
+    );
+    await user.press(
+      resumedLaunch.getByRole("button", { name: "Complete security setup" }),
+    );
     await waitFor(() =>
       expect(resumedLaunch.getByText("Approval pending")).toBeTruthy(),
     );
@@ -398,16 +797,30 @@ describe("Client onboarding application", () => {
     ).toBe("member-code-temp-token");
   });
 
-  it("presents the Invite and Log in choices on first launch", async () => {
+  it("presents the Join and Log in choices on first launch", async () => {
     const user = userEvent.setup();
     const app = await render(<ClientWelcomeScreen />);
 
-    expect(app.getByRole("button", { name: "Invite" })).toBeTruthy();
+    expect(app.getByText("Undugu Vero Client")).toBeTruthy();
+    expect(app.getByRole("button", { name: "Join" })).toBeTruthy();
     expect(app.getByRole("button", { name: "Log in" })).toBeTruthy();
-    await user.press(app.getByRole("button", { name: "Invite" }));
+    await user.press(app.getByRole("button", { name: "Join" }));
     expect(router.push).toHaveBeenCalledWith("/join");
     await user.press(app.getByRole("button", { name: "Log in" }));
     expect(router.push).toHaveBeenCalledWith("/login");
+  });
+
+  it("lets a Client reveal the password and opens the Join and recovery routes", async () => {
+    const user = userEvent.setup();
+    const app = await renderClientApplication("/login");
+
+    await app.findByText("Undugu Vero Client");
+    const password = app.getByLabelText("Password");
+    expect(password.props.secureTextEntry).toBe(true);
+    await user.press(app.getByRole("button", { name: "Show password" }));
+    expect(password.props.secureTextEntry).toBe(false);
+    expect(app.getByRole("link", { name: "Forgot password?" })).toBeTruthy();
+    expect(app.getByRole("link", { name: "Join" })).toBeTruthy();
   });
 
   it("opens the personal Member home after Client sign-in with audience-specific tokens", async () => {
@@ -437,11 +850,22 @@ describe("Client onboarding application", () => {
           profile_id: "profile-1",
         });
       }
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp", "passkey"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: false,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
       return jsonResponse({ detail: "Unexpected test request." }, 404);
     }) as typeof fetch;
 
     const app = await renderClientApplication("/login");
-    await app.findByText("Undugu Client");
+    await app.findByText("Undugu Vero Client");
     await user.type(app.getByLabelText("Email address"), "member@example.test");
     await user.type(app.getByLabelText("Password"), "member-test-password");
     await user.press(app.getByRole("button", { name: "Sign in" }));
@@ -455,5 +879,675 @@ describe("Client onboarding application", () => {
     expect(
       await SecureStore.getItemAsync("undugu.auth.tokens.onboarding"),
     ).toBeNull();
+  });
+
+  it("completes the Client MFA, PIN, and recovery-code setup before workspace access", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{ body: string; headers: Headers; url: string }> = [];
+    const status = {
+      allowed_factors: ["totp"] as const,
+      default_factor_type: "totp" as const,
+      is_mfa_setup_complete: false,
+      is_wallet_pin_setup: false,
+      local_biometrics_enabled: false,
+      recovery_codes_remaining: 0,
+      registered_factors: [] as Array<{
+        factor_id: string;
+        factor_type: "totp";
+        is_primary_default: boolean;
+        is_verified: boolean;
+      }>,
+      role: "member" as const,
+    };
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      requests.push({ body, headers: new Headers(init?.headers), url });
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse(status);
+      }
+      if (url.endsWith("/api/client/onboarding/security/setup-mfa")) {
+        const payload = JSON.parse(body) as {
+          factor_id?: string;
+          factor_type: "totp";
+          verification_code?: string;
+        };
+        if (payload.verification_code) {
+          status.registered_factors = [
+            {
+              factor_id: "factor-1",
+              factor_type: "totp",
+              is_primary_default: false,
+              is_verified: true,
+            },
+          ];
+          return jsonResponse({
+            factor_id: "factor-1",
+            factor_type: "totp",
+            is_verified: true,
+          });
+        }
+        return jsonResponse({
+          factor_id: "factor-1",
+          factor_type: "totp",
+          otpauth_uri: "otpauth://totp/Undugu%20Vero:test",
+          secret: "TEST-SECRET",
+        });
+      }
+      if (url.endsWith("/api/client/onboarding/security/preferences")) {
+        status.registered_factors[0]!.is_primary_default = true;
+        return jsonResponse({
+          default_factor_id: "factor-1",
+          default_factor_type: "totp",
+          local_biometrics_enabled: false,
+        });
+      }
+      if (url.endsWith("/api/client/onboarding/security/wallet-pin")) {
+        status.is_wallet_pin_setup = true;
+        return jsonResponse({ saved: true });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/generate-recovery-codes",
+        )
+      ) {
+        status.recovery_codes_remaining = 8;
+        return jsonResponse({
+          codes: [
+            "AAAA-BBBB-CCCC-DDDD",
+            "EEEE-FFFF-GGGG-HHHH",
+            "IIII-JJJJ-KKKK-LLLL",
+            "MMMM-NNNN-OOOO-PPPP",
+            "QQQQ-RRRR-SSSS-TTTT",
+            "UUUU-VVVV-WWWW-XXXX",
+            "YYYY-ZZZZ-1111-2222",
+            "3333-4444-5555-6666",
+          ],
+          remaining: 8,
+        });
+      }
+      if (url.endsWith("/api/client/onboarding/security/complete")) {
+        status.is_mfa_setup_complete = true;
+        return jsonResponse({ is_mfa_setup_complete: true });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: {
+            first_name: "Miriam",
+            last_name: "Member",
+            phone: "+254700000001",
+          },
+          profile_id: "profile-1",
+        });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    function SecurityApplication() {
+      const { state } = useMobileSession();
+      return state.kind === "security_setup" ? (
+        <MobileSecuritySetup />
+      ) : (
+        <Text>{state.kind}</Text>
+      );
+    }
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <SecurityApplication />
+      </MobileSessionProvider>,
+    );
+    await app.findByText("Set up sign-in security");
+    await user.press(app.getByRole("button", { name: "Authenticator app" }));
+    await app.findByText(/Add this secret to your authenticator app/);
+    await user.type(app.getByLabelText("Verification code"), "123456");
+    await user.press(app.getByRole("button", { name: "Verify factor" }));
+    await app.findByText("Choose your security preferences");
+    await user.press(app.getByRole("button", { name: "Save and continue" }));
+    await app.findByText("Create a transaction PIN");
+    await user.type(app.getByLabelText("Six-digit PIN"), "123456");
+    await user.type(app.getByLabelText("Confirm PIN"), "123456");
+    await user.press(app.getByRole("button", { name: "Save PIN" }));
+    await app.findByText("Save your recovery codes");
+    await app.findByText("AAAA-BBBB-CCCC-DDDD");
+    await user.press(app.getByRole("button", { name: "I saved these codes" }));
+    await user.press(
+      app.getByRole("button", { name: "Complete security setup" }),
+    );
+    await app.findByText("client");
+
+    const securityRequest = requests.find((request) =>
+      request.url.endsWith("/api/client/onboarding/security/status"),
+    );
+    expect(securityRequest?.headers.get("X-Device-Telemetry")).toContain(
+      `"device_id_hash":"${"a".repeat(64)}"`,
+    );
+    expect(
+      await SecureStore.getItemAsync("undugu.auth.tokens.client"),
+    ).not.toContain("123456");
+    expect(
+      requests.some((request) =>
+        request.url.endsWith("/api/client/onboarding/security/complete"),
+      ),
+    ).toBe(true);
+  });
+
+  it("requires the device biometric binding before restoring a protected workspace", async () => {
+    const user = userEvent.setup();
+    const memberRequest = jest.fn();
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    await SecureStore.setItemAsync(
+      "undugu.security.biometric-binding",
+      "device-binding",
+    );
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: true,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        memberRequest();
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { first_name: "Miriam", last_name: "Member", phone: "" },
+          profile_id: "profile-1",
+        });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    function BiometricApplication() {
+      const { state } = useMobileSession();
+      return state.kind === "biometric_reentry" ? (
+        <MobileBiometricReentry />
+      ) : (
+        <Text>{state.kind}</Text>
+      );
+    }
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <BiometricApplication />
+      </MobileSessionProvider>,
+    );
+    await app.findByText("Unlock Undugu Vero");
+    expect(memberRequest).not.toHaveBeenCalled();
+    await user.press(
+      app.getByRole("button", { name: "Unlock with biometrics" }),
+    );
+    await app.findByText("client");
+    expect(memberRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("validates an email before requesting a password reset", async () => {
+    const user = userEvent.setup();
+    const resetRequest = jest.fn();
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/users/auth/forgot-password")) {
+        resetRequest(JSON.parse(String(init?.body)));
+        return jsonResponse({
+          message:
+            "If an account with that email exists, a password reset link has been sent.",
+        });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobilePasswordRecovery onBackToLogin={() => {}} token="" />
+      </MobileSessionProvider>,
+    );
+    const submitButton = app.getByRole("button", { name: "Send reset link" });
+
+    expect(submitButton).toBeDisabled();
+    await user.type(app.getByLabelText("Email address"), "member@example.test");
+    expect(submitButton).toBeEnabled();
+    await user.press(submitButton);
+
+    await waitFor(() => {
+      expect(resetRequest).toHaveBeenCalledWith({
+        email: "member@example.test",
+      });
+    });
+    expect(
+      app.getByText(
+        "If an account with that email exists, a password reset link has been sent.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("submits a reset token only after password requirements and confirmation pass", async () => {
+    const user = userEvent.setup();
+    const resetRequest = jest.fn();
+    jest
+      .spyOn(Linking, "getInitialURL")
+      .mockResolvedValue(
+        "undugu-client://password-reset#token=signed-reset-token",
+      );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/users/auth/reset-password")) {
+        resetRequest(JSON.parse(String(init?.body)));
+        return jsonResponse({ message: "Your password has been reset successfully." });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobilePasswordRecovery
+          onBackToLogin={() => {}}
+          token=""
+        />
+      </MobileSessionProvider>,
+    );
+    const passwordField = await app.findByLabelText("New password");
+    const submitButton = app.getByRole("button", { name: "Reset password" });
+
+    expect(submitButton).toBeDisabled();
+    await user.type(passwordField, "SecurePassphrase123!");
+    await user.type(
+      app.getByLabelText("Confirm new password"),
+      "SecurePassphrase123?",
+    );
+    expect(submitButton).toBeDisabled();
+    await user.clear(app.getByLabelText("Confirm new password"));
+    await user.type(
+      app.getByLabelText("Confirm new password"),
+      "SecurePassphrase123!",
+    );
+    expect(submitButton).toBeEnabled();
+    await user.press(submitButton);
+
+    await waitFor(() => {
+      expect(resetRequest).toHaveBeenCalledWith({
+        confirm_password: "SecurePassphrase123!",
+        new_password: "SecurePassphrase123!",
+        token: "signed-reset-token",
+      });
+    });
+    expect(
+      app.getByText("Your password has been reset successfully."),
+    ).toBeTruthy();
+  });
+
+  it("resets the personal transaction PIN using a single-use recovery code", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{ body: unknown; url: string }> = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        const body = typeof init.body === "string" ? JSON.parse(init.body) : {};
+        requests.push({ body, url });
+      }
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: false,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { first_name: "Miriam", last_name: "Member", phone: "" },
+          profile_id: "profile-1",
+        });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/wallet-pin/reset/request",
+        )
+      ) {
+        return jsonResponse({
+          expires_in_seconds: 300,
+          reset_token: "single-use-reset-token",
+        });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/wallet-pin/reset/confirm",
+        )
+      ) {
+        return jsonResponse({ reset: true });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobileWalletPinManagement onDone={() => {}} />
+      </MobileSessionProvider>,
+    );
+    await user.press(app.getByRole("button", { name: "Reset forgotten PIN" }));
+    await user.type(
+      app.getByLabelText("Recovery code"),
+      "ABCD-EFGH-IJKL-MNOP",
+    );
+    await user.press(app.getByRole("button", { name: "Verify identity" }));
+    await user.type(
+      await app.findByLabelText("New six-digit PIN"),
+      "654321",
+    );
+    await user.type(app.getByLabelText("Confirm new PIN"), "654321");
+    await user.press(
+      app.getByRole("button", { name: "Save transaction PIN" }),
+    );
+
+    await app.findByText("Your transaction PIN has been updated.");
+    expect(requests).toEqual(
+      expect.arrayContaining([
+        {
+          body: { recovery_code: "ABCD-EFGH-IJKL-MNOP" },
+          url: "https://api.example.test/api/client/onboarding/security/wallet-pin/reset/request",
+        },
+        {
+          body: {
+            pin: "654321",
+            pin_confirmation: "654321",
+            reset_token: "single-use-reset-token",
+          },
+          url: "https://api.example.test/api/client/onboarding/security/wallet-pin/reset/confirm",
+        },
+      ]),
+    );
+  });
+
+  it("requires step-up authentication before changing the personal PIN", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{
+      body: unknown;
+      headers: Headers;
+      url: string;
+    }> = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+      if (init?.method === "POST") {
+        requests.push({ body, headers: new Headers(init.headers), url });
+      }
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: false,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { first_name: "Miriam", last_name: "Member", phone: "" },
+          profile_id: "profile-1",
+        });
+      }
+      if (
+        url.endsWith("/api/client/onboarding/security/step-up/verify")
+      ) {
+        return jsonResponse({
+          expires_in_seconds: 300,
+          step_up_token: "step-up-grant",
+        });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/wallet-pin/change",
+        )
+      ) {
+        return jsonResponse({ changed: true });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobileWalletPinManagement onDone={() => {}} />
+      </MobileSessionProvider>,
+    );
+    await user.press(app.getByRole("button", { name: "Change transaction PIN" }));
+    await user.type(app.getByLabelText("Account password"), "account-password");
+    await user.type(app.getByLabelText("Authenticator code"), "123456");
+    await user.press(app.getByRole("button", { name: "Verify identity" }));
+    await user.type(await app.findByLabelText("Current PIN"), "123456");
+    await user.type(app.getByLabelText("New six-digit PIN"), "654321");
+    await user.type(app.getByLabelText("Confirm new PIN"), "654321");
+    await user.press(
+      app.getByRole("button", { name: "Save transaction PIN" }),
+    );
+
+    await app.findByText("Your transaction PIN has been updated.");
+    const stepUpRequest = requests.find(({ url }) =>
+      url.endsWith("/api/client/onboarding/security/step-up/verify"),
+    );
+    const changeRequest = requests.find(({ url }) =>
+      url.endsWith("/api/client/onboarding/security/wallet-pin/change"),
+    );
+    expect(stepUpRequest?.body).toEqual({
+      password: "account-password",
+      recovery_code: null,
+      scope: "wallet.pin.change",
+      totp_code: "123456",
+    });
+    expect(changeRequest?.body).toEqual({
+      current_pin: "123456",
+      pin: "654321",
+      pin_confirmation: "654321",
+    });
+    expect(changeRequest?.headers.get("X-Step-Up-Token")).toBe("step-up-grant");
+  });
+
+  it("waits for a trusted-device push approval before changing the personal PIN", async () => {
+    const user = userEvent.setup();
+    let challengeStatusCalls = 0;
+    const requests: Array<{
+      body: unknown;
+      headers: Headers;
+      method: string;
+      url: string;
+    }> = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+      requests.push({
+        body,
+        headers: new Headers(init?.headers),
+        method: init?.method ?? "GET",
+        url,
+      });
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse({
+          allowed_factors: ["totp"],
+          is_mfa_setup_complete: true,
+          is_wallet_pin_setup: true,
+          local_biometrics_enabled: false,
+          recovery_codes_remaining: 8,
+          registered_factors: [],
+          role: "member",
+        });
+      }
+      if (url.endsWith("/api/client/member/me")) {
+        return jsonResponse({
+          membership: {
+            cbo: { id: "cbo-1", name: "Community" },
+            id: "membership-1",
+            status: "active",
+          },
+          profile: { first_name: "Miriam", last_name: "Member", phone: "" },
+          profile_id: "profile-1",
+        });
+      }
+      if (
+        url.endsWith("/api/client/onboarding/security/push/challenges")
+      ) {
+        return jsonResponse({
+          challenge_id: "challenge-123",
+          expires_at: "2026-01-01T00:05:00Z",
+          number: "52",
+        });
+      }
+      if (
+        url.endsWith(
+          "/api/client/onboarding/security/push/challenges/challenge-123",
+        )
+      ) {
+        challengeStatusCalls += 1;
+        return jsonResponse({
+          expires_at: "2026-01-01T00:05:00Z",
+          operation: "wallet.pin.change",
+          status: challengeStatusCalls === 1 ? "pending" : "approved",
+        });
+      }
+      if (
+        url.endsWith("/api/client/onboarding/security/step-up/push-grant")
+      ) {
+        return jsonResponse({
+          expires_in_seconds: 300,
+          step_up_token: "push-step-up-grant",
+        });
+      }
+      if (
+        url.endsWith("/api/client/onboarding/security/wallet-pin/change")
+      ) {
+        return jsonResponse({ changed: true });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <MobileWalletPinManagement onDone={() => {}} />
+      </MobileSessionProvider>,
+    );
+    await user.press(app.getByRole("button", { name: "Change transaction PIN" }));
+    await user.press(
+      app.getByRole("button", {
+        name: "Approve on another trusted device",
+      }),
+    );
+    await user.type(await app.findByLabelText("Current PIN"), "123456");
+    await user.type(await app.findByLabelText("New six-digit PIN"), "654321");
+    await user.type(app.getByLabelText("Confirm new PIN"), "654321");
+    await user.press(
+      app.getByRole("button", { name: "Save transaction PIN" }),
+    );
+    await app.findByText("Your transaction PIN has been updated.");
+
+    const challengeRequest = requests.find(({ url, method }) =>
+      url.endsWith("/api/client/onboarding/security/push/challenges") &&
+      method === "POST",
+    );
+    const grantRequest = requests.find(({ url }) =>
+      url.endsWith("/api/client/onboarding/security/step-up/push-grant"),
+    );
+    const changeRequest = requests.find(({ url }) =>
+      url.endsWith("/api/client/onboarding/security/wallet-pin/change"),
+    );
+    expect(challengeRequest?.body).toEqual({
+      operation: "wallet.pin.change",
+    });
+    expect(grantRequest?.body).toEqual({
+      challenge_id: "challenge-123",
+      scope: "wallet.pin.change",
+    });
+    expect(challengeStatusCalls).toBeGreaterThanOrEqual(2);
+    expect(changeRequest?.headers.get("X-Step-Up-Token")).toBe(
+      "push-step-up-grant",
+    );
+    expect(
+      requests.some(({ url }) =>
+        url.endsWith("/api/client/onboarding/security/step-up/verify"),
+      ),
+    ).toBe(false);
   });
 });

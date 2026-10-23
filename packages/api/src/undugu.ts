@@ -17,6 +17,9 @@ import type {
   BranchFinancialSummarySchema,
   BranchSchema,
   BranchUpdateSchema,
+  BulkOnboardingInvitationPreviewSchema,
+  BulkOnboardingInvitationRequestSchema,
+  BulkOnboardingInvitationResultSchema,
   ClientOnboardingStatusSchema,
   StaffOnboardingStatusSchema,
   ClientMemberSelfSchema,
@@ -55,6 +58,10 @@ import type {
   ForgotPasswordSchema,
   Login2FARequiredSchema,
   LoginSchema,
+  NumberMatchingApprovalSchema,
+  NumberMatchingChallengeRequestSchema,
+  NumberMatchingChallengeResponseSchema,
+  NumberMatchingStatusSchema,
   LoanApplicationCreateSchema,
   LoanApplicationSchema,
   LoanApplicationUpdateSchema,
@@ -105,11 +112,7 @@ import type {
   PayToEntitySchema,
   PayableEntitySchema,
   PayoutScheduleSchema,
-  PinRecoveryCompleteSchema,
-  PinRecoveryStartResponseSchema,
-  PinRecoveryStartSchema,
-  PinRecoveryVerifyResponseSchema,
-  PinRecoveryVerifySchema,
+  PushDeviceRegistrationSchema,
   ProfileSchema,
   ProfileUpdateSchema,
   RecipientDetailsSchema,
@@ -131,6 +134,9 @@ import type {
   SendMoneyQuoteSchema,
   SendMoneySchema,
   SetPinSchema,
+  StepUpGrantSchema,
+  StepUpPushGrantSchema,
+  StepUpVerificationSchema,
   TicketAssignSchema,
   TicketSchema,
   TicketCategoryCreateUpdateSchema,
@@ -154,6 +160,10 @@ import type {
   WalletSchema,
   WithdrawalRequestSchema,
   WeeklyCycleStatusSchema,
+  WalletPINChangeSchema,
+  WalletPINResetConfirmSchema,
+  WalletPINResetRequestResponseSchema,
+  WalletPINResetRequestSchema,
   VerifyPinSchema,
   TwoFactorVerificationSchema,
   ChangePinSchema,
@@ -177,6 +187,15 @@ import type {
   PayRegistrationFeeSchema,
   UserSessionSchema,
   RefreshedTokenSchema,
+  MFAPreferencesRequestSchema,
+  MFAPreferencesResponseSchema,
+  PersonalWalletPINRequestSchema,
+  RecoveryCodesResponseSchema,
+  SecurityOnboardingCompletionResponseSchema,
+  SecurityOnboardingCompletionSchema,
+  SecuritySetupStatusSchema,
+  SetupMFARequestSchema,
+  SetupMFAResponseSchema,
 } from "@undugu/contracts";
 import { ApiError, type createApiClient } from "./client";
 
@@ -431,6 +450,197 @@ export function createUnduguApi(client: UnduguApiClient) {
       return client.post<MessageOut>(`/api/${audience}/auth/logout`, payload);
     },
 
+    async getSecuritySetupStatus(audience: AppAuthAudience) {
+      return client.get<SecuritySetupStatusSchema>(
+        `/api/${audience}/onboarding/security/status`,
+      );
+    },
+
+    async setupMfaFactor(
+      audience: AppAuthAudience,
+      payload: SetupMFARequestSchema,
+    ) {
+      return client.post<SetupMFAResponseSchema>(
+        `/api/${audience}/onboarding/security/setup-mfa`,
+        payload,
+      );
+    },
+
+    async saveMfaPreferences(
+      audience: AppAuthAudience,
+      payload: MFAPreferencesRequestSchema,
+    ) {
+      return client.post<MFAPreferencesResponseSchema>(
+        `/api/${audience}/onboarding/security/preferences`,
+        payload,
+      );
+    },
+
+    async setPersonalWalletPin(
+      audience: AppAuthAudience,
+      payload: PersonalWalletPINRequestSchema,
+    ) {
+      return client.post<{ saved: boolean }>(
+        `/api/${audience}/onboarding/security/wallet-pin`,
+        payload,
+      );
+    },
+
+    async generateRecoveryCodes(audience: AppAuthAudience) {
+      return client.post<RecoveryCodesResponseSchema>(
+        `/api/${audience}/onboarding/security/generate-recovery-codes`,
+      );
+    },
+
+    async completeSecurityOnboarding(
+      audience: AppAuthAudience,
+      payload: SecurityOnboardingCompletionSchema,
+    ) {
+      return client.post<SecurityOnboardingCompletionResponseSchema>(
+        `/api/${audience}/onboarding/security/complete`,
+        payload,
+      );
+    },
+
+    async getMemberPreapprovalSecuritySetupStatus() {
+      return client.get<SecuritySetupStatusSchema>(
+        "/api/client/onboarding/security-pending/status",
+      );
+    },
+
+    async setupMemberPreapprovalMfaFactor(
+      payload: SetupMFARequestSchema,
+    ) {
+      return client.post<SetupMFAResponseSchema>(
+        "/api/client/onboarding/security-pending/setup-mfa",
+        payload,
+      );
+    },
+
+    async saveMemberPreapprovalMfaPreferences(
+      payload: MFAPreferencesRequestSchema,
+    ) {
+      return client.post<MFAPreferencesResponseSchema>(
+        "/api/client/onboarding/security-pending/preferences",
+        payload,
+      );
+    },
+
+    async setMemberPreapprovalWalletPin(
+      payload: PersonalWalletPINRequestSchema,
+    ) {
+      return client.post<{ saved: boolean }>(
+        "/api/client/onboarding/security-pending/wallet-pin",
+        payload,
+      );
+    },
+
+    async generateMemberPreapprovalRecoveryCodes() {
+      return client.post<RecoveryCodesResponseSchema>(
+        "/api/client/onboarding/security-pending/generate-recovery-codes",
+      );
+    },
+
+    async completeMemberPreapprovalSecurityOnboarding(
+      payload: SecurityOnboardingCompletionSchema,
+    ) {
+      return client.post<SecurityOnboardingCompletionResponseSchema>(
+        "/api/client/onboarding/security-pending/complete",
+        payload,
+      );
+    },
+
+    async registerTrustedPushDevice(
+      audience: AppAuthAudience,
+      payload: PushDeviceRegistrationSchema,
+    ) {
+      return client.post<{ registered: boolean }>(
+        `/api/${audience}/onboarding/security/push/devices/register`,
+        payload,
+      );
+    },
+
+    async createNumberMatchingChallenge(
+      audience: AppAuthAudience,
+      payload: NumberMatchingChallengeRequestSchema,
+    ) {
+      return client.post<NumberMatchingChallengeResponseSchema>(
+        `/api/${audience}/onboarding/security/push/challenges`,
+        payload,
+      );
+    },
+
+    async approveNumberMatchingChallenge(
+      audience: AppAuthAudience,
+      payload: NumberMatchingApprovalSchema,
+    ) {
+      return client.post<{ approved: boolean }>(
+        `/api/${audience}/onboarding/security/push/challenges/approve`,
+        payload,
+      );
+    },
+
+    async getNumberMatchingChallengeStatus(
+      audience: AppAuthAudience,
+      challengeId: string,
+    ) {
+      return client.get<NumberMatchingStatusSchema>(
+        `/api/${audience}/onboarding/security/push/challenges/${encodePathSegment(challengeId)}`,
+      );
+    },
+
+    async verifyStepUp(
+      audience: AppAuthAudience,
+      payload: StepUpVerificationSchema,
+    ) {
+      return client.post<StepUpGrantSchema>(
+        `/api/${audience}/onboarding/security/step-up/verify`,
+        payload,
+      );
+    },
+
+    async grantStepUpAfterPush(
+      audience: AppAuthAudience,
+      payload: StepUpPushGrantSchema,
+    ) {
+      return client.post<StepUpGrantSchema>(
+        `/api/${audience}/onboarding/security/step-up/push-grant`,
+        payload,
+      );
+    },
+
+    async changePersonalWalletPin(
+      audience: AppAuthAudience,
+      payload: WalletPINChangeSchema,
+      stepUpToken: string,
+    ) {
+      return client.post<{ changed: boolean }>(
+        `/api/${audience}/onboarding/security/wallet-pin/change`,
+        payload,
+        { headers: { "X-Step-Up-Token": stepUpToken } },
+      );
+    },
+
+    async requestWalletPinReset(
+      audience: AppAuthAudience,
+      payload: WalletPINResetRequestSchema,
+    ) {
+      return client.post<WalletPINResetRequestResponseSchema>(
+        `/api/${audience}/onboarding/security/wallet-pin/reset/request`,
+        payload,
+      );
+    },
+
+    async confirmWalletPinReset(
+      audience: AppAuthAudience,
+      payload: WalletPINResetConfirmSchema,
+    ) {
+      return client.post<{ reset: boolean }>(
+        `/api/${audience}/onboarding/security/wallet-pin/reset/confirm`,
+        payload,
+      );
+    },
+
     async acceptMemberInvitation(
       payload: OnboardingInvitationRegistrationSchema,
     ) {
@@ -654,6 +864,26 @@ export function createUnduguApi(client: UnduguApiClient) {
       return client.post<OnboardingInvitationSchema>(
         "/api/admin/auth/invitations",
         payload,
+      );
+    },
+
+    async previewBulkOnboardingInvitations(
+      payload: BulkOnboardingInvitationRequestSchema,
+    ) {
+      return client.post<BulkOnboardingInvitationPreviewSchema>(
+        "/api/admin/auth/invitations/bulk/preview",
+        payload,
+      );
+    },
+
+    async createBulkOnboardingInvitations(
+      payload: BulkOnboardingInvitationRequestSchema,
+      idempotencyKey: string,
+    ) {
+      return client.post<BulkOnboardingInvitationResultSchema>(
+        "/api/admin/auth/invitations/bulk",
+        payload,
+        { headers: { "Idempotency-Key": idempotencyKey } },
       );
     },
 
@@ -969,16 +1199,6 @@ export function createUnduguApi(client: UnduguApiClient) {
     async changeWalletPin(payload: ChangePinSchema) {
       return client.post<MessageOut>(
         "/api/wallets/profile/change-pin",
-        payload,
-      );
-    },
-
-    async completeWalletPinRecovery(
-      recoveryId: string,
-      payload: PinRecoveryCompleteSchema,
-    ) {
-      return client.post<MessageOut>(
-        `/api/wallets/profile/pin-recovery/${encodePathSegment(recoveryId)}/complete`,
         payload,
       );
     },
@@ -2004,13 +2224,6 @@ export function createUnduguApi(client: UnduguApiClient) {
       return client.post<MessageOut>("/api/wallets/profile/set-pin", payload);
     },
 
-    async startWalletPinRecovery(payload: PinRecoveryStartSchema) {
-      return client.post<PinRecoveryStartResponseSchema>(
-        "/api/wallets/profile/pin-recovery/start",
-        payload,
-      );
-    },
-
     async startMgrCycle(cycleId: string) {
       return client.post<MerryGoRoundCycleSchema>(
         `/api/finance/mgr/mgr-cycles/${encodePathSegment(cycleId)}/start`,
@@ -2119,16 +2332,6 @@ export function createUnduguApi(client: UnduguApiClient) {
     async verifyWalletPin(payload: VerifyPinSchema) {
       return client.post<MessageOut>(
         "/api/wallets/profile/verify-pin",
-        payload,
-      );
-    },
-
-    async verifyWalletPinRecovery(
-      recoveryId: string,
-      payload: PinRecoveryVerifySchema,
-    ) {
-      return client.post<PinRecoveryVerifyResponseSchema>(
-        `/api/wallets/profile/pin-recovery/${encodePathSegment(recoveryId)}/verify`,
         payload,
       );
     },

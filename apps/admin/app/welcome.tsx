@@ -10,10 +10,10 @@ export default function AdminWelcomeScreen() {
     <MobileScreen>
       <MobileHeading
         subtitle="Continue with a staff invitation or sign in to your account."
-        title="Undugu Admin"
+        title="Undugu Vero Admin"
       />
       <MobileButton
-        label="Invite"
+        label="Join"
         onPress={() => router.push("/join")}
       />
       <MobileButton

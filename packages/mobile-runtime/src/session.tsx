@@ -3,9 +3,17 @@ import type {
   ActiveLegalDocumentsSchema,
   AdminMobileMembershipCandidatePageSchema,
   AdminWorkspaceContextSchema,
+  BulkOnboardingInvitationPreviewSchema,
+  BulkOnboardingInvitationRequestSchema,
+  BulkOnboardingInvitationResultSchema,
   CboMembershipApprovalCreateSchema,
   ClientMemberSelfSchema,
   ClientOnboardingStatusSchema,
+  ForgotPasswordSchema,
+  NumberMatchingChallengeRequestSchema,
+  NumberMatchingChallengeResponseSchema,
+  NumberMatchingStatusSchema,
+  NumberMatchingApprovalSchema,
   OnboardingInvitationCodeRegistrationSchema,
   OnboardingInvitationCreateSchema,
   OnboardingInvitationSchema,
@@ -13,10 +21,32 @@ import type {
   OnboardingAssetUploadSchema,
   OnboardingProfileUpdateSchema,
   LegalConsentAcceptanceSchema,
+  MFAPreferencesRequestSchema,
+  PersonalWalletPINRequestSchema,
+  RecoveryCodesResponseSchema,
+  ResetPasswordSchema,
+  PushDeviceRegistrationSchema,
+  StepUpPushGrantSchema,
+  StepUpGrantSchema,
+  StepUpVerificationSchema,
+  SecuritySetupStatusSchema,
+  SetupMFARequestSchema,
+  SetupMFAResponseSchema,
+  WalletPINChangeSchema,
+  WalletPINResetConfirmSchema,
+  WalletPINResetRequestSchema,
   StaffOnboardingStatusSchema,
 } from "@undugu/contracts";
 import type { AuthFlowResult, AppAuthAudience } from "@undugu/api";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createMobileIdempotencyKey } from "./idempotency";
 import {
   createMobileApiServices,
@@ -42,6 +72,12 @@ export type MobileSessionState =
   | { kind: "challenge"; audience: AppAuthAudience; flow: VerificationFlow }
   | { kind: "onboarding"; status: ClientOnboardingStatusSchema }
   | { kind: "staff_onboarding"; status: StaffOnboardingStatusSchema }
+  | {
+      kind: "security_setup";
+      source: "app" | "member_onboarding";
+      status: SecuritySetupStatusSchema;
+    }
+  | { kind: "biometric_reentry" }
   | { kind: "client"; member: ClientMemberSelfSchema }
   | {
       kind: "admin";
@@ -78,28 +114,75 @@ interface MobileSessionContextValue {
     referrerProfileId?: string | null,
   ) => Promise<void>;
   createMemberInvitation: (
-    email: string,
+    payload: OnboardingInvitationCreateSchema,
   ) => Promise<OnboardingInvitationSchema>;
+  createBulkMemberInvitations: (
+    csvText: string,
+    idempotencyKey: string,
+  ) => Promise<BulkOnboardingInvitationResultSchema>;
   completeOnboarding: (
     legalConsents: LegalConsentAcceptanceSchema[],
     idempotencyKey: string,
   ) => Promise<void>;
   error: string | null;
   getActiveLegalDocuments: () => Promise<ActiveLegalDocumentsSchema>;
+  completeSecurityOnboarding: () => Promise<void>;
+  requestPasswordReset: (
+    payload: ForgotPasswordSchema,
+  ) => Promise<{ message: string }>;
+  resetPassword: (payload: ResetPasswordSchema) => Promise<{ message: string }>;
+  registerTrustedPushDevice: (
+    payload: PushDeviceRegistrationSchema,
+  ) => Promise<{ registered: boolean }>;
+  createNumberMatchingChallenge: (
+    payload: NumberMatchingChallengeRequestSchema,
+  ) => Promise<NumberMatchingChallengeResponseSchema>;
+  approveNumberMatchingChallenge: (
+    payload: NumberMatchingApprovalSchema,
+  ) => Promise<{ approved: boolean }>;
+  getNumberMatchingChallengeStatus: (
+    challengeId: string,
+  ) => Promise<NumberMatchingStatusSchema>;
+  grantStepUpAfterPush: (payload: StepUpPushGrantSchema) => Promise<StepUpGrantSchema>;
+  verifyStepUp: (payload: StepUpVerificationSchema) => Promise<StepUpGrantSchema>;
+  changePersonalWalletPin: (
+    payload: WalletPINChangeSchema,
+    stepUpToken: string,
+  ) => Promise<{ changed: boolean }>;
+  requestWalletPinReset: (
+    payload: WalletPINResetRequestSchema,
+  ) => Promise<{ expires_in_seconds: number; reset_token: string }>;
+  confirmWalletPinReset: (
+    payload: WalletPINResetConfirmSchema,
+  ) => Promise<{ reset: boolean }>;
+  generateRecoveryCodes: () => Promise<RecoveryCodesResponseSchema>;
+  unlockLocalSession: () => Promise<void>;
   isBusy: boolean;
   loadMembershipCandidates: (
     query?: string,
     page?: number,
   ) => Promise<AdminMobileMembershipCandidatePageSchema>;
+  previewMemberInvitations: (
+    csvText: string,
+  ) => Promise<BulkOnboardingInvitationPreviewSchema>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  refresh: () => Promise<void>;
+  refresh: (skipBiometricReentry?: boolean) => Promise<void>;
+  saveMfaPreferences: (
+    payload: MFAPreferencesRequestSchema,
+  ) => Promise<void>;
   redeemInvitationCode: (
     email: string,
     code: string,
   ) => Promise<"registration_required" | "verification_required">;
   resendOnboardingVerification: () => Promise<string>;
   selectWorkspace: (assignmentId: string) => Promise<void>;
+  setPersonalWalletPin: (
+    payload: PersonalWalletPINRequestSchema,
+  ) => Promise<void>;
+  setupMfaFactor: (
+    payload: SetupMFARequestSchema,
+  ) => Promise<SetupMFAResponseSchema>;
   state: MobileSessionState;
   uploadOnboardingAsset: (
     kind: OnboardingAssetUploadSchema["kind"],
@@ -138,8 +221,10 @@ export function MobileSessionProvider({
   const [state, setState] = useState<MobileSessionState>({ kind: "restoring" });
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [biometricUnlocked, setBiometricUnlocked] = useState(false);
+  const hasRestoredRef = useRef(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (skipBiometricReentry = false) => {
     setError(null);
     setIsBusy(true);
     setState({ kind: "restoring" });
@@ -151,6 +236,24 @@ export function MobileSessionProvider({
           const accessToken =
             await services.appTokenManager.getValidAccessToken();
           if (accessToken) {
+            const securityStatus =
+              await services.securityApi.getSecuritySetupStatus(audience);
+            if (!securityStatus.is_mfa_setup_complete) {
+              setState({
+                kind: "security_setup",
+                source: "app",
+                status: securityStatus,
+              });
+              return;
+            }
+            if (
+              securityStatus.local_biometrics_enabled &&
+              !biometricUnlocked &&
+              !skipBiometricReentry
+            ) {
+              setState({ kind: "biometric_reentry" });
+              return;
+            }
             if (audience === "client") {
               const member = await services.appApi.getClientMemberSelf();
               setState({ kind: "client", member });
@@ -191,6 +294,19 @@ export function MobileSessionProvider({
             if (accessToken) {
               const status =
                 await services.onboardingApi.getMemberOnboardingStatus();
+              if (status.onboarding_state === "pending_membership") {
+                const securityStatus =
+                  await services.memberPreapprovalSecurityApi
+                    .getMemberPreapprovalSecuritySetupStatus();
+                if (!securityStatus.is_mfa_setup_complete) {
+                  setState({
+                    kind: "security_setup",
+                    source: "member_onboarding",
+                    status: securityStatus,
+                  });
+                  return;
+                }
+              }
               setState({ kind: "onboarding", status });
               return;
             }
@@ -266,14 +382,53 @@ export function MobileSessionProvider({
     } finally {
       setIsBusy(false);
     }
-  }, [audience, services]);
+  }, [audience, biometricUnlocked, services]);
 
   const loadActiveLegalDocuments = useCallback(
     () => services.anonymousApi.getActiveLegalDocuments(),
     [services],
   );
 
+  const runSecurityRequest = useCallback(
+    async <T,>(
+      request: () => Promise<T>,
+      refreshStatus = true,
+    ): Promise<T> => {
+      setError(null);
+      setIsBusy(true);
+      try {
+        const result = await request();
+        if (refreshStatus) {
+          const status =
+            state.kind === "security_setup" &&
+            state.source === "member_onboarding"
+              ? await services.memberPreapprovalSecurityApi
+                  .getMemberPreapprovalSecuritySetupStatus()
+              : await services.securityApi.getSecuritySetupStatus(audience);
+          setState({
+            kind: "security_setup",
+            source:
+              state.kind === "security_setup" &&
+              state.source === "member_onboarding"
+                ? "member_onboarding"
+                : "app",
+            status,
+          });
+        }
+        return result;
+      } catch (requestError) {
+        setError(errorMessage(requestError));
+        throw requestError;
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [audience, services, state],
+  );
+
   useEffect(() => {
+    if (hasRestoredRef.current) return;
+    hasRestoredRef.current = true;
     void refresh();
   }, [refresh]);
 
@@ -297,7 +452,6 @@ export function MobileSessionProvider({
           });
         } catch (requestError) {
           setError(errorMessage(requestError));
-          throw requestError;
         } finally {
           setIsBusy(false);
         }
@@ -444,7 +598,7 @@ export function MobileSessionProvider({
           payload,
         );
       },
-      async createMemberInvitation(email) {
+      async createMemberInvitation(invitationDetails) {
         if (audience !== "admin" || state.kind !== "admin") {
           throw new Error("An authorized Admin workspace is required.");
         }
@@ -457,11 +611,12 @@ export function MobileSessionProvider({
             "Select an authorized CBO Admin or Group Leader workspace to invite Members.",
           );
         }
-        const normalizedEmail = email.trim();
+        const normalizedEmail = invitationDetails.email.trim();
         if (!normalizedEmail) {
           throw new Error("A Member email address is required.");
         }
         const payload: OnboardingInvitationCreateSchema = {
+          ...invitationDetails,
           email: normalizedEmail,
           scope_id: selectedWorkspace.scope_id,
           scope_type: selectedWorkspace.scope_type,
@@ -471,6 +626,69 @@ export function MobileSessionProvider({
         setIsBusy(true);
         try {
           return await services.appApi.createOnboardingInvitation(payload);
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
+      async previewMemberInvitations(csvText) {
+        if (audience !== "admin" || state.kind !== "admin") {
+          throw new Error("An authorized Admin workspace is required.");
+        }
+        const selectedWorkspace = state.workspace.assignments.find(
+          (assignment) =>
+            assignment.assignment_id === state.selectedAssignmentId,
+        );
+        if (!canInviteMemberFromWorkspace(selectedWorkspace)) {
+          throw new Error(
+            "Select an authorized CBO Admin or Group Leader workspace to invite Members.",
+          );
+        }
+        const payload: BulkOnboardingInvitationRequestSchema = {
+          csv_text: csvText,
+          scope_id: selectedWorkspace.scope_id,
+          scope_type: selectedWorkspace.scope_type,
+          target_role: "member",
+        };
+        setError(null);
+        setIsBusy(true);
+        try {
+          return await services.appApi.previewBulkOnboardingInvitations(payload);
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
+      async createBulkMemberInvitations(csvText, idempotencyKey) {
+        if (audience !== "admin" || state.kind !== "admin") {
+          throw new Error("An authorized Admin workspace is required.");
+        }
+        const selectedWorkspace = state.workspace.assignments.find(
+          (assignment) =>
+            assignment.assignment_id === state.selectedAssignmentId,
+        );
+        if (!canInviteMemberFromWorkspace(selectedWorkspace)) {
+          throw new Error(
+            "Select an authorized CBO Admin or Group Leader workspace to invite Members.",
+          );
+        }
+        const payload: BulkOnboardingInvitationRequestSchema = {
+          csv_text: csvText,
+          scope_id: selectedWorkspace.scope_id,
+          scope_type: selectedWorkspace.scope_type,
+          target_role: "member",
+        };
+        setError(null);
+        setIsBusy(true);
+        try {
+          return await services.appApi.createBulkOnboardingInvitations(
+            payload,
+            idempotencyKey,
+          );
         } catch (requestError) {
           setError(errorMessage(requestError));
           throw requestError;
@@ -494,7 +712,7 @@ export function MobileSessionProvider({
             await services.adminOnboardingTokenManager.clear();
             await services.clearPendingOnboardingToken();
             await services.appTokenManager.setTokens(result.tokens);
-            await refresh();
+            await refresh(true);
           } catch (requestError) {
             setError(errorMessage(requestError));
             throw requestError;
@@ -513,6 +731,19 @@ export function MobileSessionProvider({
             legalConsents,
             idempotencyKey,
           );
+          if (status.onboarding_state === "pending_membership") {
+            const securityStatus =
+              await services.memberPreapprovalSecurityApi
+                .getMemberPreapprovalSecuritySetupStatus();
+            if (!securityStatus.is_mfa_setup_complete) {
+              setState({
+                kind: "security_setup",
+                source: "member_onboarding",
+                status: securityStatus,
+              });
+              return;
+            }
+          }
           setState({ kind: "onboarding", status });
         } catch (requestError) {
           setError(errorMessage(requestError));
@@ -523,6 +754,32 @@ export function MobileSessionProvider({
       },
       error,
       getActiveLegalDocuments: loadActiveLegalDocuments,
+      async completeSecurityOnboarding() {
+        const preapproval =
+          state.kind === "security_setup" &&
+          state.source === "member_onboarding";
+        await runSecurityRequest(async () => {
+          if (preapproval) {
+            await services.memberPreapprovalSecurityApi
+              .completeMemberPreapprovalSecurityOnboarding({
+                acknowledged_recovery_codes: true,
+              });
+          } else {
+            await services.securityApi.completeSecurityOnboarding(audience, {
+              acknowledged_recovery_codes: true,
+            });
+          }
+          await refresh(true);
+        }, false);
+      },
+      generateRecoveryCodes: () =>
+        runSecurityRequest(() =>
+          state.kind === "security_setup" &&
+          state.source === "member_onboarding"
+            ? services.memberPreapprovalSecurityApi
+                .generateMemberPreapprovalRecoveryCodes()
+            : services.securityApi.generateRecoveryCodes(audience),
+        ),
       isBusy,
       async loadMembershipCandidates(query, page = 1) {
         if (audience !== "admin" || state.kind !== "admin") {
@@ -554,7 +811,7 @@ export function MobileSessionProvider({
               additional_data: {},
               email: email.trim(),
               password,
-              user_agent: `Undugu${audience === "client" ? "Client" : "Admin"}/${process.env.EXPO_PUBLIC_APP_VERSION ?? "0.1.0"}`,
+              user_agent: `UnduguVero${audience === "client" ? "Client" : "Admin"}/${process.env.EXPO_PUBLIC_APP_VERSION ?? "0.1.0"}`,
             },
           );
           if (result.kind === "authenticated") {
@@ -566,7 +823,8 @@ export function MobileSessionProvider({
               await services.clearPendingOnboardingToken();
             }
             await services.appTokenManager.setTokens(result.tokens);
-            await refresh();
+            setBiometricUnlocked(true);
+            await refresh(true);
           } else {
             setState({ audience, flow: result, kind: "challenge" });
           }
@@ -577,6 +835,99 @@ export function MobileSessionProvider({
           setIsBusy(false);
         }
       },
+      async requestPasswordReset(payload) {
+        setError(null);
+        setIsBusy(true);
+        try {
+          return await services.anonymousApi.forgotPassword({
+            email: payload.email.trim(),
+          });
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
+      async resetPassword(payload) {
+        setError(null);
+        setIsBusy(true);
+        try {
+          return await services.anonymousApi.resetPassword(payload);
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
+      },
+      verifyStepUp(payload) {
+        return runSecurityRequest(
+          () => services.securityApi.verifyStepUp(audience, payload),
+          false,
+        );
+      },
+      changePersonalWalletPin(payload, stepUpToken) {
+        return runSecurityRequest(
+          () =>
+            services.securityApi.changePersonalWalletPin(
+              audience,
+              payload,
+              stepUpToken,
+            ),
+          false,
+        );
+      },
+      requestWalletPinReset(payload) {
+        return runSecurityRequest(
+          () => services.securityApi.requestWalletPinReset(audience, payload),
+          false,
+        );
+      },
+      confirmWalletPinReset(payload) {
+        return runSecurityRequest(
+          () => services.securityApi.confirmWalletPinReset(audience, payload),
+          false,
+        );
+      },
+      registerTrustedPushDevice(payload) {
+        return runSecurityRequest(
+          () => services.securityApi.registerTrustedPushDevice(audience, payload),
+          false,
+        );
+      },
+      createNumberMatchingChallenge(payload) {
+        return runSecurityRequest(
+          () => services.securityApi.createNumberMatchingChallenge(audience, payload),
+          false,
+        );
+      },
+      approveNumberMatchingChallenge(payload) {
+        return runSecurityRequest(
+          () =>
+            services.securityApi.approveNumberMatchingChallenge(
+              audience,
+              payload,
+            ),
+          false,
+        );
+      },
+      getNumberMatchingChallengeStatus(challengeId) {
+        return runSecurityRequest(
+          () =>
+            services.securityApi.getNumberMatchingChallengeStatus(
+              audience,
+              challengeId,
+            ),
+          false,
+        );
+      },
+      grantStepUpAfterPush(payload) {
+        return runSecurityRequest(
+          () => services.securityApi.grantStepUpAfterPush(audience, payload),
+          false,
+        );
+      },
       async logout() {
         setError(null);
         const isStaffOnboarding =
@@ -586,6 +937,8 @@ export function MobileSessionProvider({
             audience === "admin");
         const isMemberOnboarding =
           state.kind === "onboarding" ||
+          (state.kind === "security_setup" &&
+            state.source === "member_onboarding") ||
           (state.kind === "challenge" &&
             state.audience === "onboarding" &&
             audience === "client");
@@ -625,10 +978,40 @@ export function MobileSessionProvider({
             await services.onboardingTokenManager.clear();
             await services.clearPendingOnboardingToken();
           }
+          setBiometricUnlocked(false);
           setState({ kind: "signed_out" });
         }
       },
       refresh,
+      saveMfaPreferences: async (payload) => {
+        await runSecurityRequest(() =>
+          state.kind === "security_setup" &&
+          state.source === "member_onboarding"
+            ? services.memberPreapprovalSecurityApi
+                .saveMemberPreapprovalMfaPreferences(payload)
+            : services.securityApi.saveMfaPreferences(audience, payload),
+        );
+        if (payload.local_biometrics_enabled) {
+          setBiometricUnlocked(true);
+        }
+      },
+      async unlockLocalSession() {
+        setError(null);
+        setIsBusy(true);
+        try {
+          if (!(await services.hasLocalBiometricBinding())) {
+            throw new Error(
+              "Biometric app re-entry is not available on this device. Sign in again.",
+            );
+          }
+          setBiometricUnlocked(true);
+          await refresh(true);
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+        } finally {
+          setIsBusy(false);
+        }
+      },
       async resendOnboardingVerification() {
         if (
           state.kind !== "challenge" ||
@@ -665,6 +1048,23 @@ export function MobileSessionProvider({
         await services.writeSelectedWorkspace(assignmentId);
         setState({ ...state, selectedAssignmentId: assignmentId });
       },
+      setPersonalWalletPin: async (payload) => {
+        await runSecurityRequest(() =>
+          state.kind === "security_setup" &&
+          state.source === "member_onboarding"
+            ? services.memberPreapprovalSecurityApi
+                .setMemberPreapprovalWalletPin(payload)
+            : services.securityApi.setPersonalWalletPin(audience, payload),
+        );
+      },
+      setupMfaFactor: (payload) =>
+        runSecurityRequest(() =>
+          state.kind === "security_setup" &&
+          state.source === "member_onboarding"
+            ? services.memberPreapprovalSecurityApi
+                .setupMemberPreapprovalMfaFactor(payload)
+            : services.securityApi.setupMfaFactor(audience, payload),
+        ),
       state,
       async updateOnboardingProfile(payload) {
         if (state.kind === "staff_onboarding") {
@@ -794,7 +1194,8 @@ export function MobileSessionProvider({
             await services.clearPendingOnboardingToken();
           }
           await services.appTokenManager.setTokens(result.tokens);
-          await refresh();
+          setBiometricUnlocked(true);
+          await refresh(true);
         } catch (requestError) {
           setError(errorMessage(requestError));
           throw requestError;
@@ -803,7 +1204,16 @@ export function MobileSessionProvider({
         }
       },
     }),
-    [audience, error, isBusy, loadActiveLegalDocuments, refresh, services, state],
+    [
+      audience,
+      error,
+      isBusy,
+      loadActiveLegalDocuments,
+      refresh,
+      runSecurityRequest,
+      services,
+      state,
+    ],
   );
 
   return (

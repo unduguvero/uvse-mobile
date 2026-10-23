@@ -3,7 +3,7 @@ import {
   MobileLoading,
   useMobileSession,
 } from "@undugu/mobile-runtime";
-import { Redirect } from "expo-router";
+import { Redirect, type Href } from "expo-router";
 
 export default function ClientEntryRoute() {
   const { state } = useMobileSession();
@@ -11,5 +11,5 @@ export default function ClientEntryRoute() {
   if (target === "/loading") {
     return <MobileLoading label="Restoring your Client session" />;
   }
-  return <Redirect href={target} />;
+  return <Redirect href={target as Href} />;
 }

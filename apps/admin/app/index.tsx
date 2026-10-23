@@ -3,7 +3,7 @@ import {
   MobileLoading,
   useMobileSession,
 } from "@undugu/mobile-runtime";
-import { Redirect } from "expo-router";
+import { Redirect, type Href } from "expo-router";
 
 export default function AdminEntryRoute() {
   const { state } = useMobileSession();
@@ -11,5 +11,5 @@ export default function AdminEntryRoute() {
   if (target === "/loading") {
     return <MobileLoading label="Restoring your Admin session" />;
   }
-  return <Redirect href={target} />;
+  return <Redirect href={target as Href} />;
 }

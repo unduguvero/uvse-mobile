@@ -6,6 +6,7 @@ import {
 import * as SecureStore from "expo-secure-store";
 import {
   MobileLoading,
+  MobileSecuritySetup,
   MobileSessionProvider,
   useMobileSession,
 } from "@undugu/mobile-runtime";
@@ -36,7 +37,47 @@ declare global {
 }
 
 jest.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   randomUUID: jest.fn(() => "1ccf0a6d-8ef6-4de3-90fb-703067c32e13"),
+  digestStringAsync: jest.fn(async () => "a".repeat(64)),
+}));
+
+jest.mock("expo-application", () => ({
+  getAndroidId: jest.fn(() => "test-android-id"),
+  getIosIdForVendorAsync: jest.fn(async () => "test-ios-id"),
+}));
+
+jest.mock("expo-device", () => ({
+  isDevice: true,
+  manufacturer: "Test Manufacturer",
+  osVersion: "1.0",
+}));
+
+jest.mock("expo-local-authentication", () => ({
+  authenticateAsync: jest.fn(async () => ({ success: true })),
+  hasHardwareAsync: jest.fn(async () => true),
+  isEnrolledAsync: jest.fn(async () => true),
+}));
+
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: jest.fn(async () => {}),
+}));
+
+jest.mock("expo-print", () => ({
+  printAsync: jest.fn(async () => {}),
+  printToFileAsync: jest.fn(async () => ({ uri: "file:///recovery-codes.pdf" })),
+}));
+
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => {}),
+}));
+
+jest.mock("react-native-passkey", () => ({
+  Passkey: {
+    create: jest.fn(),
+    isSupported: jest.fn(() => false),
+  },
 }));
 
 jest.mock("expo-image-picker", () => ({
@@ -105,6 +146,9 @@ function AdminApplication({
   if (state.kind === "staff_onboarding") {
     return <StaffOnboardingScreen />;
   }
+  if (state.kind === "security_setup") {
+    return <MobileSecuritySetup />;
+  }
   if (state.kind !== "admin") {
     return <AdminLoginScreen />;
   }
@@ -135,6 +179,144 @@ async function renderAdminApplication(
 
 function jsonResponse(payload: unknown, status = 200) {
   return Response.json(payload, { status });
+}
+
+type AdminSecurityRole =
+  | "foundation_admin"
+  | "branch_admin"
+  | "cbo_admin"
+  | "group_leader";
+
+function completedAdminSecurityStatus(role: AdminSecurityRole) {
+  return {
+    allowed_factors: ["totp", "passkey"],
+    default_factor_type: "totp",
+    is_mfa_setup_complete: true,
+    is_wallet_pin_setup: true,
+    local_biometrics_enabled: false,
+    recovery_codes_remaining: 8,
+    registered_factors: [{
+      factor_id: "factor-1",
+      factor_type: "totp",
+      is_primary_default: true,
+      is_verified: true,
+    }],
+    role,
+  };
+}
+
+function createIncompleteAdminSecurityStatus() {
+  return {
+    allowed_factors: ["totp", "passkey"] as const,
+    default_factor_type: null,
+    is_mfa_setup_complete: false,
+    is_wallet_pin_setup: false,
+    local_biometrics_enabled: false,
+    recovery_codes_remaining: 0,
+    registered_factors: [] as Array<{
+      factor_id: string;
+      factor_type: "totp";
+      is_primary_default: boolean;
+      is_verified: boolean;
+    }>,
+    role: "branch_admin" as const,
+  };
+}
+
+function respondToAdminSecurityRequest(
+  url: string,
+  body: string,
+  status: ReturnType<typeof createIncompleteAdminSecurityStatus>,
+) {
+  if (url.endsWith("/api/admin/onboarding/security/status")) {
+    return jsonResponse(status);
+  }
+  if (url.endsWith("/api/admin/onboarding/security/setup-mfa")) {
+    const payload = body
+      ? JSON.parse(body) as {
+        factor_id?: string;
+        verification_code?: string;
+      }
+      : {};
+    if (!payload.verification_code) {
+      return jsonResponse({
+        factor_id: "factor-1",
+        factor_type: "totp",
+        otpauth_uri: "otpauth://totp/Undugu%20Vero:admin",
+        secret: "TEST-ADMIN-SECRET",
+      });
+    }
+    status.registered_factors = [{
+      factor_id: "factor-1",
+      factor_type: "totp",
+      is_primary_default: false,
+      is_verified: true,
+    }];
+    return jsonResponse({
+      factor_id: "factor-1",
+      factor_type: "totp",
+      is_verified: true,
+    });
+  }
+  if (url.endsWith("/api/admin/onboarding/security/preferences")) {
+    status.registered_factors[0]!.is_primary_default = true;
+    return jsonResponse({
+      default_factor_id: "factor-1",
+      default_factor_type: "totp",
+      local_biometrics_enabled: false,
+    });
+  }
+  if (url.endsWith("/api/admin/onboarding/security/wallet-pin")) {
+    status.is_wallet_pin_setup = true;
+    return jsonResponse({ saved: true });
+  }
+  if (url.endsWith("/api/admin/onboarding/security/generate-recovery-codes")) {
+    status.recovery_codes_remaining = 8;
+    return jsonResponse({
+      codes: [
+        "AAAA-BBBB-CCCC-DDDD",
+        "EEEE-FFFF-GGGG-HHHH",
+        "IIII-JJJJ-KKKK-LLLL",
+        "MMMM-NNNN-OOOO-PPPP",
+        "QQQQ-RRRR-SSSS-TTTT",
+        "UUUU-VVVV-WWWW-XXXX",
+        "YYYY-ZZZZ-1111-2222",
+        "3333-4444-5555-6666",
+      ],
+      remaining: 8,
+    });
+  }
+  if (url.endsWith("/api/admin/onboarding/security/complete")) {
+    status.is_mfa_setup_complete = true;
+    return jsonResponse({ is_mfa_setup_complete: true });
+  }
+  return null;
+}
+
+async function completeAdminSecuritySetup(
+  app: Awaited<ReturnType<typeof render>>,
+  user: ReturnType<typeof userEvent.setup>,
+) {
+  await app.findByText("Set up sign-in security");
+  expect(
+    app.queryByRole("button", { name: "SMS verification code" }),
+  ).toBeNull();
+  await user.press(app.getByRole("button", { name: "Authenticator app" }));
+  await app.findByText(/Add this secret to your authenticator app/);
+  await user.type(app.getByLabelText("Verification code"), "123456");
+  await user.press(app.getByRole("button", { name: "Verify factor" }));
+  await app.findByText("Choose your security preferences");
+  await user.press(app.getByRole("button", { name: "Save and continue" }));
+  await app.findByText("Create a transaction PIN");
+  await user.type(app.getByLabelText("Six-digit PIN"), "123456");
+  await user.type(app.getByLabelText("Confirm PIN"), "123456");
+  await user.press(app.getByRole("button", { name: "Save PIN" }));
+  await app.findByText("Save your recovery codes");
+  await app.findByText("AAAA-BBBB-CCCC-DDDD");
+  await user.press(app.getByRole("button", { name: "I saved these codes" }));
+  await user.press(
+    app.getByRole("button", { name: "Complete security setup" }),
+  );
 }
 
 const activeLegalDocuments = {
@@ -231,6 +413,9 @@ describe("Admin mobile application", () => {
       init?: RequestInit,
     ) => {
       const url = String(input);
+      if (url.endsWith("/api/admin/onboarding/security/status")) {
+        return jsonResponse(completedAdminSecurityStatus("cbo_admin"));
+      }
       if (url.endsWith("/api/admin/auth/login")) {
         return jsonResponse({
           access: "admin-access",
@@ -262,7 +447,7 @@ describe("Admin mobile application", () => {
     }) as typeof fetch;
 
     const app = await renderAdminApplication();
-    await app.findByText("Undugu Admin");
+    await app.findByText("Undugu Vero Admin");
     await user.type(app.getByLabelText("Work email"), "admin@example.test");
     await user.type(app.getByLabelText("Password"), "admin-test-password");
     await user.press(app.getByRole("button", { name: "Sign in" }));
@@ -302,6 +487,9 @@ describe("Admin mobile application", () => {
     const candidateRequests: string[] = [];
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.endsWith("/api/admin/onboarding/security/status")) {
+        return jsonResponse(completedAdminSecurityStatus("branch_admin"));
+      }
       if (url.endsWith("/api/admin/workspaces/current")) {
         return jsonResponse({
           assignments: [
@@ -340,6 +528,9 @@ describe("Admin mobile application", () => {
       init?: RequestInit,
     ) => {
       const url = String(input);
+      if (url.endsWith("/api/admin/onboarding/security/status")) {
+        return jsonResponse(completedAdminSecurityStatus("cbo_admin"));
+      }
       if (url.endsWith("/api/admin/auth/login")) {
         return jsonResponse({
           access: "admin-access",
@@ -373,13 +564,13 @@ describe("Admin mobile application", () => {
     }) as typeof fetch;
 
     const app = await renderAdminApplication();
-    await app.findByText("Undugu Admin");
+    await app.findByText("Undugu Vero Admin");
     await user.type(app.getByLabelText("Work email"), "admin@example.test");
     await user.type(app.getByLabelText("Password"), "admin-test-password");
     await user.press(app.getByRole("button", { name: "Sign in" }));
     await app.findByText("Admin workspaces");
     await user.press(app.getByRole("button", { name: "Invite a Member" }));
-    await app.findByText(/Invite a Member to Community/);
+    await app.findByText(/Invite Members to Community/);
     await user.type(
       app.getByLabelText("Member email address"),
       "invitee@example.test",
@@ -408,6 +599,9 @@ describe("Admin mobile application", () => {
       }),
     );
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/api/admin/onboarding/security/status")) {
+        return jsonResponse(completedAdminSecurityStatus("branch_admin"));
+      }
       if (String(input).endsWith("/api/admin/workspaces/current")) {
         return jsonResponse({
           assignments: [{
@@ -429,7 +623,7 @@ describe("Admin mobile application", () => {
       "Select an assigned CBO Admin or Group Leader workspace to create a Member invitation.",
     );
     expect(app.queryByLabelText("Member email address")).toBeNull();
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("binds a Group Leader's invitation to the selected Group", async () => {
@@ -447,6 +641,9 @@ describe("Admin mobile application", () => {
       init?: RequestInit,
     ) => {
       const url = String(input);
+      if (url.endsWith("/api/admin/onboarding/security/status")) {
+        return jsonResponse(completedAdminSecurityStatus("group_leader"));
+      }
       if (url.endsWith("/api/admin/workspaces/current")) {
         return jsonResponse({
           assignments: [{
@@ -503,12 +700,20 @@ describe("Admin mobile application", () => {
       token: "staff-invitation-token",
     };
     const requests: string[] = [];
+    const securityStatus = createIncompleteAdminSecurityStatus();
     globalThis.fetch = jest.fn(async (
       input: RequestInfo | URL,
       init?: RequestInit,
     ) => {
       const url = String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
       requests.push(`${init?.method ?? "GET"} ${url}`);
+      const securityResponse = respondToAdminSecurityRequest(
+        url,
+        body,
+        securityStatus,
+      );
+      if (securityResponse) return securityResponse;
       if (url.endsWith("/api/legal/documents/active")) {
         return jsonResponse(activeLegalDocuments);
       }
@@ -656,7 +861,7 @@ describe("Admin mobile application", () => {
       ),
     );
     await user.press(
-      await app.findByRole("button", { name: "Review details" }),
+      await app.findByRole("button", { name: "Skip KYC and review" }),
     );
     await user.press(
       await app.findByRole("checkbox", {
@@ -678,6 +883,7 @@ describe("Admin mobile application", () => {
     await user.press(
       app.getByRole("button", { name: "Complete onboarding and open workspace" }),
     );
+    await completeAdminSecuritySetup(app, user);
     await app.findByText("Admin workspaces");
 
     expect(requests).toEqual(expect.arrayContaining([
@@ -685,6 +891,7 @@ describe("Admin mobile application", () => {
       expect.stringContaining("POST https://api.example.test/api/admin/onboarding/invitations/verify-registration"),
       expect.stringContaining("PATCH https://api.example.test/api/admin/onboarding/profile"),
       expect.stringContaining("POST https://api.example.test/api/admin/onboarding/complete"),
+      expect.stringContaining("POST https://api.example.test/api/admin/onboarding/security/complete"),
       expect.stringContaining("GET https://api.example.test/api/admin/workspaces/current"),
     ]));
     expect(
@@ -698,13 +905,21 @@ describe("Admin mobile application", () => {
   it("accepts a staff invitation code and resumes through the assigned workspace", async () => {
     globalThis.__unduguTestParams = { email: "branch-admin@example.test" };
     const requests: string[] = [];
+    const securityStatus = createIncompleteAdminSecurityStatus();
     globalThis.fetch = jest.fn(async (
       input: RequestInfo | URL,
       init?: RequestInit,
     ) => {
       const url = String(input);
       const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? init.body : "";
       requests.push(`${method} ${url}`);
+      const securityResponse = respondToAdminSecurityRequest(
+        url,
+        body,
+        securityStatus,
+      );
+      if (securityResponse) return securityResponse;
       if (url.endsWith("/api/admin/onboarding/invitations/redeem")) {
         return jsonResponse({
           message: "Invitation verified. Create your account to continue.",
@@ -838,7 +1053,7 @@ describe("Admin mobile application", () => {
       app.getByRole("button", { name: "Save profile and continue" }),
     );
     await user.press(
-      await app.findByRole("button", { name: "Review details" }),
+      await app.findByRole("button", { name: "Skip KYC and review" }),
     );
     await user.press(
       await app.findByRole("checkbox", {
@@ -858,24 +1073,162 @@ describe("Admin mobile application", () => {
     await user.press(
       app.getByRole("button", { name: "Complete onboarding and open workspace" }),
     );
+    await completeAdminSecuritySetup(app, user);
     await app.findByText("Admin workspaces");
 
     expect(requests).toEqual(expect.arrayContaining([
       expect.stringContaining("POST https://api.example.test/api/admin/onboarding/invitations/redeem"),
       expect.stringContaining("POST https://api.example.test/api/admin/onboarding/invitations/accept-code"),
       expect.stringContaining("POST https://api.example.test/api/admin/onboarding/invitations/verify-registration"),
+      expect.stringContaining("POST https://api.example.test/api/admin/onboarding/security/complete"),
       expect.stringContaining("GET https://api.example.test/api/admin/workspaces/current"),
     ]));
   }, 30_000);
 
-  it("presents the Invite and Log in choices on first launch", async () => {
+  it("creates single and bulk invitations with optional profile details", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{ body: string; headers: Headers; url: string }> = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.admin",
+      JSON.stringify({
+        accessToken: "admin-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "admin-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      if (init?.method === "POST") {
+        requests.push({ body, headers: new Headers(init.headers), url });
+      }
+      if (url.endsWith("/api/admin/onboarding/security/status")) {
+        return jsonResponse(completedAdminSecurityStatus("cbo_admin"));
+      }
+      if (url.endsWith("/api/admin/workspaces/current")) {
+        return jsonResponse(cboWorkspace);
+      }
+      if (url.endsWith("/api/admin/auth/invitations")) {
+        return jsonResponse({
+          correlation_id: "single-invitation-correlation",
+          delivery_status: "delivered",
+          expires_at: "2026-10-30T00:00:00Z",
+          id: "single-invitation",
+          recipient_email: "amina@example.test",
+          referrer_profile_id: null,
+          scope_object_id: "cbo-1",
+          scope_type: "cbo",
+          status: "pending",
+          target_role: "member",
+        }, 201);
+      }
+      if (url.endsWith("/api/admin/auth/invitations/bulk/preview")) {
+        return jsonResponse({
+          invalid_count: 0,
+          rows: [{
+            email: "bulk@example.test",
+            errors: [],
+            first_name: "Amina",
+            last_name: "Member",
+            normalized_email: "bulk@example.test",
+            phone: "+254700000009",
+            row_number: 2,
+            valid: true,
+          }],
+          valid_count: 1,
+        });
+      }
+      if (url.endsWith("/api/admin/auth/invitations/bulk")) {
+        return jsonResponse({
+          delivery_failed_count: 0,
+          invalid_count: 0,
+          issued_count: 1,
+          rows: [{
+            errors: [],
+            invitation_id: "bulk-invitation",
+            row_number: 2,
+            status: "issued",
+          }],
+        });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await renderAdminApplication("/invite-member");
+    await app.findByText("Invite Members");
+    await user.type(
+      app.getByLabelText("Member email address"),
+      "amina@example.test",
+    );
+    await user.type(app.getByLabelText("First name (optional)"), "Amina");
+    await user.type(app.getByLabelText("Last name (optional)"), "Member");
+    await user.type(
+      app.getByLabelText("Phone number (optional)"),
+      "+254700000009",
+    );
+    await user.press(app.getByRole("button", { name: "Send invitation" }));
+    await app.findByText("Invitation email sent to amina@example.test.");
+    const singleRequest = requests.find(({ url }) =>
+      url.endsWith("/api/admin/auth/invitations"),
+    );
+    expect(JSON.parse(singleRequest?.body ?? "{}")).toMatchObject({
+      email: "amina@example.test",
+      first_name: "Amina",
+      last_name: "Member",
+      phone: "+254700000009",
+      scope_id: "cbo-1",
+      scope_type: "cbo",
+      target_role: "member",
+    });
+
+    await user.press(
+      app.getByRole("button", { name: "Switch to bulk invitations" }),
+    );
+    const csv =
+      "email,first_name,last_name,phone\nbulk@example.test,Amina,Member,+254700000009";
+    await user.type(app.getByLabelText("CSV contents"), csv);
+    await user.press(app.getByRole("button", { name: "Preview invitations" }));
+    await app.findByText("Valid rows: 1. Invalid rows: 0.");
+    await user.press(app.getByRole("button", { name: "Send valid invitations" }));
+    await app.findByText(/Invitations issued: 1/);
+
+    const bulkRequest = requests.find(({ url }) =>
+      url.endsWith("/api/admin/auth/invitations/bulk"),
+    );
+    expect(JSON.parse(bulkRequest?.body ?? "{}")).toMatchObject({
+      csv_text: csv,
+      scope_id: "cbo-1",
+      scope_type: "cbo",
+      target_role: "member",
+    });
+    expect(bulkRequest?.headers.get("Idempotency-Key")).toBeTruthy();
+  }, 30_000);
+
+  it("presents the Join and Log in choices on first launch", async () => {
     const user = userEvent.setup();
     const app = await renderAdminApplication("/welcome");
 
-    await app.findByRole("button", { name: "Invite" });
+    await app.findByText("Undugu Vero Admin");
+    await app.findByRole("button", { name: "Join" });
     expect(app.getByRole("button", { name: "Log in" })).toBeTruthy();
-    await user.press(app.getByRole("button", { name: "Invite" }));
+    await user.press(app.getByRole("button", { name: "Join" }));
     await app.findByText("Accept staff invitation");
     expect(app.getByLabelText("Work email")).toBeTruthy();
+  });
+
+  it("lets an Admin reveal the password and join from the login screen", async () => {
+    const user = userEvent.setup();
+    const app = await renderAdminApplication();
+
+    await app.findByText("Undugu Vero Admin");
+    const password = app.getByLabelText("Password");
+    expect(password.props.secureTextEntry).toBe(true);
+    await user.press(app.getByRole("button", { name: "Show password" }));
+    expect(password.props.secureTextEntry).toBe(false);
+    expect(app.getByRole("link", { name: "Forgot password?" })).toBeTruthy();
+    expect(app.getByRole("link", { name: "Join" })).toBeTruthy();
   });
 });

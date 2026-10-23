@@ -16,6 +16,7 @@ export default function ClientLoginScreen() {
   const theme = useMobileTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -63,7 +64,7 @@ export default function ClientLoginScreen() {
             ? state.flow.message
             : "Sign in to your personal Member account."
         }
-        title={isChallenge ? "Verify sign in" : "Undugu Client"}
+        title={isChallenge ? "Verify sign in" : "Undugu Vero Client"}
       />
       {error || localError ? (
         <MobileNotice message={localError ?? error ?? ""} tone="error" />
@@ -108,10 +109,21 @@ export default function ClientLoginScreen() {
             autoComplete="current-password"
             label="Password"
             onChangeText={setPassword}
-            secureTextEntry
+            secureTextEntry={!showPassword}
             textContentType="password"
             value={password}
           />
+          <Pressable
+            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+            accessibilityRole="button"
+            accessibilityState={{ selected: showPassword }}
+            onPress={() => setShowPassword((visible) => !visible)}
+            style={{ minHeight: 48, justifyContent: "center" }}
+          >
+            <Text style={{ color: theme.colors.primary, textAlign: "center" }}>
+              {showPassword ? "Hide password" : "Show password"}
+            </Text>
+          </Pressable>
           <MobileButton
             disabled={!email.trim() || !password}
             label="Sign in"
@@ -120,13 +132,22 @@ export default function ClientLoginScreen() {
           />
           <Pressable
             accessibilityRole="link"
+            onPress={() => router.push("./password-reset")}
+            style={{ minHeight: 48, justifyContent: "center" }}
+          >
+            <Text style={{ color: theme.colors.primary, textAlign: "center" }}>
+              Forgot password?
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
             onPress={() => router.push("/join")}
             style={{ minHeight: 48, justifyContent: "center" }}
           >
             <Text
               style={{ color: theme.colors.primary, textAlign: "center" }}
             >
-              Continue from a Member invitation
+              Join
             </Text>
           </Pressable>
         </>

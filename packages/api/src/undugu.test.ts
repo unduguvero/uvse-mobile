@@ -395,6 +395,63 @@ describe("undugu domain api", () => {
     ]);
   });
 
+  it("uses audience-scoped MFA onboarding endpoints", async () => {
+    const requests: Array<{ method: string; url: string }> = [];
+    const client = createApiClient({
+      baseUrl: "https://api.example.com",
+      fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          method: init?.method ?? "GET",
+          url: String(input),
+        });
+        return Response.json({});
+      },
+    });
+    const api = createUnduguApi(client);
+
+    await api.getSecuritySetupStatus("client");
+    await api.setupMfaFactor("client", { factor_type: "totp" });
+    await api.saveMfaPreferences("admin", {
+      factor_id: "factor-1",
+      local_biometrics_enabled: false,
+    });
+    await api.setPersonalWalletPin("admin", {
+      pin: "123456",
+      pin_confirmation: "123456",
+    });
+    await api.generateRecoveryCodes("client");
+    await api.completeSecurityOnboarding("client", {
+      acknowledged_recovery_codes: true,
+    });
+
+    expect(requests).toEqual([
+      {
+        method: "GET",
+        url: "https://api.example.com/api/client/onboarding/security/status",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/client/onboarding/security/setup-mfa",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/preferences",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/wallet-pin",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/client/onboarding/security/generate-recovery-codes",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/client/onboarding/security/complete",
+      },
+    ]);
+  });
+
   it("uses the scoped mobile onboarding, member, and Admin workspace APIs", async () => {
     const requests: Array<{
       body: string;
@@ -969,6 +1026,94 @@ describe("undugu domain api", () => {
     ]);
   });
 
+  it("uses audience-scoped IAM APIs and binds PIN changes to step-up grants", async () => {
+    const requests: Array<{
+      body?: unknown;
+      headers: Headers;
+      method: string;
+      url: string;
+    }> = [];
+    const api = createUnduguApi(
+      createApiClient({
+        baseUrl: "https://api.example.com",
+        fetchImpl: async (input, init) => {
+          requests.push({
+            body:
+              typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+            headers: new Headers(init?.headers),
+            method: init?.method ?? "GET",
+            url: String(input),
+          });
+          return Response.json({ ok: true });
+        },
+      }),
+    );
+
+    await api.registerTrustedPushDevice("admin", {
+      platform: "android",
+      push_token: "ExpoPushToken[test-device]",
+    });
+    await api.createNumberMatchingChallenge("admin", {
+      operation: "wallet.pin.change",
+    });
+    await api.getNumberMatchingChallengeStatus("admin", "challenge/1");
+    await api.verifyStepUp("admin", {
+      password: "account-password",
+      scope: "wallet.pin.change",
+      totp_code: "123456",
+    });
+    await api.changePersonalWalletPin(
+      "admin",
+      {
+        current_pin: "123456",
+        pin: "654321",
+        pin_confirmation: "654321",
+      },
+      "step-up-secret",
+    );
+    await api.requestWalletPinReset("admin", {
+      password: "account-password",
+      totp_code: "123456",
+    });
+    await api.confirmWalletPinReset("admin", {
+      pin: "654321",
+      pin_confirmation: "654321",
+      reset_token: "single-use-reset-token",
+    });
+
+    expect(requests.map(({ method, url }) => ({ method, url }))).toEqual([
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/push/devices/register",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/push/challenges",
+      },
+      {
+        method: "GET",
+        url: "https://api.example.com/api/admin/onboarding/security/push/challenges/challenge%2F1",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/step-up/verify",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/wallet-pin/change",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/wallet-pin/reset/request",
+      },
+      {
+        method: "POST",
+        url: "https://api.example.com/api/admin/onboarding/security/wallet-pin/reset/confirm",
+      },
+    ]);
+    expect(requests[4]?.headers.get("X-Step-Up-Token")).toBe("step-up-secret");
+  });
+
   it("calls mobile workflow endpoints with typed request payloads", async () => {
     const requests: Array<{ body?: unknown; method: string; url: string }> = [];
     const fetchMock = vi.fn(
@@ -1066,17 +1211,6 @@ describe("undugu domain api", () => {
       start_date: "2026-07-01",
     });
     await api.deleteMgrCycle("cycle-1");
-    await api.changeWalletPin({
-      confirm_pin: "5678",
-      current_pin: "1234",
-      pin: "5678",
-    });
-    await api.startWalletPinRecovery({ password: "account-password" });
-    await api.verifyWalletPinRecovery("recovery/id", { code: "654321" });
-    await api.completeWalletPinRecovery("recovery/id", {
-      confirm_pin: "9876",
-      pin: "9876",
-    });
     await api.updateBranch("branch-1", { name: "Nairobi Branch" });
     await api.searchMembers("amina");
     await api.updateMyProfile({ first_name: "Amina" });
@@ -1254,26 +1388,6 @@ describe("undugu domain api", () => {
           body: undefined,
           method: "DELETE",
           url: "https://api.example.com/api/finance/mgr/mgr-cycles/cycle-1",
-        },
-        {
-          body: { confirm_pin: "5678", current_pin: "1234", pin: "5678" },
-          method: "POST",
-          url: "https://api.example.com/api/wallets/profile/change-pin",
-        },
-        {
-          body: { password: "account-password" },
-          method: "POST",
-          url: "https://api.example.com/api/wallets/profile/pin-recovery/start",
-        },
-        {
-          body: { code: "654321" },
-          method: "POST",
-          url: "https://api.example.com/api/wallets/profile/pin-recovery/recovery%2Fid/verify",
-        },
-        {
-          body: { confirm_pin: "9876", pin: "9876" },
-          method: "POST",
-          url: "https://api.example.com/api/wallets/profile/pin-recovery/recovery%2Fid/complete",
         },
         {
           body: { name: "Nairobi Branch" },

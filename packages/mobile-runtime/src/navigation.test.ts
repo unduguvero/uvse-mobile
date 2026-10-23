@@ -80,6 +80,34 @@ describe("mobile app audience routing", () => {
     expect(getClientEntryRoute(admin)).toBe("/login");
   });
 
+  it("routes every authenticated account through security setup before workspace access", () => {
+    const securitySetup: MobileSessionState = {
+      kind: "security_setup",
+      source: "app",
+      status: {
+        allowed_factors: ["totp", "passkey"],
+        is_mfa_setup_complete: false,
+        is_wallet_pin_setup: false,
+        local_biometrics_enabled: false,
+        recovery_codes_remaining: 0,
+        registered_factors: [],
+        role: "branch_admin",
+      },
+    };
+
+    expect(getClientEntryRoute(securitySetup)).toBe("/security-setup");
+    expect(getAdminEntryRoute(securitySetup)).toBe("/security-setup");
+  });
+
+  it("holds locally protected sessions at biometric re-entry", () => {
+    const biometricReentry: MobileSessionState = {
+      kind: "biometric_reentry",
+    };
+
+    expect(getClientEntryRoute(biometricReentry)).toBe("/security-reentry");
+    expect(getAdminEntryRoute(biometricReentry)).toBe("/security-reentry");
+  });
+
   it("keeps app-specific challenges inside their matching login flow", () => {
     const clientChallenge: MobileSessionState = {
       audience: "client",

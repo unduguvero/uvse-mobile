@@ -29,6 +29,35 @@ describe("api client", () => {
     );
   });
 
+  it("adds request-scoped headers and lets explicit headers override them", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        Response.json({ ok: true }),
+    );
+    const client = createApiClient({
+      baseUrl: "https://api.example.com",
+      fetchImpl: fetchMock,
+      headersProvider: async () => ({
+        "X-Device-Telemetry": "generated",
+        "X-Request-Source": "mobile",
+      }),
+    });
+
+    await client.post(
+      "/api/client/onboarding/security/status",
+      {},
+      { headers: { "X-Device-Telemetry": "caller" } },
+    );
+
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers)).toEqual(
+      new Headers({
+        "Content-Type": "application/json",
+        "X-Device-Telemetry": "caller",
+        "X-Request-Source": "mobile",
+      }),
+    );
+  });
+
   it("throws typed errors for failed responses", async () => {
     const client = createApiClient({
       baseUrl: "https://api.example.com",

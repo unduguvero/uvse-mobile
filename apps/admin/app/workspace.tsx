@@ -122,6 +122,11 @@ export default function AdminWorkspaceScreen() {
         />
       ) : null}
       <MobileButton
+        label="Manage transaction PIN"
+        onPress={() => router.push("./wallet-pin")}
+        variant="secondary"
+      />
+      <MobileButton
         label="Refresh assignments"
         loading={isBusy}
         onPress={() => void refresh()}

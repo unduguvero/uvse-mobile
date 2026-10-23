@@ -88,7 +88,10 @@ function assetLabel(
   status: OnboardingStatus,
 ): string {
   const asset = status.assets?.find((item) => item.kind === kind);
-  const label = kind.replaceAll("_", " ");
+  const label =
+    kind === "kra_pin"
+      ? "KRA PIN document"
+      : kind.replaceAll("_", " ");
   if (asset?.status === "ready") return `${label}: uploaded`;
   if (asset?.status === "processing") return `${label}: processing`;
   if (asset?.status === "failed") return `${label}: upload failed`;
@@ -168,18 +171,38 @@ export function MobileOnboardingFlow({
   async function uploadAsset(kind: OnboardingAssetKind) {
     setLocalError(null);
     try {
-      const ImagePicker = await import("expo-image-picker");
-      const selection = await ImagePicker.launchImageLibraryAsync({
-        allowsEditing: false,
-        mediaTypes: ["images"],
-        quality: 1,
-      });
-      if (selection.canceled) return;
-      const selected = selection.assets[0];
-      if (!selected) {
-        throw new Error("No image was selected. Choose an image and retry.");
+      let selectedUri: string;
+      let selectedName: string;
+      if (kind === "kra_pin") {
+        const DocumentPicker = await import("expo-document-picker");
+        const selection = await DocumentPicker.getDocumentAsync({
+          copyToCacheDirectory: true,
+          multiple: false,
+          type: ["image/*", "application/pdf"],
+        });
+        if (selection.canceled) return;
+        const selected = selection.assets[0];
+        if (!selected) {
+          throw new Error("No document was selected. Choose a file and retry.");
+        }
+        selectedUri = selected.uri;
+        selectedName = selected.name;
+      } else {
+        const ImagePicker = await import("expo-image-picker");
+        const selection = await ImagePicker.launchImageLibraryAsync({
+          allowsEditing: false,
+          mediaTypes: ["images"],
+          quality: 1,
+        });
+        if (selection.canceled) return;
+        const selected = selection.assets[0];
+        if (!selected) {
+          throw new Error("No image was selected. Choose an image and retry.");
+        }
+        selectedUri = selected.uri;
+        selectedName = selected.fileName ?? `${kind}.jpg`;
       }
-      const blobResponse = await fetch(selected.uri);
+      const blobResponse = await fetch(selectedUri);
       if (!blobResponse.ok) {
         throw new Error("The selected image could not be read from this device.");
       }
@@ -188,7 +211,7 @@ export function MobileOnboardingFlow({
       await uploadOnboardingAsset(
         kind,
         await blobResponse.blob(),
-        selected.fileName ?? `${kind}.jpg`,
+        selectedName,
         key,
       );
       setUploadKeys((current) => {
@@ -305,13 +328,14 @@ export function MobileOnboardingFlow({
         </>
       ) : stage === "kyc" ? (
         <>
-          <MobileNotice message="KYC images are optional. They are encrypted before storage and never exposed as public asset URLs." />
+          <MobileNotice message="KYC documents are optional and can be skipped. Uploaded files are encrypted before storage and never exposed as public asset URLs." />
           {(
             [
               "avatar",
               "national_id_front",
               "national_id_back",
               "passport",
+              "kra_pin",
             ] as const
           ).map((kind) => (
             <MobileButton
@@ -328,8 +352,10 @@ export function MobileOnboardingFlow({
             variant="secondary"
           />
           <MobileButton
-            label="Review details"
+            label="Skip KYC and review"
+            loading={isBusy}
             onPress={() => setStage("review")}
+            variant="secondary"
           />
         </>
       ) : (
@@ -338,7 +364,7 @@ export function MobileOnboardingFlow({
             message={`Verified email: ${status.email}\nLegal names: ${legalNames || "Not provided"}\nPhone number: ${phone.trim() || "Not provided"}\nEmail verification: ${status.email_verified ? "Verified" : "Not verified"}`}
           />
           <MobileNotice
-            message={`Identity assets:\n${(["avatar", "national_id_front", "national_id_back", "passport"] as const)
+            message={`Identity assets:\n${(["avatar", "national_id_front", "national_id_back", "passport", "kra_pin"] as const)
               .map((kind) => assetLabel(kind, status))
               .join("\n")}`}
           />

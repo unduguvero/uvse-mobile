@@ -12,11 +12,15 @@ import {
   type TokenStorage,
 } from "@undugu/auth";
 import type { CboMembershipApprovalCreateSchema } from "@undugu/contracts";
+import * as Application from "expo-application";
+import * as Crypto from "expo-crypto";
+import * as Device from "expo-device";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { resolveMobileApiBaseUrl } from "./api-url";
 
 const accessTokenTtlMs = 5 * 60 * 1000;
+export const biometricBindingKey = "undugu.security.biometric-binding";
 
 function shouldClearSession(error: unknown) {
   return error instanceof ApiError && error.status === 401;
@@ -26,6 +30,9 @@ export interface MobileApiServices {
   anonymousApi: ReturnType<typeof createUnduguApi>;
   appApi: ReturnType<typeof createUnduguApi>;
   appTokenManager: TokenManager;
+  securityApi: ReturnType<typeof createUnduguApi>;
+  memberPreapprovalSecurityApi: ReturnType<typeof createUnduguApi>;
+  hasLocalBiometricBinding: () => Promise<boolean>;
   adminOnboardingApi: ReturnType<typeof createUnduguApi>;
   adminOnboardingTokenManager: TokenManager;
   onboardingApi: ReturnType<typeof createUnduguApi>;
@@ -74,11 +81,43 @@ function createTokenPair(payload: { access: string; refresh: string }) {
   };
 }
 
+async function getSecurityTelemetryHeaders(): Promise<HeadersInit> {
+  let deviceId = "";
+  if (Platform.OS === "android") {
+    deviceId = Application.getAndroidId();
+  } else if (Platform.OS === "ios") {
+    deviceId = (await Application.getIosIdForVendorAsync()) ?? "";
+  }
+  const deviceIdHash = deviceId
+    ? await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        deviceId,
+      )
+    : "";
+  return {
+    "X-Device-Telemetry": JSON.stringify({
+      device_id_hash: deviceIdHash,
+      is_emulator: Device.isDevice === false,
+      manufacturer: Device.manufacturer ?? "",
+      os_version: Device.osVersion ?? "",
+      platform:
+        Platform.OS === "android" || Platform.OS === "ios"
+          ? Platform.OS
+          : "other",
+    }),
+  };
+}
+
 export function createMobileApiServices(
   audience: AppAuthAudience,
 ): MobileApiServices {
   const baseUrl = getApiBaseUrl();
-  const anonymousApi = createUnduguApi(createApiClient({ baseUrl }));
+  const anonymousApi = createUnduguApi(
+    createApiClient({
+      baseUrl,
+      headersProvider: getSecurityTelemetryHeaders,
+    }),
+  );
   const appTokenManager = createTokenManager({
     clearTokensOnRefreshFailure: shouldClearSession,
     refreshTokens: (refreshToken) =>
@@ -104,12 +143,31 @@ export function createMobileApiServices(
   const appApi = createUnduguApi(
     createApiClient({ baseUrl, tokenManager: appTokenManager }),
   );
+  const securityApi = createUnduguApi(
+    createApiClient({
+      baseUrl,
+      headersProvider: getSecurityTelemetryHeaders,
+      tokenManager: appTokenManager,
+    }),
+  );
   const onboardingApi = createUnduguApi(
-    createApiClient({ baseUrl, tokenManager: onboardingTokenManager }),
+    createApiClient({
+      baseUrl,
+      headersProvider: getSecurityTelemetryHeaders,
+      tokenManager: onboardingTokenManager,
+    }),
+  );
+  const memberPreapprovalSecurityApi = createUnduguApi(
+    createApiClient({
+      baseUrl,
+      headersProvider: getSecurityTelemetryHeaders,
+      tokenManager: onboardingTokenManager,
+    }),
   );
   const adminOnboardingApi = createUnduguApi(
     createApiClient({
       baseUrl,
+      headersProvider: getSecurityTelemetryHeaders,
       tokenManager: adminOnboardingTokenManager,
     }),
   );
@@ -161,6 +219,15 @@ export function createMobileApiServices(
     return getLocalItem("undugu.admin.selected-workspace");
   }
 
+  async function hasLocalBiometricBinding() {
+    if (Platform.OS === "web") return false;
+    const binding = await SecureStore.getItemAsync(biometricBindingKey, {
+      authenticationPrompt: "Unlock Undugu Vero",
+      requireAuthentication: true,
+    });
+    return binding !== null;
+  }
+
   const pendingOnboardingTokenKey = "undugu.auth.onboarding.challenge";
   async function readPendingOnboardingToken() {
     if (Platform.OS === "web") {
@@ -191,6 +258,9 @@ export function createMobileApiServices(
     anonymousApi,
     appApi,
     appTokenManager,
+    securityApi,
+    memberPreapprovalSecurityApi,
+    hasLocalBiometricBinding,
     adminOnboardingApi,
     adminOnboardingTokenManager,
     clearApprovalIdempotencyKey: async (cboId, payload) => {

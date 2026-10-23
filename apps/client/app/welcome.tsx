@@ -10,10 +10,10 @@ export default function ClientWelcomeScreen() {
     <MobileScreen>
       <MobileHeading
         subtitle="Continue with an invitation or sign in to your account."
-        title="Undugu Client"
+        title="Undugu Vero Client"
       />
       <MobileButton
-        label="Invite"
+        label="Join"
         onPress={() => router.push("/join")}
       />
       <MobileButton

@@ -1,19 +1,34 @@
 {
   "expo": {
-    "name": "Undugu Admin",
+    "name": "Undugu Vero Admin",
     "slug": "undugu-admin",
     "scheme": "undugu-admin",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "../../../assets/favicons/web-app-manifest-512x512.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nanelabs.undugu.admin"
     },
     "android": {
-      "package": "com.nanelabs.undugu.admin"
+      "package": "com.nanelabs.undugu.admin",
+      "adaptiveIcon": {
+        "foregroundImage": "../../../assets/favicons/apple-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Use Face ID to unlock your Undugu Vero Admin app on this device."
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": true
     }

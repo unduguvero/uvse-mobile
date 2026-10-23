@@ -55,6 +55,11 @@ export default function ClientMemberScreen() {
         onPress={() => void refresh()}
         variant="secondary"
       />
+      <MobileButton
+        label="Manage transaction PIN"
+        onPress={() => router.push("./wallet-pin")}
+        variant="secondary"
+      />
       <MobileButton label="Sign out" onPress={() => void logout()} />
     </MobileScreen>
   );
