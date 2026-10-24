@@ -711,6 +711,31 @@ describe("undugu domain api", () => {
     );
   });
 
+  it("fetches backend-authorized Client and Admin Home snapshots", async () => {
+    const requestedUrls: string[] = [];
+    const api = createUnduguApi(
+      createApiClient({
+        baseUrl: "https://api.example.test",
+        fetchImpl: async (input: RequestInfo | URL) => {
+          const url = String(input);
+          requestedUrls.push(url);
+          return Response.json({ source: "backend" });
+        },
+      }),
+    );
+
+    await expect(api.getClientHomeDashboard()).resolves.toEqual({
+      source: "backend",
+    });
+    await expect(api.getAdminHomeDashboard()).resolves.toEqual({
+      source: "backend",
+    });
+    expect(requestedUrls).toEqual([
+      "https://api.example.test/api/client/member/home",
+      "https://api.example.test/api/admin/workspaces/home",
+    ]);
+  });
+
   it("fetches personal transaction detail through the owner-scoped profile route", async () => {
     const requests: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -2855,6 +2880,107 @@ describe("undugu domain api", () => {
         body: undefined,
         method: "GET",
         url: "https://api.example.com/api/operations/00000000-0000-4000-8000-000000000001?operation=wallets.profile.deposit",
+      },
+    ]);
+  });
+
+  it("calls Client-audience wallet top-up and action challenge endpoints", async () => {
+    const requests: Array<{
+      body?: unknown;
+      idempotencyKey: string | null;
+      method: string;
+      url: string;
+    }> = [];
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({
+          body:
+            typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+          idempotencyKey: new Headers(init?.headers).get("Idempotency-Key"),
+          method: init?.method ?? "GET",
+          url: String(input),
+        });
+        return Response.json({ ok: true });
+      },
+    );
+    const api = createUnduguApi(
+      createApiClient({
+        baseUrl: "https://api.example.com",
+        fetchImpl: fetchMock,
+      }),
+    );
+    const idempotencyKey = "00000000-0000-4000-8000-000000000201";
+
+    await api.createClientActionChallenge({
+      device_fingerprint: "",
+      intent: {
+        amount: "250.00",
+        currency: "KES",
+        phone_number: "0712345678",
+      },
+      operation: "wallets.profile.daraja_top_up",
+    });
+    await api.verifyClientActionChallenge("challenge/1", { pin: "1234" });
+    await api.cancelClientActionChallenge("challenge/1");
+    await api.createDarajaWalletTopUp(
+      {
+        amount: "250.00",
+        authorization_challenge_id: "challenge-1",
+        phone_number: "0712345678",
+      },
+      { idempotencyKey },
+    );
+    await api.getPendingDarajaWalletTopUp();
+    await api.getDarajaWalletTopUpStatus("intent/1");
+
+    expect(requests).toEqual([
+      {
+        body: {
+          device_fingerprint: "",
+          intent: {
+            amount: "250.00",
+            currency: "KES",
+            phone_number: "0712345678",
+          },
+          operation: "wallets.profile.daraja_top_up",
+        },
+        idempotencyKey: null,
+        method: "POST",
+        url: "https://api.example.com/api/client/member/action-challenges",
+      },
+      {
+        body: { pin: "1234" },
+        idempotencyKey: null,
+        method: "POST",
+        url: "https://api.example.com/api/client/member/action-challenges/challenge%2F1/verify",
+      },
+      {
+        body: undefined,
+        idempotencyKey: null,
+        method: "DELETE",
+        url: "https://api.example.com/api/client/member/action-challenges/challenge%2F1",
+      },
+      {
+        body: {
+          amount: "250.00",
+          authorization_challenge_id: "challenge-1",
+          phone_number: "0712345678",
+        },
+        idempotencyKey,
+        method: "POST",
+        url: "https://api.example.com/api/client/member/wallets/daraja/top-ups",
+      },
+      {
+        body: undefined,
+        idempotencyKey: null,
+        method: "GET",
+        url: "https://api.example.com/api/client/member/wallets/daraja/top-ups/pending",
+      },
+      {
+        body: undefined,
+        idempotencyKey: null,
+        method: "GET",
+        url: "https://api.example.com/api/client/member/wallets/daraja/top-ups/intent%2F1",
       },
     ]);
   });

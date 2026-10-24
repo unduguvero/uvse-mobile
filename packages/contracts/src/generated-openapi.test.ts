@@ -10,6 +10,19 @@ describe("generated OpenAPI contracts", () => {
     expect(openApiPaths).toContain("/api/client/onboarding/complete");
     expect(openApiPaths).toContain("/api/client/onboarding/resend-verification");
     expect(openApiPaths).toContain("/api/client/member/me");
+    expect(openApiPaths).toContain("/api/client/member/action-challenges");
+    expect(openApiPaths).toContain(
+      "/api/client/member/action-challenges/{challenge_id}/verify",
+    );
+    expect(openApiPaths).toContain(
+      "/api/client/member/wallets/daraja/top-ups",
+    );
+    expect(openApiPaths).toContain(
+      "/api/client/member/wallets/daraja/top-ups/pending",
+    );
+    expect(openApiPaths).toContain(
+      "/api/client/member/wallets/daraja/top-ups/{intent_id}",
+    );
     expect(openApiPaths).toContain("/api/admin/workspaces/current");
     expect(openApiPaths).toContain("/api/admin/workspaces/select");
     expect(openApiPaths).toContain("/api/admin/memberships/cbos/{cbo_id}/eligible-candidates");

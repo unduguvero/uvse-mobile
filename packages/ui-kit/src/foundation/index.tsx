@@ -510,18 +510,24 @@ export function MobileCodeField({
           onBlur={() => setFocused(false)}
           onChangeText={(nextValue) => onChangeText(nextValue.replace(/\D/g, ""))}
           onFocus={() => setFocused(true)}
+          selectionColor="transparent"
           style={{
             bottom: 0,
+            backgroundColor: "transparent",
+            color: "transparent",
+            fontSize: 1,
             height: "100%",
             left: 0,
-            opacity: 0,
+            opacity: 1,
             position: "absolute",
+            padding: 0,
             right: 0,
             top: 0,
             width: "100%",
           }}
           testID={testID}
           textContentType="oneTimeCode"
+          underlineColorAndroid="transparent"
           value={value}
         />
       </View>
@@ -530,6 +536,7 @@ export function MobileCodeField({
 }
 
 export function MobileButton({
+  accessibilityLabel,
   disabled = false,
   label,
   loading = false,
@@ -537,6 +544,7 @@ export function MobileButton({
   testID,
   variant = "primary",
 }: {
+  accessibilityLabel?: string;
   disabled?: boolean;
   label: string;
   loading?: boolean;
@@ -548,7 +556,7 @@ export function MobileButton({
   const primary = variant === "primary";
   return (
     <Pressable
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"
       disabled={disabled || loading}
       onPress={onPress}

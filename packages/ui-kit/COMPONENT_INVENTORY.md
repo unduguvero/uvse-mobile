@@ -24,7 +24,7 @@ business logic and navigation remain with their owning application.
 | `MobileLoading` | `src/foundation/index.tsx` | Labeled loading presentation |
 | `MobileTab` | `src/dashboard/index.tsx` | Five-tab navigation key type |
 | `MobileFeatureStateKind` | `src/dashboard/index.tsx` | Explicit feature availability state |
-| `MobileDashboardLayout` | `src/dashboard/index.tsx` | Branded dashboard header, content, and tab bar |
+| `MobileDashboardLayout` | `src/dashboard/index.tsx` | Branded dashboard header (optional app-supplied header accessory), content, and tab bar |
 | `MobileGradientCard` | `src/dashboard/index.tsx` | Token-driven gradient card |
 | `MobileSectionTitle` | `src/dashboard/index.tsx` | Dashboard section heading |
 | `MobileFeatureState` | `src/dashboard/index.tsx` | Loading/empty/unavailable/access/error state |
@@ -32,6 +32,10 @@ business logic and navigation remain with their owning application.
 | `MobileDashboardValue` | `src/dashboard/index.tsx` | Label/value pair for dashboard summaries |
 | `MobileSettingsRow` | `src/dashboard/index.tsx` | Accessible settings/navigation row |
 | `MobileActionTile` | `src/dashboard/index.tsx` | Compact dashboard action presentation |
+| `MobilePinField` | `src/financial/top-up-sheet.tsx` | Secure four-digit Wallet PIN input |
+| `MobileWorkflowProgress` | `src/financial/top-up-sheet.tsx` | Accessible progress indicator for multi-step financial actions |
+| `MobileClientWalletTopUpActions` | `src/financial/top-up-sheet.tsx` | Typed callbacks for the Client-audience top-up workflow |
+| `MobileClientWalletTopUpSheet` | `src/financial/top-up-sheet.tsx` | Four-step Safaricom wallet top-up with challenge authorization, status recovery, and idempotent retry |
 | `MobileMembershipApprovalCard` | `src/community/membership-approval-card.tsx` | CBO/Group membership application card with approval action |
 | `UiAppearanceMode` | `src/settings/appearance-control.tsx` | Supported appearance preference values |
 | `MobileAppearanceControl` | `src/settings/appearance-control.tsx` | Controlled System/Light/Dark selection |

@@ -44,6 +44,7 @@ export function MobileDashboardLayout({
   activeTab,
   audience,
   children,
+  headerAccessory,
   onNavigate,
   subtitle,
   title,
@@ -51,6 +52,7 @@ export function MobileDashboardLayout({
   activeTab: MobileTab;
   audience: "admin" | "client";
   children: React.ReactNode;
+  headerAccessory?: React.ReactNode;
   onNavigate: (tab: MobileTab) => void;
   subtitle: string;
   title: string;
@@ -62,19 +64,24 @@ export function MobileDashboardLayout({
     <View className="flex-1 bg-whiteChalk dark:bg-blindForest">
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-6 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: 132 + insets.bottom }}
+        contentContainerClassName="gap-6 px-5"
+        contentContainerStyle={{
+          paddingBottom: 132 + insets.bottom,
+          paddingTop: 16 + insets.top,
+        }}
         keyboardShouldPersistTaps="handled"
       >
         <View className="flex-row items-center justify-between">
           <View className="flex-row items-center gap-3">
             <MobileBrand audience={audience} />
           </View>
-          <MobileIconButton
-            accessibilityLabel="Notifications are not available in this app yet"
-            disabled
-            icon="notifications-outline"
-          />
+          {headerAccessory ?? (
+            <MobileIconButton
+              accessibilityLabel="Notifications are not available in this app yet"
+              disabled
+              icon="notifications-outline"
+            />
+          )}
         </View>
 
         <View className="gap-1">
@@ -401,16 +408,30 @@ export function MobileSettingsRow({
 
 export function MobileActionTile({
   description,
+  disabled = false,
   icon,
   label,
+  onPress,
 }: {
   description: string;
+  disabled?: boolean;
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
+  onPress?: () => void;
 }) {
   const theme = useMobileTheme();
   return (
-    <View className="min-h-28 flex-1 gap-2 rounded-control border border-radiantDawn bg-white p-3 dark:border-norfolkGreen dark:bg-norfolkGreen">
+    <Pressable
+      accessibilityLabel={`${label}. ${description}`}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || !onPress }}
+      className="min-h-28 flex-1 gap-2 rounded-control border border-radiantDawn bg-white p-3 dark:border-norfolkGreen dark:bg-norfolkGreen"
+      disabled={disabled || !onPress}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        opacity: disabled || !onPress ? 0.68 : pressed ? 0.78 : 1,
+      })}
+    >
       <View
         className="h-9 w-9 items-center justify-center rounded-xl"
         style={{ backgroundColor: theme.colors.cardHighlight }}
@@ -429,6 +450,6 @@ export function MobileActionTile({
       >
         {description}
       </Text>
-    </View>
+    </Pressable>
   );
 }

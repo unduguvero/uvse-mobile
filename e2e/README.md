@@ -46,10 +46,19 @@ backend integration suite covers Foundation Admin, Branch Admin, CBO Admin,
 and Group Leader invitation scopes; the Maestro flow can be repeated for each
 role using a fresh invitation.
 
-`admin-login.yaml` verifies Admin sign-in and the resulting assigned workspace.
-Supply `ADMIN_EXPECTED_WORKSPACE_NAME` and `ADMIN_EXPECTED_WORKSPACE_ROLE` at
-runtime so the flow asserts the authenticated account's scope and role rather
-than only the generic workspace screen.
+`admin-login.yaml` verifies Admin sign-in, the assigned workspace, all five
+primary tabs in light and dark appearance modes, the notifications unavailable
+state, and the target-specific workspace step-up prompt. Supply
+`ADMIN_EXPECTED_WORKSPACE_NAME` and `ADMIN_EXPECTED_WORKSPACE_ROLE` at runtime
+so the flow asserts the authenticated account's scope and role rather than only
+the generic workspace screen. The flow stops at the switch challenge; a
+successful switch requires a verified TOTP factor and must use a valid,
+runtime-only authenticator code.
+
+`client-login.yaml` verifies Client sign-in, all five primary tabs in light and
+dark appearance modes, and the notifications unavailable state. It also opens
+the first step of the local Daraja top-up sheet in both themes and closes it
+without submitting a provider request.
 
 `client-invitation-code-onboarding.yaml` and
 `admin-staff-invitation-code-onboarding.yaml` exercise the email-code fallback

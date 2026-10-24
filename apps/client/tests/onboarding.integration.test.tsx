@@ -139,6 +139,30 @@ function jsonResponse(payload: unknown, status = 200) {
   return Response.json(payload, { status });
 }
 
+type NativePasskeyResult = {
+  authenticatorAttachment: string;
+  clientExtensionResults: Record<string, never>;
+  id: string;
+  rawId: string;
+  response: {
+    attestationObject: string;
+    clientDataJSON: string;
+    publicKey: string;
+    publicKeyAlgorithm: number;
+    transports: string[];
+  };
+  type: string;
+};
+
+function nativePasskeyMock() {
+  return jest.requireMock("react-native-passkey") as {
+    Passkey: {
+      create: jest.Mock<Promise<NativePasskeyResult>, [Record<string, unknown>]>;
+      isSupported: jest.Mock<boolean, []>;
+    };
+  };
+}
+
 function numberMatchingNotificationResponse(
   data: Record<string, unknown>,
 ): Notifications.NotificationResponse {
@@ -229,6 +253,8 @@ describe("Client onboarding application", () => {
     );
     jest.clearAllMocks();
     jest.restoreAllMocks();
+    nativePasskeyMock().Passkey.isSupported.mockReturnValue(false);
+    nativePasskeyMock().Passkey.create.mockReset();
   });
 
   it("requires step-up and confirmation before scheduling account deletion", async () => {
@@ -1259,6 +1285,153 @@ describe("Client onboarding application", () => {
         request.url.endsWith("/api/client/onboarding/security/complete"),
       ),
     ).toBe(true);
+  });
+
+  it("offers passkeys and completes native passkey registration when allowed", async () => {
+    const user = userEvent.setup();
+    const requests: Array<{ body: string; url: string }> = [];
+    const status = {
+      allowed_factors: ["totp", "passkey"] as const,
+      default_factor_type: null,
+      is_mfa_setup_complete: false,
+      is_wallet_pin_setup: false,
+      local_biometrics_enabled: false,
+      recovery_codes_remaining: 0,
+      registered_factors: [] as Array<{
+        factor_id: string;
+        factor_type: "passkey";
+        is_primary_default: boolean;
+        is_verified: boolean;
+      }>,
+      role: "member" as const,
+    };
+    const passkeyCredential: NativePasskeyResult = {
+      authenticatorAttachment: "platform",
+      clientExtensionResults: {},
+      id: "native-credential-id",
+      rawId: "native-credential-raw-id",
+      response: {
+        attestationObject: "attestation-object",
+        clientDataJSON: "client-data-json",
+        publicKey: "credential-public-key",
+        publicKeyAlgorithm: -7,
+        transports: ["internal"],
+      },
+      type: "public-key",
+    };
+    const nativePasskey = nativePasskeyMock().Passkey;
+    nativePasskey.isSupported.mockReturnValue(true);
+    nativePasskey.create.mockResolvedValue(passkeyCredential);
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.client",
+      JSON.stringify({
+        accessToken: "client-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "client-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      requests.push({ body, url });
+      if (url.endsWith("/api/client/onboarding/security/status")) {
+        return jsonResponse(status);
+      }
+      if (url.endsWith("/api/client/onboarding/security/setup-mfa")) {
+        const payload = JSON.parse(body) as {
+          factor_id?: string;
+          factor_type: "passkey";
+        };
+        if (payload.factor_id) {
+          status.registered_factors = [
+            {
+              factor_id: "passkey-factor",
+              factor_type: "passkey",
+              is_primary_default: false,
+              is_verified: true,
+            },
+          ];
+          return jsonResponse({
+            factor_id: "passkey-factor",
+            factor_type: "passkey",
+            is_verified: true,
+          });
+        }
+        return jsonResponse({
+          creation_options: {
+            authenticatorSelection: {
+              residentKey: "preferred",
+              userVerification: "required",
+            },
+            challenge: "server-issued-challenge",
+            pubKeyCredParams: [{ alg: -7, type: "public-key" }],
+            rp: { id: "passkeys.example.test", name: "Undugu Vero" },
+            user: {
+              displayName: "Test Member",
+              id: "member-user-id",
+              name: "member@example.test",
+            },
+          },
+          factor_id: "passkey-factor",
+          factor_type: "passkey",
+        });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    function SecurityApplication() {
+      const { state } = useMobileSession();
+      return state.kind === "security_setup" ? (
+        <MobileSecuritySetup />
+      ) : (
+        <Text>{state.kind}</Text>
+      );
+    }
+
+    const app = await render(
+      <MobileSessionProvider audience="client">
+        <SecurityApplication />
+      </MobileSessionProvider>,
+    );
+    await app.findByText("Set up sign-in security");
+    await user.press(app.getByRole("button", { name: "Passkey" }));
+    await app.findByText("Choose your security preferences");
+
+    expect(nativePasskey.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        challenge: "server-issued-challenge",
+        rp: { id: "passkeys.example.test", name: "Undugu Vero" },
+        user: {
+          displayName: "Test Member",
+          id: "member-user-id",
+          name: "member@example.test",
+        },
+      }),
+    );
+    const verificationRequest = requests.find((request) => {
+      if (!request.url.endsWith("/api/client/onboarding/security/setup-mfa")) {
+        return false;
+      }
+      return Boolean(
+        (JSON.parse(request.body) as { credential_json?: unknown })
+          .credential_json,
+      );
+    });
+    expect(verificationRequest).toBeDefined();
+    expect(JSON.parse(verificationRequest?.body ?? "{}")).toMatchObject({
+      credential_json: {
+        id: "native-credential-id",
+        response: {
+          attestationObject: "attestation-object",
+          clientDataJSON: "client-data-json",
+        },
+      },
+      factor_id: "passkey-factor",
+      factor_type: "passkey",
+    });
   });
 
   it("requires the device biometric binding before restoring a protected workspace", async () => {

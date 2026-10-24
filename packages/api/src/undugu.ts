@@ -6,7 +6,14 @@ import type {
   ActionChallengeSchema,
   ActionChallengeVerifySchema,
   ActiveLegalDocumentsSchema,
+  ClientActionChallengeCreateSchema,
+  ClientActionChallengeSchema,
+  ClientActionChallengeVerifySchema,
+  DarajaWalletTopUpCreateSchema,
+  DarajaWalletTopUpPendingSchema,
+  DarajaWalletTopUpStatusSchema,
   AdminMobileMembershipCandidatePageSchema,
+  AdminHomeDashboardSchema,
   AdminWorkspaceContextSchema,
   AdminUserCreateSchema,
   AnnouncementCreateSchema,
@@ -23,6 +30,7 @@ import type {
   BulkOnboardingInvitationRequestSchema,
   BulkOnboardingInvitationResultSchema,
   ClientOnboardingStatusSchema,
+  ClientHomeDashboardSchema,
   StaffOnboardingStatusSchema,
   ClientMemberSelfSchema,
   CboMembershipApprovalCreateSchema,
@@ -857,6 +865,12 @@ export function createUnduguApi(client: UnduguApiClient) {
       return client.get<ClientMemberSelfSchema>("/api/client/member/me");
     },
 
+    async getClientHomeDashboard() {
+      return client.get<ClientHomeDashboardSchema>(
+        "/api/client/member/home",
+      );
+    },
+
     async getAccountDeletionStatus(): Promise<AccountDeletionStatusSchema | null> {
       try {
         return await client.get<AccountDeletionStatusSchema>(
@@ -898,6 +912,12 @@ export function createUnduguApi(client: UnduguApiClient) {
     async getAdminWorkspaceContext() {
       return client.get<AdminWorkspaceContextSchema>(
         "/api/admin/workspaces/current",
+      );
+    },
+
+    async getAdminHomeDashboard() {
+      return client.get<AdminHomeDashboardSchema>(
+        "/api/admin/workspaces/home",
       );
     },
 
@@ -1259,6 +1279,54 @@ export function createUnduguApi(client: UnduguApiClient) {
       return client.post<ActionChallengeSchema>(
         "/api/security/action-challenges",
         payload,
+      );
+    },
+
+    async createClientActionChallenge(
+      payload: ClientActionChallengeCreateSchema,
+    ) {
+      return client.post<ClientActionChallengeSchema>(
+        "/api/client/member/action-challenges",
+        payload,
+      );
+    },
+
+    async verifyClientActionChallenge(
+      challengeId: string,
+      payload: ClientActionChallengeVerifySchema,
+    ) {
+      return client.post<ClientActionChallengeSchema>(
+        `/api/client/member/action-challenges/${encodePathSegment(challengeId)}/verify`,
+        payload,
+      );
+    },
+
+    async cancelClientActionChallenge(challengeId: string) {
+      return client.delete<ClientActionChallengeSchema>(
+        `/api/client/member/action-challenges/${encodePathSegment(challengeId)}`,
+      );
+    },
+
+    async createDarajaWalletTopUp(
+      payload: DarajaWalletTopUpCreateSchema,
+      options?: IdempotencyOptions,
+    ) {
+      return client.post<DarajaWalletTopUpStatusSchema>(
+        "/api/client/member/wallets/daraja/top-ups",
+        payload,
+        idempotencyHeaders(options),
+      );
+    },
+
+    async getPendingDarajaWalletTopUp() {
+      return client.get<DarajaWalletTopUpPendingSchema>(
+        "/api/client/member/wallets/daraja/top-ups/pending",
+      );
+    },
+
+    async getDarajaWalletTopUpStatus(intentId: string) {
+      return client.get<DarajaWalletTopUpStatusSchema>(
+        `/api/client/member/wallets/daraja/top-ups/${encodePathSegment(intentId)}`,
       );
     },
 

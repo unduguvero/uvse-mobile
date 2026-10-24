@@ -72,6 +72,12 @@ export type ActiveLegalDocumentsSchema = {
   documents: Array<ActiveLegalDocumentSchema>;
 };
 
+export type AdminHomeDashboardSchema = {
+  assignment: AdminWorkspaceAssignmentSchema;
+  recent_activity: Array<MobileDashboardActivitySchema>;
+  wallets: Array<MobileDashboardWalletSchema>;
+};
+
 export type AdminMobileMembershipCandidatePageSchema = {
   count: number;
   page: number;
@@ -435,6 +441,36 @@ export type ChangePinSchema = {
   pin: string;
 };
 
+export type ClientActionChallengeCreateSchema = {
+  device_fingerprint?: string;
+  intent: {
+  [key: string]: unknown;
+};
+  operation: string;
+};
+
+export type ClientActionChallengeSchema = {
+  challenge_id: string;
+  expires_at: string;
+  method: string;
+  operation: string;
+  status: string;
+};
+
+export type ClientActionChallengeVerifySchema = {
+  pin?: string | null;
+};
+
+export type ClientHomeDashboardSchema = {
+  branch_savings: MoneySchema;
+  branch_shareholding: MoneySchema;
+  cbo_savings: MoneySchema;
+  cbo_shareholding: MoneySchema;
+  member: ClientMemberSelfSchema;
+  personal_wallet?: MobileDashboardWalletSchema | null;
+  recent_activity: Array<MobileDashboardActivitySchema>;
+};
+
 export type ClientMemberSelfSchema = {
   membership: ClientMembershipSchema;
   profile: OnboardingProfileSchema;
@@ -555,6 +591,26 @@ export type DarajaStkCallbackSchema = {
   Body: {
   [key: string]: unknown;
 };
+};
+
+export type DarajaWalletTopUpCreateSchema = {
+  amount: number | string;
+  authorization_challenge_id: string;
+  phone_number: string;
+};
+
+export type DarajaWalletTopUpPendingSchema = {
+  intent?: DarajaWalletTopUpStatusSchema | null;
+};
+
+export type DarajaWalletTopUpStatusSchema = {
+  amount: MoneySchema;
+  completed_at?: string | null;
+  created_at: string;
+  intent_id: string;
+  message: string;
+  phone_last_four: string;
+  state: "created" | "dispatching" | "pending" | "succeeded" | "failed" | "timed_out" | "reconciliation_required";
 };
 
 export type DashboardStatsSchema = {
@@ -1497,6 +1553,23 @@ export type MessageSchema = {
   recipient: ProfileSchema;
   sender: ProfileSchema;
   subject?: string | null;
+};
+
+export type MobileDashboardActivitySchema = {
+  amount?: MoneySchema | null;
+  created_at: string;
+  id: string;
+  kind: "transaction" | "membership";
+  status: string;
+  title: string;
+};
+
+export type MobileDashboardWalletSchema = {
+  balance: MoneySchema;
+  id: string;
+  label: string;
+  purpose: string;
+  scope_name?: string | null;
 };
 
 export type MoneyRequestSchema = {
@@ -3288,6 +3361,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/admin/workspaces/home": {
+    get: {
+  operationId: "users_mobile_api_get_admin_home_dashboard";
+  requestBody: never;
+  responses: {
+    ok: AdminHomeDashboardSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
   "/api/admin/workspaces/select": {
     post: {
   operationId: "users_mobile_api_select_admin_workspace";
@@ -3496,6 +3585,70 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/client/member/action-challenges": {
+    post: {
+  operationId: "users_mobile_api_create_client_action_challenge";
+  requestBody: ClientActionChallengeCreateSchema;
+  responses: {
+    ok: ClientActionChallengeSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/client/member/action-challenges/{challenge_id}": {
+    delete: {
+  operationId: "users_mobile_api_cancel_client_action_challenge";
+  requestBody: never;
+  responses: {
+    ok: ClientActionChallengeSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/client/member/action-challenges/{challenge_id}/verify": {
+    post: {
+  operationId: "users_mobile_api_verify_client_action_challenge";
+  requestBody: ClientActionChallengeVerifySchema;
+  responses: {
+    ok: ClientActionChallengeSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/client/member/home": {
+    get: {
+  operationId: "users_mobile_api_get_client_home_dashboard";
+  requestBody: never;
+  responses: {
+    ok: ClientHomeDashboardSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
   "/api/client/member/me": {
     get: {
   operationId: "users_mobile_api_get_client_member_self";
@@ -3509,6 +3662,54 @@ export interface OpenApiOperations {
     notFound: unknown;
     tooManyRequests: unknown;
     serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/client/member/wallets/daraja/top-ups": {
+    post: {
+  operationId: "wallets_api_profile_create_daraja_wallet_top_up";
+  requestBody: DarajaWalletTopUpCreateSchema;
+  responses: {
+    ok: unknown;
+    accepted: DarajaWalletTopUpStatusSchema;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: MessageOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: MessageOut;
+  };
+};
+  };
+  "/api/client/member/wallets/daraja/top-ups/pending": {
+    get: {
+  operationId: "wallets_api_profile_get_pending_daraja_wallet_top_up";
+  requestBody: never;
+  responses: {
+    ok: DarajaWalletTopUpPendingSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: MessageOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: MessageOut;
+  };
+};
+  };
+  "/api/client/member/wallets/daraja/top-ups/{intent_id}": {
+    get: {
+  operationId: "wallets_api_profile_get_daraja_wallet_top_up_status";
+  requestBody: never;
+  responses: {
+    ok: DarajaWalletTopUpStatusSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: MessageOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: MessageOut;
   };
 };
   };
@@ -9224,6 +9425,7 @@ export const openApiPaths = [
   "/api/admin/onboarding/security/wallet-pin/verify",
   "/api/admin/onboarding/status",
   "/api/admin/workspaces/current",
+  "/api/admin/workspaces/home",
   "/api/admin/workspaces/select",
   "/api/analytics/recent-logins",
   "/api/analytics/recent-registrations",
@@ -9237,7 +9439,14 @@ export const openApiPaths = [
   "/api/client/auth/reset-password",
   "/api/client/auth/verify-device",
   "/api/client/auth/verify-login-2fa",
+  "/api/client/member/action-challenges",
+  "/api/client/member/action-challenges/{challenge_id}",
+  "/api/client/member/action-challenges/{challenge_id}/verify",
+  "/api/client/member/home",
   "/api/client/member/me",
+  "/api/client/member/wallets/daraja/top-ups",
+  "/api/client/member/wallets/daraja/top-ups/pending",
+  "/api/client/member/wallets/daraja/top-ups/{intent_id}",
   "/api/client/onboarding/assets",
   "/api/client/onboarding/complete",
   "/api/client/onboarding/logout",
@@ -9596,6 +9805,7 @@ export const openApiOperationIds = [
   "admin_verify_wallet_pin",
   "users_api_admin_staff_onboarding_status",
   "users_mobile_api_get_admin_workspace_context",
+  "users_mobile_api_get_admin_home_dashboard",
   "users_mobile_api_select_admin_workspace",
   "analytics_api_get_recent_logins",
   "analytics_api_get_recent_registrations",
@@ -9609,7 +9819,14 @@ export const openApiOperationIds = [
   "users_api_client_reset_password",
   "users_api_client_verify_device",
   "users_api_client_verify_login_2fa",
+  "users_mobile_api_create_client_action_challenge",
+  "users_mobile_api_cancel_client_action_challenge",
+  "users_mobile_api_verify_client_action_challenge",
+  "users_mobile_api_get_client_home_dashboard",
   "users_mobile_api_get_client_member_self",
+  "wallets_api_profile_create_daraja_wallet_top_up",
+  "wallets_api_profile_get_pending_daraja_wallet_top_up",
+  "wallets_api_profile_get_daraja_wallet_top_up_status",
   "users_api_upload_client_onboarding_asset",
   "users_api_complete_client_onboarding",
   "users_api_logout_client_onboarding_session",

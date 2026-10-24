@@ -546,7 +546,7 @@ describe("Admin mobile application", () => {
     const app = await renderAdminApplication("/workspace-switcher");
     await app.findByText("Switch workspace");
     await user.press(
-      app.getByRole("button", { name: "Switch to workspace" }),
+      app.getByRole("button", { name: /Switch to Community Group/ }),
     );
     await app.findByText("Verify workspace switch");
     await user.type(
@@ -556,7 +556,9 @@ describe("Admin mobile application", () => {
     await user.type(app.getByLabelText("Authenticator code"), "123456");
     await user.press(app.getByRole("button", { name: "Verify and switch" }));
     await app.findByText("Workspace overview");
-    await app.findByText("Community Group");
+    await app.findByLabelText(
+      "Switch workspace. Current workspace: Community Group",
+    );
 
     const verificationRequest = requests.find((request) =>
       request.url.endsWith("/api/admin/onboarding/security/step-up/verify"),

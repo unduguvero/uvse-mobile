@@ -307,6 +307,34 @@
         "title": "ActiveLegalDocumentsSchema",
         "type": "object"
       },
+      "AdminHomeDashboardSchema": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/AdminWorkspaceAssignmentSchema"
+          },
+          "recent_activity": {
+            "items": {
+              "$ref": "#/components/schemas/MobileDashboardActivitySchema"
+            },
+            "title": "Recent Activity",
+            "type": "array"
+          },
+          "wallets": {
+            "items": {
+              "$ref": "#/components/schemas/MobileDashboardWalletSchema"
+            },
+            "title": "Wallets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assignment",
+          "wallets",
+          "recent_activity"
+        ],
+        "title": "AdminHomeDashboardSchema",
+        "type": "object"
+      },
       "AdminMobileMembershipCandidatePageSchema": {
         "properties": {
           "count": {
@@ -2243,6 +2271,127 @@
         "title": "ChangePinSchema",
         "type": "object"
       },
+      "ClientActionChallengeCreateSchema": {
+        "properties": {
+          "device_fingerprint": {
+            "default": "",
+            "title": "Device Fingerprint",
+            "type": "string"
+          },
+          "intent": {
+            "additionalProperties": true,
+            "title": "Intent",
+            "type": "object"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "intent"
+        ],
+        "title": "ClientActionChallengeCreateSchema",
+        "type": "object"
+      },
+      "ClientActionChallengeSchema": {
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "operation",
+          "method",
+          "status",
+          "expires_at"
+        ],
+        "title": "ClientActionChallengeSchema",
+        "type": "object"
+      },
+      "ClientActionChallengeVerifySchema": {
+        "properties": {
+          "pin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin"
+          }
+        },
+        "title": "ClientActionChallengeVerifySchema",
+        "type": "object"
+      },
+      "ClientHomeDashboardSchema": {
+        "properties": {
+          "branch_savings": {
+            "$ref": "#/components/schemas/MoneySchema"
+          },
+          "branch_shareholding": {
+            "$ref": "#/components/schemas/MoneySchema"
+          },
+          "cbo_savings": {
+            "$ref": "#/components/schemas/MoneySchema"
+          },
+          "cbo_shareholding": {
+            "$ref": "#/components/schemas/MoneySchema"
+          },
+          "member": {
+            "$ref": "#/components/schemas/ClientMemberSelfSchema"
+          },
+          "personal_wallet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MobileDashboardWalletSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent_activity": {
+            "items": {
+              "$ref": "#/components/schemas/MobileDashboardActivitySchema"
+            },
+            "title": "Recent Activity",
+            "type": "array"
+          }
+        },
+        "required": [
+          "member",
+          "cbo_savings",
+          "branch_savings",
+          "cbo_shareholding",
+          "branch_shareholding",
+          "recent_activity"
+        ],
+        "title": "ClientHomeDashboardSchema",
+        "type": "object"
+      },
       "ClientMemberSelfSchema": {
         "properties": {
           "membership": {
@@ -2997,6 +3146,113 @@
           "Body"
         ],
         "title": "DarajaStkCallbackSchema",
+        "type": "object"
+      },
+      "DarajaWalletTopUpCreateSchema": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "authorization_challenge_id": {
+            "format": "uuid",
+            "title": "Authorization Challenge Id",
+            "type": "string"
+          },
+          "phone_number": {
+            "title": "Phone Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "phone_number",
+          "authorization_challenge_id"
+        ],
+        "title": "DarajaWalletTopUpCreateSchema",
+        "type": "object"
+      },
+      "DarajaWalletTopUpPendingSchema": {
+        "properties": {
+          "intent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DarajaWalletTopUpStatusSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "DarajaWalletTopUpPendingSchema",
+        "type": "object"
+      },
+      "DarajaWalletTopUpStatusSchema": {
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneySchema"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "intent_id": {
+            "format": "uuid",
+            "title": "Intent Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "phone_last_four": {
+            "title": "Phone Last Four",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "created",
+              "dispatching",
+              "pending",
+              "succeeded",
+              "failed",
+              "timed_out",
+              "reconciliation_required"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent_id",
+          "state",
+          "amount",
+          "phone_last_four",
+          "created_at",
+          "message"
+        ],
+        "title": "DarajaWalletTopUpStatusSchema",
         "type": "object"
       },
       "DashboardStatsSchema": {
@@ -8343,6 +8599,93 @@
           "created_at"
         ],
         "title": "MessageSchema",
+        "type": "object"
+      },
+      "MobileDashboardActivitySchema": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneySchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "transaction",
+              "membership"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "status",
+          "created_at"
+        ],
+        "title": "MobileDashboardActivitySchema",
+        "type": "object"
+      },
+      "MobileDashboardWalletSchema": {
+        "properties": {
+          "balance": {
+            "$ref": "#/components/schemas/MoneySchema"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "scope_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Name"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "purpose",
+          "balance"
+        ],
+        "title": "MobileDashboardWalletSchema",
         "type": "object"
       },
       "MoneyRequestSchema": {
@@ -17701,6 +18044,43 @@
         ]
       }
     },
+    "/api/admin/workspaces/home": {
+      "get": {
+        "operationId": "users_mobile_api_get_admin_home_dashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHomeDashboardSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Get Admin Home Dashboard",
+        "tags": [
+          "1.2 Admin Workspace"
+        ]
+      }
+    },
     "/api/admin/workspaces/select": {
       "post": {
         "operationId": "users_mobile_api_select_admin_workspace",
@@ -18353,6 +18733,196 @@
         ]
       }
     },
+    "/api/client/member/action-challenges": {
+      "post": {
+        "operationId": "users_mobile_api_create_client_action_challenge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientActionChallengeCreateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientActionChallengeSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Create Client Action Challenge",
+        "tags": [
+          "1.3 Client Member"
+        ]
+      }
+    },
+    "/api/client/member/action-challenges/{challenge_id}": {
+      "delete": {
+        "operationId": "users_mobile_api_cancel_client_action_challenge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "challenge_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Challenge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientActionChallengeSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Cancel Client Action Challenge",
+        "tags": [
+          "1.3 Client Member"
+        ]
+      }
+    },
+    "/api/client/member/action-challenges/{challenge_id}/verify": {
+      "post": {
+        "operationId": "users_mobile_api_verify_client_action_challenge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "challenge_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Challenge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientActionChallengeVerifySchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientActionChallengeSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Verify Client Action Challenge",
+        "tags": [
+          "1.3 Client Member"
+        ]
+      }
+    },
+    "/api/client/member/home": {
+      "get": {
+        "operationId": "users_mobile_api_get_client_home_dashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientHomeDashboardSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Get Client Home Dashboard",
+        "tags": [
+          "1.3 Client Member"
+        ]
+      }
+    },
     "/api/client/member/me": {
       "get": {
         "operationId": "users_mobile_api_get_client_member_self",
@@ -18387,6 +18957,168 @@
         "summary": "Get Client Member Self",
         "tags": [
           "1.3 Client Member"
+        ]
+      }
+    },
+    "/api/client/member/wallets/daraja/top-ups": {
+      "post": {
+        "operationId": "wallets_api_profile_create_daraja_wallet_top_up",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DarajaWalletTopUpCreateSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DarajaWalletTopUpStatusSchema"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Create Daraja Wallet Top Up",
+        "tags": [
+          "1.4 Client Wallets"
+        ]
+      }
+    },
+    "/api/client/member/wallets/daraja/top-ups/pending": {
+      "get": {
+        "operationId": "wallets_api_profile_get_pending_daraja_wallet_top_up",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DarajaWalletTopUpPendingSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Get Pending Daraja Wallet Top Up",
+        "tags": [
+          "1.4 Client Wallets"
+        ]
+      }
+    },
+    "/api/client/member/wallets/daraja/top-ups/{intent_id}": {
+      "get": {
+        "operationId": "wallets_api_profile_get_daraja_wallet_top_up_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Intent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DarajaWalletTopUpStatusSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Get Daraja Wallet Top Up Status",
+        "tags": [
+          "1.4 Client Wallets"
         ]
       }
     },

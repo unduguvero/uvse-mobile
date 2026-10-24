@@ -1,4 +1,9 @@
-import { MobileDashboardLayout, MobileLoading, type MobileTab } from "@undugu/ui-kit";
+import {
+  MobileDashboardLayout,
+  MobileIconButton,
+  MobileLoading,
+  type MobileTab,
+} from "@undugu/ui-kit";
 import type { AdminWorkspaceContextSchema } from "@undugu/contracts";
 import { useMobileSession } from "@undugu/mobile-runtime";
 import { router, type Href } from "expo-router";
@@ -55,6 +60,16 @@ export function AdminTabScreen({
     <MobileDashboardLayout
       activeTab={activeTab}
       audience="admin"
+      headerAccessory={
+        activeTab === "home" ? (
+          <MobileIconButton
+            accessibilityLabel={`Switch workspace. Current workspace: ${assignment?.scope_name ?? "unselected"}`}
+            icon="swap-horizontal-outline"
+            label={assignment?.scope_name ?? "Workspace"}
+            onPress={() => router.push("/workspace-switcher")}
+          />
+        ) : undefined
+      }
       onNavigate={(tab) => router.replace(tabRoutes[tab] as Href)}
       subtitle={subtitle}
       title={title}

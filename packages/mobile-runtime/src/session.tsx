@@ -3,14 +3,22 @@ import type {
   AccountDeletionCancellationResultSchema,
   AccountDeletionStatusSchema,
   ActiveLegalDocumentsSchema,
+  AdminHomeDashboardSchema,
   AdminMobileMembershipCandidatePageSchema,
   AdminWorkspaceContextSchema,
   BulkOnboardingInvitationPreviewSchema,
   BulkOnboardingInvitationRequestSchema,
   BulkOnboardingInvitationResultSchema,
   CboMembershipApprovalCreateSchema,
+  ClientActionChallengeCreateSchema,
+  ClientActionChallengeSchema,
+  ClientActionChallengeVerifySchema,
   ClientMemberSelfSchema,
+  ClientHomeDashboardSchema,
   ClientOnboardingStatusSchema,
+  DarajaWalletTopUpCreateSchema,
+  DarajaWalletTopUpPendingSchema,
+  DarajaWalletTopUpStatusSchema,
   ForgotPasswordSchema,
   NumberMatchingChallengeRequestSchema,
   NumberMatchingChallengeResponseSchema,
@@ -128,6 +136,26 @@ interface MobileSessionContextValue {
   ) => Promise<void>;
   error: string | null;
   getActiveLegalDocuments: () => Promise<ActiveLegalDocumentsSchema>;
+  getAdminHomeDashboard: () => Promise<AdminHomeDashboardSchema>;
+  getClientHomeDashboard: () => Promise<ClientHomeDashboardSchema>;
+  createClientActionChallenge: (
+    payload: ClientActionChallengeCreateSchema,
+  ) => Promise<ClientActionChallengeSchema>;
+  verifyClientActionChallenge: (
+    challengeId: string,
+    payload: ClientActionChallengeVerifySchema,
+  ) => Promise<ClientActionChallengeSchema>;
+  cancelClientActionChallenge: (
+    challengeId: string,
+  ) => Promise<ClientActionChallengeSchema>;
+  createDarajaWalletTopUp: (
+    payload: DarajaWalletTopUpCreateSchema,
+    idempotencyKey: string,
+  ) => Promise<DarajaWalletTopUpStatusSchema>;
+  getPendingDarajaWalletTopUp: () => Promise<DarajaWalletTopUpPendingSchema>;
+  getDarajaWalletTopUpStatus: (
+    intentId: string,
+  ) => Promise<DarajaWalletTopUpStatusSchema>;
   getAccountDeletionStatus: () => Promise<AccountDeletionStatusSchema | null>;
   requestAccountDeletion: (
     stepUpToken: string,
@@ -433,6 +461,104 @@ export function MobileSessionProvider({
     },
     [audience, services, state],
   );
+
+  const getClientHomeDashboard = useCallback(async () => {
+    if (audience !== "client" || state.kind !== "client") {
+      throw new Error("An active Client membership is required.");
+    }
+    setError(null);
+    try {
+      return await services.appApi.getClientHomeDashboard();
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+      throw requestError;
+    }
+  }, [audience, services, state]);
+
+  const runClientRequest = useCallback(
+    async <T,>(request: () => Promise<T>): Promise<T> => {
+      if (audience !== "client" || state.kind !== "client") {
+        throw new Error("An active Client membership is required.");
+      }
+      setError(null);
+      try {
+        return await request();
+      } catch (requestError) {
+        setError(errorMessage(requestError));
+        throw requestError;
+      }
+    },
+    [audience, state],
+  );
+
+  const createClientActionChallenge = useCallback(
+    (payload: ClientActionChallengeCreateSchema) =>
+      runClientRequest(() =>
+        services.appApi.createClientActionChallenge(payload),
+      ),
+    [runClientRequest, services],
+  );
+
+  const verifyClientActionChallenge = useCallback(
+    (challengeId: string, payload: ClientActionChallengeVerifySchema) =>
+      runClientRequest(() =>
+        services.appApi.verifyClientActionChallenge(challengeId, payload),
+      ),
+    [runClientRequest, services],
+  );
+
+  const cancelClientActionChallenge = useCallback(
+    (challengeId: string) =>
+      runClientRequest(() =>
+        services.appApi.cancelClientActionChallenge(challengeId),
+      ),
+    [runClientRequest, services],
+  );
+
+  const createDarajaWalletTopUp = useCallback(
+    (payload: DarajaWalletTopUpCreateSchema, idempotencyKey: string) =>
+      runClientRequest(() =>
+        services.appApi.createDarajaWalletTopUp(payload, { idempotencyKey }),
+      ),
+    [runClientRequest, services],
+  );
+
+  const getPendingDarajaWalletTopUp = useCallback(
+    () =>
+      runClientRequest(() =>
+        services.appApi.getPendingDarajaWalletTopUp(),
+      ),
+    [runClientRequest, services],
+  );
+
+  const getDarajaWalletTopUpStatus = useCallback(
+    (intentId: string) =>
+      runClientRequest(() =>
+        services.appApi.getDarajaWalletTopUpStatus(intentId),
+      ),
+    [runClientRequest, services],
+  );
+
+  const getAdminHomeDashboard = useCallback(async () => {
+    if (audience !== "admin" || state.kind !== "admin") {
+      throw new Error("An authorized Admin workspace is required.");
+    }
+    if (
+      !state.workspace.assignments.some(
+        (assignment) =>
+          assignment.assignment_id === state.selectedAssignmentId,
+      )
+    ) {
+      throw new Error("Select an authorized workspace to view its dashboard.");
+    }
+    setError(null);
+    try {
+      return await services.appApi.getAdminHomeDashboard();
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+      throw requestError;
+    }
+  }, [audience, services, state]);
 
   useEffect(() => {
     if (hasRestoredRef.current) return;
@@ -755,6 +881,14 @@ export function MobileSessionProvider({
       },
       error,
       getActiveLegalDocuments: loadActiveLegalDocuments,
+      getAdminHomeDashboard,
+      getClientHomeDashboard,
+      createClientActionChallenge,
+      verifyClientActionChallenge,
+      cancelClientActionChallenge,
+      createDarajaWalletTopUp,
+      getPendingDarajaWalletTopUp,
+      getDarajaWalletTopUpStatus,
       getAccountDeletionStatus() {
         return services.securityApi.getAccountDeletionStatus();
       },
@@ -1253,6 +1387,14 @@ export function MobileSessionProvider({
     [
       audience,
       error,
+      getAdminHomeDashboard,
+      getClientHomeDashboard,
+      createClientActionChallenge,
+      verifyClientActionChallenge,
+      cancelClientActionChallenge,
+      createDarajaWalletTopUp,
+      getPendingDarajaWalletTopUp,
+      getDarajaWalletTopUpStatus,
       isBusy,
       loadActiveLegalDocuments,
       refresh,

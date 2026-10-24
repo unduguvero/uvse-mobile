@@ -98,11 +98,13 @@ export default function AdminWorkspaceSwitcherScreen() {
             {!isSelected ? (
               <View className="mt-3">
                 <MobileButton
+                  accessibilityLabel={`Switch to ${assignment.scope_name} (${assignment.scope_type.replaceAll("_", " ")}, ${assignment.role.replaceAll("_", " ")})`}
                   label={assignmentIsSelected ? "Verification selected" : "Switch to workspace"}
                   onPress={() => {
                     setTargetAssignmentId(assignment.assignment_id);
                     setLocalError(null);
                   }}
+                  testID={`workspace-switch-${assignment.scope_type}-${assignment.role}`}
                   variant="secondary"
                 />
               </View>
@@ -165,6 +167,7 @@ export default function AdminWorkspaceSwitcherScreen() {
                   label="Account password"
                   onChangeText={setPassword}
                   secureTextEntry
+                  testID="workspace-switch-password"
                   textContentType="password"
                   value={password}
                 />
@@ -173,6 +176,7 @@ export default function AdminWorkspaceSwitcherScreen() {
                   onChangeText={(value) =>
                     setTotpCode(value.replace(/\D/g, "").slice(0, 6))
                   }
+                  testID="workspace-switch-authenticator-code"
                   value={totpCode}
                 />
                 {localError || error ? (
