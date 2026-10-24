@@ -1,12 +1,5 @@
-import {
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileNotice,
-  MobileScreen,
-  useMobileSession,
-  useMobileTheme,
-} from "@undugu/mobile-runtime";
+import { MobileBrand, MobileButton, MobileCodeField, MobileField, MobileHeading, MobileNotice, MobileScreen, useMobileTheme } from "@undugu/ui-kit";
+import { useMobileSession } from "@undugu/mobile-runtime";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text } from "react-native";
@@ -58,13 +51,14 @@ export default function ClientLoginScreen() {
     state.kind === "challenge" && state.audience === "client";
   return (
     <MobileScreen>
+      <MobileBrand audience="client" />
       <MobileHeading
         subtitle={
           isChallenge
             ? state.flow.message
             : "Sign in to your personal Member account."
         }
-        title={isChallenge ? "Verify sign in" : "Undugu Vero Client"}
+        title={isChallenge ? "Enter Security Code" : "Sign in"}
       />
       {error || localError ? (
         <MobileNotice message={localError ?? error ?? ""} tone="error" />
@@ -79,12 +73,9 @@ export default function ClientLoginScreen() {
       ) : null}
       {isChallenge ? (
         <>
-          <MobileField
-            accessibilityHint="Enter the six digit verification code."
-            keyboardType="number-pad"
-            label="Verification code"
-            maxLength={6}
+          <MobileCodeField
             onChangeText={setCode}
+            testID="client-login-code"
             value={code}
           />
           <MobileButton
@@ -92,6 +83,7 @@ export default function ClientLoginScreen() {
             label="Verify and continue"
             loading={isBusy}
             onPress={() => void submitCode()}
+            testID="client-login-verify"
           />
         </>
       ) : (
@@ -102,6 +94,7 @@ export default function ClientLoginScreen() {
             label="Email address"
             onChangeText={setEmail}
             placeholder="name@example.com"
+            testID="client-login-email"
             textContentType="emailAddress"
             value={email}
           />
@@ -110,6 +103,7 @@ export default function ClientLoginScreen() {
             label="Password"
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
+            testID="client-login-password"
             textContentType="password"
             value={password}
           />
@@ -129,6 +123,7 @@ export default function ClientLoginScreen() {
             label="Sign in"
             loading={isBusy}
             onPress={() => void submitCredentials()}
+            testID="client-login-submit"
           />
           <Pressable
             accessibilityRole="link"

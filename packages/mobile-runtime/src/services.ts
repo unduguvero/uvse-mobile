@@ -47,14 +47,12 @@ export interface MobileApiServices {
   ) => Promise<string | null>;
   clearPendingOnboardingToken: () => Promise<void>;
   readPendingOnboardingToken: () => Promise<string | null>;
-  readSelectedWorkspace: () => Promise<string | null>;
   savePendingOnboardingToken: (token: string) => Promise<void>;
   saveApprovalIdempotencyKey: (
     cboId: string,
     payload: CboMembershipApprovalCreateSchema,
     key: string,
   ) => Promise<void>;
-  writeSelectedWorkspace: (assignmentId: string) => Promise<void>;
 }
 
 function getApiBaseUrl() {
@@ -215,10 +213,6 @@ export function createMobileApiServices(
     await SecureStore.deleteItemAsync(key);
   }
 
-  async function readSelectedWorkspace() {
-    return getLocalItem("undugu.admin.selected-workspace");
-  }
-
   async function hasLocalBiometricBinding() {
     if (Platform.OS === "web") return false;
     const binding = await SecureStore.getItemAsync(biometricBindingKey, {
@@ -250,10 +244,6 @@ export function createMobileApiServices(
     await deleteLocalItem(pendingOnboardingTokenKey);
   }
 
-  async function writeSelectedWorkspace(assignmentId: string) {
-    await setLocalItem("undugu.admin.selected-workspace", assignmentId);
-  }
-
   return {
     anonymousApi,
     appApi,
@@ -272,11 +262,9 @@ export function createMobileApiServices(
     onboardingApi,
     onboardingTokenManager,
     readPendingOnboardingToken,
-    readSelectedWorkspace,
     saveApprovalIdempotencyKey: async (cboId, payload, key) => {
       await setLocalItem(approvalStorageKey(cboId, payload), key);
     },
     savePendingOnboardingToken,
-    writeSelectedWorkspace,
   };
 }

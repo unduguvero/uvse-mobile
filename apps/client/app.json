@@ -6,7 +6,7 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "../../../assets/favicons/web-app-manifest-512x512.png",
+    "icon": "../../packages/ui-kit/assets/client-app-icon.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nanelabs.undugu.member"
@@ -14,7 +14,7 @@
     "android": {
       "package": "com.nanelabs.undugu.member",
       "adaptiveIcon": {
-        "foregroundImage": "../../../assets/favicons/apple-icon.png",
+        "foregroundImage": "../../packages/ui-kit/assets/client-adaptive-foreground.png",
         "backgroundColor": "#FFFFFF"
       }
     },
@@ -31,6 +31,9 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "web": {
+      "bundler": "metro"
     }
   }
 }

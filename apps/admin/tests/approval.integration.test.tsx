@@ -19,6 +19,7 @@ import StaffInvitationCodeScreen from "../app/invitation-code";
 import StaffInvitationScreen from "../app/join";
 import StaffOnboardingScreen from "../app/staff-onboarding";
 import AdminWorkspaceScreen from "../app/workspace";
+import AdminWorkspaceSwitcherScreen from "../app/workspace-switcher";
 
 type AdminRoute =
   | "/login"
@@ -29,6 +30,7 @@ type AdminRoute =
   | "/welcome"
   | "/invitation-code"
   | "/staff-onboarding"
+  | "/workspace-switcher"
   | "/";
 
 declare global {
@@ -118,6 +120,7 @@ function AdminApplication({
 }: {
   initialRoute?:
     | "/login"
+    | "/workspace-switcher"
     | "/approvals"
     | "/invite-member"
     | "/join"
@@ -158,12 +161,16 @@ function AdminApplication({
   if (route === "/invite-member") {
     return <AdminMemberInvitationScreen />;
   }
+  if (route === "/workspace-switcher") {
+    return <AdminWorkspaceSwitcherScreen />;
+  }
   return <AdminWorkspaceScreen />;
 }
 
 async function renderAdminApplication(
   initialRoute:
     | "/login"
+    | "/workspace-switcher"
     | "/approvals"
     | "/invite-member"
     | "/join"
@@ -451,7 +458,7 @@ describe("Admin mobile application", () => {
     await user.type(app.getByLabelText("Work email"), "admin@example.test");
     await user.type(app.getByLabelText("Password"), "admin-test-password");
     await user.press(app.getByRole("button", { name: "Sign in" }));
-    await app.findByText("Admin workspaces");
+    await app.findByText("Workspace overview");
     expect(
       await SecureStore.getItemAsync("undugu.auth.tokens.admin"),
     ).toContain("admin-access");
@@ -461,7 +468,7 @@ describe("Admin mobile application", () => {
 
     await user.press(
       app.getByRole("button", {
-        name: "Review eligible Member applications",
+      name: /Membership approvals/,
       }),
     );
     await app.findByText("Miriam Member");
@@ -474,6 +481,101 @@ describe("Admin mobile application", () => {
     expect(approvalKeys[0]).toBeTruthy();
     expect(approvalKeys[1]).toBe(approvalKeys[0]);
   }, 30_000);
+
+  it("switches workspaces only after target-bound password and MFA verification", async () => {
+    const user = userEvent.setup();
+    const targetAssignmentId = "assignment-group";
+    const assignments = [
+      {
+        ...cboWorkspace.assignments[0]!,
+        assignment_id: "assignment-cbo",
+        role: "cbo_admin",
+        scope_id: "cbo-1",
+        scope_name: "Community CBO",
+        scope_type: "cbo",
+      },
+      {
+        ...cboWorkspace.assignments[0]!,
+        assignment_id: targetAssignmentId,
+        role: "group_leader",
+        scope_id: "group-1",
+        scope_name: "Community Group",
+        scope_type: "group",
+      },
+    ];
+    const requests: Array<{ body: string; headers: Headers; url: string }> = [];
+    await SecureStore.setItemAsync(
+      "undugu.auth.tokens.admin",
+      JSON.stringify({
+        accessToken: "admin-access",
+        expiresAt: Date.now() + 60_000,
+        refreshToken: "admin-refresh",
+      }),
+    );
+    globalThis.fetch = jest.fn(async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      requests.push({ body, headers: new Headers(init?.headers), url });
+      if (url.endsWith("/api/admin/onboarding/security/status")) {
+        return jsonResponse(completedAdminSecurityStatus("cbo_admin"));
+      }
+      if (url.endsWith("/api/admin/workspaces/current")) {
+        return jsonResponse({
+          assignments,
+          selected_assignment_id: "assignment-cbo",
+        });
+      }
+      if (url.endsWith("/api/admin/onboarding/security/step-up/verify")) {
+        return jsonResponse({
+          expires_in_seconds: 300,
+          step_up_token: "target-bound-step-up-token",
+        });
+      }
+      if (url.endsWith("/api/admin/workspaces/select")) {
+        return jsonResponse({
+          assignments,
+          selected_assignment_id: targetAssignmentId,
+        });
+      }
+      return jsonResponse({ detail: "Unexpected test request." }, 404);
+    }) as typeof fetch;
+
+    const app = await renderAdminApplication("/workspace-switcher");
+    await app.findByText("Switch workspace");
+    await user.press(
+      app.getByRole("button", { name: "Switch to workspace" }),
+    );
+    await app.findByText("Verify workspace switch");
+    await user.type(
+      app.getByLabelText("Account password"),
+      "admin-test-password",
+    );
+    await user.type(app.getByLabelText("Authenticator code"), "123456");
+    await user.press(app.getByRole("button", { name: "Verify and switch" }));
+    await app.findByText("Workspace overview");
+    await app.findByText("Community Group");
+
+    const verificationRequest = requests.find((request) =>
+      request.url.endsWith("/api/admin/onboarding/security/step-up/verify"),
+    );
+    expect(JSON.parse(verificationRequest?.body ?? "{}")).toMatchObject({
+      password: "admin-test-password",
+      scope: `admin.workspace.switch:${targetAssignmentId}`,
+      totp_code: "123456",
+    });
+    const selectionRequest = requests.find((request) =>
+      request.url.endsWith("/api/admin/workspaces/select"),
+    );
+    expect(selectionRequest?.body).toBe(
+      JSON.stringify({ assignment_id: targetAssignmentId }),
+    );
+    expect(
+      selectionRequest?.headers.get("X-Step-Up-Token"),
+    ).toBe("target-bound-step-up-token");
+  });
 
   it("does not load applications from an unassigned scope or non-CBO role", async () => {
     await SecureStore.setItemAsync(
@@ -568,8 +670,8 @@ describe("Admin mobile application", () => {
     await user.type(app.getByLabelText("Work email"), "admin@example.test");
     await user.type(app.getByLabelText("Password"), "admin-test-password");
     await user.press(app.getByRole("button", { name: "Sign in" }));
-    await app.findByText("Admin workspaces");
-    await user.press(app.getByRole("button", { name: "Invite a Member" }));
+    await app.findByText("Workspace overview");
+    await user.press(app.getByRole("button", { name: /Invite a Member/ }));
     await app.findByText(/Invite Members to Community/);
     await user.type(
       app.getByLabelText("Member email address"),
@@ -677,8 +779,8 @@ describe("Admin mobile application", () => {
 
     const user = userEvent.setup();
     const app = await renderAdminApplication();
-    await app.findByText("Admin workspaces");
-    await user.press(app.getByRole("button", { name: "Invite a Member" }));
+    await app.findByText("Workspace overview");
+    await user.press(app.getByRole("button", { name: /Invite a Member/ }));
     await user.type(
       app.getByLabelText("Member email address"),
       "group-member@example.test",
@@ -820,7 +922,7 @@ describe("Admin mobile application", () => {
 
     const user = userEvent.setup();
     const app = await renderAdminApplication("/join");
-    await app.findByText("Accept staff invitation");
+    await app.findByText("Join Undugu Vero Admin");
     await user.press(
       await app.findByRole("checkbox", {
         name: "Accept Privacy Policy, version 1.0.0",
@@ -835,7 +937,7 @@ describe("Admin mobile application", () => {
     await user.type(app.getByLabelText("Username"), "branch_admin");
     await user.type(app.getByLabelText("Create password"), "staff-test-password");
     await user.press(app.getByRole("button", { name: "Accept invitation" }));
-    await app.findByText("Verify your email");
+    await app.findByText("Enter Security Code");
     await user.type(app.getByLabelText("Email verification code"), "123456");
     await user.press(app.getByRole("button", { name: "Verify and continue" }));
     await app.findByText("Complete staff profile");
@@ -884,7 +986,7 @@ describe("Admin mobile application", () => {
       app.getByRole("button", { name: "Complete onboarding and open workspace" }),
     );
     await completeAdminSecuritySetup(app, user);
-    await app.findByText("Admin workspaces");
+    await app.findByText("Workspace overview");
 
     expect(requests).toEqual(expect.arrayContaining([
       expect.stringContaining("POST https://api.example.test/api/admin/onboarding/invitations/accept"),
@@ -1042,7 +1144,7 @@ describe("Admin mobile application", () => {
     await user.type(app.getByLabelText("Username"), "branch_admin");
     await user.type(app.getByLabelText("Create password"), "staff-test-password");
     await user.press(app.getByRole("button", { name: "Accept invitation" }));
-    await app.findByText("Verify your email");
+    await app.findByText("Enter Security Code");
     await user.type(app.getByLabelText("Email verification code"), "123456");
     await user.press(app.getByRole("button", { name: "Verify and continue" }));
     await app.findByText("Complete staff profile");
@@ -1074,7 +1176,7 @@ describe("Admin mobile application", () => {
       app.getByRole("button", { name: "Complete onboarding and open workspace" }),
     );
     await completeAdminSecuritySetup(app, user);
-    await app.findByText("Admin workspaces");
+    await app.findByText("Workspace overview");
 
     expect(requests).toEqual(expect.arrayContaining([
       expect.stringContaining("POST https://api.example.test/api/admin/onboarding/invitations/redeem"),
@@ -1213,9 +1315,9 @@ describe("Admin mobile application", () => {
 
     await app.findByText("Undugu Vero Admin");
     await app.findByRole("button", { name: "Join" });
-    expect(app.getByRole("button", { name: "Log in" })).toBeTruthy();
+    expect(app.getByRole("button", { name: "Sign in" })).toBeTruthy();
     await user.press(app.getByRole("button", { name: "Join" }));
-    await app.findByText("Accept staff invitation");
+    await app.findByText("Join Undugu Vero Admin");
     expect(app.getByLabelText("Work email")).toBeTruthy();
   });
 

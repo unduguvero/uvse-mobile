@@ -3,33 +3,39 @@ appId: com.nanelabs.undugu.member
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Undugu Client"
+    visible: "UNDUGU VERO CLIENT"
     timeout: 90000
 - takeScreenshot:
     path: client/login/01-welcome
-- tapOn: "Log in"
+- tapOn:
+    id: client-welcome-sign-in
 - extendedWaitUntil:
     visible: "Email address"
     timeout: 30000
 - takeScreenshot:
     path: client/login/02-sign-in
-- tapOn: "Email address"
+- tapOn:
+    id: client-login-email
 - inputText: ${CLIENT_EMAIL}
-- tapOn: "Password"
+- tapOn:
+    id: client-login-password
 - inputText: ${CLIENT_PASSWORD}
 - hideKeyboard
-- tapOn: "Sign in"
+- tapOn:
+    id: client-login-submit
 - extendedWaitUntil:
-    visible: "Verify sign in"
+    visible: "Enter Security Code"
     timeout: 30000
 - takeScreenshot:
     path: client/login/03-two-factor
-- tapOn: "Verification code"
+- tapOn:
+    id: client-login-code
 - inputText: ${CLIENT_LOGIN_OTP}
 - hideKeyboard
-- tapOn: "Verify and continue"
+- tapOn:
+    id: client-login-verify
 - extendedWaitUntil:
-    visible: "Member home"
+    visible: "Welcome back"
     timeout: 30000
 - takeScreenshot:
     path: client/login/04-member-home

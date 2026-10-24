@@ -525,6 +525,20 @@
         "title": "AdminWorkspaceContextSchema",
         "type": "object"
       },
+      "AdminWorkspaceSelectSchema": {
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id"
+        ],
+        "title": "AdminWorkspaceSelectSchema",
+        "type": "object"
+      },
       "AdvancedTicketStatsSchema": {
         "properties": {
           "assigned_to_me": {
@@ -17682,6 +17696,53 @@
           }
         ],
         "summary": "Get Admin Workspace Context",
+        "tags": [
+          "1.2 Admin Workspace"
+        ]
+      }
+    },
+    "/api/admin/workspaces/select": {
+      "post": {
+        "operationId": "users_mobile_api_select_admin_workspace",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminWorkspaceSelectSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWorkspaceContextSchema"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "JWTAuth": []
+          }
+        ],
+        "summary": "Select Admin Workspace",
         "tags": [
           "1.2 Admin Workspace"
         ]

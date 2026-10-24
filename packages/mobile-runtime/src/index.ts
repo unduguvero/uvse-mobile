@@ -8,4 +8,7 @@ export * from "./password-recovery";
 export * from "./wallet-pin-management";
 export * from "./push-approval";
 export * from "./account-deletion";
+export * from "./appearance";
+export * from "./dashboard";
+export * from "./fonts";
 export * from "./ui";

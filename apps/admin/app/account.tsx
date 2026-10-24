@@ -1,8 +1,5 @@
-import {
-  MobileAccountDeletion,
-  MobileLoading,
-  useMobileSession,
-} from "@undugu/mobile-runtime";
+import { MobileLoading } from "@undugu/ui-kit";
+import { MobileAccountDeletion, useMobileSession } from "@undugu/mobile-runtime";
 import { router } from "expo-router";
 import { useEffect } from "react";
 

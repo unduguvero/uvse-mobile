@@ -1,26 +1,12 @@
-import {
-  MobileButton,
-  MobileHeading,
-  MobileScreen,
-} from "@undugu/mobile-runtime";
+import { MobileWelcome } from "@undugu/ui-kit";
 import { router } from "expo-router";
 
 export default function AdminWelcomeScreen() {
   return (
-    <MobileScreen>
-      <MobileHeading
-        subtitle="Continue with a staff invitation or sign in to your account."
-        title="Undugu Vero Admin"
-      />
-      <MobileButton
-        label="Join"
-        onPress={() => router.push("/join")}
-      />
-      <MobileButton
-        label="Log in"
-        onPress={() => router.push("/login")}
-        variant="secondary"
-      />
-    </MobileScreen>
+    <MobileWelcome
+      audience="admin"
+      onJoin={() => router.push("/join")}
+      onSignIn={() => router.push("/login")}
+    />
   );
 }

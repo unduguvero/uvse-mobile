@@ -11,6 +11,7 @@ describe("generated OpenAPI contracts", () => {
     expect(openApiPaths).toContain("/api/client/onboarding/resend-verification");
     expect(openApiPaths).toContain("/api/client/member/me");
     expect(openApiPaths).toContain("/api/admin/workspaces/current");
+    expect(openApiPaths).toContain("/api/admin/workspaces/select");
     expect(openApiPaths).toContain("/api/admin/memberships/cbos/{cbo_id}/eligible-candidates");
     expect(openApiPaths).toContain("/api/admin/memberships/cbos/{cbo_id}/approve");
     expect(openApiPaths).toContain("/api/users/profiles/me");
@@ -29,13 +30,14 @@ describe("generated OpenAPI contracts", () => {
 
   it("type-checks request and response shapes used by mobile workflows", () => {
     const onboardingCompletionResponse: OpenApiOperations["/api/client/onboarding/complete"]["post"]["responses"]["ok"] = {
-      email: "ada@example.test",
-      email_verified: true,
-      membership_status: "pending",
-      missing_fields: [],
-      onboarding_state: "pending_membership",
-      profile: { first_name: "Ada", last_name: "Member", phone: "0712345678" },
-      profile_complete: true,
+      access: "access-token",
+      audience: "client",
+      refresh: "refresh-token",
+      user: {
+        date_joined: "2026-10-21T00:00:00Z",
+        email: "ada@example.test",
+        username: "ada_member",
+      },
     };
     const clientMemberSelf: OpenApiOperations["/api/client/member/me"]["get"]["responses"]["ok"] = {
       membership: {
@@ -57,6 +59,9 @@ describe("generated OpenAPI contracts", () => {
         start_date: "2026-10-21",
       }],
       selected_assignment_id: "assignment-1",
+    };
+    const adminWorkspaceSelection: OpenApiOperations["/api/admin/workspaces/select"]["post"]["requestBody"] = {
+      assignment_id: "00000000-0000-4000-8000-000000000006",
     };
     const adminMembershipCandidates: OpenApiOperations["/api/admin/memberships/cbos/{cbo_id}/eligible-candidates"]["get"]["responses"]["ok"] = {
       count: 0,
@@ -219,9 +224,10 @@ describe("generated OpenAPI contracts", () => {
     expect(onboardingResendResponse.message).toContain("verification code");
     expect(onboardingResendRateLimit.error).toContain("wait");
     expect(onboardingResendDeliveryFailure.error).toContain("delivered");
-    expect(onboardingCompletionResponse.profile_complete).toBe(true);
+    expect(onboardingCompletionResponse.user.email).toBe("ada@example.test");
     expect(clientMemberSelf.membership.status).toBe("active");
     expect(adminWorkspaceContext.assignments).toHaveLength(1);
+    expect(adminWorkspaceSelection.assignment_id).toBeTruthy();
     expect(adminMembershipCandidates.results).toHaveLength(0);
     expect(adminMembershipApprovalRequest.profile_id).toBeTruthy();
     expect(depositRequest.amount).toBe(100);

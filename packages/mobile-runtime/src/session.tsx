@@ -186,7 +186,11 @@ interface MobileSessionContextValue {
     code: string,
   ) => Promise<"registration_required" | "verification_required">;
   resendOnboardingVerification: () => Promise<string>;
-  selectWorkspace: (assignmentId: string) => Promise<void>;
+  selectWorkspace: (
+    assignmentId: string,
+    password: string,
+    totpCode: string,
+  ) => Promise<void>;
   setPersonalWalletPin: (
     payload: PersonalWalletPINRequestSchema,
   ) => Promise<void>;
@@ -270,14 +274,8 @@ export function MobileSessionProvider({
             } else {
               const workspace =
                 await services.appApi.getAdminWorkspaceContext();
-              const savedAssignment =
-                await services.readSelectedWorkspace();
-              const selectedAssignmentId = workspace.assignments.some(
-                (assignment) =>
-                  assignment.assignment_id === savedAssignment,
-              )
-                ? savedAssignment
-                : workspace.selected_assignment_id ?? null;
+              const selectedAssignmentId =
+                workspace.selected_assignment_id ?? null;
               setState({
                 kind: "admin",
                 selectedAssignmentId,
@@ -1060,7 +1058,7 @@ export function MobileSessionProvider({
           setIsBusy(false);
         }
       },
-      async selectWorkspace(assignmentId) {
+      async selectWorkspace(assignmentId, password, totpCode) {
         if (audience !== "admin" || state.kind !== "admin") {
           throw new Error("An authorized Admin workspace is required.");
         }
@@ -1070,8 +1068,31 @@ export function MobileSessionProvider({
         if (!exists) {
           throw new Error("That workspace is no longer assigned to your account.");
         }
-        await services.writeSelectedWorkspace(assignmentId);
-        setState({ ...state, selectedAssignmentId: assignmentId });
+        setError(null);
+        setIsBusy(true);
+        try {
+          const { step_up_token: stepUpToken } =
+            await services.securityApi.verifyStepUp("admin", {
+              password,
+              scope: `admin.workspace.switch:${assignmentId}`,
+              totp_code: totpCode,
+            });
+          const workspace = await services.appApi.selectAdminWorkspace(
+            assignmentId,
+            stepUpToken,
+          );
+          setState({
+            kind: "admin",
+            selectedAssignmentId:
+              workspace.selected_assignment_id ?? null,
+            workspace,
+          });
+        } catch (requestError) {
+          setError(errorMessage(requestError));
+          throw requestError;
+        } finally {
+          setIsBusy(false);
+        }
       },
       setPersonalWalletPin: async (payload) => {
         await runSecurityRequest(() =>

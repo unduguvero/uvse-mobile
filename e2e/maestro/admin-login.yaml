@@ -3,33 +3,39 @@ appId: com.nanelabs.undugu.admin
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Undugu Admin"
+    visible: "UNDUGU VERO ADMIN"
     timeout: 90000
 - takeScreenshot:
     path: admin/login/01-welcome
-- tapOn: "Log in"
+- tapOn:
+    id: admin-welcome-sign-in
 - extendedWaitUntil:
     visible: "Work email"
     timeout: 30000
 - takeScreenshot:
     path: admin/login/02-sign-in
-- tapOn: "Work email"
+- tapOn:
+    id: admin-login-email
 - inputText: ${ADMIN_EMAIL}
-- tapOn: "Password"
+- tapOn:
+    id: admin-login-password
 - inputText: ${ADMIN_PASSWORD}
 - hideKeyboard
-- tapOn: "Sign in"
+- tapOn:
+    id: admin-login-submit
 - extendedWaitUntil:
-    visible: "Verify sign in"
+    visible: "Enter Security Code"
     timeout: 30000
 - takeScreenshot:
     path: admin/login/03-two-factor
-- tapOn: "Verification code"
+- tapOn:
+    id: admin-login-code
 - inputText: ${ADMIN_OTP}
 - hideKeyboard
-- tapOn: "Verify and continue"
+- tapOn:
+    id: admin-login-verify
 - extendedWaitUntil:
-    visible: "Admin workspaces"
+    visible: "Workspace overview"
     timeout: 30000
 - assertVisible: ${ADMIN_EXPECTED_WORKSPACE_NAME}
 - assertVisible: ${ADMIN_EXPECTED_WORKSPACE_ROLE}

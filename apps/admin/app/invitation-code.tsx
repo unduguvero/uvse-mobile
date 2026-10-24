@@ -1,14 +1,5 @@
-import {
-  areLegalDocumentsAccepted,
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileLegalConsentSection,
-  MobileNotice,
-  MobileScreen,
-  useActiveLegalDocuments,
-  useMobileSession,
-} from "@undugu/mobile-runtime";
+import { MobileButton, MobileField, MobileHeading, MobileLegalConsentSection, MobileNotice, MobileScreen } from "@undugu/ui-kit";
+import { areLegalDocumentsAccepted, useActiveLegalDocuments, useMobileSession } from "@undugu/mobile-runtime";
 import type { LegalConsentAcceptanceSchema } from "@undugu/mobile-runtime";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";

@@ -787,7 +787,7 @@ describe("Client onboarding application", () => {
     }) as typeof fetch;
 
     const firstLaunch = await renderClientApplication("/join");
-    await firstLaunch.findByText("Join as a Member");
+    await firstLaunch.findByText("Join Undugu Vero Client");
     await user.press(
       await firstLaunch.findByRole("checkbox", {
         name: "Accept Privacy Policy, version 1.0.0",
@@ -807,14 +807,14 @@ describe("Client onboarding application", () => {
     await firstLaunch.findByText("Network request failed");
 
     await user.press(firstLaunch.getByRole("button", { name: "Accept invitation" }));
-    await firstLaunch.findByText("Verify your email");
+    await firstLaunch.findByText("Enter Security Code");
     expect(
       await SecureStore.getItemAsync("undugu.auth.onboarding.challenge"),
     ).toBe("pending-onboarding-token");
 
     await firstLaunch.unmount();
     const resumedLaunch = await renderClientApplication("/login");
-    await resumedLaunch.findByText("Verify your email");
+    await resumedLaunch.findByText("Enter Security Code");
     const verificationCode = resumedLaunch.getByLabelText(
       "Email verification code",
     );
@@ -900,9 +900,9 @@ describe("Client onboarding application", () => {
     await user.press(
       resumedLaunch.getByRole("button", { name: "Complete security setup" }),
     );
-    await resumedLaunch.findByText("Member home");
+    await resumedLaunch.findByText("Welcome back");
     expect(
-      resumedLaunch.getByText("Member of Community Group, within Community."),
+      resumedLaunch.getByText("Group member in Community"),
     ).toBeTruthy();
     expect(
       await SecureStore.getItemAsync("undugu.auth.tokens.client"),
@@ -1016,10 +1016,10 @@ describe("Client onboarding application", () => {
 
     expect(app.getByText("Undugu Vero Client")).toBeTruthy();
     expect(app.getByRole("button", { name: "Join" })).toBeTruthy();
-    expect(app.getByRole("button", { name: "Log in" })).toBeTruthy();
+    expect(app.getByRole("button", { name: "Sign in" })).toBeTruthy();
     await user.press(app.getByRole("button", { name: "Join" }));
     expect(router.push).toHaveBeenCalledWith("/join");
-    await user.press(app.getByRole("button", { name: "Log in" }));
+    await user.press(app.getByRole("button", { name: "Sign in" }));
     expect(router.push).toHaveBeenCalledWith("/login");
   });
 
@@ -1083,9 +1083,9 @@ describe("Client onboarding application", () => {
     await user.type(app.getByLabelText("Password"), "member-test-password");
     await user.press(app.getByRole("button", { name: "Sign in" }));
 
-    await app.findByText("Member home");
-    expect(app.getByText("Miriam Member")).toBeTruthy();
-    expect(app.getByText("Direct Member of Community.")).toBeTruthy();
+    await app.findByText("Welcome back");
+    expect(app.getByText("Welcome, Miriam Member")).toBeTruthy();
+    expect(app.getByText("Direct CBO membership")).toBeTruthy();
     expect(
       await SecureStore.getItemAsync("undugu.auth.tokens.client"),
     ).toContain("client-access");
@@ -1329,6 +1329,7 @@ describe("Client onboarding application", () => {
 
   it("validates an email before requesting a password reset", async () => {
     const user = userEvent.setup();
+    jest.spyOn(Linking, "getInitialURL").mockResolvedValue(null);
     const resetRequest = jest.fn();
     globalThis.fetch = jest.fn(async (
       input: RequestInfo | URL,

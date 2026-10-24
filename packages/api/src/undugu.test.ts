@@ -498,6 +498,12 @@ describe("undugu domain api", () => {
             selected_assignment_id: "assignment-1",
           });
         }
+        if (url.endsWith("/api/admin/workspaces/select")) {
+          return Response.json({
+            assignments: [],
+            selected_assignment_id: "assignment-1",
+          });
+        }
         if (url.includes("/eligible-candidates")) {
           return Response.json({ count: 0, page: 2, page_size: 5, results: [] });
         }
@@ -553,6 +559,16 @@ describe("undugu domain api", () => {
     await expect(api.getAdminWorkspaceContext()).resolves.toMatchObject({
       selected_assignment_id: "assignment-1",
     });
+    await api.selectAdminWorkspace("assignment-1", "step-up-grant");
+    const selectionRequest = requests.at(-1);
+    expect(selectionRequest).toMatchObject({
+      body: JSON.stringify({ assignment_id: "assignment-1" }),
+      method: "POST",
+      url: "https://api.example.com/api/admin/workspaces/select",
+    });
+    expect(selectionRequest?.headers.get("x-step-up-token")).toBe(
+      "step-up-grant",
+    );
     await expect(api.getAdminMobileMembershipCandidates("cbo/1", {
       page: 2,
       pageSize: 5,
@@ -580,6 +596,7 @@ describe("undugu domain api", () => {
       ["POST", "https://api.example.com/api/client/onboarding/complete"],
       ["GET", "https://api.example.com/api/client/member/me"],
       ["GET", "https://api.example.com/api/admin/workspaces/current"],
+      ["POST", "https://api.example.com/api/admin/workspaces/select"],
       [
         "GET",
         "https://api.example.com/api/admin/memberships/cbos/cbo%2F1/eligible-candidates?q=Miriam&page=2&page_size=5",
@@ -587,14 +604,14 @@ describe("undugu domain api", () => {
       ["POST", "https://api.example.com/api/admin/memberships/cbos/cbo%2F1/approve"],
       ["POST", "https://api.example.com/api/admin/auth/invitations"],
     ]);
-    expect(requests[4]?.headers.get("Idempotency-Key")).toBe(
+    expect(requests[5]?.headers.get("Idempotency-Key")).toBe(
       "00000000-0000-4000-8000-000000000001",
     );
-    expect(requests[4]?.body).toBe(JSON.stringify({
+    expect(requests[5]?.body).toBe(JSON.stringify({
       invitation_correlation_id: "invitation-1",
       profile_id: "profile-1",
     }));
-    expect(requests[5]?.body).toBe(JSON.stringify({
+    expect(requests[6]?.body).toBe(JSON.stringify({
       email: "member@example.test",
       scope_id: "cbo-1",
       scope_type: "cbo",

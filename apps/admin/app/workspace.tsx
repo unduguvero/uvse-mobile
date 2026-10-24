@@ -1,147 +1,118 @@
-import {
-  MobileButton,
-  MobileHeading,
-  MobileNotice,
-  MobileScreen,
-  canInviteMemberFromWorkspace,
-  useMobileTheme,
-  useMobileSession,
-} from "@undugu/mobile-runtime";
+import { MobileActionTile, MobileDashboardValue, MobileFeatureState, MobileGradientCard, MobileSectionTitle, MobileSettingsRow, MobileSurface } from "@undugu/ui-kit";
+import { canInviteMemberFromWorkspace, useMobileSession } from "@undugu/mobile-runtime";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { typography } from "@undugu/design-tokens";
+import { AdminTabScreen } from "../components/AdminTabScreen";
 
-function describeScope(scopeType: string, role: string) {
-  const scope = scopeType
-    .split("_")
-    .map((word) => word[0]?.toUpperCase() + word.slice(1))
-    .join(" ");
-  return `${scope} · ${role.replaceAll("_", " ")}`;
-}
-
-export default function AdminWorkspaceScreen() {
-  const {
-    error,
-    isBusy,
-    logout,
-    refresh,
-    selectWorkspace,
-    state,
-  } = useMobileSession();
-  const theme = useMobileTheme();
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (state.kind === "signed_out") {
-      router.replace("/login");
-    }
-  }, [state.kind]);
-
-  if (state.kind !== "admin") {
-    return null;
-  }
-
-  const selected = state.workspace.assignments.find(
-    (assignment) => assignment.assignment_id === state.selectedAssignmentId,
-  );
-
+export default function AdminWorkspaceHomeScreen() {
+  const { error } = useMobileSession();
   return (
-    <MobileScreen>
-      <MobileHeading
-        subtitle="Choose an assigned workspace. Access continues to be checked by the server for every operation."
-        title="Admin workspaces"
-      />
-      {error || localError ? (
-        <MobileNotice message={localError ?? error ?? ""} tone="error" />
-      ) : null}
-      {state.workspace.assignments.map((assignment) => {
-        const isSelected =
-          assignment.assignment_id === state.selectedAssignmentId;
+    <AdminTabScreen
+      activeTab="home"
+      subtitle="Operational information stays within your assigned role and workspace."
+      title="Workspace overview"
+    >
+      {({ assignment, state }) => {
+        const isCboAdmin =
+          assignment?.scope_type === "cbo" && assignment.role === "cbo_admin";
+        const canInvite = canInviteMemberFromWorkspace(assignment);
         return (
-          <Pressable
-            accessibilityRole="radio"
-            accessibilityState={{ checked: isSelected }}
-            key={assignment.assignment_id}
-            onPress={() => {
-              setLocalError(null);
-              void selectWorkspace(assignment.assignment_id).catch(
-                (selectionError: unknown) => {
-                  setLocalError(
-                    selectionError instanceof Error
-                      ? selectionError.message
-                      : "That workspace could not be selected.",
-                  );
-                },
-              );
-            }}
-            style={({ pressed }) => ({
-              backgroundColor: isSelected
-                ? theme.colors.surfaceRaised
-                : theme.colors.surface,
-              borderColor: isSelected ? theme.colors.primary : theme.colors.border,
-              borderRadius: theme.radii.card,
-              borderWidth: 1,
-              gap: 8,
-              opacity: pressed ? 0.7 : 1,
-              padding: 16,
-            })}
-          >
-            <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "600" }}>
-              {assignment.scope_name}
-            </Text>
-            <Text style={{ color: theme.colors.muted }}>
-              {describeScope(assignment.scope_type, assignment.role)}
-            </Text>
-            {isSelected ? (
-              <Text style={{ color: theme.colors.primary }}>Selected workspace</Text>
+          <>
+            {error ? (
+              <Text
+                accessibilityRole="alert"
+                className="rounded-control border border-fieryGlow bg-white px-4 py-3 text-sm text-basaltBlack dark:bg-norfolkGreen dark:text-ivory"
+                style={{ fontFamily: typography.fonts.body }}
+              >
+                {error}
+              </Text>
             ) : null}
-          </Pressable>
+            <MobileGradientCard className="gap-5">
+              <Text
+                className="text-xs uppercase tracking-widest text-radiantDawn"
+                style={{ fontFamily: typography.fonts.body, fontWeight: "700" }}
+              >
+                Active workspace
+              </Text>
+              <MobileDashboardValue
+                label="Assigned scope"
+                value={assignment?.scope_name ?? "No active assignment"}
+              />
+              <Text
+                className="text-sm capitalize text-radiantDawn"
+                style={{ fontFamily: typography.fonts.body }}
+              >
+                {assignment
+                  ? `${assignment.scope_type.replaceAll("_", " ")} · ${assignment.role.replaceAll("_", " ")}`
+                  : "Choose an assigned workspace to continue."}
+              </Text>
+              <Text
+                className="text-xs leading-5 text-radiantDawn"
+                style={{ fontFamily: typography.fonts.body }}
+              >
+                {state.workspace.assignments.length} authorized workspace
+                {state.workspace.assignments.length === 1 ? "" : "s"}
+              </Text>
+            </MobileGradientCard>
+
+            <View className="gap-3">
+              <MobileSectionTitle title="Management actions" />
+              {canInvite || isCboAdmin ? (
+                <View className="gap-3">
+                  {isCboAdmin ? (
+                    <MobileSettingsRow
+                      description="Review eligible applicants in your CBO"
+                      icon="person-add-outline"
+                      label="Membership approvals"
+                      onPress={() => router.push("/approvals")}
+                    />
+                  ) : null}
+                  {canInvite ? (
+                    <MobileSettingsRow
+                      description="Send a scoped membership invitation"
+                      icon="mail-outline"
+                      label="Invite a Member"
+                      onPress={() => router.push("/invite-member")}
+                    />
+                  ) : null}
+                </View>
+              ) : (
+                <MobileFeatureState
+                  description="Management actions vary by assigned scope. Only server-supported and authorized actions appear here."
+                  kind="empty"
+                  title="No quick actions for this scope"
+                />
+              )}
+            </View>
+
+            <View className="gap-3">
+              <MobileSectionTitle title="Finance snapshot" />
+              <MobileSurface>
+                <MobileActionTile
+                  description="Scoped wallet balances and ledger activity are not available in this mobile app."
+                  icon="wallet-outline"
+                  label="Finance data unavailable"
+                />
+                <MobileActionTile
+                  description="No financial operation can be submitted from this screen."
+                  icon="lock-closed-outline"
+                  label="Actions are disabled"
+                />
+              </MobileSurface>
+            </View>
+
+            <View className="gap-3">
+              <MobileSectionTitle title="Recent activity" />
+              <MobileFeatureState
+                description="Scoped transaction history is not available to the Admin mobile API."
+                kind="unavailable"
+                title="No transaction feed"
+              />
+            </View>
+          </>
         );
-      })}
-      {selected?.scope_type === "cbo" && selected.role === "cbo_admin" ? (
-        <MobileButton
-          label="Review eligible Member applications"
-          onPress={() => router.push("/approvals")}
-        />
-      ) : (
-        <View>
-          <Text style={{ color: theme.colors.muted }}>
-            Member approvals are available when you select a CBO Admin workspace.
-          </Text>
-        </View>
-      )}
-      {canInviteMemberFromWorkspace(selected) ? (
-        <MobileButton
-          label="Invite a Member"
-          onPress={() => router.push("./invite-member")}
-        />
-      ) : selected ? (
-        <MobileNotice
-          message="Member invitations are available from an assigned CBO Admin or Group Leader workspace."
-          tone="info"
-        />
-      ) : null}
-      <MobileButton
-        label="Manage transaction PIN"
-        onPress={() => router.push("./wallet-pin")}
-        variant="secondary"
-      />
-      <MobileButton
-        label="Personal account settings"
-        onPress={() => router.push("./account")}
-        variant="secondary"
-      />
-      <MobileButton
-        label="Refresh assignments"
-        loading={isBusy}
-        onPress={() => void refresh()}
-        variant="secondary"
-      />
-      <MobileButton
-        label="Sign out"
-        onPress={() => void logout()}
-        variant="secondary"
-      />
-    </MobileScreen>
+      }}
+    </AdminTabScreen>
   );
 }

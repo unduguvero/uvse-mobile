@@ -3,6 +3,18 @@ module.exports = {
   preset: "@react-native/jest-preset",
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
   moduleNameMapper: {
+    "\\.svg$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/svg.js",
+    "\\.ttf$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/font-asset.js",
+    "^@react-native-async-storage/async-storage$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/async-storage.js",
+    "^@expo/vector-icons$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/vector-icons.js",
+    "^expo-linear-gradient$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/linear-gradient.js",
+    "^react-native-safe-area-context$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/safe-area-context.js",
     "^expo-notifications$":
       "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-notifications.js",
   },

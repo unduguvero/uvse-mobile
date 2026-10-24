@@ -901,6 +901,17 @@ export function createUnduguApi(client: UnduguApiClient) {
       );
     },
 
+    async selectAdminWorkspace(
+      assignmentId: string,
+      stepUpToken: string,
+    ) {
+      return client.post<AdminWorkspaceContextSchema>(
+        "/api/admin/workspaces/select",
+        { assignment_id: assignmentId },
+        { headers: { "X-Step-Up-Token": stepUpToken } },
+      );
+    },
+
     async createOnboardingInvitation(payload: OnboardingInvitationCreateSchema) {
       return client.post<OnboardingInvitationSchema>(
         "/api/admin/auth/invitations",

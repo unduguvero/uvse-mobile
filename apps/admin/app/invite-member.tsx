@@ -1,13 +1,5 @@
-import {
-  createMobileIdempotencyKey,
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileNotice,
-  MobileScreen,
-  canInviteMemberFromWorkspace,
-  useMobileSession,
-} from "@undugu/mobile-runtime";
+import { MobileButton, MobileField, MobileHeading, MobileNotice, MobileScreen } from "@undugu/ui-kit";
+import { createMobileIdempotencyKey, canInviteMemberFromWorkspace, useMobileSession } from "@undugu/mobile-runtime";
 import type {
   BulkOnboardingInvitationPreviewSchema,
   BulkOnboardingInvitationResultSchema,

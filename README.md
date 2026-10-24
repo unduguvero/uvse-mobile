@@ -37,6 +37,24 @@ must not resolve through `unduguclient`. Equivalent shared packages remain in
 is the source of truth for both generated contract copies; never hand-edit
 generated OpenAPI types.
 
+## Mobile visual system
+
+Client and Admin share a NativeWind v4 design system based on
+`assets/designs/financial_web_app_design.html`. Semantic palette and typography
+tokens are in `packages/design-tokens`; Cabinet Grotesk, Satoshi, and
+JetBrains Mono assets are bundled from that package. The shared runtime
+provides the same five-tab shell (Home, Finance, Community, Grow, Settings),
+light/dark/system appearance, and explicit loading, empty, unavailable,
+no-access, error, and coming-soon states.
+
+This UI-first slice does not simulate backend capabilities. Finance and
+community operations, transaction history, and mobile notifications that lack
+an applicable mobile API are shown as unavailable and cannot submit operations.
+Grow content and Help desk are marked coming soon. Admin workspace changes
+that require server-bound step-up authorization remain disabled until that
+backend operation exists. Do not treat the visual shell as production
+financial functionality.
+
 ## Supported toolchain
 
 - Node.js `24.16.0` (`.nvmrc`; package engine is Node 24.x)

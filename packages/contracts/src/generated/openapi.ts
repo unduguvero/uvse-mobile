@@ -116,6 +116,10 @@ export type AdminWorkspaceContextSchema = {
   selected_assignment_id?: string | null;
 };
 
+export type AdminWorkspaceSelectSchema = {
+  assignment_id: string;
+};
+
 export type AdvancedTicketStatsSchema = {
   assigned_to_me: number;
   avg_customer_rating?: number | null;
@@ -3272,6 +3276,22 @@ export interface OpenApiOperations {
     get: {
   operationId: "users_mobile_api_get_admin_workspace_context";
   requestBody: never;
+  responses: {
+    ok: AdminWorkspaceContextSchema;
+    accepted: unknown;
+    nonAuthoritative: unknown;
+    badRequest: unknown;
+    forbidden: ErrorOut;
+    notFound: unknown;
+    tooManyRequests: unknown;
+    serviceUnavailable: unknown;
+  };
+};
+  };
+  "/api/admin/workspaces/select": {
+    post: {
+  operationId: "users_mobile_api_select_admin_workspace";
+  requestBody: AdminWorkspaceSelectSchema;
   responses: {
     ok: AdminWorkspaceContextSchema;
     accepted: unknown;
@@ -9204,6 +9224,7 @@ export const openApiPaths = [
   "/api/admin/onboarding/security/wallet-pin/verify",
   "/api/admin/onboarding/status",
   "/api/admin/workspaces/current",
+  "/api/admin/workspaces/select",
   "/api/analytics/recent-logins",
   "/api/analytics/recent-registrations",
   "/api/analytics/registrations/chart-data",
@@ -9575,6 +9596,7 @@ export const openApiOperationIds = [
   "admin_verify_wallet_pin",
   "users_api_admin_staff_onboarding_status",
   "users_mobile_api_get_admin_workspace_context",
+  "users_mobile_api_select_admin_workspace",
   "analytics_api_get_recent_logins",
   "analytics_api_get_recent_registrations",
   "analytics_api_get_registration_chart_data",

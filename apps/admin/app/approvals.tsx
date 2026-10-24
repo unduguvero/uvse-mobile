@@ -1,20 +1,12 @@
-import {
-  MobileButton,
-  MobileHeading,
-  MobileNotice,
-  MobileScreen,
-  useMobileTheme,
-  useMobileSession,
-} from "@undugu/mobile-runtime";
+import { MobileButton, MobileHeading, MobileMembershipApprovalCard, MobileNotice, MobileScreen } from "@undugu/ui-kit";
+import { useMobileSession } from "@undugu/mobile-runtime";
 import type { AdminMobileMembershipCandidateSchema } from "@undugu/contracts";
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Text, View } from "react-native";
 
 export default function AdminMembershipApprovalsScreen() {
   const { loadMembershipCandidates, approveMembershipCandidate, state } =
     useMobileSession();
-  const theme = useMobileTheme();
   const [candidates, setCandidates] = useState<
     AdminMobileMembershipCandidateSchema[]
   >([]);
@@ -120,43 +112,19 @@ export default function AdminMembershipApprovalsScreen() {
       ) : null}
       {canApprove
         ? candidates.map((candidate) => (
-            <View
+            <MobileMembershipApprovalCard
+              busy={busyProfileId === candidate.profile_id}
+              disabled={
+                busyProfileId !== null &&
+                busyProfileId !== candidate.profile_id
+              }
+              displayName={candidate.display_name}
               key={candidate.profile_id}
-              style={{
-                borderBottomColor: theme.colors.border,
-                borderBottomWidth: 1,
-                gap: 10,
-                paddingVertical: 16,
-              }}
-            >
-              <Text
-                style={{
-                  color: theme.colors.text,
-                  fontSize: 17,
-                  fontWeight: "600",
-                }}
-              >
-                {candidate.display_name}
-              </Text>
-              <Text style={{ color: theme.colors.muted }}>
-                {candidate.invitation_scope_type === "group"
-                  ? "Invited to a Group"
-                  : "Invited directly to the CBO"}
-              </Text>
-              <MobileButton
-                disabled={
-                  busyProfileId !== null &&
-                  busyProfileId !== candidate.profile_id
-                }
-                label={
-                  busyProfileId === candidate.profile_id
-                    ? "Approving…"
-                    : "Approve membership"
-                }
-                loading={busyProfileId === candidate.profile_id}
-                onPress={() => void approve(candidate)}
-              />
-            </View>
+              invitationScopeType={
+                candidate.invitation_scope_type === "group" ? "group" : "cbo"
+              }
+              onApprove={() => void approve(candidate)}
+            />
           ))
         : null}
       {canApprove && (failedPage !== null || hasMoreCandidates) ? (

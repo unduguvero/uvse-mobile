@@ -1,14 +1,5 @@
-import {
-  areLegalDocumentsAccepted,
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileLegalConsentSection,
-  MobileNotice,
-  MobileScreen,
-  useActiveLegalDocuments,
-  useMobileSession,
-} from "@undugu/mobile-runtime";
+import { MobileBrand, MobileButton, MobileCodeField, MobileField, MobileHeading, MobileLegalConsentSection, MobileNotice, MobileScreen } from "@undugu/ui-kit";
+import { areLegalDocumentsAccepted, useActiveLegalDocuments, useMobileSession } from "@undugu/mobile-runtime";
 import type { LegalConsentAcceptanceSchema } from "@undugu/mobile-runtime";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -92,23 +83,21 @@ export default function StaffInvitationScreen() {
 
   return (
     <MobileScreen>
+      <MobileBrand audience="admin" />
       <MobileHeading
         subtitle={
           challenge?.message ??
           "Create your account for the scoped staff role in your invitation."
         }
-        title={challenge ? "Verify your email" : "Accept staff invitation"}
+        title={challenge ? "Enter Security Code" : "Join Undugu Vero Admin"}
       />
       {error || localError ? (
         <MobileNotice message={localError ?? error ?? ""} tone="error" />
       ) : null}
       {challenge ? (
         <>
-          <MobileField
-            accessibilityHint="Enter the six digit code sent to your email."
-            keyboardType="number-pad"
+          <MobileCodeField
             label="Email verification code"
-            maxLength={6}
             onChangeText={setCode}
             value={code}
           />

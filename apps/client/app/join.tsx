@@ -1,14 +1,5 @@
-import {
-  areLegalDocumentsAccepted,
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileLegalConsentSection,
-  MobileNotice,
-  MobileScreen,
-  useActiveLegalDocuments,
-  useMobileSession,
-} from "@undugu/mobile-runtime";
+import { MobileBrand, MobileButton, MobileCodeField, MobileField, MobileHeading, MobileLegalConsentSection, MobileNotice, MobileScreen } from "@undugu/ui-kit";
+import { areLegalDocumentsAccepted, useActiveLegalDocuments, useMobileSession } from "@undugu/mobile-runtime";
 import type { LegalConsentAcceptanceSchema } from "@undugu/mobile-runtime";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -88,23 +79,21 @@ export default function MemberInvitationScreen() {
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
   return (
     <MobileScreen>
+      <MobileBrand audience="client" />
       <MobileHeading
         subtitle={
           challenge?.message ??
           "Create your invited Member account. Your invitation link provides the enrollment token."
         }
-        title={challenge ? "Verify your email" : "Join as a Member"}
+        title={challenge ? "Enter Security Code" : "Join Undugu Vero Client"}
       />
       {error || localError ? (
         <MobileNotice message={localError ?? error ?? ""} tone="error" />
       ) : null}
       {challenge ? (
         <>
-          <MobileField
-            accessibilityHint="Enter the six digit code sent to your email."
-            keyboardType="number-pad"
+          <MobileCodeField
             label="Email verification code"
-            maxLength={6}
             onChangeText={setCode}
             value={code}
           />

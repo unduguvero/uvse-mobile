@@ -1,12 +1,5 @@
-import {
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileNotice,
-  MobileScreen,
-  useMobileSession,
-  useMobileTheme,
-} from "@undugu/mobile-runtime";
+import { MobileBrand, MobileButton, MobileCodeField, MobileField, MobileHeading, MobileNotice, MobileScreen, useMobileTheme } from "@undugu/ui-kit";
+import { useMobileSession } from "@undugu/mobile-runtime";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, Text } from "react-native";
@@ -58,13 +51,14 @@ export default function AdminLoginScreen() {
 
   return (
     <MobileScreen>
+      <MobileBrand audience="admin" />
       <MobileHeading
         subtitle={
           isChallenge
             ? state.flow.message
             : "Sign in with an authorized staff account."
         }
-        title={isChallenge ? "Verify sign in" : "Undugu Vero Admin"}
+        title={isChallenge ? "Enter Security Code" : "Sign in"}
       />
       {error || localError ? (
         <MobileNotice message={localError ?? error ?? ""} tone="error" />
@@ -79,12 +73,9 @@ export default function AdminLoginScreen() {
       ) : null}
       {isChallenge ? (
         <>
-          <MobileField
-            accessibilityHint="Enter the six digit verification code."
-            keyboardType="number-pad"
-            label="Verification code"
-            maxLength={6}
+          <MobileCodeField
             onChangeText={setCode}
+            testID="admin-login-code"
             value={code}
           />
           <MobileButton
@@ -92,6 +83,7 @@ export default function AdminLoginScreen() {
             label="Verify and continue"
             loading={isBusy}
             onPress={() => void submitCode()}
+            testID="admin-login-verify"
           />
         </>
       ) : (
@@ -102,6 +94,7 @@ export default function AdminLoginScreen() {
             label="Work email"
             onChangeText={setEmail}
             placeholder="name@example.com"
+            testID="admin-login-email"
             textContentType="emailAddress"
             value={email}
           />
@@ -110,6 +103,7 @@ export default function AdminLoginScreen() {
             label="Password"
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
+            testID="admin-login-password"
             textContentType="password"
             value={password}
           />
@@ -129,6 +123,7 @@ export default function AdminLoginScreen() {
             label="Sign in"
             loading={isBusy}
             onPress={() => void submitCredentials()}
+            testID="admin-login-submit"
           />
           <Pressable
             accessibilityRole="link"
