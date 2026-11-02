@@ -1,0 +1,447 @@
+import { ApiError } from "@undugu/api";
+import type {
+  InvitationView,
+  LegalAcceptance,
+  LegalDocumentView,
+} from "@undugu/contracts";
+import { useEffect, useRef, useState } from "react";
+import { Linking } from "react-native";
+import {
+  MobileBrand,
+  MobileButton,
+  MobileCodeField,
+  MobileField,
+  MobileHeading,
+  MobileLegalConsentSection,
+  MobileLoading,
+  MobileNotice,
+  MobileScreen,
+} from "@undugu/ui-kit";
+import { createMobileIdempotencyKey } from "./idempotency";
+import { parseInvitationProof } from "./invitation";
+import { useMobileSession } from "./session";
+
+function failureMessage(error: unknown) {
+  return error instanceof ApiError
+    ? error.message
+    : "Unable to connect. Please retry.";
+}
+export function MobileFeatureUnavailable({ title }: { title: string }) {
+  const { audience } = useMobileSession();
+  return (
+    <MobileScreen>
+      <MobileBrand audience={audience} />
+      <MobileHeading
+        title={title}
+        subtitle="This feature is not available in this release."
+      />
+      <MobileNotice message="Invitation signup and email verification are available. This feature is still being prepared." />
+    </MobileScreen>
+  );
+}
+export function MobileResumeScreen() {
+  const session = useMobileSession();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (session.state.kind === "continuation") setPassword("");
+  }, [session.state.kind]);
+  if (session.state.kind === "restoring")
+    return <MobileLoading label="Restoring setup" />;
+  if (session.state.kind === "continuation") return <MobileInvitationScreen />;
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      await session.resume({
+        email: email.trim(),
+        password,
+        audience: session.audience,
+      });
+      setPassword("");
+    } catch (failure) {
+      setError(failureMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <MobileScreen>
+      <MobileBrand audience={session.audience} />
+      <MobileHeading
+        title="Resume setup"
+        subtitle="Use the credentials you created with your invitation. Returning member and staff login will be available after security enrollment is implemented."
+      />
+      <MobileField
+        autoComplete="email"
+        keyboardType="email-address"
+        label="Email address"
+        onChangeText={setEmail}
+        value={email}
+      />
+      <MobileField
+        autoComplete="current-password"
+        label="Password"
+        onChangeText={setPassword}
+        secureTextEntry
+        value={password}
+      />
+      {(error ?? session.error) ? (
+        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
+      ) : null}
+      <MobileButton
+        disabled={!email.trim() || !password}
+        label="Resume setup"
+        loading={busy}
+        onPress={() => {
+          void submit();
+        }}
+      />
+    </MobileScreen>
+  );
+}
+export function MobileInvitationScreen() {
+  const session = useMobileSession();
+  const [input, setInput] = useState("");
+  const [invitation, setInvitation] = useState<InvitationView | null>(null);
+  const [proof, setProof] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [documents, setDocuments] = useState<LegalDocumentView[]>([]);
+  const [acceptances, setAcceptances] = useState<LegalAcceptance[]>([]);
+  const [legalError, setLegalError] = useState<string | null>(null);
+  const [legalLoading, setLegalLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
+  const [now, setNow] = useState(Date.now());
+  const [retryAt, setRetryAt] = useState(0);
+  const requestRef = useRef<{ body: string; key: string } | null>(null);
+  async function loadLegal() {
+    setLegalLoading(true);
+    setLegalError(null);
+    setAcceptances([]);
+    try {
+      const result = await session.services.api.legal();
+      setDocuments(result.documents);
+    } catch (failure) {
+      setDocuments([]);
+      setLegalError(failureMessage(failure));
+    } finally {
+      setLegalLoading(false);
+    }
+  }
+  useEffect(() => {
+    void loadLegal();
+  }, [session.services]); // service identity is stable for this provider
+  useEffect(() => {
+    const update = (url: string | null | undefined) => {
+      if (url && parseInvitationProof(url, session.audience)) setInput(url);
+    };
+    void Linking.getInitialURL()
+      .then(update)
+      .catch(() => undefined);
+    const subscription = Linking.addEventListener("url", (event) =>
+      update(event.url),
+    );
+    return () => subscription.remove();
+  }, [session.audience]);
+  useEffect(() => {
+    if (session.state.kind === "continuation") {
+      setInput("");
+      setInvitation(null);
+      setAcceptances([]);
+      setProof(null);
+      setPassword("");
+      setConfirm("");
+      requestRef.current = null;
+    }
+  }, [session.state.kind]);
+  const status =
+    session.state.kind === "continuation" ? session.state.status : null;
+  const challenge = status?.verification;
+  useEffect(() => {
+    setRetryAt(
+      challenge ? Date.now() + challenge.retry_after_seconds * 1000 : 0,
+    );
+  }, [challenge]);
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+  const accepted =
+    documents.length === 2 &&
+    documents.every((document) =>
+      acceptances.some(
+        (item) =>
+          item.accepted &&
+          item.document_id === document.id &&
+          item.document_type === document.document_type &&
+          item.version === document.version &&
+          item.content_hash === document.content_hash,
+      ),
+    );
+  async function run(command: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await command();
+    } catch (failure) {
+      setError(failureMessage(failure));
+      if (
+        failure instanceof ApiError &&
+        failure.status === 409 &&
+        /legal|consent/.test(failure.code)
+      )
+        await loadLegal();
+    } finally {
+      setBusy(false);
+    }
+  }
+  const legal = (
+    <MobileLegalConsentSection
+      documents={documents}
+      error={legalError}
+      isLoading={legalLoading}
+      onChange={setAcceptances}
+      onRetry={() => {
+        void loadLegal();
+      }}
+      value={acceptances}
+    />
+  );
+  if (session.state.kind === "restoring")
+    return <MobileLoading label="Restoring setup" />;
+  return (
+    <MobileScreen>
+      <MobileBrand audience={session.audience} />
+      {session.state.kind === "continuation" ? (
+        <>
+          {!status ? (
+            <>
+              <MobileHeading
+                title="Reconnect to setup"
+                subtitle="Your setup session is saved, but its current state could not be loaded."
+              />
+              <MobileButton
+                label="Retry setup"
+                loading={busy}
+                onPress={() => {
+                  void run(session.refresh);
+                }}
+              />
+            </>
+          ) : !status.legal_current ? (
+            <>
+              <MobileHeading
+                title="Review updated documents"
+                subtitle="Accept the current documents before continuing your account setup."
+              />
+              {legal}
+              <MobileButton
+                disabled={!accepted}
+                label="Accept and continue"
+                loading={busy}
+                onPress={() => {
+                  void run(() =>
+                    session.acceptConsent({ legal_acceptances: acceptances }),
+                  );
+                }}
+              />
+            </>
+          ) : !status.email_verified ? (
+            <>
+              <MobileHeading
+                title="Verify your email"
+                subtitle="Request a six-digit code at the email address on your invitation. This verifies your email; it is not authenticator login."
+              />
+              {challenge ? (
+                <>
+                  <MobileNotice
+                    message={`Code expires at ${new Date(challenge.expires_at).toLocaleTimeString()}.`}
+                  />
+                  <MobileCodeField onChangeText={setCode} value={code} />
+                  <MobileButton
+                    disabled={
+                      !/^\d{6}$/.test(code) ||
+                      Date.parse(challenge.expires_at) <= now
+                    }
+                    label="Verify email"
+                    loading={busy}
+                    onPress={() => {
+                      void run(async () => {
+                        await session.confirmVerification(
+                          challenge.challenge_id,
+                          code,
+                        );
+                        setCode("");
+                      });
+                    }}
+                  />
+                </>
+              ) : null}
+              <MobileButton
+                disabled={now < retryAt}
+                label={
+                  now < retryAt
+                    ? `Request another code in ${Math.ceil((retryAt - now) / 1000)}s`
+                    : challenge
+                      ? "Request another code"
+                      : "Send verification code"
+                }
+                loading={busy}
+                onPress={() => {
+                  void run(session.sendVerification);
+                }}
+                variant="secondary"
+              />
+            </>
+          ) : (
+            <>
+              <MobileHeading
+                title="Email verified"
+                subtitle="Your email verification is complete."
+              />
+              <MobileNotice message="Profile, KYC and security enrollment will be available in a future release. Your setup remains pending; member home and admin workspaces are not open yet." />
+            </>
+          )}
+          <MobileButton
+            label="Sign out of setup"
+            loading={busy}
+            onPress={() => {
+              void run(session.logout);
+            }}
+            variant="secondary"
+          />
+          <MobileButton
+            label="Remove setup session from this device"
+            disabled={busy}
+            onPress={() => {
+              void run(session.clearLocal);
+            }}
+            variant="secondary"
+          />
+        </>
+      ) : (
+        <>
+          <MobileHeading
+            title={
+              invitation ? "Create your credentials" : "Join with an invitation"
+            }
+            subtitle={
+              invitation
+                ? `Invitation for ${invitation.masked_email}${invitation.scope_name ? ` · ${invitation.scope_name}` : ""}`
+                : "Paste the invitation link or its case-sensitive proof. Invitations are specific to the Client or Admin app."
+            }
+          />
+          {!invitation ? (
+            <>
+              <MobileField
+                autoCorrect={false}
+                label="Invitation link or proof"
+                onChangeText={setInput}
+                value={input}
+              />
+              <MobileButton
+                disabled={!parseInvitationProof(input, session.audience)}
+                label="Check invitation"
+                loading={busy}
+                onPress={() => {
+                  void run(async () => {
+                    const nextProof = parseInvitationProof(
+                      input,
+                      session.audience,
+                    );
+                    if (!nextProof)
+                      throw new Error("Invalid invitation proof.");
+                    const resolved =
+                      await session.services.api.resolveInvitation({
+                        proof: nextProof,
+                        audience: session.audience,
+                      });
+                    if (resolved.audience !== session.audience)
+                      throw new Error("Invalid invitation audience.");
+                    setInvitation(resolved);
+                    setProof(nextProof);
+                    setInput("");
+                  });
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <MobileField
+                autoComplete="new-password"
+                label="Password (15–128 characters)"
+                maxLength={128}
+                onChangeText={setPassword}
+                secureTextEntry
+                value={password}
+              />
+              <MobileField
+                autoComplete="new-password"
+                label="Confirm password"
+                maxLength={128}
+                onChangeText={setConfirm}
+                secureTextEntry
+                value={confirm}
+              />
+              {legal}
+              <MobileButton
+                disabled={
+                  !proof ||
+                  password.length < 15 ||
+                  password.length > 128 ||
+                  password !== confirm ||
+                  !accepted
+                }
+                label="Create account"
+                loading={busy}
+                onPress={() => {
+                  void run(async () => {
+                    if (!proof) return;
+                    const body = {
+                      invitation_proof: proof,
+                      audience: session.audience,
+                      password,
+                      legal_acceptances: acceptances,
+                    };
+                    const serialized = JSON.stringify(body);
+                    if (requestRef.current?.body !== serialized)
+                      requestRef.current = {
+                        body: serialized,
+                        key: createMobileIdempotencyKey(),
+                      };
+                    await session.register(body, requestRef.current.key);
+                    setProof(null);
+                    setPassword("");
+                    setConfirm("");
+                    requestRef.current = null;
+                  });
+                }}
+              />
+              <MobileButton
+                label="Use a different invitation"
+                disabled={busy}
+                onPress={() => {
+                  setInvitation(null);
+                  setProof(null);
+                  setPassword("");
+                  setConfirm("");
+                  setAcceptances([]);
+                  requestRef.current = null;
+                }}
+                variant="secondary"
+              />
+            </>
+          )}
+        </>
+      )}
+      {(error ?? session.error) ? (
+        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
+      ) : null}
+    </MobileScreen>
+  );
+}

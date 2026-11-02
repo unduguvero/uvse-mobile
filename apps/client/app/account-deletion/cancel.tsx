@@ -1,5 +1,4 @@
-import { MobileAccountDeletionCancellation } from "@undugu/mobile-runtime";
-
-export default function ClientAccountDeletionCancellationScreen() {
-  return <MobileAccountDeletionCancellation />;
+import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
+export default function Screen() {
+  return <MobileFeatureUnavailable title="Account deletion" />;
 }

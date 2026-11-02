@@ -1,8 +1,8 @@
 import { nativeTheme, palette, typography } from "@undugu/design-tokens";
-import type {
-  ActiveLegalDocumentSchema,
-  LegalConsentAcceptanceSchema,
-} from "@undugu/contracts";
+import type { LegalDocumentView, OpenApiOperations } from "@undugu/contracts";
+type LegalConsentAcceptance =
+  OpenApiOperations["/api/v1/auth/register"]["post"]["requestBody"]["legal_acceptances"][number];
+
 import {
   ActivityIndicator,
   Image,
@@ -170,7 +170,9 @@ export function MobileIconButton({
     : variant === "surface"
       ? theme.colors.surface
       : "transparent";
-  const foregroundColor = primary ? theme.colors.onPrimary : theme.colors.primary;
+  const foregroundColor = primary
+    ? theme.colors.onPrimary
+    : theme.colors.primary;
 
   return (
     <Pressable
@@ -272,7 +274,8 @@ export function MobileWelcome({
   onSignIn: () => void;
 }) {
   const theme = useMobileTheme();
-  const appName = audience === "admin" ? "Undugu Vero Admin" : "Undugu Vero Client";
+  const appName =
+    audience === "admin" ? "Undugu Vero Admin" : "Undugu Vero Client";
   const audienceCopy =
     audience === "admin"
       ? "Manage your assigned workspace with clarity and confidence."
@@ -287,11 +290,7 @@ export function MobileWelcome({
       }}
     >
       <LinearGradient
-        colors={[
-          palette.tobikoOrange,
-          palette.tangerine,
-          palette.sneezeweeds,
-        ]}
+        colors={[palette.tobikoOrange, palette.tangerine, palette.sneezeweeds]}
         end={{ x: 1, y: 1 }}
         start={{ x: 0, y: 0 }}
         style={{
@@ -347,7 +346,11 @@ export function MobileWelcome({
       <View className="gap-4 rounded-card border border-radiantDawn bg-white p-4 dark:border-norfolkGreen dark:bg-norfolkGreen">
         <View className="flex-row items-center gap-3">
           <View className="h-10 w-10 items-center justify-center rounded-full bg-emeraldGreen">
-            <Ionicons color={palette.ivory} name="shield-checkmark-outline" size={20} />
+            <Ionicons
+              color={palette.ivory}
+              name="shield-checkmark-outline"
+              size={20}
+            />
           </View>
           <View className="flex-1 gap-0.5">
             <Text
@@ -369,8 +372,8 @@ export function MobileWelcome({
           style={{ fontFamily: typography.fonts.body }}
         >
           {audience === "admin"
-            ? "Use your staff invitation to join or sign in to an assigned workspace."
-            : "Join with an invitation or sign in to your personal Member account."}
+            ? "Use your staff invitation to join or resume your account setup."
+            : "Join with an invitation or resume your personal account setup."}
         </Text>
       </View>
 
@@ -399,7 +402,7 @@ export function MobileWelcome({
               className="text-sm text-basaltBlack"
               style={{ fontFamily: typography.fonts.body, fontWeight: "700" }}
             >
-              Sign in
+              Resume setup
             </Text>
           </Pressable>
         </View>
@@ -407,8 +410,8 @@ export function MobileWelcome({
           className="text-center text-xs leading-4 text-seaGrey dark:text-radiantDawn"
           style={{ fontFamily: typography.fonts.body }}
         >
-          By continuing, you agree to the current Terms of Service and Privacy
-          Policy presented during invitation onboarding.
+          You will review and explicitly accept the current Terms of Service and
+          Privacy Policy during invitation signup.
         </Text>
       </View>
     </MobileScreen>
@@ -508,7 +511,9 @@ export function MobileCodeField({
           keyboardType="number-pad"
           maxLength={6}
           onBlur={() => setFocused(false)}
-          onChangeText={(nextValue) => onChangeText(nextValue.replace(/\D/g, ""))}
+          onChangeText={(nextValue) =>
+            onChangeText(nextValue.replace(/\D/g, ""))
+          }
           onFocus={() => setFocused(true)}
           selectionColor="transparent"
           style={{
@@ -562,7 +567,9 @@ export function MobileButton({
       onPress={onPress}
       style={{
         alignItems: "center",
-        backgroundColor: primary ? theme.colors.primary : theme.colors.surfaceRaised,
+        backgroundColor: primary
+          ? theme.colors.primary
+          : theme.colors.surfaceRaised,
         borderColor: theme.colors.border,
         borderRadius: theme.radii.control,
         borderWidth: primary ? 0 : 1,
@@ -616,7 +623,8 @@ export function MobileNotice({
       accessibilityRole={tone === "error" ? "alert" : "text"}
       style={{
         backgroundColor: theme.colors.surfaceRaised,
-        borderColor: tone === "error" ? theme.colors.danger : theme.colors.border,
+        borderColor:
+          tone === "error" ? theme.colors.danger : theme.colors.border,
         borderRadius: theme.radii.card,
         borderWidth: 1,
         padding: 14,
@@ -636,54 +644,14 @@ export function MobileNotice({
   );
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : null;
-}
-
-function portableTextToPlainText(document: ActiveLegalDocumentSchema): string {
-  return document.body
-    .map((block) => {
-      if (block._type !== "block" || !Array.isArray(block.children)) {
-        return "";
-      }
-      const markDefs = Array.isArray(block.markDefs)
-        ? block.markDefs
-            .map(asRecord)
-            .filter(
-              (item): item is Record<string, unknown> => item !== null,
-            )
-        : [];
-      return block.children
-        .map((child) => {
-          const span = asRecord(child);
-          if (!span || typeof span.text !== "string") return "";
-          const marks = Array.isArray(span.marks) ? span.marks : [];
-          const links = markDefs
-            .filter(
-              (definition) =>
-                typeof definition._key === "string" &&
-                marks.includes(definition._key) &&
-                typeof definition.href === "string",
-            )
-            .map((definition) => ` (${definition.href})`);
-          return `${span.text}${links.join("")}`;
-        })
-        .join("");
-    })
-    .filter(Boolean)
-    .join("\n\n");
-}
-
 export function MobileLegalConsent({
   documents,
   value,
   onChange,
 }: {
-  documents: ActiveLegalDocumentSchema[];
-  value: LegalConsentAcceptanceSchema[];
-  onChange: (nextValue: LegalConsentAcceptanceSchema[]) => void;
+  documents: LegalDocumentView[];
+  value: LegalConsentAcceptance[];
+  onChange: (nextValue: LegalConsentAcceptance[]) => void;
 }) {
   const theme = useMobileTheme();
   return (
@@ -691,18 +659,19 @@ export function MobileLegalConsent({
       {documents.map((document) => {
         const accepted = value.some(
           (consent) =>
-            consent.kind === document.kind &&
+            consent.document_id === document.id &&
+            consent.document_type === document.document_type &&
             consent.version === document.version &&
             consent.content_hash === document.content_hash &&
             consent.accepted,
         );
-        const effectiveDate = new Date(document.effective_at);
+        const effectiveDate = new Date(document.published_at);
         const effectiveDateLabel = Number.isNaN(effectiveDate.getTime())
-          ? document.effective_at
+          ? document.published_at
           : effectiveDate.toLocaleDateString();
         return (
           <View
-            key={`${document.kind}:${document.version}:${document.content_hash}`}
+            key={`${document.document_type}:${document.version}:${document.content_hash}`}
             style={{
               backgroundColor: theme.colors.surfaceRaised,
               borderColor: theme.colors.border,
@@ -723,7 +692,7 @@ export function MobileLegalConsent({
               {document.title}
             </Text>
             <Text style={{ color: theme.colors.muted, fontSize: 14 }}>
-              Version {document.version} · Effective {effectiveDateLabel}
+              Version {document.version} · Published {effectiveDateLabel}
             </Text>
             <Text
               accessibilityRole="text"
@@ -733,7 +702,7 @@ export function MobileLegalConsent({
                 lineHeight: 21,
               }}
             >
-              {portableTextToPlainText(document)}
+              {document.content}
             </Text>
             <Pressable
               accessibilityLabel={`Accept ${document.title}, version ${document.version}`}
@@ -741,7 +710,7 @@ export function MobileLegalConsent({
               accessibilityState={{ checked: accepted }}
               onPress={() => {
                 const withoutDocument = value.filter(
-                  (consent) => consent.kind !== document.kind,
+                  (consent) => consent.document_type !== document.document_type,
                 );
                 onChange(
                   accepted
@@ -751,14 +720,17 @@ export function MobileLegalConsent({
                         {
                           accepted: true,
                           content_hash: document.content_hash,
-                          kind: document.kind,
+                          document_id: document.id,
+                          document_type: document.document_type,
                           version: document.version,
                         },
                       ],
                 );
               }}
               style={{
-                borderColor: accepted ? theme.colors.primary : theme.colors.border,
+                borderColor: accepted
+                  ? theme.colors.primary
+                  : theme.colors.border,
                 borderRadius: theme.radii.control,
                 borderWidth: 1,
                 minHeight: 48,
@@ -791,12 +763,12 @@ export function MobileLegalConsentSection({
   onRetry,
   value,
 }: {
-  documents: ActiveLegalDocumentSchema[];
+  documents: LegalDocumentView[];
   error: string | null;
   isLoading: boolean;
-  onChange: (nextValue: LegalConsentAcceptanceSchema[]) => void;
+  onChange: (nextValue: LegalConsentAcceptance[]) => void;
   onRetry: () => void;
-  value: LegalConsentAcceptanceSchema[];
+  value: LegalConsentAcceptance[];
 }) {
   if (error) {
     return (

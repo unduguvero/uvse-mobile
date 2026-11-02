@@ -50,6 +50,7 @@
     "jest": "catalog:native",
     "react-native-svg-transformer": "1.5.1",
     "tailwindcss": "catalog:native",
-    "typescript": "catalog:native"
+    "typescript": "catalog:native",
+    "@undugu/auth": "workspace:*"
   }
 }

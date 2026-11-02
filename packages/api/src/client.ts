@@ -1,162 +1,84 @@
-import type { TokenManager } from "@undugu/auth";
 import { redactSensitiveData } from "./redaction";
-
 export interface ApiClientOptions {
   baseUrl: string;
   fetchImpl?: typeof fetch;
-  headersProvider?: () => Promise<HeadersInit>;
-  tokenManager?: TokenManager;
+  accessTokenProvider?: () => Promise<string | null>;
 }
-
 export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
 }
-
-export interface ApiResponseMeta<T> {
-  payload: T;
-  status: number;
-}
-
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public payload: unknown,
+    public code: string,
+    public requestId: string | null,
+    public payload: unknown = null,
   ) {
     super(message);
     this.name = "ApiError";
   }
 }
-
-function joinUrl(baseUrl: string, path: string): string {
-  const normalizedBase = baseUrl.replace(/\/$/, "");
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  return `${normalizedBase}${normalizedPath}`;
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
-
-function isFormDataBody(body: unknown): body is FormData {
-  if (typeof FormData !== "undefined" && body instanceof FormData) {
-    return true;
-  }
-
-  return Object.prototype.toString.call(body) === "[object FormData]";
-}
-
-function serializeRequestBody(
-  body: unknown,
-  isMultipartBody: boolean,
-): BodyInit | undefined {
-  if (body === undefined) {
-    return undefined;
-  }
-
-  if (isMultipartBody) {
-    return body as BodyInit;
-  }
-
-  return JSON.stringify(body);
-}
-
-async function getErrorMessage(response: Response, payload: unknown): Promise<string> {
-  if (payload && typeof payload === "object") {
-    if ("detail" in payload && typeof payload.detail === "string") {
-      return payload.detail;
-    }
-
-    if ("error" in payload && typeof payload.error === "string") {
-      return payload.error;
-    }
-
-    if ("message" in payload && typeof payload.message === "string") {
-      return payload.message;
-    }
-  }
-
-  return response.statusText || `Request failed with status ${response.status}`;
-}
-
-async function parseJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-
-  if (!text) {
-    return null;
-  }
-
-  return JSON.parse(text);
-}
-
 export function createApiClient({
   baseUrl,
   fetchImpl = fetch,
-  headersProvider,
-  tokenManager,
+  accessTokenProvider,
 }: ApiClientOptions) {
-  async function requestWithMeta<T>(
+  async function request<T>(
     path: string,
     options: RequestOptions = {},
-  ): Promise<ApiResponseMeta<T>> {
-    const normalizedHeaders = new Headers(await headersProvider?.());
-    new Headers(options.headers).forEach((value, key) => {
-      normalizedHeaders.set(key, value);
-    });
-    const headers: Record<string, string> = {};
-
-    normalizedHeaders.forEach((value, key) => {
-      headers[key] = value;
-    });
-
-    const isMultipartBody = isFormDataBody(options.body);
-
-    if (options.body !== undefined && !isMultipartBody && !normalizedHeaders.has("Content-Type")) {
-      headers["Content-Type"] = "application/json";
-    }
-
-    const accessToken = await tokenManager?.getValidAccessToken();
-
-    if (accessToken) {
-      headers.Authorization = `Bearer ${accessToken}`;
-    }
-
-    const response = await fetchImpl(joinUrl(baseUrl, path), {
+  ): Promise<T> {
+    if (!/^\/api\/v1\/[a-zA-Z0-9_\-/]+$/.test(path) || path.includes(".."))
+      throw new Error("Only API-owned v1 routes are permitted.");
+    const headers = new Headers(options.headers);
+    headers.set("Accept", "application/json");
+    if (options.body !== undefined)
+      headers.set("Content-Type", "application/json");
+    const accessToken = await accessTokenProvider?.();
+    if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+    const response = await fetchImpl(`${baseUrl.replace(/\/$/, "")}${path}`, {
       ...options,
-      body: serializeRequestBody(options.body, isMultipartBody),
       headers,
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+      redirect: "error",
     });
-    const payload = await parseJson(response);
-
-    if (!response.ok) {
-      const redactedPayload = redactSensitiveData(payload);
-
+    const raw = await response.text();
+    let payload: unknown = null;
+    try {
+      payload = raw ? (JSON.parse(raw) as unknown) : null;
+    } catch {
       throw new ApiError(
-        await getErrorMessage(response, redactedPayload),
+        "Unable to read the server response. Please retry.",
         response.status,
-        redactedPayload,
+        "response_invalid",
+        null,
       );
     }
-
-    return {
-      payload: payload as T,
-      status: response.status,
-    };
+    if (!response.ok) {
+      const error = record(record(payload).error);
+      throw new ApiError(
+        typeof error.message === "string"
+          ? error.message
+          : `Request failed (${response.status}).`,
+        response.status,
+        typeof error.code === "string" ? error.code : "request_failed",
+        typeof error.request_id === "string" ? error.request_id : null,
+        redactSensitiveData(payload),
+      );
+    }
+    return payload as T;
   }
-
-  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const response = await requestWithMeta<T>(path, options);
-    return response.payload;
-  }
-
   return {
-    delete: <T>(path: string, options?: RequestOptions) =>
-      request<T>(path, { ...options, method: "DELETE" }),
+    request,
     get: <T>(path: string, options?: RequestOptions) =>
       request<T>(path, { ...options, method: "GET" }),
-    patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
-      request<T>(path, { ...options, body, method: "PATCH" }),
     post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
       request<T>(path, { ...options, body, method: "POST" }),
-    put: <T>(path: string, body?: unknown, options?: RequestOptions) =>
-      request<T>(path, { ...options, body, method: "PUT" }),
-    request,
-    requestWithMeta,
   };
 }

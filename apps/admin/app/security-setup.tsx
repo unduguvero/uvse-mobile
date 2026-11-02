@@ -1,5 +1,4 @@
-import { MobileSecuritySetup } from "@undugu/mobile-runtime";
-
-export default function AdminSecuritySetupScreen() {
-  return <MobileSecuritySetup />;
+import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
+export default function Screen() {
+  return <MobileFeatureUnavailable title="Security setup" />;
 }

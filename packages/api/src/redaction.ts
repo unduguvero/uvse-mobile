@@ -1,6 +1,9 @@
 export const REDACTED_VALUE = "[REDACTED]";
 
 const sensitiveFieldNames = new Set([
+  "proof",
+  "code",
+  "invitation_proof",
   "access",
   "access_token",
   "api_key",
@@ -28,6 +31,7 @@ const sensitiveFieldNames = new Set([
 ]);
 
 const sensitiveFieldFragments = [
+  "proof",
   "authorization",
   "api_key",
   "password",

@@ -1,3 +1,3 @@
 export * from "./client";
 export * from "./redaction";
-export * from "./undugu";
+export * from "./onboarding";
