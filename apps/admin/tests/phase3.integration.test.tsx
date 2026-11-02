@@ -47,6 +47,8 @@ const continuation = {
 };
 function harness(
   options: {
+    profileGate?: Promise<void>;
+    profileEnabled?: boolean;
     registerError?: boolean;
     resumeError?: boolean;
     restore?: unknown;
@@ -54,14 +56,31 @@ function harness(
     restoreFailure?: "unauthorized" | "network";
   } = {},
 ) {
-  let verified = false;
+  let verified = !!options.profileEnabled;
+  let profile: import("@undugu/contracts").ProfileView | null = null;
   const status = (): OnboardingStateResponse => ({
     user_id: continuation.user_id,
     audience,
     purpose: "onboarding",
     email_verified: verified,
+    state_version: profile ? profile.revision + 1 : 1,
+    gates: {
+      email_verified: verified,
+      privacy_policy_current: true,
+      terms_of_service_current: true,
+      profile_complete: !!profile,
+      totp_verified: false,
+      recovery_codes_acknowledged: false,
+      wallet_pin_configured: false,
+    },
+    allowed_actions: ["edit_profile"],
+    profile,
     legal_current: true,
-    next_action: verified ? "complete_profile" : "verify_email",
+    next_action: profile
+      ? "verify_totp"
+      : verified
+        ? "complete_profile"
+        : "verify_email",
     verification: verified
       ? null
       : {
@@ -71,7 +90,7 @@ function harness(
           attempts_remaining: 5,
         },
     capabilities: {
-      profile: false,
+      profile: !!options.profileEnabled,
       kyc: false,
       totp: false,
       wallet_pin: false,
@@ -150,6 +169,23 @@ function harness(
           );
         verified = true;
         return Response.json(status());
+      }
+      if (
+        path === `/api/v1/onboarding/${audience}/profile` &&
+        init?.method === "PUT"
+      ) {
+        await options.profileGate;
+        const body = JSON.parse(String(init.body));
+        profile = {
+          first_name: body.first_name,
+          middle_name: body.middle_name,
+          last_name: body.last_name,
+          phone: body.phone,
+          revision: body.expected_revision + 1,
+          email: "member@example.com",
+          email_verified: true,
+        };
+        return Response.json(profile);
       }
       if (path === "/api/v1/auth/logout")
         return new Response(null, { status: 204 });
@@ -384,4 +420,63 @@ describe(`${audience} FastAPI invitation boundary`, () => {
     expect(JSON.parse(String(resolve?.[1]?.body))).toEqual({ proof, audience });
     initial.mockRestore();
   });
+});
+
+it("saves and edits the verified subject profile without enabling unfinished security", async () => {
+  jest.spyOn(Linking, "getInitialURL").mockResolvedValue(null);
+  jest
+    .spyOn(Linking, "addEventListener")
+    .mockReturnValue({ remove: jest.fn() });
+  const environment = harness({ profileEnabled: true, restore: continuation });
+  const screen = await render(
+    <MobileSessionProvider audience={audience} services={environment.services}>
+      <MobileInvitationScreen />
+    </MobileSessionProvider>,
+  );
+  await waitFor(() => expect(screen.getByLabelText("First name")).toBeTruthy());
+  await fireEvent.changeText(screen.getByLabelText("First name"), "Amina");
+  await fireEvent.changeText(screen.getByLabelText("Last name"), "Member");
+  await fireEvent.changeText(
+    screen.getByLabelText("Phone number"),
+    "+254712345678",
+  );
+  await fireEvent.press(screen.getByText("Save profile"));
+  await waitFor(() => expect(screen.getByText("Profile saved")).toBeTruthy());
+  const call = environment.fetchImpl.mock.calls.find(
+    ([url, init]) => String(url).endsWith("/profile") && init?.method === "PUT",
+  );
+  expect(call).toBeTruthy();
+  expect(JSON.parse(String(call![1]?.body))).toEqual({
+    first_name: "Amina",
+    middle_name: null,
+    last_name: "Member",
+    phone: "+254712345678",
+    expected_revision: 0,
+  });
+  expect(screen.getByLabelText("First name").props.value).toBe("Amina");
+  expect(
+    screen.getByText(/Security enrollment is still being prepared/),
+  ).toBeTruthy();
+  await fireEvent.changeText(
+    screen.getByLabelText("Middle name (optional)"),
+    "Wanjiku",
+  );
+  await fireEvent.press(screen.getByText("Save profile"));
+  await waitFor(() =>
+    expect(
+      environment.fetchImpl.mock.calls.filter(
+        ([url, init]) =>
+          String(url).endsWith("/profile") && init?.method === "PUT",
+      ),
+    ).toHaveLength(2),
+  );
+  const writes = environment.fetchImpl.mock.calls.filter(
+    ([url, init]) => String(url).endsWith("/profile") && init?.method === "PUT",
+  );
+  expect(JSON.parse(String(writes[1]![1]?.body))).toMatchObject({
+    middle_name: "Wanjiku",
+    expected_revision: 1,
+  });
+  await waitFor(() => expect(screen.getByText("Profile saved")).toBeTruthy());
+  expect(screen.getByLabelText("First name").props.value).toBe("Amina");
 });

@@ -3,6 +3,7 @@ import type {
   ContinuationResponse,
   OnboardingStateResponse,
   OpenApiOperations,
+  ProfileWriteRequest,
 } from "@undugu/contracts";
 import type { MobileAudience } from "@undugu/auth";
 import {
@@ -44,11 +45,15 @@ function useSessionValue(
   const [state, setState] = useState<MobileSessionState>({ kind: "restoring" });
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
+  const responseOrder = useRef(0);
+  const latestSnapshot = useRef({ version: 0, order: 0 });
   const mounted = useRef(false);
   const isCurrent = (epoch: number) =>
     mounted.current && generation.current === epoch;
   function invalidate() {
     generation.current += 1;
+    responseOrder.current = 0;
+    latestSnapshot.current = { version: 0, order: 0 };
     return generation.current;
   }
   async function clear() {
@@ -98,12 +103,29 @@ function useSessionValue(
       throw failure;
     }
   }
-  async function readState(epoch: number) {
-    const response = await services.api.state(audience);
+  function acceptState(
+    epoch: number,
+    order: number,
+    response: OnboardingStateResponse,
+  ) {
     if (!isCurrent(epoch)) return;
     const status = validateState(response, audience);
+    if (!Number.isSafeInteger(status.state_version) || status.state_version < 1)
+      throw new Error("The API returned an invalid onboarding version.");
+    const previous = latestSnapshot.current;
+    if (
+      status.state_version < previous.version ||
+      (status.state_version === previous.version && order < previous.order)
+    )
+      return;
+    latestSnapshot.current = { version: status.state_version, order };
     setState({ kind: "continuation", audience, status });
     return status;
+  }
+  async function readState(epoch: number) {
+    const order = ++responseOrder.current;
+    const response = await services.api.state(audience);
+    return acceptState(epoch, order, response);
   }
   async function authenticate(command: () => Promise<ContinuationResponse>) {
     if (!mounted.current) return;
@@ -172,13 +194,9 @@ function useSessionValue(
     epoch: number,
     response: Promise<OnboardingStateResponse>,
   ) {
+    const order = ++responseOrder.current;
     const result = await response;
-    if (isCurrent(epoch))
-      setState({
-        kind: "continuation",
-        audience,
-        status: validateState(result, audience),
-      });
+    acceptState(epoch, order, result);
   }
   return {
     audience,
@@ -215,6 +233,13 @@ function useSessionValue(
           services.api.confirmVerification(audience, { challenge_id, code }),
         ),
       );
+    },
+    saveProfile: (body: ProfileWriteRequest) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        await services.api.saveProfile(audience, body);
+        if (isCurrent(epoch)) await readState(epoch);
+      });
     },
     async logout() {
       const epoch = generation.current;

@@ -48,6 +48,17 @@ function status(user_id = original.user_id): OnboardingStateResponse {
     audience: "client",
     purpose: "onboarding",
     email_verified: false,
+    state_version: 1,
+    allowed_actions: ["verify_email"],
+    gates: {
+      email_verified: false,
+      privacy_policy_current: true,
+      terms_of_service_current: true,
+      profile_complete: false,
+      totp_verified: false,
+      recovery_codes_acknowledged: false,
+      wallet_pin_configured: false,
+    },
     legal_current: true,
     next_action: "verify_email",
     verification: null,
@@ -234,3 +245,98 @@ describe("session operation generations", () => {
     expect(await storage.get()).toBeNull();
   });
 });
+
+it("does not restore a cleared setup from a delayed profile save", async () => {
+  const { result, services, storage } = await setup();
+  const reply = deferred<import("@undugu/contracts").ProfileView>();
+  jest.spyOn(services.api, "saveProfile").mockReturnValueOnce(reply.promise);
+  let pending!: Promise<unknown>;
+  await act(async () => {
+    pending = result.current.saveProfile({
+      first_name: "Amina",
+      middle_name: null,
+      last_name: "Member",
+      phone: "+254712345678",
+      expected_revision: 0,
+    });
+  });
+  await act(async () => {
+    await result.current.clearLocal();
+  });
+  await act(async () => {
+    reply.resolve({
+      first_name: "Amina",
+      middle_name: null,
+      last_name: "Member",
+      phone: "+254712345678",
+      email: "member@example.com",
+      email_verified: true,
+      revision: 1,
+    });
+    await pending;
+  });
+  expect(result.current.state.kind).toBe("signed_out");
+  expect(await storage.get()).toBeNull();
+});
+
+it.each(["refresh", "confirm", "consent"] as const)(
+  "does not replace newer server evidence with delayed %s in the same session",
+  async (action) => {
+    const { result, services } = await setup();
+    const stale = deferred<OnboardingStateResponse>();
+    if (action === "refresh")
+      jest.spyOn(services.api, "state").mockReturnValueOnce(stale.promise);
+    if (action === "confirm")
+      jest
+        .spyOn(services.api, "confirmVerification")
+        .mockReturnValueOnce(stale.promise);
+    if (action === "consent")
+      jest.spyOn(services.api, "consent").mockReturnValueOnce(stale.promise);
+    let pending!: Promise<unknown>;
+    await act(async () => {
+      pending =
+        action === "refresh"
+          ? result.current.refresh()
+          : action === "confirm"
+            ? result.current.confirmVerification("challenge", "123456")
+            : result.current.acceptConsent({ legal_acceptances: [] });
+    });
+    const updated: OnboardingStateResponse = {
+      ...status(),
+      state_version: 2,
+      profile: {
+        first_name: "Corrected",
+        middle_name: null,
+        last_name: "Member",
+        phone: "+254712345678",
+        revision: 2,
+        email: "member@example.com",
+        email_verified: true,
+      },
+    };
+    jest.spyOn(services.api, "saveProfile").mockResolvedValue(updated.profile!);
+    jest.spyOn(services.api, "state").mockResolvedValue(updated);
+    await act(async () => {
+      await result.current.saveProfile({
+        first_name: "Corrected",
+        middle_name: null,
+        last_name: "Member",
+        phone: "+254712345678",
+        expected_revision: 1,
+      });
+    });
+    await act(async () => {
+      stale.resolve({
+        ...status(),
+        state_version: 1,
+        profile: { ...updated.profile!, first_name: "Old", revision: 1 },
+      });
+      await pending;
+    });
+    expect(result.current.state.kind).toBe("continuation");
+    if (result.current.state.kind !== "continuation")
+      throw new Error("Expected continuation");
+    expect(result.current.state.status?.state_version).toBe(2);
+    expect(result.current.state.status?.profile?.first_name).toBe("Corrected");
+  },
+);

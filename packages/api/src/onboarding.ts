@@ -4,6 +4,8 @@ import type {
   InvitationView,
   OnboardingStateResponse,
   ChallengeResponse,
+  ProfileView,
+  ProfileWriteRequest,
 } from "@undugu/contracts";
 import { createApiClient } from "./client";
 type Request<Path extends keyof OpenApiOperations> =
@@ -57,6 +59,11 @@ export function createOnboardingApi(
     ) =>
       protectedClient.post<OnboardingStateResponse>(
         `/api/v1/onboarding/${audience}/email-verification/confirm`,
+        body,
+      ),
+    saveProfile: (audience: Audience, body: ProfileWriteRequest) =>
+      protectedClient.put<ProfileView>(
+        `/api/v1/onboarding/${audience}/profile`,
         body,
       ),
     logout: (audience: Audience) =>

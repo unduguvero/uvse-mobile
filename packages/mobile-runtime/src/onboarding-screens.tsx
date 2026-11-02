@@ -102,6 +102,135 @@ export function MobileResumeScreen() {
     </MobileScreen>
   );
 }
+function ProfileEditor() {
+  const session = useMobileSession();
+  const profile =
+    session.state.kind === "continuation"
+      ? session.state.status?.profile
+      : null;
+  const [firstName, setFirstName] = useState(profile?.first_name ?? "");
+  const [middleName, setMiddleName] = useState(profile?.middle_name ?? "");
+  const [lastName, setLastName] = useState(profile?.last_name ?? "");
+  const [phone, setPhone] = useState(profile?.phone ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const savedFirst = profile?.first_name;
+  const savedMiddle = profile?.middle_name;
+  const savedLast = profile?.last_name;
+  const savedPhone = profile?.phone;
+  useEffect(() => {
+    setFirstName(savedFirst ?? "");
+    setMiddleName(savedMiddle ?? "");
+    setLastName(savedLast ?? "");
+    setPhone(savedPhone ?? "");
+  }, [savedFirst, savedMiddle, savedLast, savedPhone]);
+  const valid =
+    !!firstName.trim() &&
+    !!lastName.trim() &&
+    /^\+[1-9][0-9]{7,14}$/.test(phone);
+  const unchanged =
+    !!profile &&
+    firstName.trim() === profile.first_name &&
+    (middleName.trim() || null) === profile.middle_name &&
+    lastName.trim() === profile.last_name &&
+    phone === profile.phone;
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await session.saveProfile({
+        first_name: firstName.trim(),
+        middle_name: middleName.trim() || null,
+        last_name: lastName.trim(),
+        phone,
+        expected_revision: profile?.revision ?? 0,
+      });
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError &&
+          failure.code === "profile_revision_conflict"
+          ? "Your saved profile changed. Reload it before trying again."
+          : failureMessage(failure),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <MobileHeading
+        title="Complete your profile"
+        subtitle="Save your name and contact number. You can return to update them."
+      />
+      {profile && unchanged ? <MobileNotice message="Profile saved" /> : null}
+      {profile ? (
+        <MobileNotice message={`Verified email: ${profile.email}`} />
+      ) : null}
+      <MobileField
+        editable={!busy}
+        label="First name"
+        value={firstName}
+        onChangeText={setFirstName}
+        maxLength={80}
+        autoComplete="given-name"
+      />
+      <MobileField
+        editable={!busy}
+        label="Middle name (optional)"
+        value={middleName}
+        onChangeText={setMiddleName}
+        maxLength={80}
+      />
+      <MobileField
+        editable={!busy}
+        label="Last name"
+        value={lastName}
+        onChangeText={setLastName}
+        maxLength={80}
+        autoComplete="family-name"
+      />
+      <MobileField
+        editable={!busy}
+        label="Phone number"
+        value={phone}
+        onChangeText={setPhone}
+        maxLength={16}
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        placeholder="+254712345678"
+      />
+      <MobileNotice message="Use an international phone number beginning with + and the country code." />
+      {error ? <MobileNotice message={error} tone="error" /> : null}
+      <MobileButton
+        label="Save profile"
+        disabled={!valid || unchanged}
+        loading={busy}
+        onPress={() => {
+          void save();
+        }}
+      />
+      {error ? (
+        <MobileButton
+          label="Reload saved profile"
+          variant="secondary"
+          loading={busy}
+          onPress={() => {
+            setBusy(true);
+            setError(null);
+            void session
+              .refresh()
+              .catch((failure) => setError(failureMessage(failure)))
+              .finally(() => setBusy(false));
+          }}
+        />
+      ) : null}
+      {profile ? (
+        <MobileNotice message="Security enrollment is still being prepared. Your account remains pending." />
+      ) : null}
+    </>
+  );
+}
+
 export function MobileInvitationScreen() {
   const session = useMobileSession();
   const [input, setInput] = useState("");
@@ -298,6 +427,8 @@ export function MobileInvitationScreen() {
                 variant="secondary"
               />
             </>
+          ) : status.capabilities?.profile ? (
+            <ProfileEditor />
           ) : (
             <>
               <MobileHeading

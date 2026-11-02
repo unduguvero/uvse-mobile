@@ -39,7 +39,7 @@ export type ContinuationResponse = {
   audience: Audience;
   purpose?: "onboarding";
   expires_at: string;
-  next_action: "accept_legal" | "verify_email" | "complete_profile";
+  next_action: "accept_legal" | "verify_email" | "complete_profile" | "verify_totp";
 };
 
 export type CreateInvitationRequest = {
@@ -122,23 +122,55 @@ export type LogoutRequest = {
   audience: Audience;
 };
 
+export type OnboardingCapabilities = {
+  profile?: boolean;
+  kyc?: false;
+  totp?: false;
+  wallet_pin?: false;
+  complete?: false;
+};
+
+export type OnboardingGates = {
+  email_verified?: boolean;
+  privacy_policy_current?: boolean;
+  terms_of_service_current?: boolean;
+  profile_complete?: boolean;
+  totp_verified?: boolean;
+  recovery_codes_acknowledged?: boolean;
+  wallet_pin_configured?: boolean;
+};
+
 export type OnboardingStateResponse = {
   user_id: string;
   audience: Audience;
   purpose?: "onboarding";
   email_verified: boolean;
   legal_current: boolean;
-  next_action: "accept_legal" | "verify_email" | "complete_profile";
+  next_action: "accept_legal" | "verify_email" | "complete_profile" | "verify_totp";
   verification: ChallengeResponse | null;
-  capabilities?: Phase3Capabilities;
+  state_version: number;
+  gates: OnboardingGates;
+  allowed_actions: Array<string>;
+  profile?: ProfileView | null;
+  capabilities?: OnboardingCapabilities;
 };
 
-export type Phase3Capabilities = {
-  profile?: false;
-  kyc?: false;
-  totp?: false;
-  wallet_pin?: false;
-  complete?: false;
+export type ProfileView = {
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  phone: string;
+  revision: number;
+  email: string;
+  email_verified: boolean;
+};
+
+export type ProfileWriteRequest = {
+  first_name: string;
+  middle_name?: string | null;
+  last_name: string;
+  phone: string;
+  expected_revision: number;
 };
 
 export type RegisterRequest = {
@@ -465,6 +497,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/onboarding/{audience}/profile": {
+    get: {
+  operationId: "get_profile_api_v1_onboarding__audience__profile_get";
+  requestBody: never;
+  responses: {
+    "200": ProfileView | null;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    put: {
+  operationId: "put_profile_api_v1_onboarding__audience__profile_put";
+  requestBody: ProfileWriteRequest;
+  responses: {
+    "200": ProfileView;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -485,7 +549,8 @@ export const openApiPaths = [
   "/api/v1/admin/invitations/{invitation_id}/reissue",
   "/api/v1/admin/invitations/{invitation_id}/resend",
   "/api/v1/admin/invitations/{invitation_id}/revoke",
-  "/api/v1/admin/invitations/{invitation_id}/history"
+  "/api/v1/admin/invitations/{invitation_id}/history",
+  "/api/v1/onboarding/{audience}/profile"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -509,7 +574,9 @@ export const openApiOperationIds = [
   "reissue_invitation_api_v1_admin_invitations__invitation_id__reissue_post",
   "resend_invitation_api_v1_admin_invitations__invitation_id__resend_post",
   "revoke_invitation_api_v1_admin_invitations__invitation_id__revoke_post",
-  "invitation_history_api_v1_admin_invitations__invitation_id__history_get"
+  "invitation_history_api_v1_admin_invitations__invitation_id__history_get",
+  "get_profile_api_v1_onboarding__audience__profile_get",
+  "put_profile_api_v1_onboarding__audience__profile_put"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

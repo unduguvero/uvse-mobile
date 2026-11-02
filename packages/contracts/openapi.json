@@ -1947,6 +1947,244 @@
           }
         }
       }
+    },
+    "/api/v1/onboarding/{audience}/profile": {
+      "get": {
+        "tags": [
+          "Invitation signup"
+        ],
+        "summary": "Get Profile",
+        "operationId": "get_profile_api_v1_onboarding__audience__profile_get",
+        "parameters": [
+          {
+            "name": "audience",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Audience"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProfileView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Profile Api V1 Onboarding  Audience  Profile Get"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Invitation signup"
+        ],
+        "summary": "Put Profile",
+        "operationId": "put_profile_api_v1_onboarding__audience__profile_put",
+        "parameters": [
+          {
+            "name": "audience",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Audience"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileWriteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2132,7 +2370,8 @@
             "enum": [
               "accept_legal",
               "verify_email",
-              "complete_profile"
+              "complete_profile",
+              "verify_totp"
             ],
             "title": "Next Action"
           }
@@ -2520,6 +2759,85 @@
         ],
         "title": "LogoutRequest"
       },
+      "OnboardingCapabilities": {
+        "properties": {
+          "profile": {
+            "type": "boolean",
+            "title": "Profile",
+            "default": true
+          },
+          "kyc": {
+            "type": "boolean",
+            "const": false,
+            "title": "Kyc",
+            "default": false
+          },
+          "totp": {
+            "type": "boolean",
+            "const": false,
+            "title": "Totp",
+            "default": false
+          },
+          "wallet_pin": {
+            "type": "boolean",
+            "const": false,
+            "title": "Wallet Pin",
+            "default": false
+          },
+          "complete": {
+            "type": "boolean",
+            "const": false,
+            "title": "Complete",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OnboardingCapabilities"
+      },
+      "OnboardingGates": {
+        "properties": {
+          "email_verified": {
+            "type": "boolean",
+            "title": "Email Verified",
+            "default": false
+          },
+          "privacy_policy_current": {
+            "type": "boolean",
+            "title": "Privacy Policy Current",
+            "default": false
+          },
+          "terms_of_service_current": {
+            "type": "boolean",
+            "title": "Terms Of Service Current",
+            "default": false
+          },
+          "profile_complete": {
+            "type": "boolean",
+            "title": "Profile Complete",
+            "default": false
+          },
+          "totp_verified": {
+            "type": "boolean",
+            "title": "Totp Verified",
+            "default": false
+          },
+          "recovery_codes_acknowledged": {
+            "type": "boolean",
+            "title": "Recovery Codes Acknowledged",
+            "default": false
+          },
+          "wallet_pin_configured": {
+            "type": "boolean",
+            "title": "Wallet Pin Configured",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OnboardingGates",
+        "description": "Server conclusions; current legal flags require exact effective-document evidence."
+      },
       "OnboardingStateResponse": {
         "properties": {
           "user_id": {
@@ -2549,7 +2867,8 @@
             "enum": [
               "accept_legal",
               "verify_email",
-              "complete_profile"
+              "complete_profile",
+              "verify_totp"
             ],
             "title": "Next Action"
           },
@@ -2563,8 +2882,32 @@
               }
             ]
           },
+          "state_version": {
+            "type": "integer",
+            "title": "State Version"
+          },
+          "gates": {
+            "$ref": "#/components/schemas/OnboardingGates"
+          },
+          "allowed_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Actions"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capabilities": {
-            "$ref": "#/components/schemas/Phase3Capabilities"
+            "$ref": "#/components/schemas/OnboardingCapabilities"
           }
         },
         "additionalProperties": false,
@@ -2575,46 +2918,111 @@
           "email_verified",
           "legal_current",
           "next_action",
-          "verification"
+          "verification",
+          "state_version",
+          "gates",
+          "allowed_actions"
         ],
         "title": "OnboardingStateResponse"
       },
-      "Phase3Capabilities": {
+      "ProfileView": {
         "properties": {
-          "profile": {
-            "type": "boolean",
-            "const": false,
-            "title": "Profile",
-            "default": false
+          "first_name": {
+            "type": "string",
+            "title": "First Name"
           },
-          "kyc": {
-            "type": "boolean",
-            "const": false,
-            "title": "Kyc",
-            "default": false
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
           },
-          "totp": {
-            "type": "boolean",
-            "const": false,
-            "title": "Totp",
-            "default": false
+          "last_name": {
+            "type": "string",
+            "title": "Last Name"
           },
-          "wallet_pin": {
-            "type": "boolean",
-            "const": false,
-            "title": "Wallet Pin",
-            "default": false
+          "phone": {
+            "type": "string",
+            "title": "Phone"
           },
-          "complete": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "email_verified": {
             "type": "boolean",
-            "const": false,
-            "title": "Complete",
-            "default": false
+            "title": "Email Verified"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "Phase3Capabilities"
+        "required": [
+          "first_name",
+          "middle_name",
+          "last_name",
+          "phone",
+          "revision",
+          "email",
+          "email_verified"
+        ],
+        "title": "ProfileView"
+      },
+      "ProfileWriteRequest": {
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "First Name"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Middle Name"
+          },
+          "last_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Last Name"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^\\+[1-9][0-9]{7,14}$",
+            "title": "Phone"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "first_name",
+          "last_name",
+          "phone",
+          "expected_revision"
+        ],
+        "title": "ProfileWriteRequest"
       },
       "RegisterRequest": {
         "properties": {
