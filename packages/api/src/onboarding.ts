@@ -6,6 +6,19 @@ import type {
   ChallengeResponse,
   ProfileView,
   ProfileWriteRequest,
+  EnrollmentView,
+  RecoveryView,
+  ProofView,
+  KycView,
+  KycDocumentType,
+  OnboardingSummary,
+  BusinessSessionResponse,
+  BusinessSessionView,
+  WorkspaceView,
+  OrganizationView,
+  OrganizationCreateRequest,
+  PinView,
+  CompletionRecoveryView,
 } from "@undugu/contracts";
 import { createApiClient } from "./client";
 type Request<Path extends keyof OpenApiOperations> =
@@ -13,6 +26,10 @@ type Request<Path extends keyof OpenApiOperations> =
     ? Body
     : never;
 type Audience = "client" | "admin";
+export interface PrivateImage {
+  body: Blob | ArrayBuffer;
+  contentType: "image/png" | "image/jpeg";
+}
 export function createOnboardingApi(
   publicClient: ReturnType<typeof createApiClient>,
   protectedClient: ReturnType<typeof createApiClient>,
@@ -64,6 +81,164 @@ export function createOnboardingApi(
     saveProfile: (audience: Audience, body: ProfileWriteRequest) =>
       protectedClient.put<ProfileView>(
         `/api/v1/onboarding/${audience}/profile`,
+        body,
+      ),
+    startTotp: (audience: Audience) =>
+      protectedClient.post<EnrollmentView>(
+        `/api/v1/onboarding/${audience}/totp/enrollment`,
+      ),
+    cancelTotp: (
+      audience: Audience,
+      body: Request<"/api/v1/onboarding/{audience}/totp/cancel">,
+    ) =>
+      protectedClient.post<OnboardingStateResponse>(
+        `/api/v1/onboarding/${audience}/totp/cancel`,
+        body,
+      ),
+    confirmTotp: (
+      audience: Audience,
+      body: Request<"/api/v1/onboarding/{audience}/totp/confirm">,
+    ) =>
+      protectedClient.post<RecoveryView>(
+        `/api/v1/onboarding/${audience}/totp/confirm`,
+        body,
+      ),
+    proveTotp: (
+      audience: Audience,
+      body: Request<"/api/v1/onboarding/{audience}/totp/prove">,
+    ) =>
+      protectedClient.post<ProofView>(
+        `/api/v1/onboarding/${audience}/totp/prove`,
+        body,
+      ),
+    acknowledgeRecovery: (
+      audience: Audience,
+      body: Request<"/api/v1/onboarding/{audience}/recovery/acknowledge">,
+    ) =>
+      protectedClient.post<OnboardingStateResponse>(
+        `/api/v1/onboarding/${audience}/recovery/acknowledge`,
+        body,
+      ),
+    regenerateRecovery: (audience: Audience) =>
+      protectedClient.post<RecoveryView>(
+        `/api/v1/onboarding/${audience}/recovery/regenerate`,
+      ),
+    createPin: (
+      audience: Audience,
+      body: Request<"/api/v1/onboarding/{audience}/wallet-pin">,
+    ) =>
+      protectedClient.post<OnboardingStateResponse>(
+        `/api/v1/onboarding/${audience}/wallet-pin`,
+        body,
+      ),
+    kyc: (audience: Audience) =>
+      protectedClient.get<KycView>(`/api/v1/onboarding/${audience}/kyc`),
+    skipKyc: (audience: Audience, expected_revision: number) =>
+      protectedClient.post<KycView>(`/api/v1/onboarding/${audience}/kyc/skip`, {
+        expected_revision,
+      }),
+    uploadKyc: (
+      audience: Audience,
+      document_type: KycDocumentType,
+      expected_revision: number,
+      image: PrivateImage,
+    ) =>
+      protectedClient.putBinary<KycView>(
+        `/api/v1/onboarding/${audience}/kyc/documents/${document_type}`,
+        image.body,
+        {
+          query: { expected_revision },
+          headers: { "Content-Type": image.contentType },
+        },
+      ),
+    summary: (audience: Audience) =>
+      protectedClient.get<OnboardingSummary>(
+        `/api/v1/onboarding/${audience}/summary`,
+      ),
+    confirmSummary: (audience: Audience, stateVersion: number, key: string) =>
+      protectedClient.post<BusinessSessionResponse>(
+        `/api/v1/onboarding/${audience}/confirm`,
+        { state_version: stateVersion, confirmed: true },
+        { headers: { "Idempotency-Key": key } },
+      ),
+    businessState: (audience: Audience) =>
+      protectedClient.get<BusinessSessionView>("/api/v1/auth/session", {
+        query: { audience },
+      }),
+    startCompletionRecovery: (
+      audience: Audience,
+      token: string,
+      key: string,
+      password: string,
+    ) =>
+      publicClient.post<CompletionRecoveryView>(
+        "/api/v1/auth/onboarding/completion-recovery",
+        { audience, password },
+        {
+          headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": key },
+        },
+      ),
+    finishCompletionRecovery: (
+      audience: Audience,
+      challenge: CompletionRecoveryView,
+      code: string,
+    ) =>
+      publicClient.post<BusinessSessionResponse>(
+        "/api/v1/auth/onboarding/completion-recovery/confirm",
+        { audience, challenge_id: challenge.challenge_id, code },
+        { headers: { Authorization: `Bearer ${challenge.access_token}` } },
+      ),
+    workspace: (audience: Audience) =>
+      protectedClient.get<WorkspaceView>(
+        audience === "client"
+          ? "/api/v1/client/home"
+          : "/api/v1/admin/workspace",
+      ),
+    createOrganization: (body: OrganizationCreateRequest, key: string) =>
+      protectedClient.post<OrganizationView>(
+        "/api/v1/admin/organizations",
+        body,
+        { headers: { "Idempotency-Key": key } },
+      ),
+    businessKyc: (audience: Audience) =>
+      protectedClient.get<KycView>(`/api/v1/kyc/${audience}`),
+    skipBusinessKyc: (audience: Audience, expected_revision: number) =>
+      protectedClient.post<KycView>(`/api/v1/kyc/${audience}/skip`, {
+        expected_revision,
+      }),
+    uploadBusinessKyc: (
+      audience: Audience,
+      document_type: KycDocumentType,
+      expected_revision: number,
+      image: PrivateImage,
+    ) =>
+      protectedClient.putBinary<KycView>(
+        `/api/v1/kyc/${audience}/documents/${document_type}`,
+        image.body,
+        {
+          query: { expected_revision },
+          headers: { "Content-Type": image.contentType },
+        },
+      ),
+    proveBusinessTotp: (audience: Audience, code: string) =>
+      protectedClient.post<ProofView>(
+        `/api/v1/security/${audience}/totp/prove`,
+        { code },
+      ),
+    changePin: (
+      audience: Audience,
+      body: Request<"/api/v1/security/{audience}/wallet-pin/change">,
+    ) =>
+      protectedClient.post<PinView>(
+        `/api/v1/security/${audience}/wallet-pin/change`,
+        body,
+      ),
+    resetPin: (
+      audience: Audience,
+      body: Request<"/api/v1/security/{audience}/wallet-pin/reset">,
+    ) =>
+      protectedClient.post<PinView>(
+        `/api/v1/security/${audience}/wallet-pin/reset`,
         body,
       ),
     logout: (audience: Audience) =>

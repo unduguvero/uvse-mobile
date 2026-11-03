@@ -5,14 +5,15 @@ The backend owns identity, sessions, invitations, legal records, persistence,
 verification and authorization. No legacy service endpoints, authentication,
 model tables or generated contracts are used at runtime.
 
-This phase implements invitation signup, explicit legal acceptance, pending
-account credential resume, email verification and setup sign-out. Profile,
-KYC, MFA, Wallet PIN, member home, role/scope workspaces, notifications,
-financial operations, account recovery and deletion remain unavailable. Their
-existing route paths display an unavailable screen and cannot submit requests.
-Verified email does not grant business access. Returning-user credentials plus
-authenticator login arrive in a later phase; the entry action currently says
-**Resume setup**.
+Phase 4 implements invitation signup/consent/verification, profile editing,
+optional private KYC, real authenticator enrollment and recovery acknowledgement,
+mandatory six-digit Wallet PIN, exact account summary confirmation, activation
+and the initial authorized Client home/Admin workspace. Scoped first-admin
+hierarchy creation and protected PIN change/reset use the independent API.
+Financial operations, inboxes, general lost-factor/account recovery, deletion,
+returning-user login/refresh and workspace switching remain unavailable.
+Unmigrated routes cannot submit legacy requests. **Resume setup** remains the
+credentials entry for pending accounts; verified email alone grants no business access.
 
 ## Toolchain and checks
 
@@ -58,19 +59,36 @@ No welcome-page action constitutes consent. Registration includes an
 idempotency key; retries of the same in-memory submission reuse that key.
 A legal conflict reloads the current documents and clears acceptance.
 
-The only persistent authority is an opaque, audience-bound **onboarding**
-continuation in native SecureStore under `uvse.continuation.v1.<audience>` with
-`WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Its expiry comes from the API. Old credential
-keys are deleted, never migrated; refresh tokens and JWT parsing are removed.
-The web preview keeps authority in memory only. Expired or malformed values
-are cleared. Setup state is read from the server after registration, resume
-and native restoration. A network error cannot promote a session to business
-access. API 401 clears local continuation authority. Offline removal from the
-device is explicitly separate from server sign-out.
+Native SecureStore retains one canonical opaque, audience-bound session record at
+`uvse.continuation.v1.<audience>` with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. The key is
+retained so existing FastAPI setup sessions remain readable. Purpose is explicit:
+restricted onboarding or business. Business restoration always reads current
+`GET /api/v1/auth/session` authority; roles/capabilities are not persisted as grants.
+Old legacy credential keys are deleted, never decoded or migrated. The web preview
+keeps credentials in memory only. Offline removal is separate from server sign-out.
 
-The email code is an email-ownership check, **not** authenticator TOTP. Code
-expiry, resend delay and attempt allowance come from the API. Email success
-stops at the pending profile/KYC/security boundary.
+Before final confirmation, the same serialized SecureStore record retains only the
+original setup bearer plus confirmation key/exact state version. An ambiguous
+response or restart preserves this intent, including a subsequent 401, for the API's
+bounded completion-recovery workflow. Recovery requires password plus a new TOTP;
+its restricted challenge stays only in memory. Successful adoption atomically
+replaces the record with the issued business bearer and removes confirmation intent.
+Other malformed/unauthorized sessions are cleared. Delayed responses cannot restore
+a cleared or switched account. No seed, recovery-code value, PIN, password, document
+URI/name or private asset data is persisted in the credential record.
+
+Authenticator and recovery material are explicit one-time views, cleared on
+backgrounding/unmount. PIN fields use secure entry. Optional KYC accepts bounded
+JPEG/PNG images; the picker cache copy is removed and native uploads use supported
+raw ArrayBuffer request bodies rather than React Native's unsupported Blob buffer
+constructor. The API validates/re-encodes/encrypts every image and owns private access.
+KYC review status never gates activation or grants permissions.
+
+Initial business sessions last 15 minutes; completion recovery lasts at most ten
+minutes with five-minute challenges. General login/refresh/lost-factor recovery
+remain later phases. This increment is not a complete production account-access
+lifecycle. See the backend [Phase 4 architecture](../uvse-api/docs/architecture/complete-onboarding.md)
+for owner contracts, limits and long-lived key retention.
 
 ## Contract refresh
 
@@ -114,3 +132,13 @@ gate against current patch recommendations. A fresh `pnpm audit --json` on
 has not been established by that package audit. Resolve and retest compatible
 dependency updates in a dedicated change before release; do not suppress the
 CI gate or treat a web export as native/security approval.
+
+## Verification boundaries
+
+Component/transport tests cover both audiences, explicit recovery acknowledgement,
+private binary upload, exact confirmation, durable intent restoration and late-response
+fences. They do not substitute for device journeys. Local Android x86_64 debug builds
+passed for both apps; emulator journey verification was blocked by System UI/launcher
+ANRs and an adb-invisible cold restart. No successful native journey or screenshot is
+claimed. The local evidence register records exact checks and remaining Expo/Gradle
+compatibility warnings; do not suppress compatibility gates to manufacture a pass.

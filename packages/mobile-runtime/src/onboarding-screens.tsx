@@ -20,6 +20,11 @@ import {
 import { createMobileIdempotencyKey } from "./idempotency";
 import { parseInvitationProof } from "./invitation";
 import { useMobileSession } from "./session";
+import { MobileBusinessHome } from "./business-home";
+import { MobileSummarySetup } from "./summary-setup";
+import { MobileCompletionRecoveryScreen } from "./completion-recovery-screen";
+import { MobileKycSetup } from "./kyc-setup";
+import { MobileSecuritySetup } from "./security-setup";
 
 function failureMessage(error: unknown) {
   return error instanceof ApiError
@@ -50,6 +55,9 @@ export function MobileResumeScreen() {
   }, [session.state.kind]);
   if (session.state.kind === "restoring")
     return <MobileLoading label="Restoring setup" />;
+  if (session.state.kind === "business") return <MobileBusinessHome />;
+  if (session.state.kind === "completion_recovery")
+    return <MobileCompletionRecoveryScreen />;
   if (session.state.kind === "continuation") return <MobileInvitationScreen />;
   async function submit() {
     setBusy(true);
@@ -224,7 +232,11 @@ function ProfileEditor() {
           }}
         />
       ) : null}
-      {profile ? (
+      {profile &&
+      !(
+        session.state.kind === "continuation" &&
+        session.state.status?.capabilities?.totp
+      ) ? (
         <MobileNotice message="Security enrollment is still being prepared. Your account remains pending." />
       ) : null}
     </>
@@ -343,6 +355,9 @@ export function MobileInvitationScreen() {
   );
   if (session.state.kind === "restoring")
     return <MobileLoading label="Restoring setup" />;
+  if (session.state.kind === "business") return <MobileBusinessHome />;
+  if (session.state.kind === "completion_recovery")
+    return <MobileCompletionRecoveryScreen />;
   return (
     <MobileScreen>
       <MobileBrand audience={session.audience} />
@@ -428,7 +443,19 @@ export function MobileInvitationScreen() {
               />
             </>
           ) : status.capabilities?.profile ? (
-            <ProfileEditor />
+            <>
+              <ProfileEditor />
+              {status.gates.profile_complete && status.capabilities?.kyc ? (
+                <MobileKycSetup key={`kyc-${status.user_id}`} />
+              ) : null}
+              {status.gates.profile_complete && status.capabilities?.totp ? (
+                <MobileSecuritySetup key={status.user_id} />
+              ) : null}
+              {status.capabilities?.complete &&
+              status.gates.wallet_pin_configured ? (
+                <MobileSummarySetup key={`summary-${status.user_id}`} />
+              ) : null}
+            </>
           ) : (
             <>
               <MobileHeading

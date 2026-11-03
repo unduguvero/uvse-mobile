@@ -6,6 +6,8 @@ export interface ApiClientOptions {
 }
 export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
+  rawBody?: Blob | ArrayBuffer;
+  query?: Record<string, string | number>;
 }
 export class ApiError extends Error {
   constructor(
@@ -35,19 +37,27 @@ export function createApiClient({
   ): Promise<T> {
     if (!/^\/api\/v1\/[a-zA-Z0-9_\-/]+$/.test(path) || path.includes(".."))
       throw new Error("Only API-owned v1 routes are permitted.");
+    const { body, rawBody, query, ...requestOptions } = options;
+    if (body !== undefined && rawBody !== undefined)
+      throw new Error("A request cannot contain both JSON and image bytes.");
     const headers = new Headers(options.headers);
     headers.set("Accept", "application/json");
-    if (options.body !== undefined)
-      headers.set("Content-Type", "application/json");
+    if (body !== undefined) headers.set("Content-Type", "application/json");
     const accessToken = await accessTokenProvider?.();
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-    const response = await fetchImpl(`${baseUrl.replace(/\/$/, "")}${path}`, {
-      ...options,
-      headers,
-      body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
-      redirect: "error",
-    });
+    const encodedQuery = new URLSearchParams(
+      Object.entries(query ?? {}).map(([key, value]) => [key, String(value)]),
+    ).toString();
+    const response = await fetchImpl(
+      `${baseUrl.replace(/\/$/, "")}${path}${encodedQuery ? `?${encodedQuery}` : ""}`,
+      {
+        ...requestOptions,
+        headers,
+        body:
+          rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
+        redirect: "error",
+      },
+    );
     const raw = await response.text();
     let payload: unknown = null;
     try {
@@ -80,6 +90,25 @@ export function createApiClient({
       request<T>(path, { ...options, method: "GET" }),
     put: <T>(path: string, body: unknown, options?: RequestOptions) =>
       request<T>(path, { ...options, body, method: "PUT" }),
+    putBinary: <T>(
+      path: string,
+      body: Blob | ArrayBuffer,
+      options?: RequestOptions,
+    ) => {
+      const headers = new Headers(options?.headers);
+      if (!(body instanceof ArrayBuffer))
+        headers.set("Content-Type", body.type);
+      if (
+        !["image/png", "image/jpeg"].includes(headers.get("Content-Type") ?? "")
+      )
+        throw new Error("A private image content type is required.");
+      return request<T>(path, {
+        ...options,
+        headers,
+        rawBody: body,
+        method: "PUT",
+      });
+    },
     post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
       request<T>(path, { ...options, body, method: "POST" }),
   };

@@ -1,9 +1,9 @@
 import { createApiClient, createOnboardingApi } from "@undugu/api";
 import {
-  createContinuationManager,
-  createMemoryContinuationStorage,
-  createSecureContinuationStorage,
-  type ContinuationStorage,
+  createMobileSessionManager,
+  createMemorySessionStorage,
+  createSecureSessionStorage,
+  type MobileSessionStorage,
   type MobileAudience,
 } from "@undugu/auth";
 import * as SecureStore from "expo-secure-store";
@@ -14,14 +14,14 @@ export function createMobileServices(
   options: {
     baseUrl?: string;
     fetchImpl?: typeof fetch;
-    storage?: ContinuationStorage;
+    storage?: MobileSessionStorage;
   } = {},
 ) {
   const storage =
     options.storage ??
     (Platform.OS === "web"
-      ? createMemoryContinuationStorage()
-      : createSecureContinuationStorage(
+      ? createMemorySessionStorage()
+      : createSecureSessionStorage(
           {
             getItemAsync: (key) => SecureStore.getItemAsync(key),
             deleteItemAsync: (key) => SecureStore.deleteItemAsync(key),
@@ -32,7 +32,7 @@ export function createMobileServices(
           },
           audience,
         ));
-  const continuation = createContinuationManager(storage, audience);
+  const sessionManager = createMobileSessionManager(storage, audience);
   const baseUrl =
     options.baseUrl ??
     resolveMobileApiBaseUrl(
@@ -47,10 +47,10 @@ export function createMobileServices(
   const protectedClient = createApiClient({
     baseUrl,
     fetchImpl: options.fetchImpl,
-    accessTokenProvider: () => continuation.getAccessToken(),
+    accessTokenProvider: () => sessionManager.getAccessToken(),
   });
   return {
-    continuation,
+    sessionManager,
     api: createOnboardingApi(publicClient, protectedClient),
   };
 }

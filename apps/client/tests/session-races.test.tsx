@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { ApiError } from "../../../packages/api/src/client";
-import { createMemoryContinuationStorage } from "@undugu/auth";
+import { createMemorySessionStorage } from "@undugu/auth";
 import type {
   ContinuationResponse,
   OnboardingStateResponse,
@@ -72,7 +72,7 @@ function status(user_id = original.user_id): OnboardingStateResponse {
   };
 }
 async function setup() {
-  const storage = createMemoryContinuationStorage(original);
+  const storage = createMemorySessionStorage(original);
   const services = createMobileServices("client", {
     baseUrl: "https://api.example",
     storage,
@@ -80,7 +80,7 @@ async function setup() {
   jest
     .spyOn(services.api, "state")
     .mockImplementation(async () =>
-      status((await services.continuation.get())?.user_id),
+      status((await services.sessionManager.get())?.user_id),
     );
   const hook = await renderHook(() => useMobileSession(), {
     wrapper: ({ children }) => (
@@ -340,3 +340,256 @@ it.each(["refresh", "confirm", "consent"] as const)(
     expect(result.current.state.status?.profile?.first_name).toBe("Corrected");
   },
 );
+
+it.each(["start", "confirm", "regenerate", "pin"] as const)(
+  "fences delayed %s security results after removal and account switch",
+  async (action) => {
+    const { result, services, storage } = await setup();
+    const response = deferred<
+      | import("@undugu/contracts").EnrollmentView
+      | import("@undugu/contracts").RecoveryView
+      | OnboardingStateResponse
+    >();
+    if (action === "start")
+      jest
+        .spyOn(services.api, "startTotp")
+        .mockReturnValueOnce(
+          response.promise as Promise<
+            import("@undugu/contracts").EnrollmentView
+          >,
+        );
+    if (action === "confirm")
+      jest
+        .spyOn(services.api, "confirmTotp")
+        .mockReturnValueOnce(
+          response.promise as Promise<import("@undugu/contracts").RecoveryView>,
+        );
+    if (action === "regenerate")
+      jest
+        .spyOn(services.api, "regenerateRecovery")
+        .mockReturnValueOnce(
+          response.promise as Promise<import("@undugu/contracts").RecoveryView>,
+        );
+    if (action === "pin")
+      jest
+        .spyOn(services.api, "createPin")
+        .mockReturnValueOnce(
+          response.promise as Promise<OnboardingStateResponse>,
+        );
+    let pending!: Promise<unknown>;
+    await act(async () => {
+      pending =
+        action === "start"
+          ? result.current.startTotp()
+          : action === "confirm"
+            ? result.current.confirmTotp("enrollment", "123456")
+            : action === "regenerate"
+              ? result.current.regenerateRecovery()
+              : result.current.createPin("123456", "123456");
+    });
+    await act(async () => {
+      await result.current.clearLocal();
+    });
+    jest.spyOn(services.api, "resume").mockResolvedValueOnce(newer);
+    await act(async () => {
+      await result.current.resume({
+        audience: "client",
+        email: "new@example.test",
+        password: "correct horse battery staple",
+      });
+    });
+    let material: unknown;
+    await act(async () => {
+      response.resolve(
+        action === "start"
+          ? {
+              enrollment_id: "old",
+              secret: "stale-private-seed",
+              otpauth_uri: "otpauth://stale",
+              expires_at: "2099-01-01T00:00:00Z",
+            }
+          : action === "pin"
+            ? status(original.user_id)
+            : { bundle_id: "old-bundle", codes: ["stale-recovery-code"] },
+      );
+      material = await pending;
+    });
+    expect(material).toBeUndefined();
+    expect(await storage.get()).toMatchObject({ user_id: newer.user_id });
+    expect(result.current.state).toMatchObject({
+      kind: "continuation",
+      status: { user_id: newer.user_id },
+    });
+  },
+);
+
+it("does not return an older recovery bundle after replacement in the same session", async () => {
+  const { result, services } = await setup();
+  const old = deferred<import("@undugu/contracts").RecoveryView>();
+  jest.spyOn(services.api, "confirmTotp").mockReturnValueOnce(old.promise);
+  jest
+    .spyOn(services.api, "regenerateRecovery")
+    .mockResolvedValueOnce({ bundle_id: "new", codes: ["new-code"] });
+  let previous!: Promise<unknown>;
+  await act(async () => {
+    previous = result.current.confirmTotp("enrollment", "123456");
+  });
+  let current: unknown;
+  await act(async () => {
+    current = await result.current.regenerateRecovery();
+  });
+  expect(current).toMatchObject({ bundle_id: "new" });
+  let stale: unknown;
+  await act(async () => {
+    old.resolve({ bundle_id: "old", codes: ["old-code"] });
+    stale = await previous;
+  });
+  expect(stale).toBeUndefined();
+});
+
+it("adopts the confirmed business bearer once and ignores older setup responses", async () => {
+  const { result, services, storage } = await setup();
+  const stale = deferred<OnboardingStateResponse>();
+  jest.spyOn(services.api, "state").mockReturnValueOnce(stale.promise);
+  let pending!: Promise<unknown>;
+  await act(async () => {
+    pending = result.current.refresh();
+  });
+  const business = {
+    access_token: "B".repeat(43),
+    session_id: "10000000-0000-4000-8000-000000000001",
+    user_id: original.user_id,
+    audience: "client" as const,
+    purpose: "business" as const,
+    expires_at: "2099-01-01T00:00:00Z",
+    role: "member",
+    organization_id: "20000000-0000-4000-8000-000000000001",
+    organization_name: "Actual CBO",
+    membership_id: "30000000-0000-4000-8000-000000000001",
+    assignment_id: null,
+    platform_grant_id: null,
+    capabilities: ["member.home.read"],
+    receipt_id: "40000000-0000-4000-8000-000000000001",
+  };
+  jest.spyOn(services.api, "confirmSummary").mockResolvedValueOnce(business);
+  await act(async () => {
+    await result.current.confirmSummary(5, "a-safe-confirmation-key");
+  });
+  await act(async () => {
+    stale.resolve(status());
+    await pending;
+  });
+  expect(result.current.state).toMatchObject({
+    kind: "business",
+    session: { role: "member" },
+  });
+  expect(await storage.get()).toMatchObject({
+    purpose: "business",
+    access_token: business.access_token,
+  });
+  expect(await storage.get()).not.toHaveProperty("confirmation");
+});
+
+describe("initial authorized session adoption", () => {
+  const business = {
+    access_token: "Z".repeat(43),
+    user_id: original.user_id,
+    session_id: "00000000-0000-4000-8000-000000000009",
+    audience: "client" as const,
+    purpose: "business" as const,
+    expires_at: "2099-01-01T00:00:00Z",
+    role: "member",
+    organization_id: "00000000-0000-4000-8000-000000000010",
+    organization_name: "Test organization",
+    membership_id: "00000000-0000-4000-8000-000000000011",
+    assignment_id: null,
+    platform_grant_id: null,
+    capabilities: ["member.home.read"],
+    receipt_id: "00000000-0000-4000-8000-000000000012",
+  };
+  it.each(["clear", "switch"] as const)(
+    "does not adopt delayed confirmation after %s",
+    async (action) => {
+      const { result, services, storage } = await setup();
+      const response = deferred<typeof business>();
+      const confirm = jest
+        .spyOn(services.api, "confirmSummary")
+        .mockReturnValue(response.promise);
+      let pending!: Promise<unknown>;
+      await act(async () => {
+        pending = result.current.confirmSummary(
+          7,
+          "10000000-0000-4000-8000-000000000001",
+        );
+      });
+      await waitFor(() => expect(confirm).toHaveBeenCalled());
+      if (action === "clear")
+        await act(async () => {
+          await result.current.clearLocal();
+        });
+      else {
+        jest.spyOn(services.api, "resume").mockResolvedValue(newer);
+        await act(async () => {
+          await result.current.resume({
+            audience: "client",
+            email: "new@example.test",
+            password: "private test password",
+          });
+        });
+      }
+      await act(async () => {
+        response.resolve(business);
+        await pending;
+      });
+      expect(result.current.state.kind).toBe(
+        action === "clear" ? "signed_out" : "continuation",
+      );
+      expect(await storage.get()).toEqual(
+        action === "clear"
+          ? null
+          : expect.objectContaining({
+              access_token: newer.access_token,
+              user_id: newer.user_id,
+            }),
+      );
+    },
+  );
+  it("does not adopt delayed recovery after local removal", async () => {
+    const { result, services, storage } = await setup();
+    jest
+      .spyOn(services.api, "confirmSummary")
+      .mockRejectedValue(new TypeError("test ambiguous confirmation"));
+    await act(async () => {
+      await result.current
+        .confirmSummary(7, "10000000-0000-4000-8000-000000000001")
+        .catch(() => undefined);
+    });
+    expect(result.current.state.kind).toBe("completion_recovery");
+    const response = deferred<typeof business>();
+    const finish = jest
+      .spyOn(services.api, "finishCompletionRecovery")
+      .mockReturnValue(response.promise);
+    const challenge = {
+      challenge_id: "00000000-0000-4000-8000-000000000013",
+      session_id: "00000000-0000-4000-8000-000000000014",
+      audience: "client" as const,
+      purpose: "activation_recovery" as const,
+      expires_at: "2099-01-01T00:00:00Z",
+      access_token: "R".repeat(43),
+    };
+    let pending!: Promise<unknown>;
+    await act(async () => {
+      pending = result.current.finishCompletionRecovery(challenge, "123456");
+    });
+    await waitFor(() => expect(finish).toHaveBeenCalled());
+    await act(async () => {
+      await result.current.clearLocal();
+    });
+    await act(async () => {
+      response.resolve(business);
+      await pending;
+    });
+    expect(result.current.state.kind).toBe("signed_out");
+    expect(await storage.get()).toBeNull();
+  });
+});

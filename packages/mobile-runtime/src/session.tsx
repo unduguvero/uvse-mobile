@@ -1,11 +1,15 @@
-import { ApiError } from "@undugu/api";
+import { ApiError, type PrivateImage } from "@undugu/api";
 import type {
   ContinuationResponse,
   OnboardingStateResponse,
   OpenApiOperations,
   ProfileWriteRequest,
+  KycDocumentType,
+  BusinessSessionResponse,
+  BusinessSessionView,
+  CompletionRecoveryView,
 } from "@undugu/contracts";
-import type { MobileAudience } from "@undugu/auth";
+import type { MobileAudience, StoredMobileSession } from "@undugu/auth";
 import {
   createContext,
   useContext,
@@ -19,6 +23,12 @@ import { createMobileServices, type MobileApiServices } from "./services";
 export type MobileSessionState =
   | { kind: "restoring" }
   | { kind: "signed_out" }
+  | {
+      kind: "business";
+      audience: MobileAudience;
+      session: BusinessSessionView | null;
+    }
+  | { kind: "completion_recovery"; audience: MobileAudience }
   | {
       kind: "continuation";
       audience: MobileAudience;
@@ -45,7 +55,11 @@ function useSessionValue(
   const [state, setState] = useState<MobileSessionState>({ kind: "restoring" });
   const [error, setError] = useState<string | null>(null);
   const generation = useRef(0);
+  const credentials = useRef<StoredMobileSession | null>(null);
+  const completionIntent = useRef<StoredMobileSession | null>(null);
+  const [completionPending, setCompletionPending] = useState(false);
   const responseOrder = useRef(0);
+  const materialOrder = useRef(0);
   const latestSnapshot = useRef({ version: 0, order: 0 });
   const mounted = useRef(false);
   const isCurrent = (epoch: number) =>
@@ -53,16 +67,20 @@ function useSessionValue(
   function invalidate() {
     generation.current += 1;
     responseOrder.current = 0;
+    materialOrder.current = 0;
     latestSnapshot.current = { version: 0, order: 0 };
     return generation.current;
   }
   async function clear() {
     if (!mounted.current) return;
     const epoch = invalidate();
+    credentials.current = null;
+    completionIntent.current = null;
+    setCompletionPending(false);
     setError(null);
     setState({ kind: "signed_out" });
     try {
-      await services.continuation.clear();
+      await services.sessionManager.clear();
     } catch (failure) {
       if (!isCurrent(epoch)) return;
       setError("The saved setup session could not be removed. Please retry.");
@@ -81,11 +99,23 @@ function useSessionValue(
     } catch (failure) {
       if (!isCurrent(epoch)) return;
       let errorEpoch = epoch;
+      if (
+        failure instanceof ApiError &&
+        failure.status === 401 &&
+        completionIntent.current?.confirmation
+      ) {
+        invalidate();
+        setState({ kind: "completion_recovery", audience });
+        setError(
+          "Your confirmation may have completed. Recover its initial session with your password and a new authenticator code.",
+        );
+        throw failure;
+      }
       if (failure instanceof ApiError && failure.status === 401) {
         errorEpoch = invalidate();
         setState({ kind: "signed_out" });
         try {
-          await services.continuation.clear();
+          await services.sessionManager.clear();
         } catch (cleanupFailure) {
           if (!isCurrent(errorEpoch)) return;
           setError(
@@ -110,6 +140,11 @@ function useSessionValue(
   ) {
     if (!isCurrent(epoch)) return;
     const status = validateState(response, audience);
+    if (
+      credentials.current?.purpose !== "onboarding" ||
+      status.user_id !== credentials.current.user_id
+    )
+      throw new Error("The API returned an invalid setup subject.");
     if (!Number.isSafeInteger(status.state_version) || status.state_version < 1)
       throw new Error("The API returned an invalid onboarding version.");
     const previous = latestSnapshot.current;
@@ -130,47 +165,151 @@ function useSessionValue(
   async function authenticate(command: () => Promise<ContinuationResponse>) {
     if (!mounted.current) return;
     const epoch = invalidate();
+    credentials.current = null;
+    completionIntent.current = null;
+    setCompletionPending(false);
     setState({ kind: "signed_out" });
     return guarded(epoch, async () => {
-      await services.continuation.clear();
+      await services.sessionManager.clear();
       if (!isCurrent(epoch)) return;
       const response = await command();
       if (!isCurrent(epoch)) return;
-      await services.continuation.set(response, () => isCurrent(epoch));
+      await services.sessionManager.set(response, () => isCurrent(epoch));
       if (!isCurrent(epoch)) return;
+      credentials.current = { ...response, purpose: "onboarding" };
       setState({ kind: "continuation", audience, status: null });
       await readState(epoch);
     });
+  }
+  function validateBusiness(
+    response: BusinessSessionView,
+    expectedUser: string,
+  ) {
+    if (
+      response.audience !== audience ||
+      response.purpose !== "business" ||
+      response.user_id !== expectedUser ||
+      !Number.isFinite(Date.parse(response.expires_at)) ||
+      Date.parse(response.expires_at) <= Date.now() ||
+      !Array.isArray(response.capabilities) ||
+      (audience === "client"
+        ? response.role !== "member" ||
+          !response.membership_id ||
+          !!response.assignment_id ||
+          !!response.platform_grant_id
+        : !!response.membership_id ||
+          !!response.assignment_id === !!response.platform_grant_id)
+    )
+      throw new Error("The API returned an invalid business session.");
+    if (
+      audience === "admin" &&
+      (response.assignment_id
+        ? ![
+            "foundation_admin",
+            "branch_admin",
+            "cbo_admin",
+            "group_leader",
+          ].includes(response.role) || !response.organization_id
+        : response.role !== "platform_admin" ||
+          response.organization_id !== null)
+    )
+      throw new Error("The API returned an invalid administrative scope.");
+    if (audience === "client" && !response.organization_id)
+      throw new Error("The API returned an invalid membership scope.");
+    return response;
+  }
+  async function readBusiness(epoch: number) {
+    const saved = await services.sessionManager.get();
+    if (!isCurrent(epoch)) return;
+    if (!saved || saved.purpose !== "business")
+      throw new ApiError(
+        "Sign in again.",
+        401,
+        "authentication_required",
+        null,
+      );
+    const response = await services.api.businessState(audience);
+    if (!isCurrent(epoch)) return;
+    const session = validateBusiness(response, saved.user_id);
+    if (session.session_id !== saved.session_id)
+      throw new Error("The API returned a different session.");
+    setState({ kind: "business", audience, session });
+    return session;
+  }
+  async function adoptBusiness(
+    epoch: number,
+    response: BusinessSessionResponse,
+    expectedUser: string,
+  ) {
+    if (!isCurrent(epoch)) return;
+    const session = validateBusiness(response, expectedUser);
+    const adopted = invalidate();
+    setState({ kind: "restoring" });
+    try {
+      await services.sessionManager.set(response, () => isCurrent(adopted));
+      if (!isCurrent(adopted)) return;
+      credentials.current = { ...response, purpose: "business" };
+      completionIntent.current = null;
+      setCompletionPending(false);
+      setState({ kind: "business", audience, session });
+    } catch (failure) {
+      if (isCurrent(adopted)) {
+        setState({ kind: "completion_recovery", audience });
+        setError(
+          "The authorized session could not be saved. Recover the initial session or remove this device's setup record.",
+        );
+      }
+      throw failure;
+    }
   }
   useEffect(() => {
     mounted.current = true;
     const epoch = invalidate();
     let hadSession = false;
+    let business = false;
     void (async () => {
       try {
-        const saved = await services.continuation.get();
+        const saved = await services.sessionManager.get();
         if (!isCurrent(epoch)) return;
         if (!saved) {
           setState({ kind: "signed_out" });
           return;
         }
+        credentials.current = saved;
         hadSession = true;
-        await readState(epoch);
+        business = saved.purpose === "business";
+        if (saved.purpose === "onboarding" && saved.confirmation) {
+          completionIntent.current = saved;
+          setCompletionPending(true);
+        }
+        if (business) await readBusiness(epoch);
+        else await readState(epoch);
       } catch (failure) {
         if (!isCurrent(epoch)) return;
+        if (
+          failure instanceof ApiError &&
+          failure.status === 401 &&
+          completionIntent.current?.confirmation
+        ) {
+          invalidate();
+          setState({ kind: "completion_recovery", audience });
+          setError(
+            "Recover your initial authorized session with your password and a new authenticator code.",
+          );
+          return;
+        }
         let errorEpoch = epoch;
         const unauthorized =
           failure instanceof ApiError && failure.status === 401;
         if (unauthorized) {
           errorEpoch = invalidate();
+          credentials.current = null;
           setState({ kind: "signed_out" });
           try {
-            await services.continuation.clear();
+            await services.sessionManager.clear();
           } catch {
             if (isCurrent(errorEpoch))
-              setError(
-                "The saved setup session could not be removed. Please retry.",
-              );
+              setError("The saved session could not be removed. Please retry.");
             return;
           }
         }
@@ -178,11 +317,11 @@ function useSessionValue(
         setState(
           unauthorized || !hadSession
             ? { kind: "signed_out" }
-            : { kind: "continuation", audience, status: null },
+            : business
+              ? { kind: "business", audience, session: null }
+              : { kind: "continuation", audience, status: null },
         );
-        setError(
-          "Setup could not be restored. Resume with your credentials or retry when connected.",
-        );
+        setError("Your session could not be restored. Retry when connected.");
       }
     })();
     return () => {
@@ -198,9 +337,19 @@ function useSessionValue(
     const result = await response;
     acceptState(epoch, order, result);
   }
+  async function material<T>(command: () => Promise<T>) {
+    const epoch = generation.current;
+    const ticket = ++materialOrder.current;
+    return guarded(epoch, async () => {
+      const result = await command();
+      if (!isCurrent(epoch) || materialOrder.current !== ticket) return;
+      return result;
+    });
+  }
   return {
     audience,
     state,
+    completionPending,
     error,
     services,
     register: (body: Registration, key: string) =>
@@ -208,7 +357,11 @@ function useSessionValue(
     resume: (body: Resume) => authenticate(() => services.api.resume(body)),
     refresh: () => {
       const epoch = generation.current;
-      return guarded(epoch, () => readState(epoch));
+      return guarded<OnboardingStateResponse | BusinessSessionView | undefined>(
+        epoch,
+        () =>
+          state.kind === "business" ? readBusiness(epoch) : readState(epoch),
+      );
     },
     acceptConsent: (body: Consent) => {
       const epoch = generation.current;
@@ -239,6 +392,238 @@ function useSessionValue(
       return guarded(epoch, async () => {
         await services.api.saveProfile(audience, body);
         if (isCurrent(epoch)) await readState(epoch);
+      });
+    },
+    startTotp: () => material(() => services.api.startTotp(audience)),
+    cancelTotp: (enrollment_id: string) => {
+      const epoch = generation.current;
+      materialOrder.current += 1;
+      return guarded(epoch, () =>
+        applyResponse(
+          epoch,
+          services.api.cancelTotp(audience, { enrollment_id }),
+        ),
+      );
+    },
+    confirmTotp: (enrollment_id: string, code: string) => {
+      const epoch = generation.current;
+      return material(async () => {
+        const result = await services.api.confirmTotp(audience, {
+          enrollment_id,
+          code,
+        });
+        if (isCurrent(epoch)) await readState(epoch);
+        return result;
+      });
+    },
+    proveTotp: (code: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const result = await services.api.proveTotp(audience, { code });
+        if (isCurrent(epoch)) await readState(epoch);
+        return result;
+      });
+    },
+    acknowledgeRecovery: (bundle_id: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        applyResponse(
+          epoch,
+          services.api.acknowledgeRecovery(audience, {
+            bundle_id,
+            acknowledged: true,
+          }),
+        ),
+      );
+    },
+    regenerateRecovery: () => {
+      const epoch = generation.current;
+      return material(async () => {
+        const result = await services.api.regenerateRecovery(audience);
+        if (isCurrent(epoch)) await readState(epoch);
+        return result;
+      });
+    },
+    createPin: (pin: string, confirmation: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        applyResponse(
+          epoch,
+          services.api.createPin(audience, { pin, confirmation }),
+        ),
+      );
+    },
+    readKyc: () => {
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        credentials.current?.purpose === "business"
+          ? services.api.businessKyc(audience)
+          : services.api.kyc(audience),
+      );
+    },
+    skipKyc: (expectedRevision: number) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const business = credentials.current?.purpose === "business";
+        const result = await (business
+          ? services.api.skipBusinessKyc(audience, expectedRevision)
+          : services.api.skipKyc(audience, expectedRevision));
+        if (isCurrent(epoch) && !business) await readState(epoch);
+        return result;
+      });
+    },
+    uploadKyc: (
+      documentType: KycDocumentType,
+      expectedRevision: number,
+      image: PrivateImage,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const business = credentials.current?.purpose === "business";
+        const result = await (business
+          ? services.api.uploadBusinessKyc(
+              audience,
+              documentType,
+              expectedRevision,
+              image,
+            )
+          : services.api.uploadKyc(
+              audience,
+              documentType,
+              expectedRevision,
+              image,
+            ));
+        if (isCurrent(epoch) && !business) await readState(epoch);
+        return result;
+      });
+    },
+    readSummary: () => {
+      const epoch = generation.current;
+      return guarded(epoch, () => services.api.summary(audience));
+    },
+    confirmSummary: (version: number, key: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const intent = completionIntent.current?.confirmation;
+        const saved = await services.sessionManager.prepareConfirmation(
+          {
+            key: intent?.key ?? key,
+            state_version: intent?.state_version ?? version,
+          },
+          () => isCurrent(epoch),
+        );
+        if (!saved || !isCurrent(epoch)) return;
+        completionIntent.current = saved;
+        credentials.current = saved;
+        setCompletionPending(true);
+        try {
+          const response = await services.api.confirmSummary(
+            audience,
+            saved.confirmation!.state_version,
+            saved.confirmation!.key,
+          );
+          await adoptBusiness(epoch, response, saved.user_id);
+        } catch (failure) {
+          if (!isCurrent(epoch)) return;
+          if (
+            failure instanceof ApiError &&
+            failure.status < 500 &&
+            failure.status !== 401 &&
+            failure.status !== 429
+          ) {
+            await services.sessionManager.clearConfirmation(() =>
+              isCurrent(epoch),
+            );
+            if (isCurrent(epoch)) {
+              completionIntent.current = null;
+              setCompletionPending(false);
+            }
+          } else setState({ kind: "completion_recovery", audience });
+          throw failure;
+        }
+      });
+    },
+    startCompletionRecovery: (password: string) => {
+      const epoch = generation.current;
+      return material(async () => {
+        const intent = completionIntent.current;
+        if (!intent?.confirmation)
+          throw new Error("No pending confirmation is saved on this device.");
+        const result = await services.api.startCompletionRecovery(
+          audience,
+          intent.access_token,
+          intent.confirmation.key,
+          password,
+        );
+        return isCurrent(epoch) ? result : undefined;
+      });
+    },
+    finishCompletionRecovery: (
+      challenge: CompletionRecoveryView,
+      code: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const intent = completionIntent.current;
+        if (
+          !intent?.confirmation ||
+          challenge.audience !== audience ||
+          challenge.purpose !== "activation_recovery"
+        )
+          throw new Error("Completion recovery unavailable.");
+        const response = await services.api.finishCompletionRecovery(
+          audience,
+          challenge,
+          code,
+        );
+        await adoptBusiness(epoch, response, intent.user_id);
+      });
+    },
+    retrySetup: () => {
+      const epoch = generation.current;
+      return guarded(epoch, () => readState(epoch));
+    },
+    readWorkspace: () => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const saved = credentials.current;
+        if (!saved || saved.purpose !== "business")
+          throw new Error("Authorized session unavailable.");
+        const workspace = await services.api.workspace(audience);
+        if (!isCurrent(epoch)) return;
+        validateBusiness(workspace.session, saved.user_id);
+        if (workspace.session.session_id !== saved.session_id)
+          throw new Error("The API returned a different session.");
+        return workspace;
+      });
+    },
+    createOrganization: (
+      body: Parameters<typeof services.api.createOrganization>[0],
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, () => services.api.createOrganization(body, key));
+    },
+    proveBusinessTotp: (code: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.proveBusinessTotp(audience, code),
+      );
+    },
+    changeWalletPin: (body: Parameters<typeof services.api.changePin>[1]) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const result = await services.api.changePin(audience, body);
+        if (isCurrent(epoch)) await readBusiness(epoch);
+        return result;
+      });
+    },
+    resetWalletPin: (body: Parameters<typeof services.api.resetPin>[1]) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const result = await services.api.resetPin(audience, body);
+        if (isCurrent(epoch)) await readBusiness(epoch);
+        return result;
       });
     },
     async logout() {

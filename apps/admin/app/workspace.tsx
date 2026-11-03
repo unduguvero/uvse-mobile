@@ -1,4 +1,2 @@
-import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
-export default function Screen() {
-  return <MobileFeatureUnavailable title="Admin workspace" />;
-}
+import { MobileInvitationScreen } from "@undugu/mobile-runtime";
+export default MobileInvitationScreen;

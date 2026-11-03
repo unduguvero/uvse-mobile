@@ -7,7 +7,7 @@ import {
   MobileSessionProvider,
   createMobileServices,
 } from "@undugu/mobile-runtime";
-import { createMemoryContinuationStorage } from "@undugu/auth";
+import { createMemorySessionStorage } from "@undugu/auth";
 import type {
   LegalDocumentView,
   OnboardingStateResponse,
@@ -192,7 +192,7 @@ function harness(
       throw new Error(`Unexpected request ${path} ${init?.method}`);
     },
   );
-  const storage = createMemoryContinuationStorage(options.restore);
+  const storage = createMemorySessionStorage(options.restore);
   const services = createMobileServices(audience, {
     baseUrl: "https://api.example",
     fetchImpl,

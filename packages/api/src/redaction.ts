@@ -3,6 +3,10 @@ export const REDACTED_VALUE = "[REDACTED]";
 const sensitiveFieldNames = new Set([
   "proof",
   "code",
+  "codes",
+  "recovery_codes",
+  "otpauth_uri",
+  "confirmation",
   "invitation_proof",
   "access",
   "access_token",

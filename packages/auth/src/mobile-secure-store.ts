@@ -1,4 +1,4 @@
-import type { ContinuationStorage, MobileAudience } from "./session";
+import type { MobileSessionStorage, MobileAudience } from "./session";
 export interface SecureStoreLike {
   deleteItemAsync(key: string): Promise<void>;
   getItemAsync(key: string): Promise<string | null>;
@@ -13,10 +13,10 @@ const legacyKeys = [
   "undugu.auth.onboarding.challenge",
   "undugu.security.biometric-binding",
 ];
-export function createSecureContinuationStorage(
+export function createSecureSessionStorage(
   secureStore: SecureStoreLike,
   audience: MobileAudience,
-): ContinuationStorage {
+): MobileSessionStorage {
   const key = `uvse.continuation.v1.${audience}`;
   let cleanup: Promise<void> | undefined;
   function prepare() {

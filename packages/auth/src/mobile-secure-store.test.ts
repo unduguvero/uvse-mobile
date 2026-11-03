@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSecureContinuationStorage } from "./mobile-secure-store";
+import { createSecureSessionStorage } from "./mobile-secure-store";
 function store(initial: [string, string][] = []) {
   const values = new Map(initial);
   return {
@@ -16,7 +16,7 @@ function store(initial: [string, string][] = []) {
 describe("continuation secure storage", () => {
   it("removes old tokens and uses a new audience-specific key", async () => {
     const native = store([["undugu.auth.tokens.client", "legacy-secret"]]);
-    const storage = createSecureContinuationStorage(native, "client");
+    const storage = createSecureSessionStorage(native, "client");
     expect(await storage.get()).toBeNull();
     expect(native.values.has("undugu.auth.tokens.client")).toBe(false);
     await storage.set({ value: "private" });
@@ -26,7 +26,7 @@ describe("continuation secure storage", () => {
   it("deletes malformed persisted JSON without returning its contents", async () => {
     const native = store([["uvse.continuation.v1.admin", "{secret"]]);
     expect(
-      await createSecureContinuationStorage(native, "admin").get(),
+      await createSecureSessionStorage(native, "admin").get(),
     ).toBeNull();
     expect(native.values.size).toBe(0);
   });
