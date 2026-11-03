@@ -27,6 +27,23 @@ export type AdminInvitationView = {
 
 export type Audience = "client" | "admin";
 
+export type AuthenticatedSessionResponse = {
+  session_id: string;
+  user_id: string;
+  audience: Audience;
+  purpose?: "business";
+  expires_at: string;
+  role: string;
+  organization_id: string | null;
+  organization_name: string | null;
+  membership_id: string | null;
+  assignment_id: string | null;
+  platform_grant_id: string | null;
+  capabilities: Array<string>;
+  access_token: string;
+  token_type?: "Bearer";
+};
+
 export type BusinessSessionResponse = {
   session_id: string;
   user_id: string;
@@ -100,6 +117,15 @@ export type ConfirmTotpRequest = {
 
 export type ConsentRequest = {
   legal_acceptances: Array<LegalAcceptance>;
+};
+
+export type ContextChoice = {
+  reference: SelectedContext;
+  role: string;
+  organization_id: string | null;
+  organization_name: string | null;
+  organization_kind: OrganizationKind | null;
+  capabilities: Array<string>;
 };
 
 export type ContinuationResponse = {
@@ -238,6 +264,62 @@ export type LegalDocumentView = {
   title: string;
   content: string;
   published_at: string;
+};
+
+export type LoginChallengeResponse = {
+  challenge_id: string;
+  challenge_token: string;
+  purpose?: "login_totp";
+  required_factor?: "totp";
+  expires_at: string;
+};
+
+export type LoginCompleteRequest = {
+  audience: Audience;
+  proof_token: string;
+  context: SelectedContext;
+  legal_acceptances?: Array<LegalAcceptance>;
+};
+
+export type LoginContextsRequest = {
+  audience: Audience;
+  proof_token: string;
+  cursor?: string | null;
+  limit?: number;
+};
+
+export type LoginPreviewResponse = {
+  user_id: string;
+  audience: Audience;
+  expires_at: string;
+  missing_gates: Array<string>;
+  ready: boolean;
+  allowed_actions: Array<string>;
+  legal_documents: Array<LegalDocumentView>;
+  contexts: Array<ContextChoice>;
+  next_cursor: string | null;
+  preferred_context: SelectedContext | null;
+  selected_context: SelectedContext | null;
+};
+
+export type LoginProofResponse = {
+  challenge_id: string;
+  proof_token: string;
+  purpose?: "login_selection";
+  expires_at: string;
+  preview: LoginPreviewResponse;
+};
+
+export type LoginRequest = {
+  email: string;
+  password: string;
+  audience: Audience;
+};
+
+export type LoginTotpRequest = {
+  audience: Audience;
+  challenge_token: string;
+  code: string;
 };
 
 export type LogoutRequest = {
@@ -417,6 +499,11 @@ export type SecuritySummary = {
   totp_verified: boolean;
   recovery_codes_acknowledged: boolean;
   wallet_pin_configured: boolean;
+};
+
+export type SelectedContext = {
+  kind: "membership" | "admin_assignment" | "platform_grant";
+  id: string;
 };
 
 export type StateVersion = number;
@@ -1173,6 +1260,66 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/auth/login": {
+    post: {
+  operationId: "login_api_v1_auth_login_post";
+  requestBody: LoginRequest;
+  responses: {
+    "200": LoginChallengeResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/login/totp": {
+    post: {
+  operationId: "login_totp_api_v1_auth_login_totp_post";
+  requestBody: LoginTotpRequest;
+  responses: {
+    "200": LoginProofResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/login/contexts": {
+    post: {
+  operationId: "login_contexts_api_v1_auth_login_contexts_post";
+  requestBody: LoginContextsRequest;
+  responses: {
+    "200": LoginPreviewResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/login/complete": {
+    post: {
+  operationId: "login_complete_api_v1_auth_login_complete_post";
+  requestBody: LoginCompleteRequest;
+  responses: {
+    "200": AuthenticatedSessionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/home": {
     get: {
   operationId: "client_home_api_v1_client_home_get";
@@ -1266,6 +1413,10 @@ export const openApiPaths = [
   "/api/v1/auth/session",
   "/api/v1/auth/onboarding/completion-recovery",
   "/api/v1/auth/onboarding/completion-recovery/confirm",
+  "/api/v1/auth/login",
+  "/api/v1/auth/login/totp",
+  "/api/v1/auth/login/contexts",
+  "/api/v1/auth/login/complete",
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
   "/api/v1/admin/organizations"
@@ -1321,6 +1472,10 @@ export const openApiOperationIds = [
   "current_session_api_v1_auth_session_get",
   "start_completion_recovery_api_v1_auth_onboarding_completion_recovery_post",
   "finish_completion_recovery_api_v1_auth_onboarding_completion_recovery_confirm_post",
+  "login_api_v1_auth_login_post",
+  "login_totp_api_v1_auth_login_totp_post",
+  "login_contexts_api_v1_auth_login_contexts_post",
+  "login_complete_api_v1_auth_login_complete_post",
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
   "create_org_api_v1_admin_organizations_post"
