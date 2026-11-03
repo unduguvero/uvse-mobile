@@ -118,22 +118,37 @@ or unit test is not native device QA. See `e2e/README.md` for the Phase 3 manual
 flow and test limitations. Store signing, submission and deployment are outside
 this change.
 
-## Current verification limits
+## Dependency compatibility
 
-Workspace lint, types, generated contracts, 62 tests and both web exports passed
-for this phase. Both Android prebuilds passed; Client assembly was interrupted
-before producing an APK, Admin assembly was not run, and no device journey was
-executed.
+Use the SDK 58 patch versions in `pnpm-workspace.yaml` with Node 24.16.0 and
+pnpm 11.18.0. Both audiences and the shared runtime use the same notification
+catalog entry. React Native, its Jest preset and the existing prerelease Codegen/Metro
+redirects are aligned to 0.88.1. Expo Babel and native module patches follow the
+installed SDK's recommendations. Rebuild native binaries after these updates.
 
-The unchanged Expo/React Native pins fail the existing `expo install --check` CI
-gate against current patch recommendations. A fresh `pnpm audit --json` on
-2026-11-02 reports 11 high, 11 moderate and four low dependency advisories
-(including Expo/tooling transitive packages). Reachability in shipped app code
-has not been established by that package audit. Resolve and retest compatible
-dependency updates in a dedicated change before release; do not suppress the
-CI gate or treat a web export as native/security approval.
+Dependency audits remain part of release review. The 2026-11-03 follow-up audit
+reports **0 critical, 0 high, 2 moderate, 1 low**. Compatible node-forge, undici and
+brace-expansion updates remove the earlier high findings; updated Expo tooling
+removes its Zod dependency. No advisory ignores were added. Remaining findings:
+
+- [glob cancellation](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4): Expo/test
+  tooling still requires older majors; the published fix requires 14.0.2 or newer.
+- [minimatch pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249):
+  ESLint/test tooling requires older majors; the fix requires 11.0.1 or newer.
+- [deepmerge prototype poisoning](https://github.com/advisories/GHSA-gcqx-w48m-w2h4):
+  Jest uses 4.3.1. The audit names 4.3.2, which is not published in the registry at
+  review time.
+
+These are unresolved upstream compatibility limits, not exceptions to security
+checks. Do not force new glob/minimatch APIs onto incompatible parents or infer
+shipped-app exploitability from package audit alone. Recheck upstream adoption
+and audit results before release.
 
 ## Verification boundaries
+
+The dependency follow-up passed frozen installation, peer resolution, both Expo
+checks, all 65 direct workspace recommendation comparisons, generated contracts,
+lint, type checking, 112 tests, both web exports and both x86_64 debug APK builds.
 
 Component/transport tests cover both audiences, explicit recovery acknowledgement,
 private binary upload, exact confirmation, durable intent restoration and late-response

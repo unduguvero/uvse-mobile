@@ -22,7 +22,7 @@
     "expo-font": "catalog:native",
     "expo-linear-gradient": "catalog:native",
     "expo-local-authentication": "catalog:native",
-    "expo-notifications": "~58.1.6",
+    "expo-notifications": "catalog:native",
     "expo-router": "catalog:native",
     "expo-secure-store": "catalog:native",
     "expo-status-bar": "catalog:native",

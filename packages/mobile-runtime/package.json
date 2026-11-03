@@ -29,7 +29,7 @@
     "expo-linear-gradient": "catalog:native",
     "expo-image-picker": "catalog:native",
     "expo-local-authentication": "catalog:native",
-    "expo-notifications": "~58.1.6",
+    "expo-notifications": "catalog:native",
     "expo-print": "catalog:native",
     "expo-secure-store": "catalog:native",
     "expo-sharing": "catalog:native",
