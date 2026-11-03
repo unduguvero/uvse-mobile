@@ -5,6 +5,7 @@ type LegalConsentAcceptance =
 
 import {
   ActivityIndicator,
+  AppState,
   Image,
   Pressable,
   ScrollView,
@@ -17,7 +18,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Path } from "react-native-svg";
-import { useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 
 import ClientLogo from "../../assets/undugu-logo.svg";
 
@@ -420,9 +421,22 @@ export function MobileWelcome({
 
 export function MobileField({
   label,
+  secureTextEntry,
+  style,
   ...props
 }: TextInputProps & { label: string }) {
   const theme = useMobileTheme();
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!secureTextEntry) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") setVisible(false);
+    });
+    return () => subscription.remove();
+  }, [secureTextEntry]);
+  useEffect(() => {
+    if (!props.value || !secureTextEntry) setVisible(false);
+  }, [props.value, secureTextEntry]);
   return (
     <View style={{ gap: 8 }}>
       <Text
@@ -435,24 +449,54 @@ export function MobileField({
       >
         {label}
       </Text>
-      <TextInput
-        accessibilityLabel={label}
-        autoCapitalize="none"
-        placeholderTextColor={theme.colors.muted}
-        style={{
-          backgroundColor: theme.colors.input,
-          borderColor: theme.colors.border,
-          borderRadius: theme.radii.control,
-          borderWidth: 1,
-          color: theme.colors.text,
-          fontFamily: typography.fonts.body,
-          fontSize: 16,
-          minHeight: 52,
-          paddingHorizontal: 14,
-          paddingVertical: 12,
-        }}
-        {...props}
-      />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <TextInput
+          accessibilityLabel={label}
+          autoCapitalize="none"
+          placeholderTextColor={theme.colors.muted}
+          {...props}
+          secureTextEntry={!!secureTextEntry && !visible}
+          style={[
+            {
+              flex: 1,
+              backgroundColor: theme.colors.input,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.control,
+              borderWidth: 1,
+              color: theme.colors.text,
+              fontFamily: typography.fonts.body,
+              fontSize: 16,
+              minHeight: 52,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+            },
+            style,
+          ]}
+        />
+        {secureTextEntry ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${visible ? "Hide" : "Show"} ${label}`}
+            accessibilityState={{ disabled: props.editable === false }}
+            disabled={props.editable === false}
+            onPress={() => setVisible((value) => !value)}
+            style={{
+              minHeight: 48,
+              minWidth: 48,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              name={visible ? "eye-off-outline" : "eye-outline"}
+              size={24}
+              color={theme.colors.text}
+            />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }

@@ -5,7 +5,13 @@ import type {
   LegalDocumentView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Linking } from "react-native";
+import { Linking, Text, View } from "react-native";
+import { typography } from "@undugu/design-tokens";
+import {
+  getOnboardingStep,
+  getAllowedOnboardingStep,
+  type OnboardingStep,
+} from "./navigation";
 import {
   MobileBrand,
   MobileButton,
@@ -16,6 +22,7 @@ import {
   MobileLoading,
   MobileNotice,
   MobileScreen,
+  useMobileTheme,
 } from "@undugu/ui-kit";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { parseInvitationProof } from "./invitation";
@@ -80,7 +87,7 @@ export function MobileResumeScreen() {
       <MobileBrand audience={session.audience} />
       <MobileHeading
         title="Resume setup"
-        subtitle="Use the credentials you created with your invitation. Returning member and staff login will be available after security enrollment is implemented."
+        subtitle="Use the credentials you created with your invitation to finish setting up your account."
       />
       <MobileField
         autoComplete="email"
@@ -353,6 +360,8 @@ export function MobileInvitationScreen() {
       value={acceptances}
     />
   );
+  if (getOnboardingStep(status))
+    return <MobileOnboardingStepScreen key={status?.user_id} />;
   if (session.state.kind === "restoring")
     return <MobileLoading label="Restoring setup" />;
   if (session.state.kind === "business") return <MobileBusinessHome />;
@@ -441,20 +450,6 @@ export function MobileInvitationScreen() {
                 }}
                 variant="secondary"
               />
-            </>
-          ) : status.capabilities?.profile ? (
-            <>
-              <ProfileEditor />
-              {status.gates.profile_complete && status.capabilities?.kyc ? (
-                <MobileKycSetup key={`kyc-${status.user_id}`} />
-              ) : null}
-              {status.gates.profile_complete && status.capabilities?.totp ? (
-                <MobileSecuritySetup key={status.user_id} />
-              ) : null}
-              {status.capabilities?.complete &&
-              status.gates.wallet_pin_configured ? (
-                <MobileSummarySetup key={`summary-${status.user_id}`} />
-              ) : null}
             </>
           ) : (
             <>
@@ -600,6 +595,186 @@ export function MobileInvitationScreen() {
       {(error ?? session.error) ? (
         <MobileNotice message={error ?? session.error ?? ""} tone="error" />
       ) : null}
+    </MobileScreen>
+  );
+}
+
+const stepNames: Record<OnboardingStep, string> = {
+  profile: "Profile",
+  kyc: "KYC",
+  security: "Security",
+  summary: "Summary",
+};
+const stepOrder: OnboardingStep[] = ["profile", "kyc", "security", "summary"];
+
+/** One current step per screen; current API gates always bound presentation choices. */
+export function MobileOnboardingStepScreen({
+  step,
+  onNavigateStep,
+}: {
+  step?: OnboardingStep;
+  onNavigateStep?: (step: OnboardingStep) => void;
+} = {}) {
+  const session = useMobileSession();
+  const theme = useMobileTheme();
+  const status =
+    session.state.kind === "continuation" &&
+    session.state.audience === session.audience
+      ? session.state.status
+      : null;
+  const [localStep, setLocalStep] = useState<OnboardingStep | null>(() =>
+    getOnboardingStep(status),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canonical = getOnboardingStep(status);
+  const selected = step ?? localStep ?? canonical;
+  const current = selected ? getAllowedOnboardingStep(status, selected) : null;
+  function navigate(next: OnboardingStep) {
+    if (onNavigateStep) onNavigateStep(next);
+    else setLocalStep(next);
+  }
+  async function leave(command: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await command();
+    } catch (failure) {
+      setError(failureMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!current || !status) return <MobileInvitationScreen />;
+  const ordinal = stepOrder.indexOf(current) + 1;
+  const securityReady =
+    !!status.gates.totp_verified &&
+    !!status.gates.recovery_codes_acknowledged &&
+    !!status.gates.wallet_pin_configured &&
+    !!status.capabilities?.complete;
+  return (
+    <MobileScreen key={current}>
+      <MobileBrand audience={session.audience} />
+      <View style={{ gap: 8 }}>
+        <Text
+          style={{
+            color: theme.colors.text,
+            fontFamily: typography.fonts.body,
+            fontWeight: "700",
+          }}
+        >
+          Step {ordinal} of 4
+        </Text>
+        <Text
+          style={{
+            color: theme.colors.muted,
+            fontFamily: typography.fonts.body,
+          }}
+        >
+          {stepNames[current]}
+        </Text>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityLabel="Account setup progress"
+          accessibilityValue={{
+            min: 1,
+            max: 4,
+            now: ordinal,
+            text: `Step ${ordinal} of 4: ${stepNames[current]}`,
+          }}
+          style={{ flexDirection: "row", gap: 6 }}
+        >
+          {stepOrder.map((item, index) => (
+            <View
+              key={item}
+              style={{
+                height: 4,
+                flex: 1,
+                borderRadius: 2,
+                backgroundColor:
+                  index < ordinal ? theme.colors.text : theme.colors.border,
+              }}
+            />
+          ))}
+        </View>
+      </View>
+      {current === "profile" ? (
+        <>
+          <ProfileEditor />
+          <MobileButton
+            label={
+              status.capabilities?.kyc
+                ? "Continue to KYC"
+                : "Continue to Security"
+            }
+            disabled={!status.gates.profile_complete}
+            onPress={() =>
+              navigate(status.capabilities?.kyc ? "kyc" : "security")
+            }
+          />
+        </>
+      ) : current === "kyc" ? (
+        <MobileKycSetup onContinue={() => navigate("security")} />
+      ) : current === "security" ? (
+        <>
+          {status.capabilities?.totp ? (
+            <MobileSecuritySetup key={status.user_id} />
+          ) : (
+            <MobileNotice message="Security setup is not available yet. Your account remains pending." />
+          )}
+          <MobileButton
+            label="Continue to Summary"
+            disabled={!securityReady}
+            onPress={() => navigate("summary")}
+          />
+        </>
+      ) : (
+        <MobileSummarySetup key={`summary-${status.user_id}`} />
+      )}
+      {current !== "profile" ? (
+        <MobileButton
+          label={
+            current === "kyc"
+              ? "Back to Profile"
+              : current === "security"
+                ? status.capabilities?.kyc
+                  ? "Back to KYC"
+                  : "Back to Profile"
+                : "Back to Security"
+          }
+          variant="secondary"
+          onPress={() =>
+            navigate(
+              current === "kyc"
+                ? "profile"
+                : current === "security"
+                  ? status.capabilities?.kyc
+                    ? "kyc"
+                    : "profile"
+                  : "security",
+            )
+          }
+        />
+      ) : null}
+      {(error ?? session.error) ? (
+        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
+      ) : null}
+      <MobileButton
+        label="Sign out of setup"
+        loading={busy}
+        variant="secondary"
+        onPress={() => {
+          void leave(session.logout);
+        }}
+      />
+      <MobileButton
+        label="Remove setup session from this device"
+        disabled={busy}
+        variant="secondary"
+        onPress={() => {
+          void leave(session.clearLocal);
+        }}
+      />
     </MobileScreen>
   );
 }

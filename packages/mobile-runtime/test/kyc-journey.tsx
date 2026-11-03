@@ -3,7 +3,7 @@ import { Linking } from "react-native";
 import { createMemorySessionStorage } from "@undugu/auth";
 import type { KycView, OnboardingStateResponse } from "@undugu/contracts";
 import {
-  MobileInvitationScreen,
+  MobileOnboardingStepScreen,
   MobileSessionProvider,
   createMobileServices,
 } from "../src";
@@ -137,16 +137,14 @@ export function kycJourney(audience: "client" | "admin") {
     }
     async function mount(uploadGate?: Promise<void>) {
       jest.spyOn(Linking, "getInitialURL").mockResolvedValue(null);
-      jest
-        .mocked(pickPrivateDocument)
-        .mockResolvedValue({
-          body: new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }),
-          contentType: "image/png",
-        });
+      jest.mocked(pickPrivateDocument).mockResolvedValue({
+        body: new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }),
+        contentType: "image/png",
+      });
       const env = harness(uploadGate);
       const screen = await render(
         <MobileSessionProvider audience={audience} services={env.services}>
-          <MobileInvitationScreen />
+          <MobileOnboardingStepScreen step="kyc" />
         </MobileSessionProvider>,
       );
       await waitFor(() =>

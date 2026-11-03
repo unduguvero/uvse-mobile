@@ -1,4 +1,4 @@
-import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
+import { OnboardingRoute } from "../src/onboarding-route";
 export default function Screen() {
-  return <MobileFeatureUnavailable title="Staff profile and KYC" />;
+  return <OnboardingRoute step="profile" />;
 }

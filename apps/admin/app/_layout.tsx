@@ -46,6 +46,8 @@ export default function AdminRootLayout() {
             <Stack.Screen name="invitation-code" />
             <Stack.Screen name="staff-onboarding" />
             <Stack.Screen name="security-setup" />
+            <Stack.Screen name="kyc-setup" />
+            <Stack.Screen name="onboarding-summary" />
             <Stack.Screen name="security-reentry" />
             <Stack.Screen name="workspace" />
             <Stack.Screen name="workspace-switcher" />

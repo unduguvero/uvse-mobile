@@ -1,4 +1,4 @@
-import { MobileInvitationScreen } from "@undugu/mobile-runtime";
+import { OnboardingRoute } from "../src/onboarding-route";
 export default function Screen() {
-  return <MobileInvitationScreen />;
+  return <OnboardingRoute />;
 }

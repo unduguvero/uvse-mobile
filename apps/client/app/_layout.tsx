@@ -46,6 +46,8 @@ export default function ClientRootLayout() {
             <Stack.Screen name="invitation-code" />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="security-setup" />
+            <Stack.Screen name="kyc-setup" />
+            <Stack.Screen name="onboarding-summary" />
             <Stack.Screen name="security-reentry" />
             <Stack.Screen name="member" />
             <Stack.Screen name="finance" />

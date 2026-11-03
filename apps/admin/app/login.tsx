@@ -1,4 +1,4 @@
-import { MobileResumeScreen } from "@undugu/mobile-runtime";
+import { OnboardingRoute } from "../src/onboarding-route";
 export default function Screen() {
-  return <MobileResumeScreen />;
+  return <OnboardingRoute entry="resume" />;
 }

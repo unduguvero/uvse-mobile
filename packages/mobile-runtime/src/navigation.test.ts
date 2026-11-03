@@ -35,3 +35,95 @@ it("routes matching business sessions and retained confirmation intent", () => {
     getClientEntryRoute({ kind: "completion_recovery", audience: "client" }),
   ).toBe("/join");
 });
+
+import {
+  getOnboardingStep,
+  getAllowedOnboardingStep,
+  getOnboardingStepPath,
+} from "./navigation";
+import type { OnboardingStateResponse } from "@undugu/contracts";
+const setup = (
+  overrides: Partial<OnboardingStateResponse> = {},
+): OnboardingStateResponse => ({
+  user_id: "user",
+  audience: "client",
+  purpose: "onboarding",
+  legal_current: true,
+  email_verified: true,
+  state_version: 1,
+  verification: null,
+  next_action: "complete_profile",
+  allowed_actions: [],
+  gates: {
+    profile_complete: false,
+    totp_verified: false,
+    recovery_codes_acknowledged: false,
+    wallet_pin_configured: false,
+  },
+  capabilities: {
+    profile: true,
+    kyc: true,
+    totp: true,
+    wallet_pin: true,
+    complete: true,
+  },
+  ...overrides,
+});
+it("restores four numbered steps from current gates and keeps legal/email prerequisites outside them", () => {
+  expect(getOnboardingStep(setup())).toBe("profile");
+  expect(getOnboardingStep(setup({ legal_current: false }))).toBeNull();
+  expect(getOnboardingStep(setup({ email_verified: false }))).toBeNull();
+  expect(
+    getOnboardingStep(
+      setup({ gates: { profile_complete: true }, kyc_status: "not_submitted" }),
+    ),
+  ).toBe("kyc");
+  for (const kyc_status of [
+    "skipped",
+    "pending_verification",
+    "verified",
+    "rejected",
+    "needs_changes",
+  ])
+    expect(
+      getOnboardingStep(
+        setup({ gates: { profile_complete: true }, kyc_status }),
+      ),
+    ).toBe("security");
+  expect(
+    getOnboardingStep(
+      setup({
+        gates: {
+          profile_complete: true,
+          totp_verified: true,
+          recovery_codes_acknowledged: true,
+          wallet_pin_configured: true,
+        },
+      }),
+    ),
+  ).toBe("summary");
+});
+it("guards direct links with mandatory server prerequisites without making optional KYC a security gate", () => {
+  expect(getAllowedOnboardingStep(setup(), "summary")).toBe("profile");
+  const profile = setup({
+    gates: { profile_complete: true },
+    kyc_status: "not_submitted",
+  });
+  expect(getAllowedOnboardingStep(profile, "security")).toBe("security");
+  expect(getAllowedOnboardingStep(profile, "summary")).toBe("kyc");
+  expect(getAllowedOnboardingStep(profile, "profile")).toBe("profile");
+  expect(getOnboardingStepPath("profile", "client")).toBe("/onboarding");
+  expect(getOnboardingStepPath("profile", "admin")).toBe("/staff-onboarding");
+  expect(getOnboardingStepPath("kyc", "admin")).toBe("/kyc-setup");
+  expect(getOnboardingStepPath("security", "client")).toBe("/security-setup");
+  expect(getOnboardingStepPath("summary", "client")).toBe(
+    "/onboarding-summary",
+  );
+  expect(
+    getClientEntryRoute({
+      kind: "continuation",
+      audience: "client",
+      status: profile,
+    }),
+  ).toBe("/kyc-setup");
+});

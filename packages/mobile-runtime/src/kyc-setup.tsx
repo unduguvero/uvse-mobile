@@ -21,7 +21,9 @@ const documentLabels: Record<KycDocumentType, string> = {
   passport: "Passport",
 };
 
-export function MobileKycSetup() {
+export function MobileKycSetup({
+  onContinue,
+}: { onContinue?: () => void } = {}) {
   const session = useMobileSession();
   const owner =
     session.state.kind === "continuation"
@@ -103,7 +105,11 @@ export function MobileKycSetup() {
           label="Skip identity documents for now"
           disabled={busy}
           onPress={() => {
-            void run(() => session.skipKyc(snapshot.revision));
+            void run(async () => {
+              const result = await session.skipKyc(snapshot.revision);
+              if (result && mounted.current) onContinue?.();
+              return result;
+            });
           }}
           variant="secondary"
         />
@@ -123,6 +129,13 @@ export function MobileKycSetup() {
           variant="secondary"
         />
       ))}
+      {onContinue ? (
+        <MobileButton
+          label="Continue to Security"
+          disabled={busy}
+          onPress={onContinue}
+        />
+      ) : null}
       {error ? <MobileNotice tone="error" message={error} /> : null}
       <MobileButton
         label="Reload identity document status"

@@ -157,3 +157,8 @@ passed for both apps; emulator journey verification was blocked by System UI/lau
 ANRs and an adb-invisible cold restart. No successful native journey or screenshot is
 claimed. The local evidence register records exact checks and remaining Expo/Gradle
 compatibility warnings; do not suppress compatibility gates to manufacture a pass.
+
+
+After invitation consent and email verification, Client and Admin onboarding uses four separate screens: **Profile (1/4), KYC (2/4), Security (3/4), Summary (4/4)**. Each screen displays its progress and a Back/Continue action. Restoration and direct links use current server gates; optional KYC review never blocks Security or activation. Summary remains the only explicit activation action.
+
+All shared secure fields, including passwords and Wallet PINs, have adjacent labelled visibility controls. Fields start masked, toggle independently, remask when the app leaves the foreground, and never include their values in accessibility labels or saved session data.
