@@ -1,0 +1,401 @@
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { MobileButton } from "@undugu/ui-kit";
+import { createMemorySessionStorage } from "@undugu/auth";
+import type { BusinessSessionResponse, WorkspaceView } from "@undugu/contracts";
+import {
+  MobileBusinessHome,
+  MobileSessionProvider,
+  createMobileServices,
+  useMobileSession,
+} from "../src";
+
+jest.mock("@undugu/ui-kit", () => {
+  const actual =
+    jest.requireActual<typeof import("@undugu/ui-kit")>("@undugu/ui-kit");
+  return { ...actual, MobileButton: jest.fn(actual.MobileButton) };
+});
+jest.mock("expo-crypto", () => {
+  let sequence = 0;
+  return {
+    randomUUID: jest.fn(
+      () => `10000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
+    ),
+  };
+});
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: jest.fn(async () => null),
+  deleteItemAsync: jest.fn(async () => undefined),
+  setItemAsync: jest.fn(async () => undefined),
+}));
+
+const foundation = {
+  id: "00000000-0000-4000-8000-000000000011",
+  kind: "foundation",
+  name: "Foundation",
+  parent_id: null,
+} as const;
+const branch = {
+  id: "00000000-0000-4000-8000-000000000012",
+  kind: "branch",
+  name: "Branch",
+  parent_id: foundation.id,
+} as const;
+const cbo = {
+  id: "00000000-0000-4000-8000-000000000013",
+  kind: "cbo",
+  name: "CBO",
+  parent_id: branch.id,
+} as const;
+const group = {
+  id: "00000000-0000-4000-8000-000000000014",
+  kind: "group",
+  name: "Group",
+  parent_id: cbo.id,
+} as const;
+
+function BusinessHome() {
+  const session = useMobileSession();
+  return session.state.kind === "business" ? <MobileBusinessHome /> : null;
+}
+
+export function workspaceChoices(audience: "admin" | "client") {
+  describe(`${audience} workspace creation choices`, () => {
+    async function mount(
+      role: string,
+      organizations: WorkspaceView["organizations"],
+      capabilities = ["organizations.read", "organizations.create"],
+      loseResponse = false,
+    ) {
+      const selected =
+        role === "platform_admin"
+          ? null
+          : role === "foundation_admin"
+            ? foundation
+            : role === "branch_admin"
+              ? branch
+              : cbo;
+      const business: BusinessSessionResponse = {
+        access_token: "B".repeat(43),
+        refresh_token: `uvr1_${"R".repeat(43)}`,
+        refresh_expires_at: "2099-01-02T00:00:00Z",
+        refresh_absolute_expires_at: "2099-02-01T00:00:00Z",
+        family_id: "00000000-0000-4000-8000-000000000007",
+        session_id: "00000000-0000-4000-8000-000000000001",
+        user_id: "00000000-0000-4000-8000-000000000002",
+        audience,
+        purpose: "business",
+        expires_at: "2099-01-01T00:00:00Z",
+        role,
+        organization_id: selected?.id ?? null,
+        organization_name: selected?.name ?? null,
+        membership_id:
+          audience === "client" ? "00000000-0000-4000-8000-000000000003" : null,
+        assignment_id:
+          audience === "admin" && role !== "platform_admin"
+            ? "00000000-0000-4000-8000-000000000004"
+            : null,
+        platform_grant_id:
+          role === "platform_admin"
+            ? "00000000-0000-4000-8000-000000000005"
+            : null,
+        capabilities,
+        receipt_id: "00000000-0000-4000-8000-000000000006",
+      };
+      const workspace: WorkspaceView = {
+        session: business,
+        organizations,
+        profile: null,
+        kyc: {
+          status: "skipped",
+          revision: 1,
+          documents: [],
+          organization_id: business.organization_id,
+        },
+      };
+      const requests: { body: unknown; key: string | null }[] = [];
+      let workspaceReads = 0;
+      const fetchImpl: typeof fetch = async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        expect(new Headers(init?.headers).get("Authorization")).toBe(
+          `Bearer ${business.access_token}`,
+        );
+        if (path === "/api/v1/auth/session") return Response.json(business);
+        if (
+          path ===
+          (audience === "admin"
+            ? "/api/v1/admin/workspace"
+            : "/api/v1/client/home")
+        ) {
+          workspaceReads++;
+          return Response.json(workspace);
+        }
+        if (path === "/api/v1/admin/organizations") {
+          const body = JSON.parse(String(init?.body));
+          requests.push({
+            body,
+            key: new Headers(init?.headers).get("Idempotency-Key"),
+          });
+          if (loseResponse && requests.length === 1)
+            throw new TypeError("Lost response");
+          return Response.json(
+            { id: "00000000-0000-4000-8000-000000000099", ...body },
+            { status: 201 },
+          );
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      };
+      const services = createMobileServices(audience, {
+        baseUrl: "https://api.example",
+        fetchImpl,
+        storage: createMemorySessionStorage(business),
+      });
+      const screen = await render(
+        <MobileSessionProvider audience={audience} services={services}>
+          <BusinessHome />
+        </MobileSessionProvider>,
+      );
+      await waitFor(() => expect(workspaceReads).toBe(1));
+      await waitFor(() =>
+        expect(
+          screen.getByText(
+            `${role.replaceAll("_", " ")} · ${business.organization_name ?? "Platform administration"}`,
+          ),
+        ).toBeTruthy(),
+      );
+      async function reload(
+        next: WorkspaceView["organizations"],
+        nextCapabilities = capabilities,
+      ) {
+        workspace.organizations = next;
+        workspace.session = { ...business, capabilities: nextCapabilities };
+        const previous = workspaceReads;
+        await fireEvent.press(
+          screen.getByRole("button", { name: "Reload workspace" }),
+        );
+        await waitFor(() => expect(workspaceReads).toBe(previous + 1));
+      }
+      return { screen, requests, reload };
+    }
+
+    if (audience === "client") {
+      it("keeps creation unavailable to members even if a response includes the capability", async () => {
+        const { screen, requests } = await mount("member", [cbo, group]);
+        expect(screen.queryByLabelText("Organization name")).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "Create organization" }),
+        ).toBeNull();
+        expect(requests).toEqual([]);
+      });
+      return;
+    }
+
+    it.each([
+      {
+        role: "cbo_admin",
+        organizations: [cbo, group],
+        choices: ["group"],
+        initial: "group",
+      },
+      {
+        role: "branch_admin",
+        organizations: [branch, cbo],
+        choices: ["cbo", "group"],
+        initial: "cbo",
+      },
+      {
+        role: "foundation_admin",
+        organizations: [foundation, branch, cbo],
+        choices: ["branch", "cbo", "group"],
+        initial: "branch",
+      },
+      {
+        role: "platform_admin",
+        organizations: [],
+        choices: ["foundation"],
+        initial: "foundation",
+      },
+      {
+        role: "platform_admin",
+        organizations: [foundation, branch, cbo],
+        choices: ["foundation", "branch", "cbo", "group"],
+        initial: "foundation",
+      },
+    ])(
+      "offers only kinds with visible valid parents for $role with $choices",
+      async ({ role, organizations, choices, initial }) => {
+        const { screen } = await mount(role, organizations);
+        for (const kind of ["foundation", "branch", "cbo", "group"]) {
+          const button = screen.queryByRole("button", {
+            name: new RegExp(`^(Selected: )?${kind}$`),
+          });
+          if (choices.includes(kind)) expect(button).toBeTruthy();
+          else expect(button).toBeNull();
+        }
+        expect(
+          screen.getByRole("button", { name: `Selected: ${initial}` }),
+        ).toBeTruthy();
+      },
+    );
+
+    it("hides creation without the current workspace capability", async () => {
+      const { screen, requests } = await mount(
+        "cbo_admin",
+        [cbo, group],
+        ["organizations.read"],
+      );
+      expect(screen.queryByLabelText("Organization name")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Create organization" }),
+      ).toBeNull();
+      expect(requests).toEqual([]);
+    });
+
+    it("shows a bounded notice when no visible parent supports creation", async () => {
+      const { screen, requests } = await mount("cbo_admin", [group]);
+      expect(
+        screen.getByText(/No organization types are available/),
+      ).toBeTruthy();
+      expect(screen.queryByLabelText("Organization name")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Create organization" }),
+      ).toBeNull();
+      expect(requests).toEqual([]);
+    });
+
+    it("creates beneath the explicitly selected visible descendant parent", async () => {
+      const { screen, requests } = await mount("branch_admin", [branch, cbo]);
+      expect(
+        screen.getByRole("button", { name: "Selected parent: Branch" }),
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "group" }));
+      await fireEvent.changeText(
+        screen.getByLabelText("Organization name"),
+        " New group ",
+      );
+      expect(
+        screen.getByRole("button", { name: "Create organization" }),
+      ).toBeDisabled();
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Parent: CBO" }),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Create organization" }),
+      );
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]?.body).toEqual({
+        kind: "group",
+        name: "New group",
+        parent_id: cbo.id,
+      });
+      expect(requests[0]?.key?.length).toBeGreaterThanOrEqual(16);
+    });
+
+    it.each([true, false])(
+      "prevents a stale parent from submitting after reload (kind remains available: %s)",
+      async (keepKind) => {
+        const { screen, requests, reload } = await mount("branch_admin", [
+          branch,
+          cbo,
+        ]);
+        await fireEvent.press(screen.getByRole("button", { name: "group" }));
+        await fireEvent.press(
+          screen.getByRole("button", { name: "Parent: CBO" }),
+        );
+        await fireEvent.changeText(
+          screen.getByLabelText("Organization name"),
+          "New group",
+        );
+        expect(
+          screen.getByRole("button", { name: "Create organization" }),
+        ).toBeEnabled();
+        const replacement = {
+          ...cbo,
+          id: "00000000-0000-4000-8000-000000000088",
+          name: "Other CBO",
+        };
+        await reload(keepKind ? [branch, replacement] : [branch]);
+        expect(
+          screen.queryByRole("button", { name: "Selected parent: CBO" }),
+        ).toBeNull();
+        const create = screen.getByRole("button", {
+          name: "Create organization",
+        });
+        expect(create).toBeDisabled();
+        await fireEvent.press(create);
+        expect(requests).toEqual([]);
+        if (keepKind) {
+          expect(
+            screen.getByRole("button", { name: "Parent: Other CBO" }),
+          ).toBeTruthy();
+        } else {
+          expect(
+            screen.queryByRole("button", { name: "Selected: group" }),
+          ).toBeNull();
+        }
+      },
+    );
+
+    it.each(["parent", "capability"])(
+      "rejects a retained enabled submit handler after its %s disappears",
+      async (removed) => {
+        const { screen, requests, reload } = await mount("branch_admin", [
+          branch,
+          cbo,
+        ]);
+        await fireEvent.press(screen.getByRole("button", { name: "group" }));
+        await fireEvent.press(
+          screen.getByRole("button", { name: "Parent: CBO" }),
+        );
+        await fireEvent.changeText(
+          screen.getByLabelText("Organization name"),
+          "New group",
+        );
+        const submit = jest
+          .mocked(MobileButton)
+          .mock.calls.slice()
+          .reverse()
+          .find(([props]) => props.label === "Create organization")![0].onPress;
+        await reload(
+          removed === "parent" ? [branch] : [branch, cbo],
+          removed === "capability" ? ["organizations.read"] : undefined,
+        );
+        await act(async () => {
+          submit();
+        });
+        expect(requests).toEqual([]);
+      },
+    );
+
+    it("retains the organization intent key when retrying after a lost response", async () => {
+      const { screen, requests } = await mount(
+        "cbo_admin",
+        [cbo, group],
+        undefined,
+        true,
+      );
+      await fireEvent.changeText(
+        screen.getByLabelText("Organization name"),
+        "New group",
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Create organization" }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Create organization" }),
+        ).toBeEnabled(),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Create organization" }),
+      );
+      await waitFor(() => expect(requests).toHaveLength(2));
+      expect(requests[0]).toEqual(requests[1]);
+      expect(requests[0]?.body).toEqual({
+        kind: "group",
+        name: "New group",
+        parent_id: cbo.id,
+      });
+      expect(requests[0]?.key?.length).toBeGreaterThanOrEqual(16);
+    });
+  });
+}

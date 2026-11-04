@@ -229,6 +229,7 @@ export function MobileBusinessHome() {
   const mounted = useRef(false);
   const operation = useRef(0);
   const creationIntent = useRef<{ payload: string; key: string } | null>(null);
+  const currentWorkspace = useRef<WorkspaceView | null>(null);
   const user =
     session.state.kind === "business"
       ? session.state.session?.user_id
@@ -249,6 +250,7 @@ export function MobileBusinessHome() {
           setKind(initialKind[result.session.role] ?? "group");
           setParent(result.session.organization_id);
         }
+        currentWorkspace.current = result;
         setWorkspace(result);
       }
     } catch (failure) {
@@ -265,6 +267,7 @@ export function MobileBusinessHome() {
     void load();
     return () => {
       mounted.current = false;
+      currentWorkspace.current = null;
       operation.current++;
     };
   }, [user, session.services]);
@@ -274,8 +277,36 @@ export function MobileBusinessHome() {
     cbo: "branch",
     group: "cbo",
   };
+  const canCreate =
+    session.audience === "admin" &&
+    workspace?.session.capabilities.includes("organizations.create");
+  const availableKinds = (
+    ["foundation", "branch", "cbo", "group"] as const
+  ).filter(
+    (value) =>
+      canCreate &&
+      (value === "foundation"
+        ? workspace?.session.role === "platform_admin"
+        : workspace?.organizations.some(
+            (org) => org.kind === parentKind[value],
+          )),
+  );
+  const validSelection =
+    availableKinds.includes(kind) &&
+    (kind === "foundation" ||
+      workspace?.organizations.some(
+        (org) => org.id === parent && org.kind === parentKind[kind],
+      ));
   async function create() {
-    if (!workspace) return;
+    if (
+      !mounted.current ||
+      !workspace ||
+      currentWorkspace.current !== workspace ||
+      busy ||
+      !name.trim() ||
+      !validSelection
+    )
+      return;
     const payload = {
       kind,
       name: name.trim(),
@@ -362,20 +393,14 @@ export function MobileBusinessHome() {
             onPress={() => setShowSecurity(!showSecurity)}
           />
           {showSecurity ? <WalletPinSecurity key={user} /> : null}
-          {session.audience === "admin" &&
-          workspace.session.capabilities.includes("organizations.create") ? (
-            <View style={{ gap: 12 }}>
-              <MobileHeading
-                title="Create organization"
-                subtitle="Create the next level in your authorized hierarchy."
-              />
-              {(["foundation", "branch", "cbo", "group"] as const)
-                .filter(
-                  (value) =>
-                    value !== "foundation" ||
-                    workspace.session.role === "platform_admin",
-                )
-                .map((value) => (
+          {canCreate ? (
+            availableKinds.length ? (
+              <View style={{ gap: 12 }}>
+                <MobileHeading
+                  title="Create organization"
+                  subtitle="Create the next level in your authorized hierarchy."
+                />
+                {availableKinds.map((value) => (
                   <MobileButton
                     key={value}
                     label={`${value === kind ? "Selected: " : ""}${value}`}
@@ -387,37 +412,38 @@ export function MobileBusinessHome() {
                     }}
                   />
                 ))}
-              <MobileField
-                label="Organization name"
-                value={name}
-                onChangeText={setName}
-                editable={!busy}
-                maxLength={160}
-              />
-              {parentKind[kind] !== null
-                ? workspace.organizations
-                    .filter((org) => org.kind === parentKind[kind])
-                    .map((org) => (
-                      <MobileButton
-                        key={org.id}
-                        label={`${parent === org.id ? "Selected parent: " : "Parent: "}${org.name}`}
-                        disabled={busy}
-                        variant="secondary"
-                        onPress={() => setParent(org.id)}
-                      />
-                    ))
-                : null}
-              <MobileButton
-                label="Create organization"
-                disabled={
-                  busy || !name.trim() || (kind !== "foundation" && !parent)
-                }
-                loading={busy}
-                onPress={() => {
-                  void create();
-                }}
-              />
-            </View>
+                <MobileField
+                  label="Organization name"
+                  value={name}
+                  onChangeText={setName}
+                  editable={!busy}
+                  maxLength={160}
+                />
+                {parentKind[kind] !== null
+                  ? workspace.organizations
+                      .filter((org) => org.kind === parentKind[kind])
+                      .map((org) => (
+                        <MobileButton
+                          key={org.id}
+                          label={`${parent === org.id ? "Selected parent: " : "Parent: "}${org.name}`}
+                          disabled={busy}
+                          variant="secondary"
+                          onPress={() => setParent(org.id)}
+                        />
+                      ))
+                  : null}
+                <MobileButton
+                  label="Create organization"
+                  disabled={busy || !name.trim() || !validSelection}
+                  loading={busy}
+                  onPress={() => {
+                    void create();
+                  }}
+                />
+              </View>
+            ) : (
+              <MobileNotice message="No organization types are available in this workspace. Reload to check your current scope." />
+            )
           ) : null}
         </>
       ) : null}
