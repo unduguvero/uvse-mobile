@@ -5,10 +5,17 @@ const schema = JSON.parse(
   readFileSync(new URL("../openapi.json", import.meta.url), "utf8"),
 ) as {
   paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+  components: {
+    schemas: Record<
+      string,
+      { properties?: Record<string, unknown>; required?: string[] }
+    >;
+  };
 };
 describe("API-owned contracts", () => {
-  it("contains only FastAPI-owned v1 endpoints and no old login or refresh", () => {
+  it("contains FastAPI-owned refresh and excludes legacy namespaces", () => {
     expect(openApiPaths).toContain("/api/v1/auth/register");
+    expect(openApiPaths).toContain("/api/v1/auth/refresh");
     expect(openApiPaths).toContain("/api/v1/onboarding/{audience}/state");
     expect(
       openApiPaths.every(
@@ -19,8 +26,30 @@ describe("API-owned contracts", () => {
       ),
     ).toBe(true);
     expect(
-      openApiPaths.some((path) => /refresh|client\/member|wallets/.test(path)),
+      openApiPaths.some((path) => /client\/member|wallets/.test(path)),
     ).toBe(false);
+  });
+  it("separates secret-free session views from required credential pairs", () => {
+    const schemas = schema.components.schemas;
+    const view = schemas.BusinessSessionView;
+    const authenticated = schemas.AuthenticatedSessionResponse;
+    const activation = schemas.BusinessSessionResponse;
+    if (!view || !authenticated || !activation)
+      throw new Error("Missing business session schema");
+    const secrets = ["access_token", "refresh_token"];
+    for (const field of secrets)
+      expect(view.properties).not.toHaveProperty(field);
+    for (const field of [
+      ...secrets,
+      "family_id",
+      "refresh_expires_at",
+      "refresh_absolute_expires_at",
+    ]) {
+      expect(authenticated.required).toContain(field);
+      expect(activation.required).toContain(field);
+    }
+    expect(authenticated.properties).not.toHaveProperty("receipt_id");
+    expect(activation.required).toContain("receipt_id");
   });
   it("generates every response status declared by the authoritative schema", () => {
     const generated = readFileSync(

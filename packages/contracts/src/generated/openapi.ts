@@ -42,6 +42,10 @@ export type AuthenticatedSessionResponse = {
   capabilities: Array<string>;
   access_token: string;
   token_type?: "Bearer";
+  refresh_token: string;
+  refresh_expires_at: string;
+  refresh_absolute_expires_at: string;
+  family_id: string;
 };
 
 export type BusinessSessionResponse = {
@@ -59,6 +63,10 @@ export type BusinessSessionResponse = {
   capabilities: Array<string>;
   access_token: string;
   token_type?: "Bearer";
+  refresh_token: string;
+  refresh_expires_at: string;
+  refresh_absolute_expires_at: string;
+  family_id: string;
   receipt_id: string;
 };
 
@@ -474,6 +482,11 @@ export type RecoveryProofRequest = {
 export type RecoveryView = {
   bundle_id: string;
   codes: Array<string>;
+};
+
+export type RefreshRequest = {
+  audience: Audience;
+  refresh_token: string;
 };
 
 export type RegisterRequest = {
@@ -1320,6 +1333,19 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/auth/refresh": {
+    post: {
+  operationId: "refresh_api_v1_auth_refresh_post";
+  requestBody: RefreshRequest;
+  responses: {
+    "200": AuthenticatedSessionResponse;
+    "403": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/home": {
     get: {
   operationId: "client_home_api_v1_client_home_get";
@@ -1417,6 +1443,7 @@ export const openApiPaths = [
   "/api/v1/auth/login/totp",
   "/api/v1/auth/login/contexts",
   "/api/v1/auth/login/complete",
+  "/api/v1/auth/refresh",
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
   "/api/v1/admin/organizations"
@@ -1476,6 +1503,7 @@ export const openApiOperationIds = [
   "login_totp_api_v1_auth_login_totp_post",
   "login_contexts_api_v1_auth_login_contexts_post",
   "login_complete_api_v1_auth_login_complete_post",
+  "refresh_api_v1_auth_refresh_post",
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
   "create_org_api_v1_admin_organizations_post"

@@ -93,8 +93,11 @@ for owner contracts, limits and long-lived key retention.
 ## Contract refresh
 
 `packages/contracts/openapi.json` is an export of `uvse_api.main.create_app()`
-from API commit `f2fe52c`;
+from API commit `241143a77be1328cb5e68641a6bbfc54bec25e32`;
 `packages/contracts/src/generated/openapi.ts` is generated from that artifact.
+The schema includes FastAPI-owned returning login and refresh credential pairs.
+Native returning login, pair persistence and rotation remain a separate pending
+increment; the current apps retain finite access-only sessions.
 The generator includes every declared response status, including 401, 409,
 422, 429 and 503. Never add a legacy DTO bridge or hand-edit generated types.
 From the mobile repository, export the authoritative API and regenerate:

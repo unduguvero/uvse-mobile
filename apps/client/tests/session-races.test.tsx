@@ -457,6 +457,10 @@ it("adopts the confirmed business bearer once and ignores older setup responses"
   });
   const business = {
     access_token: "B".repeat(43),
+    refresh_token: "uvr1_" + "R".repeat(43),
+    refresh_expires_at: "2099-01-01T00:30:00Z",
+    refresh_absolute_expires_at: "2099-01-01T12:00:00Z",
+    family_id: "00000000-0000-4000-8000-000000000013",
     session_id: "10000000-0000-4000-8000-000000000001",
     user_id: original.user_id,
     audience: "client" as const,
@@ -488,11 +492,16 @@ it("adopts the confirmed business bearer once and ignores older setup responses"
     access_token: business.access_token,
   });
   expect(await storage.get()).not.toHaveProperty("confirmation");
+  expect(await storage.get()).not.toHaveProperty("refresh_token");
 });
 
 describe("initial authorized session adoption", () => {
   const business = {
     access_token: "Z".repeat(43),
+    refresh_token: "uvr1_" + "R".repeat(43),
+    refresh_expires_at: "2099-01-01T00:30:00Z",
+    refresh_absolute_expires_at: "2099-01-01T12:00:00Z",
+    family_id: "00000000-0000-4000-8000-000000000013",
     user_id: original.user_id,
     session_id: "00000000-0000-4000-8000-000000000009",
     audience: "client" as const,

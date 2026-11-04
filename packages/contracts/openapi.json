@@ -5237,6 +5237,77 @@
         }
       }
     },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Refresh",
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatedSessionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/client/home": {
       "get": {
         "tags": [
@@ -5778,6 +5849,25 @@
             "const": "Bearer",
             "title": "Token Type",
             "default": "Bearer"
+          },
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
+          },
+          "refresh_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Refresh Expires At"
+          },
+          "refresh_absolute_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Refresh Absolute Expires At"
+          },
+          "family_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Family Id"
           }
         },
         "additionalProperties": false,
@@ -5794,7 +5884,11 @@
           "assignment_id",
           "platform_grant_id",
           "capabilities",
-          "access_token"
+          "access_token",
+          "refresh_token",
+          "refresh_expires_at",
+          "refresh_absolute_expires_at",
+          "family_id"
         ],
         "title": "AuthenticatedSessionResponse"
       },
@@ -5904,6 +5998,25 @@
             "title": "Token Type",
             "default": "Bearer"
           },
+          "refresh_token": {
+            "type": "string",
+            "title": "Refresh Token"
+          },
+          "refresh_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Refresh Expires At"
+          },
+          "refresh_absolute_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Refresh Absolute Expires At"
+          },
+          "family_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Family Id"
+          },
           "receipt_id": {
             "type": "string",
             "format": "uuid",
@@ -5925,6 +6038,10 @@
           "platform_grant_id",
           "capabilities",
           "access_token",
+          "refresh_token",
+          "refresh_expires_at",
+          "refresh_absolute_expires_at",
+          "family_id",
           "receipt_id"
         ],
         "title": "BusinessSessionResponse"
@@ -7996,6 +8113,29 @@
           "codes"
         ],
         "title": "RecoveryView"
+      },
+      "RefreshRequest": {
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/Audience"
+          },
+          "refresh_token": {
+            "type": "string",
+            "maxLength": 48,
+            "minLength": 48,
+            "pattern": "^uvr1_[A-Za-z0-9_-]{43}$",
+            "format": "password",
+            "title": "Refresh Token",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "audience",
+          "refresh_token"
+        ],
+        "title": "RefreshRequest"
       },
       "RegisterRequest": {
         "properties": {
