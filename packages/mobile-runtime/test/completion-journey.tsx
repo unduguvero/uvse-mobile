@@ -134,7 +134,8 @@ export function completionJourney(audience: "client" | "admin") {
       };
       const business: BusinessSessionResponse = {
         access_token: "B".repeat(43),
-        refresh_token: "uvr1_" + "R".repeat(43),
+        token_type: "Bearer",
+        refresh_token: "uvr1_" + "F".repeat(43),
         refresh_expires_at: "2099-01-01T00:30:00Z",
         refresh_absolute_expires_at: "2099-01-01T12:00:00Z",
         family_id: "00000000-0000-4000-8000-000000000010",

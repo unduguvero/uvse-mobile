@@ -1,8 +1,13 @@
 import { redactSensitiveData } from "./redaction";
+export interface RequestCredential {
+  readonly accessToken: string;
+  readonly revision: symbol;
+  assertCurrent(): void;
+}
 export interface ApiClientOptions {
   baseUrl: string;
   fetchImpl?: typeof fetch;
-  accessTokenProvider?: () => Promise<string | null>;
+  accessTokenProvider?: () => Promise<string | RequestCredential | null>;
 }
 export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
@@ -10,15 +15,25 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   query?: Record<string, string | number>;
 }
 export class ApiError extends Error {
+  readonly requestCredentialRevision?: symbol;
   constructor(
     message: string,
     public status: number,
     public code: string,
     public requestId: string | null,
     public payload: unknown = null,
+    requestCredentialRevision?: symbol,
   ) {
     super(message);
     this.name = "ApiError";
+    if (requestCredentialRevision !== undefined) {
+      Object.defineProperty(this, "requestCredentialRevision", {
+        value: requestCredentialRevision,
+        enumerable: false,
+      });
+    } else {
+      Reflect.deleteProperty(this, "requestCredentialRevision");
+    }
   }
 }
 function record(value: unknown): Record<string, unknown> {
@@ -43,21 +58,25 @@ export function createApiClient({
     const headers = new Headers(options.headers);
     headers.set("Accept", "application/json");
     if (body !== undefined) headers.set("Content-Type", "application/json");
-    const accessToken = await accessTokenProvider?.();
+    const credential = await accessTokenProvider?.();
+    const lease =
+      typeof credential === "object" && credential !== null ? credential : null;
+    const requestCredentialRevision = lease?.revision;
+    const accessToken =
+      typeof credential === "string" ? credential : lease?.accessToken;
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
     const encodedQuery = new URLSearchParams(
       Object.entries(query ?? {}).map(([key, value]) => [key, String(value)]),
     ).toString();
-    const response = await fetchImpl(
-      `${baseUrl.replace(/\/$/, "")}${path}${encodedQuery ? `?${encodedQuery}` : ""}`,
-      {
-        ...requestOptions,
-        headers,
-        body:
-          rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
-        redirect: "error",
-      },
-    );
+    const url = `${baseUrl.replace(/\/$/, "")}${path}${encodedQuery ? `?${encodedQuery}` : ""}`;
+    const init: RequestInit = {
+      ...requestOptions,
+      headers,
+      body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
+      redirect: "error",
+    };
+    lease?.assertCurrent();
+    const response = await fetchImpl(url, init);
     const raw = await response.text();
     let payload: unknown = null;
     try {
@@ -68,6 +87,8 @@ export function createApiClient({
         response.status,
         "response_invalid",
         null,
+        null,
+        requestCredentialRevision,
       );
     }
     if (!response.ok) {
@@ -80,6 +101,7 @@ export function createApiClient({
         typeof error.code === "string" ? error.code : "request_failed",
         typeof error.request_id === "string" ? error.request_id : null,
         redactSensitiveData(payload),
+        requestCredentialRevision,
       );
     }
     return payload as T;

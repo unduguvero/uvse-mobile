@@ -414,6 +414,29 @@ export type OrganizationView = {
   parent_id: string | null;
 };
 
+export type OwnSessionPageResponse = {
+  items: Array<OwnSessionResponse>;
+  next_cursor: string | null;
+};
+
+export type OwnSessionResponse = {
+  session_id: string;
+  audience: Audience;
+  purpose: "business";
+  current: boolean;
+  created_at: string;
+  expires_at: string;
+  family_id: string | null;
+  last_refreshed_at: string | null;
+  refresh_expires_at: string | null;
+  refresh_absolute_expires_at: string | null;
+  device_id: string | null;
+  device_label: string | null;
+  device_platform: "android" | "ios" | "web" | null;
+  revoked_at: string | null;
+  status: "active" | "expired" | "revoked";
+};
+
 export type PersonalSummary = {
   full_name: string;
   email: string;
@@ -517,6 +540,10 @@ export type SecuritySummary = {
 export type SelectedContext = {
   kind: "membership" | "admin_assignment" | "platform_grant";
   id: string;
+};
+
+export type SessionManagementRequest = {
+  audience: Audience;
 };
 
 export type StateVersion = number;
@@ -1339,6 +1366,49 @@ export interface OpenApiOperations {
   requestBody: RefreshRequest;
   responses: {
     "200": AuthenticatedSessionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/sessions": {
+    get: {
+  operationId: "own_sessions_api_v1_auth_sessions_get";
+  requestBody: never;
+  responses: {
+    "200": OwnSessionPageResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/sessions/logout-all": {
+    post: {
+  operationId: "logout_all_api_v1_auth_sessions_logout_all_post";
+  requestBody: SessionManagementRequest;
+  responses: {
+    "204": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/sessions/{session_id}/revoke": {
+    post: {
+  operationId: "revoke_session_api_v1_auth_sessions__session_id__revoke_post";
+  requestBody: SessionManagementRequest;
+  responses: {
+    "204": void;
+    "401": ErrorResponse;
     "403": ErrorResponse;
     "422": ErrorResponse;
     "429": ErrorResponse;
@@ -1444,6 +1514,9 @@ export const openApiPaths = [
   "/api/v1/auth/login/contexts",
   "/api/v1/auth/login/complete",
   "/api/v1/auth/refresh",
+  "/api/v1/auth/sessions",
+  "/api/v1/auth/sessions/logout-all",
+  "/api/v1/auth/sessions/{session_id}/revoke",
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
   "/api/v1/admin/organizations"
@@ -1504,6 +1577,9 @@ export const openApiOperationIds = [
   "login_contexts_api_v1_auth_login_contexts_post",
   "login_complete_api_v1_auth_login_complete_post",
   "refresh_api_v1_auth_refresh_post",
+  "own_sessions_api_v1_auth_sessions_get",
+  "logout_all_api_v1_auth_sessions_logout_all_post",
+  "revoke_session_api_v1_auth_sessions__session_id__revoke_post",
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
   "create_org_api_v1_admin_organizations_post"

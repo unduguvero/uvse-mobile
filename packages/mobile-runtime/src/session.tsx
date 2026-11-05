@@ -9,7 +9,12 @@ import type {
   BusinessSessionView,
   CompletionRecoveryView,
 } from "@undugu/contracts";
-import type { MobileAudience, StoredMobileSession } from "@undugu/auth";
+import {
+  businessPair,
+  safeBusinessSessionView,
+  type MobileAudience,
+  type StoredMobileSession,
+} from "@undugu/auth";
 import {
   createContext,
   useContext,
@@ -174,8 +179,10 @@ function useSessionValue(
       if (!isCurrent(epoch)) return;
       const response = await command();
       if (!isCurrent(epoch)) return;
-      await services.sessionManager.set(response, () => isCurrent(epoch));
-      if (!isCurrent(epoch)) return;
+      const saved = await services.sessionManager.set(response, () =>
+        isCurrent(epoch),
+      );
+      if (!saved || !isCurrent(epoch)) return;
       credentials.current = { ...response, purpose: "onboarding" };
       setState({ kind: "continuation", audience, status: null });
       await readState(epoch);
@@ -185,38 +192,21 @@ function useSessionValue(
     response: BusinessSessionView,
     expectedUser: string,
   ) {
-    if (
-      response.audience !== audience ||
-      response.purpose !== "business" ||
-      response.user_id !== expectedUser ||
-      !Number.isFinite(Date.parse(response.expires_at)) ||
-      Date.parse(response.expires_at) <= Date.now() ||
-      !Array.isArray(response.capabilities) ||
-      (audience === "client"
-        ? response.role !== "member" ||
-          !response.membership_id ||
-          !!response.assignment_id ||
-          !!response.platform_grant_id
-        : !!response.membership_id ||
-          !!response.assignment_id === !!response.platform_grant_id)
-    )
-      throw new Error("The API returned an invalid business session.");
-    if (
-      audience === "admin" &&
-      (response.assignment_id
-        ? ![
-            "foundation_admin",
-            "branch_admin",
-            "cbo_admin",
-            "group_leader",
-          ].includes(response.role) || !response.organization_id
-        : response.role !== "platform_admin" ||
-          response.organization_id !== null)
-    )
-      throw new Error("The API returned an invalid administrative scope.");
-    if (audience === "client" && !response.organization_id)
-      throw new Error("The API returned an invalid membership scope.");
-    return response;
+    const saved = credentials.current;
+    return safeBusinessSessionView(
+      response,
+      {
+        audience,
+        user_id: expectedUser,
+        ...(saved?.purpose === "business"
+          ? { session_id: saved.session_id }
+          : {}),
+        ...(saved?.purpose === "business" && "selected_context" in saved
+          ? { selected_context: saved.selected_context }
+          : {}),
+      },
+      Date.now(),
+    );
   }
   async function readBusiness(epoch: number) {
     const saved = await services.sessionManager.get();
@@ -242,13 +232,21 @@ function useSessionValue(
     expectedUser: string,
   ) {
     if (!isCurrent(epoch)) return;
+    const pair = businessPair(
+      response,
+      { audience, user_id: expectedUser },
+      Date.now(),
+    );
     const session = validateBusiness(response, expectedUser);
     const adopted = invalidate();
     setState({ kind: "restoring" });
     try {
-      await services.sessionManager.set(response, () => isCurrent(adopted));
+      const saved = await services.sessionManager.set(pair, () =>
+        isCurrent(adopted),
+      );
+      if (!saved) throw new Error("The session save was superseded.");
       if (!isCurrent(adopted)) return;
-      credentials.current = { ...response, purpose: "business" };
+      credentials.current = pair;
       completionIntent.current = null;
       setCompletionPending(false);
       setState({ kind: "business", audience, session });
@@ -591,10 +589,10 @@ function useSessionValue(
           throw new Error("Authorized session unavailable.");
         const workspace = await services.api.workspace(audience);
         if (!isCurrent(epoch)) return;
-        validateBusiness(workspace.session, saved.user_id);
+        const session = validateBusiness(workspace.session, saved.user_id);
         if (workspace.session.session_id !== saved.session_id)
           throw new Error("The API returned a different session.");
-        return workspace;
+        return { ...workspace, session };
       });
     },
     createOrganization: (

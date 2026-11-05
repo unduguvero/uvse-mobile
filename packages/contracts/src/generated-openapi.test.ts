@@ -51,6 +51,29 @@ describe("API-owned contracts", () => {
     expect(authenticated.properties).not.toHaveProperty("receipt_id");
     expect(activation.required).toContain("receipt_id");
   });
+  it("keeps own-session metadata free of credentials and authority fields", () => {
+    expect(openApiPaths).toContain("/api/v1/auth/sessions");
+    expect(openApiPaths).toContain("/api/v1/auth/sessions/{session_id}/revoke");
+    expect(openApiPaths).toContain("/api/v1/auth/sessions/logout-all");
+    const metadata = schema.components.schemas.OwnSessionResponse;
+    if (!metadata?.properties)
+      throw new Error("Missing own-session metadata schema");
+    for (const field of [
+      "access_token",
+      "refresh_token",
+      "token_digest",
+      "security_version",
+      "factor_id",
+      "user_id",
+      "role",
+      "capabilities",
+      "organization_id",
+      "membership_id",
+      "assignment_id",
+      "platform_grant_id",
+    ])
+      expect(metadata.properties).not.toHaveProperty(field);
+  });
   it("generates every response status declared by the authoritative schema", () => {
     const generated = readFileSync(
       new URL("./generated/openapi.ts", import.meta.url),

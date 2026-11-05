@@ -457,6 +457,7 @@ it("adopts the confirmed business bearer once and ignores older setup responses"
   });
   const business = {
     access_token: "B".repeat(43),
+    token_type: "Bearer" as const,
     refresh_token: "uvr1_" + "R".repeat(43),
     refresh_expires_at: "2099-01-01T00:30:00Z",
     refresh_absolute_expires_at: "2099-01-01T12:00:00Z",
@@ -492,12 +493,41 @@ it("adopts the confirmed business bearer once and ignores older setup responses"
     access_token: business.access_token,
   });
   expect(await storage.get()).not.toHaveProperty("confirmation");
-  expect(await storage.get()).not.toHaveProperty("refresh_token");
+  expect(await storage.get()).toMatchObject({
+    refresh_token: business.refresh_token,
+    family_id: business.family_id,
+    selected_context: { kind: "membership", id: business.membership_id },
+  });
+  expect(await storage.get()).not.toHaveProperty("receipt_id");
+  if (result.current.state.kind !== "business")
+    throw new Error("Expected business state");
+  expect(result.current.state.session).not.toHaveProperty("access_token");
+  expect(result.current.state.session).not.toHaveProperty("refresh_token");
+  expect(result.current.state.session).not.toHaveProperty("receipt_id");
+  jest.spyOn(services.api, "workspace").mockResolvedValueOnce({
+    session: business,
+    organizations: [],
+    profile: null,
+    kyc: {
+      status: "skipped",
+      revision: 1,
+      documents: [],
+      organization_id: business.organization_id,
+    },
+  });
+  let workspace: Awaited<ReturnType<typeof result.current.readWorkspace>>;
+  await act(async () => {
+    workspace = await result.current.readWorkspace();
+  });
+  expect(workspace!.session).not.toHaveProperty("access_token");
+  expect(workspace!.session).not.toHaveProperty("refresh_token");
+  expect(workspace!.session).not.toHaveProperty("receipt_id");
 });
 
 describe("initial authorized session adoption", () => {
   const business = {
     access_token: "Z".repeat(43),
+    token_type: "Bearer" as const,
     refresh_token: "uvr1_" + "R".repeat(43),
     refresh_expires_at: "2099-01-01T00:30:00Z",
     refresh_absolute_expires_at: "2099-01-01T12:00:00Z",
@@ -516,6 +546,32 @@ describe("initial authorized session adoption", () => {
     capabilities: ["member.home.read"],
     receipt_id: "00000000-0000-4000-8000-000000000012",
   };
+  it("does not publish an activation pair when its guarded durable save is rejected", async () => {
+    const { result, services } = await setup();
+    jest.spyOn(services.api, "confirmSummary").mockResolvedValueOnce(business);
+    jest.spyOn(services.sessionManager, "set").mockResolvedValueOnce(false);
+    await act(async () => {
+      await result.current
+        .confirmSummary(7, "10000000-0000-4000-8000-000000000001")
+        .catch(() => undefined);
+    });
+    expect(result.current.state.kind).toBe("completion_recovery");
+  });
+  it("does not read state or publish a continuation after its guarded save is rejected", async () => {
+    const { result, services } = await setup();
+    const state = jest.spyOn(services.api, "state").mockClear();
+    jest.spyOn(services.api, "resume").mockResolvedValueOnce(newer);
+    jest.spyOn(services.sessionManager, "set").mockResolvedValueOnce(false);
+    await act(async () => {
+      await result.current.resume({
+        audience: "client",
+        email: "new@example.test",
+        password: "private test password",
+      });
+    });
+    expect(result.current.state.kind).toBe("signed_out");
+    expect(state).not.toHaveBeenCalled();
+  });
   it.each(["clear", "switch"] as const)(
     "does not adopt delayed confirmation after %s",
     async (action) => {

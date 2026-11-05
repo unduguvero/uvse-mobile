@@ -148,3 +148,158 @@ it("sends native ArrayBuffer image bytes directly with an explicit supported med
     client.putBinary("/api/v1/onboarding/client/kyc/documents/passport", bytes),
   ).toThrow("content type");
 });
+
+it.each(["json", "binary"])(
+  "fences structured credentials immediately before %s dispatch",
+  async (kind) => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({}));
+    const revision = Symbol();
+    let current = true;
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => {
+        queueMicrotask(() => {
+          current = false;
+        });
+        return {
+          accessToken: "private-token",
+          revision,
+          assertCurrent() {
+            if (!current) throw new Error("Superseded operation.");
+          },
+        };
+      },
+    });
+    await expect(
+      kind === "json"
+        ? client.post("/api/v1/auth/logout", {})
+        : client.putBinary(
+            "/api/v1/documents/image",
+            new Blob(["bytes"], { type: "image/png" }),
+          ),
+    ).rejects.toThrow("Superseded");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  },
+);
+it("attaches only an opaque nonenumerable revision to protected errors without retry", async () => {
+  const revision = Symbol();
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(
+      Response.json(
+        { error: { code: "denied", message: "Denied" } },
+        { status: 401 },
+      ),
+    );
+  const client = createApiClient({
+    baseUrl: "https://api.example",
+    fetchImpl,
+    accessTokenProvider: async () => ({
+      accessToken: "private-token",
+      revision,
+      assertCurrent() {},
+    }),
+  });
+  const failure = await client
+    .post("/api/v1/auth/logout", {})
+    .catch((failure: unknown) => failure);
+  expect(failure).toBeInstanceOf(ApiError);
+  expect((failure as ApiError).requestCredentialRevision).toBe(revision);
+  expect(Object.keys(failure as object)).not.toContain(
+    "requestCredentialRevision",
+  );
+  expect(JSON.stringify(failure)).not.toContain("private-token");
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});
+
+it("pins the revision at dispatch even when the provider later replaces its lease revision", async () => {
+  const dispatched = Symbol(),
+    newer = Symbol();
+  const credential = {
+    accessToken: "private-access-proof",
+    revision: dispatched,
+    assertCurrent() {},
+  };
+  const client = createApiClient({
+    baseUrl: "https://api.example",
+    accessTokenProvider: async () => credential,
+    fetchImpl: vi.fn<typeof fetch>().mockImplementation(async () => {
+      credential.revision = newer;
+      return Response.json(
+        {
+          error: { code: "expired", message: "Expired" },
+          nested: {
+            access_token: "private-access-proof",
+            refresh_token: "private-refresh-proof",
+          },
+        },
+        { status: 401 },
+      );
+    }),
+  });
+  const failure: unknown = await client
+    .get("/api/v1/auth/session")
+    .catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(ApiError);
+  if (!(failure instanceof ApiError)) throw new Error("Expected API failure");
+  expect(failure.requestCredentialRevision).toBe(dispatched);
+  expect(JSON.stringify(failure)).not.toContain("private-access-proof");
+  expect(JSON.stringify(failure)).not.toContain("private-refresh-proof");
+});
+
+it.each(["json", "binary"])(
+  "sends one structured bearer and retains its revision for malformed %s responses",
+  async (kind) => {
+    const revision = Symbol();
+    const checks: string[] = [];
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (_url, options) => {
+        checks.push("fetch");
+        expect(new Headers(options?.headers).get("Authorization")).toBe(
+          "Bearer private-access-proof",
+        );
+        return new Response("private response body", { status: 401 });
+      });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => ({
+        accessToken: "private-access-proof",
+        revision,
+        assertCurrent() {
+          checks.push("assert");
+        },
+      }),
+    });
+    const failure: unknown = await (
+      kind === "json"
+        ? client.post("/api/v1/auth/logout", {})
+        : client.putBinary(
+            "/api/v1/documents/image",
+            new Blob(["private bytes"], { type: "image/png" }),
+          )
+    ).catch((error: unknown) => error);
+    expect(checks).toEqual(["assert", "fetch"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    if (!(failure instanceof ApiError)) throw new Error("Expected API failure");
+    expect(failure.requestCredentialRevision).toBe(revision);
+    expect(JSON.stringify(failure)).not.toMatch(/private/);
+  },
+);
+
+it("leaves public failures untagged", async () => {
+  const client = createApiClient({
+    baseUrl: "https://api.example",
+    fetchImpl: vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({}, { status: 401 })),
+  });
+  const failure: unknown = await client
+    .get("/api/v1/auth/session")
+    .catch((error: unknown) => error);
+  expect(failure).not.toHaveProperty("requestCredentialRevision");
+});

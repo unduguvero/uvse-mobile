@@ -72,7 +72,10 @@ original setup bearer plus confirmation key/exact state version. An ambiguous
 response or restart preserves this intent, including a subsequent 401, for the API's
 bounded completion-recovery workflow. Recovery requires password plus a new TOTP;
 its restricted challenge stays only in memory. Successful adoption atomically
-replaces the record with the issued business bearer and removes confirmation intent.
+replaces the record with the complete issued business credential pair and minimal
+selected-context kind/ID, and removes confirmation intent. The public session and
+nested workspace session expose only the twelve safe authority fields, never
+access/refresh credentials or activation receipts.
 Other malformed/unauthorized sessions are cleared. Delayed responses cannot restore
 a cleared or switched account. No seed, recovery-code value, PIN, password, document
 URI/name or private asset data is persisted in the credential record.
@@ -93,11 +96,15 @@ for owner contracts, limits and long-lived key retention.
 ## Contract refresh
 
 `packages/contracts/openapi.json` is an export of `uvse_api.main.create_app()`
-from API commit `241143a77be1328cb5e68641a6bbfc54bec25e32`;
+from API commit `aa43a50284c637abbdea3047b6f2d147c0488c52`;
 `packages/contracts/src/generated/openapi.ts` is generated from that artifact.
 The schema includes FastAPI-owned returning login and refresh credential pairs.
-Native returning login, pair persistence and rotation remain a separate pending
-increment; the current apps retain finite access-only sessions.
+Native pair persistence, strict business projections, guarded storage epochs and
+one-use rotation reservations are implemented. Existing FastAPI access-only
+records remain finite. Returning-login screens, the native refresh controller and
+own-session management screens remain pending; an expired access credential
+currently requires fresh authentication. The snapshot includes paged own sessions,
+own-session revocation and explicit Client/Admin logout-all.
 The generator includes every declared response status, including 401, 409,
 422, 429 and 503. Never add a legacy DTO bridge or hand-edit generated types.
 From the mobile repository, export the authoritative API and regenerate:

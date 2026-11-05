@@ -1,6 +1,7 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { MobileButton } from "@undugu/ui-kit";
 import { createMemorySessionStorage } from "@undugu/auth";
+import { businessPair } from "@undugu/auth";
 import type { BusinessSessionResponse, WorkspaceView } from "@undugu/contracts";
 import {
   MobileBusinessHome,
@@ -76,6 +77,7 @@ export function workspaceChoices(audience: "admin" | "client") {
               : cbo;
       const business: BusinessSessionResponse = {
         access_token: "B".repeat(43),
+        token_type: "Bearer",
         refresh_token: `uvr1_${"R".repeat(43)}`,
         refresh_expires_at: "2099-01-02T00:00:00Z",
         refresh_absolute_expires_at: "2099-02-01T00:00:00Z",
@@ -147,7 +149,13 @@ export function workspaceChoices(audience: "admin" | "client") {
       const services = createMobileServices(audience, {
         baseUrl: "https://api.example",
         fetchImpl,
-        storage: createMemorySessionStorage(business),
+        storage: createMemorySessionStorage(
+          businessPair(
+            business,
+            { audience, user_id: business.user_id },
+            Date.now(),
+          ),
+        ),
       });
       const screen = await render(
         <MobileSessionProvider audience={audience} services={services}>
