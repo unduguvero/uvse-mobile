@@ -638,6 +638,31 @@ function useSessionValue(
       await guarded(epoch, () => services.authentication.logoutAll(audience));
       if (isCurrent(epoch)) await clear();
     },
+    readAdminKyc: (subject_id: string) => {
+      if (audience !== "admin")
+        return Promise.reject(new Error("This feature is admin-only."));
+      const epoch = generation.current;
+      return guarded(epoch, () => services.api.adminKyc(subject_id));
+    },
+    reviewAdminKyc: (
+      subject_id: string,
+      body: Parameters<typeof services.api.reviewAdminKyc>[1],
+    ) => {
+      if (audience !== "admin")
+        return Promise.reject(new Error("This feature is admin-only."));
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.reviewAdminKyc(subject_id, body),
+      );
+    },
+    downloadAdminKycDocument: (asset_id: string) => {
+      if (audience !== "admin")
+        return Promise.reject(new Error("This feature is admin-only."));
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.downloadAdminKycDocument(asset_id),
+      );
+    },
     changeWalletPin: (body: Parameters<typeof services.api.changePin>[1]) => {
       const epoch = generation.current;
       return guarded(epoch, async () => {

@@ -149,6 +149,45 @@ it("sends native ArrayBuffer image bytes directly with an explicit supported med
   ).toThrow("content type");
 });
 
+it("downloads scoped private images without caching or accepting other content", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71]).buffer;
+  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(bytes, {
+      headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
+    }),
+  );
+  const client = createApiClient({
+    baseUrl: "https://api.example",
+    fetchImpl,
+    accessTokenProvider: async () => "reviewer-token",
+  });
+  await expect(
+    client.getBinary("/api/v1/kyc/admin/documents/asset-id"),
+  ).resolves.toEqual({ data: bytes, mediaType: "image/png" });
+  const [url, options] = fetchImpl.mock.calls[0]!;
+  expect(url).toBe("https://api.example/api/v1/kyc/admin/documents/asset-id");
+  expect(options?.cache).toBe("no-store");
+  expect(options?.redirect).toBe("error");
+  expect(new Headers(options?.headers).get("Accept")).toBe(
+    "image/jpeg, image/png",
+  );
+  expect(new Headers(options?.headers).get("Authorization")).toBe(
+    "Bearer reviewer-token",
+  );
+
+  const invalid = createApiClient({
+    baseUrl: "https://api.example",
+    fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(
+      new Response("not private image", {
+        headers: { "Content-Type": "text/html" },
+      }),
+    ),
+  });
+  await expect(
+    invalid.getBinary("/api/v1/kyc/admin/documents/asset-id"),
+  ).rejects.toMatchObject({ code: "private_document_invalid" });
+});
+
 it.each(["json", "binary"])(
   "fences structured credentials immediately before %s dispatch",
   async (kind) => {

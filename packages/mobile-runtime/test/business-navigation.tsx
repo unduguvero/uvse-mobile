@@ -19,7 +19,7 @@ type Routes = Record<
   | "wallet-pin"
   | "security",
   ComponentType
->;
+> & { "kyc-review"?: ComponentType };
 
 /** Real routes, session restoration and transport; only native modules/router are replaced. */
 export function businessNavigation(
@@ -57,7 +57,10 @@ export function businessNavigation(
           ? "00000000-0000-4000-8000-000000000004"
           : null,
       platform_grant_id: null,
-      capabilities: ["organizations.read"],
+      capabilities:
+        providerAudience === "admin"
+          ? ["organizations.read", "kyc.review"]
+          : ["organizations.read"],
       receipt_id: "00000000-0000-4000-8000-000000000006",
     };
     const workspace: WorkspaceView = {
@@ -80,6 +83,10 @@ export function businessNavigation(
     };
     const requests: string[] = [];
     let remoteRevoked = false;
+    const subjectId = "00000000-0000-4000-8000-000000000010";
+    const assetId = "00000000-0000-4000-8000-000000000011";
+    let kycStatus = "pending_verification";
+    let kycRevision = 2;
     const services = createMobileServices(providerAudience, {
       baseUrl: "https://api.example",
       storage: createMemorySessionStorage(
@@ -149,6 +156,49 @@ export function businessNavigation(
           remoteRevoked = true;
           return new Response(null, { status: 204 });
         }
+        if (path === `/api/v1/admin/kyc/${subjectId}`)
+          return Response.json({
+            status: kycStatus,
+            revision: kycRevision,
+            organization_id: business.organization_id,
+            documents: [
+              {
+                id: assetId,
+                document_type: "passport",
+                media_type: "image/png",
+                byte_length: 4,
+                created_at: "2026-11-01T00:00:00Z",
+              },
+            ],
+          });
+        if (path === `/api/v1/admin/kyc/${subjectId}/review`) {
+          expect(init?.method).toBe("POST");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            decision: "verified",
+            expected_revision: 2,
+            reason_code: "documents_match",
+          });
+          kycStatus = "verified";
+          kycRevision = 3;
+          return Response.json({
+            status: kycStatus,
+            revision: kycRevision,
+            organization_id: business.organization_id,
+            documents: [
+              {
+                id: assetId,
+                document_type: "passport",
+                media_type: "image/png",
+                byte_length: 4,
+                created_at: "2026-11-01T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (path === `/api/v1/kyc/admin/documents/${assetId}`)
+          return new Response(new Uint8Array([137, 80, 78, 71]), {
+            headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
+          });
         if (
           path === "/api/v1/client/home" ||
           path === "/api/v1/admin/workspace"
@@ -159,6 +209,7 @@ export function businessNavigation(
     });
     function content(name: keyof Routes) {
       const Route = routes[name];
+      if (!Route) throw new Error(`Missing test route: ${name}`);
       return (
         <MobileAppearanceProvider>
           <MobileSessionProvider
@@ -288,6 +339,46 @@ export function businessNavigation(
         screen.getByRole("button", { name: "Switch workspace" }),
       );
       expect(replace).toHaveBeenLastCalledWith("/login");
+    });
+
+    it("opens scoped KYC review from settings only for authorized admins", async () => {
+      const { screen } = await mount("settings");
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "KYC review" }));
+      expect(replace).toHaveBeenLastCalledWith("/kyc-review");
+    });
+
+    it("loads a member case, previews its private document, and confirms a revisioned review", async () => {
+      const { screen, requests } = await mount("kyc-review");
+      await waitFor(() =>
+        expect(screen.getByLabelText("Member account ID")).toBeTruthy(),
+      );
+      await fireEvent.changeText(
+        screen.getByLabelText("Member account ID"),
+        "00000000-0000-4000-8000-000000000010",
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Open KYC record" }));
+      await waitFor(() =>
+        expect(requests).toContain(
+          "/api/v1/admin/kyc/00000000-0000-4000-8000-000000000010",
+        ),
+      );
+      await waitFor(() =>
+        expect(screen.getByText(/Status: pending verification · revision 2/)).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "View passport" }));
+      await waitFor(() =>
+        expect(screen.getByLabelText("Private identity document")).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Verify documents" }));
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Confirm review decision" }),
+      );
+      await waitFor(() =>
+        expect(screen.getByText(/Status: verified · revision 3/)).toBeTruthy(),
+      );
     });
   }
 

@@ -202,6 +202,33 @@ export function createOnboardingApi(
       ),
     businessKyc: (audience: Audience) =>
       protectedClient.get<KycView>(`/api/v1/kyc/${audience}`),
+    adminKyc: (subject_id: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(subject_id))
+        throw new Error("Invalid KYC subject identifier.");
+      return protectedClient.get<KycView>(`/api/v1/admin/kyc/${subject_id}`);
+    },
+    reviewAdminKyc: (
+      subject_id: string,
+      body: {
+        decision: "verified" | "needs_changes" | "rejected";
+        expected_revision: number;
+        reason_code: string;
+      },
+    ) => {
+      if (!/^[0-9a-f-]{36}$/i.test(subject_id))
+        throw new Error("Invalid KYC subject identifier.");
+      return protectedClient.post<KycView>(
+        `/api/v1/admin/kyc/${subject_id}/review`,
+        body,
+      );
+    },
+    downloadAdminKycDocument: (asset_id: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(asset_id))
+        throw new Error("Invalid KYC document identifier.");
+      return protectedClient.getBinary(
+        `/api/v1/kyc/admin/documents/${asset_id}`,
+      );
+    },
     skipBusinessKyc: (audience: Audience, expected_revision: number) =>
       protectedClient.post<KycView>(`/api/v1/kyc/${audience}/skip`, {
         expected_revision,

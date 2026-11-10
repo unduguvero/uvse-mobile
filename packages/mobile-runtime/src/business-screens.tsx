@@ -1,14 +1,19 @@
 import { ApiError } from "@undugu/api";
-import type { OwnSessionResponse, WorkspaceView } from "@undugu/contracts";
+import type {
+  KycView,
+  OwnSessionResponse,
+  WorkspaceView,
+} from "@undugu/contracts";
 import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import {
   MobileActionTile,
   MobileAppearanceControl,
   MobileButton,
   MobileDashboardLayout,
   MobileFeatureState,
+  MobileField,
   MobileIconButton,
   MobileLoading,
   MobileNotice,
@@ -70,7 +75,11 @@ function SettingsContent({
 }: {
   onNavigate: (screen: MobileBusinessDestination) => void;
 }) {
-  const { audience } = useMobileSession();
+  const { audience, state } = useMobileSession();
+  const canReviewKyc =
+    audience === "admin" &&
+    state.kind === "business" &&
+    state.session?.capabilities.includes("kyc.review") === true;
   return (
     <>
       {audience === "admin" ? (
@@ -82,6 +91,17 @@ function SettingsContent({
             icon="swap-horizontal-outline"
             onPress={() => onNavigate("switch-workspace")}
           />
+          {canReviewKyc ? (
+            <>
+              <MobileSectionTitle title="Compliance" />
+              <MobileSettingsRow
+                label="KYC review"
+                description="Open a member’s submitted identity documents"
+                icon="document-text-outline"
+                onPress={() => onNavigate("kyc-review")}
+              />
+            </>
+          ) : null}
         </>
       ) : null}
       <MobileSectionTitle
@@ -350,6 +370,210 @@ function MobileSessionManagement() {
   );
 }
 
+type KycDecision = "verified" | "needs_changes" | "rejected";
+const kycDecisions: Record<
+  KycDecision,
+  { label: string; reason: string; description: string }
+> = {
+  verified: {
+    label: "Verify documents",
+    reason: "documents_match",
+    description: "The submitted documents match the member’s identity.",
+  },
+  needs_changes: {
+    label: "Request clearer documents",
+    reason: "image_unclear",
+    description: "The member needs to upload clearer or corrected images.",
+  },
+  rejected: {
+    label: "Reject documents",
+    reason: "invalid_document",
+    description: "The submitted document is invalid for identity verification.",
+  },
+};
+
+function imageAsDataUri(data: ArrayBuffer, mediaType: string) {
+  const bytes = new Uint8Array(data);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return `data:${mediaType};base64,${globalThis.btoa(binary)}`;
+}
+
+function MobileKycReview() {
+  const session = useMobileSession();
+  const [subjectId, setSubjectId] = useState("");
+  const [snapshot, setSnapshot] = useState<KycView | null>(null);
+  const [image, setImage] = useState<string | null>(null);
+  const [pending, setPending] = useState<KycDecision | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const operation = useRef(0);
+  const mounted = useRef(false);
+  const authorized =
+    session.audience === "admin" &&
+    session.state.kind === "business" &&
+    session.state.session?.audience === "admin" &&
+    session.state.session.capabilities.includes("kyc.review");
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      operation.current += 1;
+    };
+  }, []);
+
+  async function run(action: (current: () => boolean) => Promise<void>) {
+    if (busy || !authorized) return;
+    const ticket = ++operation.current;
+    const current = () => mounted.current && operation.current === ticket;
+    setBusy(true);
+    setError(null);
+    try {
+      await action(current);
+    } catch (failure) {
+      if (current()) {
+        setImage(null);
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "The KYC request could not be completed. Check the account ID and your review access, then retry.",
+        );
+      }
+    } finally {
+      if (current()) setBusy(false);
+    }
+  }
+
+  if (!authorized)
+    return (
+      <MobileFeatureState
+        kind="unavailable"
+        title="KYC review is not available for this account"
+        description="Use an admin workspace with KYC review access."
+      />
+    );
+
+  return (
+    <View className="gap-4">
+      <MobileField
+        autoCapitalize="none"
+        autoCorrect={false}
+        label="Member account ID"
+        onChangeText={(value) => setSubjectId(value.trim())}
+        value={subjectId}
+      />
+      <MobileButton
+        label="Open KYC record"
+        disabled={busy || !/^[0-9a-f-]{36}$/i.test(subjectId)}
+        loading={busy}
+        onPress={() => {
+          void run(async (current) => {
+            const result = await session.readAdminKyc(subjectId);
+            if (!current() || !result) return;
+            setSnapshot(result);
+            setImage(null);
+            setPending(null);
+          });
+        }}
+      />
+      {snapshot ? (
+        <>
+          <MobileSectionTitle title="Identity documents" />
+          <MobileNotice
+            message={`Status: ${snapshot.status.replaceAll("_", " ")} · revision ${snapshot.revision}`}
+          />
+          {snapshot.documents.length === 0 ? (
+            <MobileFeatureState
+              kind="unavailable"
+              title="No documents to review"
+              description="This member has not submitted any identity documents."
+            />
+          ) : (
+            snapshot.documents.map((document) => (
+              <MobileButton
+                key={document.id}
+                label={`View ${document.document_type.replaceAll("_", " ")}`}
+                disabled={busy}
+                variant="secondary"
+                onPress={() => {
+                  setImage(null);
+                  void run(async (current) => {
+                    const result = await session.downloadAdminKycDocument(
+                      document.id,
+                    );
+                    if (!current() || !result) return;
+                    setImage(imageAsDataUri(result.data, result.mediaType));
+                    setPending(null);
+                  });
+                }}
+              />
+            ))
+          )}
+          {image ? (
+            <Image
+              accessibilityLabel="Private identity document"
+              resizeMode="contain"
+              source={{ uri: image }}
+              style={{ width: "100%", height: 300 }}
+            />
+          ) : null}
+          {snapshot.documents.length > 0 ? (
+            <>
+              <MobileSectionTitle title="Review decision" />
+              {(Object.keys(kycDecisions) as KycDecision[]).map((decision) => (
+                <MobileButton
+                  key={decision}
+                  label={kycDecisions[decision].label}
+                  disabled={busy}
+                  variant="secondary"
+                  onPress={() => setPending(decision)}
+                />
+              ))}
+              {pending ? (
+                <MobileSurface>
+                  <Text className="text-base text-blindForest dark:text-ivory">
+                    {kycDecisions[pending].description} This decision is recorded in the audit trail.
+                  </Text>
+                  <MobileButton
+                    label="Confirm review decision"
+                    disabled={busy}
+                    loading={busy}
+                    onPress={() => {
+                      void run(async (current) => {
+                        const result = await session.reviewAdminKyc(
+                          subjectId,
+                          {
+                            decision: pending,
+                            expected_revision: snapshot.revision,
+                            reason_code: kycDecisions[pending].reason,
+                          },
+                        );
+                        if (!current() || !result) return;
+                        setSnapshot(result);
+                        setPending(null);
+                        setImage(null);
+                      });
+                    }}
+                  />
+                  <MobileButton
+                    label="Cancel review decision"
+                    disabled={busy}
+                    onPress={() => setPending(null)}
+                    variant="secondary"
+                  />
+                </MobileSurface>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
+      {error ? <MobileNotice tone="error" message={error} /> : null}
+    </View>
+  );
+}
+
 function BusinessPage({
   screen,
   onNavigate,
@@ -394,6 +618,7 @@ function BusinessPage({
     account: "Personal account",
     "wallet-pin": "Wallet PIN",
     security: "Security and devices",
+    "kyc-review": "KYC review",
   };
   const subtitles = {
     finance:
@@ -419,6 +644,7 @@ function BusinessPage({
     account: "Your personal details and optional identity documents.",
     "wallet-pin": "Protect your individual transactions.",
     security: "Review your active sign-in sessions.",
+    "kyc-review": "Inspect private documents and record an authorized review decision.",
   };
   return (
     <MobileDashboardLayout
@@ -426,7 +652,8 @@ function BusinessPage({
         screen === "notifications" ||
         screen === "account" ||
         screen === "wallet-pin" ||
-        screen === "security"
+        screen === "security" ||
+        screen === "kyc-review"
           ? "settings"
           : screen
       }
@@ -446,7 +673,8 @@ function BusinessPage({
       {screen === "notifications" ||
       screen === "account" ||
       screen === "wallet-pin" ||
-      screen === "security" ? (
+      screen === "security" ||
+      screen === "kyc-review" ? (
         <View className="items-start">
           <MobileIconButton
             accessibilityLabel="Back to Settings"
@@ -476,6 +704,7 @@ function BusinessPage({
       ) : null}
       {screen === "wallet-pin" ? <MobileWalletPinSecurity /> : null}
       {screen === "security" ? <MobileSessionManagement /> : null}
+      {screen === "kyc-review" ? <MobileKycReview /> : null}
       {needsWorkspace ? (
         error ? (
           <MobileFeatureState
