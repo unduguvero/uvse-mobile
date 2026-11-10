@@ -1,5 +1,6 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import type { ComponentType } from "react";
+import { AppState } from "react-native";
 import { businessPair, createMemorySessionStorage } from "@undugu/auth";
 import type { BusinessSessionResponse, WorkspaceView } from "@undugu/contracts";
 import {
@@ -351,6 +352,15 @@ export function businessNavigation(
     });
 
     it("loads a member case, previews its private document, and confirms a revisioned review", async () => {
+      let onChange:
+        | ((state: import("react-native").AppStateStatus) => void)
+        | undefined;
+      const listener = jest
+        .spyOn(AppState, "addEventListener")
+        .mockImplementation((type, callback) => {
+          if (type === "change") onChange = callback;
+          return { remove: jest.fn() };
+        });
       const { screen, requests } = await mount("kyc-review");
       await waitFor(() =>
         expect(screen.getByLabelText("Member account ID")).toBeTruthy(),
@@ -372,6 +382,16 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getByLabelText("Private identity document")).toBeTruthy(),
       );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Hide private document" }),
+      );
+      expect(screen.queryByLabelText("Private identity document")).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "View passport" }));
+      await waitFor(() =>
+        expect(screen.getByLabelText("Private identity document")).toBeTruthy(),
+      );
+      await act(async () => onChange?.("background"));
+      expect(screen.queryByLabelText("Private identity document")).toBeNull();
       await fireEvent.press(screen.getByRole("button", { name: "Verify documents" }));
       await fireEvent.press(
         screen.getByRole("button", { name: "Confirm review decision" }),
@@ -379,6 +399,7 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getByText(/Status: verified · revision 3/)).toBeTruthy(),
       );
+      listener.mockRestore();
     });
   }
 

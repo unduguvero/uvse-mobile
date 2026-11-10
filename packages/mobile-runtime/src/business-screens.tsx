@@ -6,7 +6,7 @@ import type {
 } from "@undugu/contracts";
 import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { AppState, Image, Text, View } from "react-native";
 import {
   MobileActionTile,
   MobileAppearanceControl,
@@ -424,6 +424,16 @@ function MobileKycReview() {
     };
   }, []);
 
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") {
+        setImage(null);
+        setPending(null);
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
   async function run(action: (current: () => boolean) => Promise<void>) {
     if (busy || !authorized) return;
     const ticket = ++operation.current;
@@ -512,12 +522,19 @@ function MobileKycReview() {
             ))
           )}
           {image ? (
-            <Image
-              accessibilityLabel="Private identity document"
-              resizeMode="contain"
-              source={{ uri: image }}
-              style={{ width: "100%", height: 300 }}
-            />
+            <>
+              <Image
+                accessibilityLabel="Private identity document"
+                resizeMode="contain"
+                source={{ uri: image }}
+                style={{ width: "100%", height: 300 }}
+              />
+              <MobileButton
+                label="Hide private document"
+                onPress={() => setImage(null)}
+                variant="secondary"
+              />
+            </>
           ) : null}
           {snapshot.documents.length > 0 ? (
             <>
