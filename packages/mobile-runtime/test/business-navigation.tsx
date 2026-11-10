@@ -20,7 +20,11 @@ type Routes = Record<
   | "wallet-pin"
   | "security",
   ComponentType
-> & { "kyc-review"?: ComponentType; audit?: ComponentType };
+> & {
+  "kyc-review"?: ComponentType;
+  audit?: ComponentType;
+  "invite-member"?: ComponentType;
+};
 
 /** Real routes, session restoration and transport; only native modules/router are replaced. */
 export function businessNavigation(
@@ -60,7 +64,12 @@ export function businessNavigation(
       platform_grant_id: null,
       capabilities:
         providerAudience === "admin"
-          ? ["organizations.read", "kyc.review", "audit.read"]
+          ? [
+              "organizations.read",
+              "kyc.review",
+              "audit.read",
+              "invitations.create",
+            ]
           : ["organizations.read"],
       receipt_id: "00000000-0000-4000-8000-000000000006",
     };
@@ -80,6 +89,12 @@ export function businessNavigation(
           name: "Owned organization",
           parent_id: null,
         },
+        {
+          id: "00000000-0000-4000-8000-000000000020",
+          kind: "group",
+          name: "QA Group",
+          parent_id: business.organization_id!,
+        },
       ],
     };
     const requests: string[] = [];
@@ -88,6 +103,26 @@ export function businessNavigation(
     const assetId = "00000000-0000-4000-8000-000000000011";
     let kycStatus = "pending_verification";
     let kycRevision = 2;
+    const groupId = "00000000-0000-4000-8000-000000000020";
+    const createdInvitation = {
+      id: "00000000-0000-4000-8000-000000000030",
+      audience: "client",
+      target_role: "member",
+      recipient_email: "member@example.test",
+      organization_id: groupId,
+      revision: 1,
+      state: "pending",
+      expires_at: "2026-11-14T00:00:00Z",
+      delivery: {
+        id: "00000000-0000-4000-8000-000000000031",
+        state: "queued",
+        attempts: 0,
+        valid_until: "2026-11-14T00:00:00Z",
+        completed_at: null,
+        last_error_code: null,
+      },
+    };
+    let invitations: typeof createdInvitation[] = [];
     const services = createMobileServices(providerAudience, {
       baseUrl: "https://api.example",
       storage: createMemorySessionStorage(
@@ -200,6 +235,25 @@ export function businessNavigation(
           return new Response(new Uint8Array([137, 80, 78, 71]), {
             headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
           });
+        if (path === "/api/v1/admin/invitations" && init?.method === "GET") {
+          expect(new URL(String(input)).searchParams.get("organization_id")).toBe(
+            groupId,
+          );
+          return Response.json({ invitations });
+        }
+        if (path === "/api/v1/admin/invitations" && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toBe(
+            "10000000-0000-4000-8000-000000000001",
+          );
+          expect(JSON.parse(String(init.body))).toEqual({
+            recipient_email: "member@example.test",
+            target_role: "member",
+            organization_id: groupId,
+            expires_in_hours: 72,
+          });
+          invitations = [createdInvitation];
+          return Response.json(createdInvitation, { status: 201 });
+        }
         if (
           path === "/api/v1/client/home" ||
           path === "/api/v1/admin/workspace"
@@ -363,6 +417,32 @@ export function businessNavigation(
         expect(auditScreen.getByText("Audit trail is not available yet")).toBeTruthy(),
       );
       expect(auditRequests).not.toContain("/api/v1/audit");
+    });
+
+    it("creates a Client invitation only through the authorized FastAPI scope", async () => {
+      const { screen, navigate, requests } = await mount("settings");
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Invitation management" }),
+      );
+      expect(replace).toHaveBeenLastCalledWith("/invite-member");
+      await navigate("invite-member");
+      await waitFor(() =>
+        expect(screen.getByLabelText("Invitee email address")).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "QA Group" }));
+      await fireEvent.changeText(
+        screen.getByLabelText("Invitee email address"),
+        "member@example.test",
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Create invitation" }));
+      await waitFor(() =>
+        expect(screen.getByText("member@example.test")).toBeTruthy(),
+      );
+      expect(requests).toContain("/api/v1/admin/invitations");
+      expect(screen.queryByText(/invitation_proof|proof_token/i)).toBeNull();
     });
 
     it("loads a member case, previews its private document, and confirms a revisioned review", async () => {

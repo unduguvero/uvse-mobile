@@ -17,6 +17,9 @@ import type {
   WorkspaceView,
   OrganizationView,
   OrganizationCreateRequest,
+  CreateInvitationRequest,
+  AdminInvitationView,
+  InvitationListResponse,
   PinView,
   CompletionRecoveryView,
 } from "@undugu/contracts";
@@ -200,6 +203,36 @@ export function createOnboardingApi(
         body,
         { headers: { "Idempotency-Key": key } },
       ),
+    listAdminInvitations: (organization_id: string, limit = 100) => {
+      if (!/^[0-9a-f-]{36}$/i.test(organization_id))
+        throw new Error("Invalid invitation organization identifier.");
+      return protectedClient.get<InvitationListResponse>(
+        "/api/v1/admin/invitations",
+        { query: { organization_id, limit } },
+      );
+    },
+    createAdminInvitation: (body: CreateInvitationRequest, key: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(body.organization_id))
+        throw new Error("Invalid invitation organization identifier.");
+      return protectedClient.post<AdminInvitationView>(
+        "/api/v1/admin/invitations",
+        body,
+        { headers: { "Idempotency-Key": key } },
+      );
+    },
+    changeAdminInvitation: (
+      invitation_id: string,
+      action: "reissue" | "resend" | "revoke",
+      key: string,
+    ) => {
+      if (!/^[0-9a-f-]{36}$/i.test(invitation_id))
+        throw new Error("Invalid invitation identifier.");
+      return protectedClient.post<AdminInvitationView>(
+        `/api/v1/admin/invitations/${invitation_id}/${action}`,
+        undefined,
+        { headers: { "Idempotency-Key": key } },
+      );
+    },
     businessKyc: (audience: Audience) =>
       protectedClient.get<KycView>(`/api/v1/kyc/${audience}`),
     adminKyc: (subject_id: string) => {

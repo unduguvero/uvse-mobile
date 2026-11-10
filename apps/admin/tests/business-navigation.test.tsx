@@ -10,6 +10,7 @@ import walletPin from "../app/wallet-pin";
 import security from "../app/security";
 import kycReview from "../app/kyc-review";
 import audit from "../app/audit";
+import inviteMember from "../app/invite-member";
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: mockReplace }),
@@ -36,6 +37,7 @@ businessNavigation(
     security,
     "kyc-review": kycReview,
     audit,
+    "invite-member": inviteMember,
   },
   mockReplace,
 );

@@ -92,10 +92,12 @@ export function returningLogin(audience: "client" | "admin") {
       storage,
     });
     const onAuthenticated = jest.fn();
+    let loginKey = "initial";
     const screen = await render(
       <MobileAppearanceProvider>
         <MobileSessionProvider audience={audience} services={services}>
           <MobileReturningLogin
+            key={loginKey}
             onAuthenticated={onAuthenticated}
             onBack={jest.fn()}
             onResumeSetup={jest.fn()}
@@ -148,5 +150,23 @@ export function returningLogin(audience: "client" | "admin") {
       "/api/v1/auth/login/totp",
       "/api/v1/auth/login/complete",
     ]);
+
+    loginKey = "workspace-switch";
+    screen.rerender(
+      <MobileAppearanceProvider>
+        <MobileSessionProvider audience={audience} services={services}>
+          <MobileReturningLogin
+            key={loginKey}
+            onAuthenticated={onAuthenticated}
+            onBack={jest.fn()}
+            onResumeSetup={jest.fn()}
+          />
+        </MobileSessionProvider>
+      </MobileAppearanceProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Email address")).toBeTruthy(),
+    );
+    expect(onAuthenticated).toHaveBeenCalledTimes(1);
   });
 }

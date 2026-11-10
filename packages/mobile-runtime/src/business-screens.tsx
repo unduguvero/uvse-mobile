@@ -30,6 +30,7 @@ import {
   type MobileBusinessScreenName,
 } from "./business-home";
 import { MobileKycSetup } from "./kyc-setup";
+import { MobileInvitationManagement } from "./invitation-management";
 import { useMobileSession } from "./session";
 
 export function MobileBusinessScreen({
@@ -84,6 +85,10 @@ function SettingsContent({
     audience === "admin" &&
     state.kind === "business" &&
     state.session?.capabilities.includes("audit.read") === true;
+  const canCreateInvitations =
+    audience === "admin" &&
+    state.kind === "business" &&
+    state.session?.capabilities.includes("invitations.create") === true;
   return (
     <>
       {audience === "admin" ? (
@@ -105,6 +110,14 @@ function SettingsContent({
                 onPress={() => onNavigate("kyc-review")}
               />
             </>
+          ) : null}
+          {canCreateInvitations ? (
+            <MobileSettingsRow
+              label="Invitation management"
+              description="Invite members and staff into an organization scope"
+              icon="person-add-outline"
+              onPress={() => onNavigate("invite-member")}
+            />
           ) : null}
           {canReadAudit ? (
             <MobileSettingsRow
@@ -649,6 +662,7 @@ function BusinessPage({
     security: "Security and devices",
     "kyc-review": "KYC review",
     audit: "Audit trail",
+    "invite-member": "Invitation management",
   };
   const subtitles = {
     finance:
@@ -676,6 +690,7 @@ function BusinessPage({
     security: "Review your active sign-in sessions.",
     "kyc-review": "Inspect private documents and record an authorized review decision.",
     audit: "Review actions recorded across your assigned scope.",
+    "invite-member": "Invite people into an organization you manage.",
   };
   return (
     <MobileDashboardLayout
@@ -685,7 +700,8 @@ function BusinessPage({
         screen === "wallet-pin" ||
         screen === "security" ||
         screen === "kyc-review" ||
-        screen === "audit"
+        screen === "audit" ||
+        screen === "invite-member"
           ? "settings"
           : screen
       }
@@ -752,6 +768,7 @@ function BusinessPage({
           />
         )
       ) : null}
+      {screen === "invite-member" ? <MobileInvitationManagement /> : null}
       {screen === "wallet-pin" ? <MobileWalletPinSecurity /> : null}
       {screen === "security" ? <MobileSessionManagement /> : null}
       {screen === "kyc-review" ? <MobileKycReview /> : null}

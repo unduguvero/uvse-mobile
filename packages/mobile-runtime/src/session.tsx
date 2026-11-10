@@ -8,6 +8,7 @@ import type {
   BusinessSessionView,
   AuthenticatedSessionResponse,
   CompletionRecoveryView,
+  CreateInvitationRequest,
 } from "@undugu/contracts";
 import {
   businessPair,
@@ -598,6 +599,34 @@ function useSessionValue(
     ) => {
       const epoch = generation.current;
       return guarded(epoch, () => services.api.createOrganization(body, key));
+    },
+    readAdminInvitations: (organizationId: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin")
+          throw new Error("Invitation management is unavailable.");
+        return services.api.listAdminInvitations(organizationId);
+      });
+    },
+    createAdminInvitation: (body: CreateInvitationRequest, key: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin")
+          throw new Error("Invitation management is unavailable.");
+        return services.api.createAdminInvitation(body, key);
+      });
+    },
+    changeAdminInvitation: (
+      invitationId: string,
+      action: "reissue" | "resend" | "revoke",
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin")
+          throw new Error("Invitation management is unavailable.");
+        return services.api.changeAdminInvitation(invitationId, action, key);
+      });
     },
     proveBusinessTotp: (code: string) => {
       const epoch = generation.current;

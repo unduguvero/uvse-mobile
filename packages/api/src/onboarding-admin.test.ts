@@ -69,4 +69,67 @@ describe("scoped admin KYC transport", () => {
     );
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
+
+  it("creates and lists scoped invitations and rotates proofs only through idempotent FastAPI actions", async () => {
+    const invitation = {
+      id: "00000000-0000-4000-8000-000000000030",
+      audience: "client",
+      target_role: "member",
+      recipient_email: "member@example.test",
+      organization_id: subject,
+      revision: 1,
+      state: "pending",
+      expires_at: "2026-11-14T00:00:00Z",
+      delivery: null,
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${"a".repeat(43)}`);
+      if (url.pathname === "/api/v1/admin/invitations" && init?.method === "POST") {
+        expect(headers.get("Idempotency-Key")).toBe("invite-create-key");
+        expect(JSON.parse(String(init.body))).toEqual({
+          recipient_email: "member@example.test",
+          target_role: "member",
+          organization_id: subject,
+          expires_in_hours: 72,
+        });
+        return Response.json(invitation, { status: 201 });
+      }
+      if (url.pathname === "/api/v1/admin/invitations" && init?.method === "GET") {
+        expect(url.searchParams.get("organization_id")).toBe(subject);
+        expect(url.searchParams.get("limit")).toBe("100");
+        return Response.json({ invitations: [invitation] });
+      }
+      expect(url.pathname).toBe(`${"/api/v1/admin/invitations/"}${invitation.id}/resend`);
+      expect(init?.method).toBe("POST");
+      expect(headers.get("Idempotency-Key")).toBe("invite-resend-key");
+      return Response.json({ ...invitation, revision: 2 });
+    });
+    const publicClient = createApiClient({ baseUrl: "https://api.example", fetchImpl });
+    const protectedClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createOnboardingApi(publicClient, protectedClient);
+    const created = await api.createAdminInvitation(
+      {
+        recipient_email: "member@example.test",
+        target_role: "member",
+        organization_id: subject,
+        expires_in_hours: 72,
+      },
+      "invite-create-key",
+    );
+    expect(created).toMatchObject({ id: invitation.id, state: "pending" });
+    expect(created).not.toHaveProperty("proof");
+    await expect(api.listAdminInvitations(subject)).resolves.toEqual({
+      invitations: [invitation],
+    });
+    await expect(
+      api.changeAdminInvitation(invitation.id, "resend", "invite-resend-key"),
+    ).resolves.toMatchObject({ revision: 2 });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
 });

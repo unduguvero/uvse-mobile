@@ -30,7 +30,8 @@ export type MobileBusinessScreenName =
   | "wallet-pin"
   | "security"
   | "kyc-review"
-  | "audit";
+  | "audit"
+  | "invite-member";
 export type MobileBusinessDestination =
   MobileBusinessScreenName | "switch-workspace";
 

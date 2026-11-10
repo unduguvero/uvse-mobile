@@ -7,7 +7,7 @@
     "build": "env -u NO_COLOR -u FORCE_COLOR expo export --platform web",
     "dev": "env -u NO_COLOR -u FORCE_COLOR expo start",
     "lint": "eslint . --max-warnings=0",
-    "test": "jest --passWithNoTests",
+    "test": "jest --passWithNoTests --runInBand",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -90,11 +90,6 @@ export function MobileReturningLogin({
     };
   }, []);
 
-  useEffect(() => {
-    if (session.state.kind === "business" && session.state.session)
-      onAuthenticated();
-  }, [onAuthenticated, session.state]);
-
   function current(ticket: number) {
     return mounted.current && operation.current === ticket;
   }
@@ -393,6 +388,7 @@ export function MobileReturningLogin({
                     "The workspace response did not match this account.",
                   );
                 await session.completeReturningLogin(response, preview.user_id);
+                if (current(ticket)) onAuthenticated();
               });
             }}
           />
