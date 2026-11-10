@@ -80,6 +80,10 @@ function SettingsContent({
     audience === "admin" &&
     state.kind === "business" &&
     state.session?.capabilities.includes("kyc.review") === true;
+  const canReadAudit =
+    audience === "admin" &&
+    state.kind === "business" &&
+    state.session?.capabilities.includes("audit.read") === true;
   return (
     <>
       {audience === "admin" ? (
@@ -101,6 +105,14 @@ function SettingsContent({
                 onPress={() => onNavigate("kyc-review")}
               />
             </>
+          ) : null}
+          {canReadAudit ? (
+            <MobileSettingsRow
+              label="Audit trail"
+              description="Review access and security events"
+              icon="list-outline"
+              onPress={() => onNavigate("audit")}
+            />
           ) : null}
         </>
       ) : null}
@@ -636,6 +648,7 @@ function BusinessPage({
     "wallet-pin": "Wallet PIN",
     security: "Security and devices",
     "kyc-review": "KYC review",
+    audit: "Audit trail",
   };
   const subtitles = {
     finance:
@@ -662,6 +675,7 @@ function BusinessPage({
     "wallet-pin": "Protect your individual transactions.",
     security: "Review your active sign-in sessions.",
     "kyc-review": "Inspect private documents and record an authorized review decision.",
+    audit: "Review actions recorded across your assigned scope.",
   };
   return (
     <MobileDashboardLayout
@@ -670,7 +684,8 @@ function BusinessPage({
         screen === "account" ||
         screen === "wallet-pin" ||
         screen === "security" ||
-        screen === "kyc-review"
+        screen === "kyc-review" ||
+        screen === "audit"
           ? "settings"
           : screen
       }
@@ -691,7 +706,8 @@ function BusinessPage({
       screen === "account" ||
       screen === "wallet-pin" ||
       screen === "security" ||
-      screen === "kyc-review" ? (
+      screen === "kyc-review" ||
+      screen === "audit" ? (
         <View className="items-start">
           <MobileIconButton
             accessibilityLabel="Back to Settings"
@@ -716,8 +732,25 @@ function BusinessPage({
         <MobileFeatureState
           kind="unavailable"
           title="Notifications are not available yet"
-          description="Your notices and announcements will appear here when this feature is available."
+          description="The FastAPI service does not provide a notifications inbox yet. No legacy service is contacted."
         />
+      ) : null}
+      {screen === "audit" ? (
+        session.audience === "admin" &&
+        session.state.kind === "business" &&
+        session.state.session?.capabilities.includes("audit.read") ? (
+          <MobileFeatureState
+            kind="unavailable"
+            title="Audit trail is not available yet"
+            description="The FastAPI service does not provide an audit-read endpoint yet. No legacy service is contacted."
+          />
+        ) : (
+          <MobileFeatureState
+            kind="unavailable"
+            title="Audit trail is not available for this account"
+            description="Use an admin workspace with audit-read access."
+          />
+        )
       ) : null}
       {screen === "wallet-pin" ? <MobileWalletPinSecurity /> : null}
       {screen === "security" ? <MobileSessionManagement /> : null}

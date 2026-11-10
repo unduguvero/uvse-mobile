@@ -58,6 +58,7 @@ export default function AdminRootLayout() {
             <Stack.Screen name="settings" />
             <Stack.Screen name="security" />
             <Stack.Screen name="kyc-review" />
+            <Stack.Screen name="audit" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="account" />
             <Stack.Screen name="account-deletion/cancel" />

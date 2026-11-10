@@ -20,7 +20,7 @@ type Routes = Record<
   | "wallet-pin"
   | "security",
   ComponentType
-> & { "kyc-review"?: ComponentType };
+> & { "kyc-review"?: ComponentType; audit?: ComponentType };
 
 /** Real routes, session restoration and transport; only native modules/router are replaced. */
 export function businessNavigation(
@@ -60,7 +60,7 @@ export function businessNavigation(
       platform_grant_id: null,
       capabilities:
         providerAudience === "admin"
-          ? ["organizations.read", "kyc.review"]
+          ? ["organizations.read", "kyc.review", "audit.read"]
           : ["organizations.read"],
       receipt_id: "00000000-0000-4000-8000-000000000006",
     };
@@ -349,6 +349,20 @@ export function businessNavigation(
       );
       await fireEvent.press(screen.getByRole("button", { name: "KYC review" }));
       expect(replace).toHaveBeenLastCalledWith("/kyc-review");
+    });
+
+    it("shows the audit workspace as unavailable without calling a legacy service", async () => {
+      const { screen } = await mount("settings");
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Audit trail" }));
+      expect(replace).toHaveBeenLastCalledWith("/audit");
+      const { screen: auditScreen, requests: auditRequests } = await mount("audit");
+      await waitFor(() =>
+        expect(auditScreen.getByText("Audit trail is not available yet")).toBeTruthy(),
+      );
+      expect(auditRequests).not.toContain("/api/v1/audit");
     });
 
     it("loads a member case, previews its private document, and confirms a revisioned review", async () => {

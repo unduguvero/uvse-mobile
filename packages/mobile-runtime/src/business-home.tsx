@@ -24,7 +24,13 @@ import { MobileKycSetup } from "./kyc-setup";
 import { useMobileSession } from "./session";
 
 export type MobileBusinessScreenName =
-  MobileTab | "notifications" | "account" | "wallet-pin" | "security" | "kyc-review";
+  | MobileTab
+  | "notifications"
+  | "account"
+  | "wallet-pin"
+  | "security"
+  | "kyc-review"
+  | "audit";
 export type MobileBusinessDestination =
   MobileBusinessScreenName | "switch-workspace";
 
