@@ -1,0 +1,347 @@
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import type { ComponentType } from "react";
+import { businessPair, createMemorySessionStorage } from "@undugu/auth";
+import type { BusinessSessionResponse, WorkspaceView } from "@undugu/contracts";
+import {
+  MobileAppearanceProvider,
+  MobileSessionProvider,
+  createMobileServices,
+} from "../src";
+
+type Routes = Record<
+  | "home"
+  | "finance"
+  | "community"
+  | "grow"
+  | "settings"
+  | "notifications"
+  | "account"
+  | "wallet-pin"
+  | "security",
+  ComponentType
+>;
+
+/** Real routes, session restoration and transport; only native modules/router are replaced. */
+export function businessNavigation(
+  audience: "client" | "admin",
+  routes: Routes,
+  replace: jest.Mock,
+) {
+  beforeEach(() => replace.mockClear());
+  async function mount(
+    destination: keyof Routes = "home",
+    providerAudience: "client" | "admin" = audience,
+    signedOut = false,
+  ) {
+    const business: BusinessSessionResponse = {
+      access_token: "B".repeat(43),
+      token_type: "Bearer",
+      refresh_token: `uvr1_${"R".repeat(43)}`,
+      refresh_expires_at: "2099-01-02T00:00:00Z",
+      refresh_absolute_expires_at: "2099-02-01T00:00:00Z",
+      family_id: "00000000-0000-4000-8000-000000000007",
+      session_id: "00000000-0000-4000-8000-000000000001",
+      user_id: "00000000-0000-4000-8000-000000000002",
+      audience: providerAudience,
+      purpose: "business",
+      expires_at: "2099-01-01T00:00:00Z",
+      role: providerAudience === "client" ? "member" : "foundation_admin",
+      organization_id: "00000000-0000-4000-8000-000000000003",
+      organization_name: "Owned organization",
+      membership_id:
+        providerAudience === "client"
+          ? "00000000-0000-4000-8000-000000000004"
+          : null,
+      assignment_id:
+        providerAudience === "admin"
+          ? "00000000-0000-4000-8000-000000000004"
+          : null,
+      platform_grant_id: null,
+      capabilities: ["organizations.read"],
+      receipt_id: "00000000-0000-4000-8000-000000000006",
+    };
+    const workspace: WorkspaceView = {
+      session: business,
+      profile: null,
+      kyc: {
+        status: "skipped",
+        revision: 1,
+        organization_id: business.organization_id,
+        documents: [],
+      },
+      organizations: [
+        {
+          id: business.organization_id!,
+          kind: "foundation",
+          name: "Owned organization",
+          parent_id: null,
+        },
+      ],
+    };
+    const requests: string[] = [];
+    let remoteRevoked = false;
+    const services = createMobileServices(providerAudience, {
+      baseUrl: "https://api.example",
+      storage: createMemorySessionStorage(
+        signedOut
+          ? null
+          : businessPair(
+              business,
+              { audience: providerAudience, user_id: business.user_id },
+              Date.now(),
+            ),
+      ),
+      fetchImpl: async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        requests.push(path);
+        if (path === "/api/v1/auth/session") return Response.json(business);
+        if (path === "/api/v1/auth/sessions")
+          return Response.json({
+            items: [
+              {
+                session_id: business.session_id,
+                audience: providerAudience,
+                purpose: "business",
+                current: true,
+                created_at: "2026-11-01T00:00:00Z",
+                expires_at: business.expires_at,
+                family_id: business.family_id,
+                last_refreshed_at: null,
+                refresh_expires_at: business.refresh_expires_at,
+                refresh_absolute_expires_at:
+                  business.refresh_absolute_expires_at,
+                device_id: "current-device",
+                device_label: "This phone",
+                device_platform: "android",
+                revoked_at: null,
+                status: "active",
+              },
+              {
+                session_id: "00000000-0000-4000-8000-000000000008",
+                audience: providerAudience,
+                purpose: "business",
+                current: false,
+                created_at: "2026-10-31T00:00:00Z",
+                expires_at: business.expires_at,
+                family_id: "00000000-0000-4000-8000-000000000009",
+                last_refreshed_at: null,
+                refresh_expires_at: business.refresh_expires_at,
+                refresh_absolute_expires_at:
+                  business.refresh_absolute_expires_at,
+                device_id: "remote-device",
+                device_label: "Tablet",
+                device_platform: "android",
+                revoked_at: remoteRevoked ? "2026-11-02T00:00:00Z" : null,
+                status: remoteRevoked ? "revoked" : "active",
+              },
+            ],
+            next_cursor: null,
+          });
+        if (
+          path.endsWith(
+            "/auth/sessions/00000000-0000-4000-8000-000000000008/revoke",
+          )
+        ) {
+          expect(init?.method).toBe("POST");
+          expect(init?.body).toBe(
+            JSON.stringify({ audience: providerAudience }),
+          );
+          remoteRevoked = true;
+          return new Response(null, { status: 204 });
+        }
+        if (
+          path === "/api/v1/client/home" ||
+          path === "/api/v1/admin/workspace"
+        )
+          return Response.json(workspace);
+        throw new Error(`Unexpected dashboard request: ${path}`);
+      },
+    });
+    function content(name: keyof Routes) {
+      const Route = routes[name];
+      return (
+        <MobileAppearanceProvider>
+          <MobileSessionProvider
+            audience={providerAudience}
+            services={services}
+          >
+            <Route />
+          </MobileSessionProvider>
+        </MobileAppearanceProvider>
+      );
+    }
+    const screen = await render(content(destination));
+    return {
+      screen,
+      requests,
+      navigate: (name: keyof Routes) => screen.rerender(content(name)),
+    };
+  }
+
+  it("navigates all five tabs with the correct selected destination and opens notifications", async () => {
+    const { screen, navigate, requests } = await mount();
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Home screen" })).toBeTruthy(),
+    );
+    for (const [tab, label, path] of [
+      ["finance", "Finance", "/finance"],
+      ["community", "Community", "/community"],
+      ["grow", "Grow", "/grow"],
+      ["settings", "Settings", "/settings"],
+      ["home", "Home", audience === "client" ? "/member" : "/workspace"],
+    ] as const) {
+      await fireEvent.press(
+        screen.getByRole("tab", { name: `${label} screen` }),
+      );
+      expect(replace).toHaveBeenLastCalledWith(path);
+      await navigate(tab);
+      await waitFor(() =>
+        expect(
+          screen.getByRole("tab", { name: `${label} screen` }).props
+            .accessibilityState.selected,
+        ).toBe(true),
+      );
+    }
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Open notifications" }),
+    );
+    expect(replace).toHaveBeenLastCalledWith("/notifications");
+    await navigate("notifications");
+    await waitFor(() =>
+      expect(
+        screen.getByText("Notifications are not available yet"),
+      ).toBeTruthy(),
+    );
+    expect(
+      screen.getByRole("tab", { name: "Settings screen" }).props
+        .accessibilityState.selected,
+    ).toBe(true);
+    expect(
+      requests.every((path) =>
+        [
+          "/api/v1/auth/session",
+          audience === "client"
+            ? "/api/v1/client/home"
+            : "/api/v1/admin/workspace",
+        ].includes(path),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps unavailable finance actions disabled and shows no invented balance or activity", async () => {
+    const { screen, requests } = await mount("finance");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Finance screen" })).toBeTruthy(),
+    );
+    expect(
+      screen.getByText("Financial services are not available yet"),
+    ).toBeTruthy();
+    for (const label of audience === "client"
+      ? ["Send", "Request", "Deposit", "Withdraw"]
+      : ["Transfer", "Deposit", "Withdraw", "MGR"]) {
+      expect(
+        screen.getByRole("button", { name: `${label}. Not available yet` }),
+      ).toBeDisabled();
+    }
+    expect(screen.queryByText(/KES\s*[\d,]+/)).toBeNull();
+    expect(
+      requests.some((path) => /finance|wallet|transaction/.test(path)),
+    ).toBe(false);
+  });
+
+  it("connects grouped settings to real account and PIN destinations", async () => {
+    const { screen, navigate } = await mount("settings");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name:
+          audience === "client" ? "Account and privacy" : "Personal account",
+      }),
+    );
+    expect(replace).toHaveBeenLastCalledWith("/account");
+    await navigate("account");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Manage identity documents" }),
+      ).toBeTruthy(),
+    );
+    await navigate("settings");
+    await fireEvent.press(screen.getByRole("button", { name: "Wallet PIN" }));
+    expect(replace).toHaveBeenLastCalledWith("/wallet-pin");
+    await navigate("wallet-pin");
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText("Authenticator code for PIN security"),
+      ).toBeTruthy(),
+    );
+  });
+
+  if (audience === "admin") {
+    it("switches workspaces through fresh sign-in and context selection", async () => {
+      const { screen } = await mount("settings");
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Switch workspace" }),
+      );
+      expect(replace).toHaveBeenLastCalledWith("/login");
+    });
+  }
+
+  it("shows real own sessions and revokes a remote device without revoking this phone", async () => {
+    const { screen, navigate, requests } = await mount("settings");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Security and devices" }),
+    );
+    expect(replace).toHaveBeenLastCalledWith("/security");
+    await navigate("security");
+    await waitFor(() => expect(screen.getByText("This device")).toBeTruthy());
+    expect(screen.getByText("Tablet")).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Revoke session" }),
+    );
+    await waitFor(() => expect(screen.getByText(/revoked ·/)).toBeTruthy());
+    expect(requests).toContain(
+      "/api/v1/auth/sessions/00000000-0000-4000-8000-000000000008/revoke",
+    );
+    expect(screen.getByText("This device")).toBeTruthy();
+  });
+
+  it.each([
+    "home",
+    "finance",
+    "community",
+    "grow",
+    "settings",
+    "security",
+    "notifications",
+    "account",
+    "wallet-pin",
+  ] as const)(
+    "rejects a signed-out %s deep link before protected reads",
+    async (destination) => {
+      const { screen, requests } = await mount(destination, audience, true);
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/welcome"));
+      expect(screen.queryByRole("tab", { name: "Home screen" })).toBeNull();
+      expect(requests).toEqual([]);
+    },
+  );
+
+  it("rejects another audience's restored business session before reading its workspace", async () => {
+    const { screen, requests } = await mount(
+      "home",
+      audience === "client" ? "admin" : "client",
+    );
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/welcome"));
+    expect(screen.queryByRole("tab", { name: "Home screen" })).toBeNull();
+    expect(requests.filter((path) => path !== "/api/v1/auth/session")).toEqual(
+      [],
+    );
+  });
+}

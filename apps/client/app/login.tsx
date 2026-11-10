@@ -1,4 +1,14 @@
-import { OnboardingRoute } from "../src/onboarding-route";
+import { MobileReturningLogin } from "@undugu/mobile-runtime";
+import { router, type Href } from "expo-router";
+import { useCallback } from "react";
+
 export default function Screen() {
-  return <OnboardingRoute entry="resume" />;
+  const onAuthenticated = useCallback(() => router.replace("/member"), []);
+  return (
+    <MobileReturningLogin
+      onAuthenticated={onAuthenticated}
+      onBack={() => router.back()}
+      onResumeSetup={() => router.replace("/resume-setup" as Href)}
+    />
+  );
 }

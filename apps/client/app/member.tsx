@@ -1,4 +1,4 @@
-import { OnboardingRoute } from "../src/onboarding-route";
+import { BusinessRoute } from "../src/business-route";
 export default function Screen() {
-  return <OnboardingRoute entry="business" />;
+  return <BusinessRoute screen="home" />;
 }

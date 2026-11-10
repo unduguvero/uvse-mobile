@@ -22,6 +22,7 @@ import {
   MobileLoading,
   MobileNotice,
   MobileScreen,
+  MobileSetupHelp,
   useMobileTheme,
 } from "@undugu/ui-kit";
 import { createMobileIdempotencyKey } from "./idempotency";
@@ -217,7 +218,8 @@ function ProfileEditor() {
       <MobileNotice message="Use an international phone number beginning with + and the country code." />
       {error ? <MobileNotice message={error} tone="error" /> : null}
       <MobileButton
-        label="Save profile"
+        label="Save"
+        accessibilityLabel="Save profile"
         disabled={!valid || unchanged}
         loading={busy}
         onPress={() => {
@@ -460,21 +462,14 @@ export function MobileInvitationScreen() {
               <MobileNotice message="Profile, KYC and security enrollment will be available in a future release. Your setup remains pending; member home and admin workspaces are not open yet." />
             </>
           )}
-          <MobileButton
-            label="Sign out of setup"
-            loading={busy}
-            onPress={() => {
+          <MobileSetupHelp
+            busy={busy}
+            onExit={() => {
               void run(session.logout);
             }}
-            variant="secondary"
-          />
-          <MobileButton
-            label="Remove setup session from this device"
-            disabled={busy}
-            onPress={() => {
+            onCancel={() => {
               void run(session.clearLocal);
             }}
-            variant="secondary"
           />
         </>
       ) : (
@@ -702,7 +697,8 @@ export function MobileOnboardingStepScreen({
         <>
           <ProfileEditor />
           <MobileButton
-            label={
+            label="Next"
+            accessibilityLabel={
               status.capabilities?.kyc
                 ? "Continue to KYC"
                 : "Continue to Security"
@@ -723,7 +719,8 @@ export function MobileOnboardingStepScreen({
             <MobileNotice message="Security setup is not available yet. Your account remains pending." />
           )}
           <MobileButton
-            label="Continue to Summary"
+            label="Next"
+            accessibilityLabel="Continue to Summary"
             disabled={!securityReady}
             onPress={() => navigate("summary")}
           />
@@ -733,7 +730,8 @@ export function MobileOnboardingStepScreen({
       )}
       {current !== "profile" ? (
         <MobileButton
-          label={
+          label="Back"
+          accessibilityLabel={
             current === "kyc"
               ? "Back to Profile"
               : current === "security"
@@ -759,19 +757,12 @@ export function MobileOnboardingStepScreen({
       {(error ?? session.error) ? (
         <MobileNotice message={error ?? session.error ?? ""} tone="error" />
       ) : null}
-      <MobileButton
-        label="Sign out of setup"
-        loading={busy}
-        variant="secondary"
-        onPress={() => {
+      <MobileSetupHelp
+        busy={busy}
+        onExit={() => {
           void leave(session.logout);
         }}
-      />
-      <MobileButton
-        label="Remove setup session from this device"
-        disabled={busy}
-        variant="secondary"
-        onPress={() => {
+        onCancel={() => {
           void leave(session.clearLocal);
         }}
       />

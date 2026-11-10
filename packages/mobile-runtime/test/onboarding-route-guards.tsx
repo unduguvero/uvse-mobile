@@ -16,9 +16,11 @@ export function onboardingRouteGuards(
     entry?: "invitation" | "resume";
   }>,
   replace: jest.Mock,
+  setFocused: (focused: boolean) => void,
 ) {
   beforeEach(() => {
     replace.mockClear();
+    setFocused(true);
     jest.spyOn(Linking, "getInitialURL").mockResolvedValue(null);
   });
   async function mount(
@@ -86,6 +88,15 @@ export function onboardingRouteGuards(
     );
     return { screen, fetchImpl, storage, services };
   }
+  it("does not let an unfocused stacked entry route redirect a security state update", async () => {
+    setFocused(false);
+    const { screen } = await mount(undefined, {
+      profile_complete: true,
+      totp_verified: true,
+    });
+    await waitFor(() => expect(screen.getByText("Step 3 of 4")).toBeTruthy());
+    expect(replace).not.toHaveBeenCalled();
+  });
   it("redirects a Summary deep link to the real missing Profile prerequisite without reading a summary", async () => {
     const { screen, fetchImpl } = await mount("summary", {
       profile_complete: false,

@@ -186,10 +186,9 @@ export function kycJourney(audience: "client" | "admin") {
       await fireEvent.press(
         screen.getByRole("button", { name: "Upload passport" }),
       );
+      await fireEvent.press(screen.getByRole("button", { name: "Need help?" }));
       await fireEvent.press(
-        screen.getByRole("button", {
-          name: "Remove setup session from this device",
-        }),
+        screen.getByRole("button", { name: "Cancel setup on this device" }),
       );
       await waitFor(() =>
         expect(screen.getByText("Join with an invitation")).toBeTruthy(),

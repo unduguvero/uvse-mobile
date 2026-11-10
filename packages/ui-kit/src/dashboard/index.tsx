@@ -339,7 +339,10 @@ export function MobileDashboardValue({
     <View className="gap-1">
       <Text
         className="text-xs uppercase tracking-wider"
-        style={{ color: theme.colors.heroMuted, fontFamily: typography.fonts.body }}
+        style={{
+          color: theme.colors.heroMuted,
+          fontFamily: typography.fonts.body,
+        }}
       >
         {label}
       </Text>
@@ -372,6 +375,7 @@ export function MobileSettingsRow({
   const theme = useMobileTheme();
   return (
     <Pressable
+      accessibilityLabel={label}
       accessibilityRole={disabled ? "text" : "button"}
       accessibilityState={{ disabled }}
       disabled={disabled}

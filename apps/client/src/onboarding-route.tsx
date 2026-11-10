@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from "react";
-import { useRouter, type Href } from "expo-router";
+import { useCallback } from "react";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
 import {
   MobileInvitationScreen,
   MobileResumeScreen,
@@ -33,33 +33,35 @@ export function OnboardingRoute({
     },
     [router, audience],
   );
-  useEffect(() => {
-    if (state.kind === "business" && state.audience === audience) {
-      if (entry !== "business")
-        router.replace(
-          (audience === "client" ? "/member" : "/workspace") as Href,
-        );
-    } else if (
-      (step ||
-        entry === "business" ||
-        state.kind === "completion_recovery" ||
-        (entry === "resume" && status)) &&
-      state.kind !== "restoring" &&
-      !allowed
-    ) {
-      router.replace("/join");
-    } else if (allowed && (!step || allowed !== step)) navigate(allowed);
-  }, [
-    state.kind,
-    audience,
-    allowed,
-    step,
-    navigate,
-    router,
-    state,
-    status,
-    entry,
-  ]);
+  useFocusEffect(
+    useCallback(() => {
+      if (state.kind === "business" && state.audience === audience) {
+        if (entry !== "business")
+          router.replace(
+            (audience === "client" ? "/member" : "/workspace") as Href,
+          );
+      } else if (
+        (step ||
+          entry === "business" ||
+          state.kind === "completion_recovery" ||
+          (entry === "resume" && status)) &&
+        state.kind !== "restoring" &&
+        !allowed
+      ) {
+        router.replace("/join");
+      } else if (allowed && (!step || allowed !== step)) navigate(allowed);
+    }, [
+      state.kind,
+      audience,
+      allowed,
+      step,
+      navigate,
+      router,
+      state,
+      status,
+      entry,
+    ]),
+  );
   return step ? (
     <MobileOnboardingStepScreen step={step} onNavigateStep={navigate} />
   ) : entry === "resume" ? (

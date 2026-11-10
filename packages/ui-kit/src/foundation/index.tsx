@@ -269,10 +269,12 @@ export function MobileWelcome({
   audience,
   onJoin,
   onSignIn,
+  onResumeSetup,
 }: {
   audience: "admin" | "client";
   onJoin: () => void;
   onSignIn: () => void;
+  onResumeSetup: () => void;
 }) {
   const theme = useMobileTheme();
   const appName =
@@ -403,10 +405,23 @@ export function MobileWelcome({
               className="text-sm text-basaltBlack"
               style={{ fontFamily: typography.fonts.body, fontWeight: "700" }}
             >
-              Resume setup
+              Sign in
             </Text>
           </Pressable>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-10 items-center justify-center px-4 py-2"
+          onPress={onResumeSetup}
+          testID={`${audience}-welcome-resume-setup`}
+        >
+          <Text
+            className="text-sm text-seaGrey underline dark:text-radiantDawn"
+            style={{ fontFamily: typography.fonts.body, fontWeight: "600" }}
+          >
+            Resume setup
+          </Text>
+        </Pressable>
         <Text
           className="text-center text-xs leading-4 text-seaGrey dark:text-radiantDawn"
           style={{ fontFamily: typography.fonts.body }}
@@ -688,6 +703,45 @@ export function MobileNotice({
   );
 }
 
+/** Session exits are deliberately opened by someone who needs setup help. */
+export function MobileSetupHelp({
+  busy = false,
+  onCancel,
+  onExit,
+}: {
+  busy?: boolean;
+  onCancel: () => void;
+  onExit: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View style={{ gap: 12 }}>
+      <MobileButton
+        label={expanded ? "Hide help" : "Need help?"}
+        variant="secondary"
+        onPress={() => setExpanded(!expanded)}
+      />
+      {expanded ? (
+        <>
+          <MobileNotice message="Your saved account details remain available when you resume. Cancel removes this device’s saved session." />
+          <MobileButton
+            label="Exit setup"
+            loading={busy}
+            variant="secondary"
+            onPress={onExit}
+          />
+          <MobileButton
+            label="Cancel setup on this device"
+            disabled={busy}
+            variant="secondary"
+            onPress={onCancel}
+          />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 export function MobileLegalConsent({
   documents,
   value,
@@ -698,9 +752,12 @@ export function MobileLegalConsent({
   onChange: (nextValue: LegalConsentAcceptance[]) => void;
 }) {
   const theme = useMobileTheme();
+  const [expandedDocument, setExpandedDocument] = useState<string | null>(null);
   return (
     <View style={{ gap: 16 }}>
       {documents.map((document) => {
+        const documentKey = `${document.id}:${document.document_type}:${document.version}:${document.content_hash}`;
+        const expanded = expandedDocument === documentKey;
         const accepted = value.some(
           (consent) =>
             consent.document_id === document.id &&
@@ -715,7 +772,7 @@ export function MobileLegalConsent({
           : effectiveDate.toLocaleDateString();
         return (
           <View
-            key={`${document.document_type}:${document.version}:${document.content_hash}`}
+            key={documentKey}
             style={{
               backgroundColor: theme.colors.surfaceRaised,
               borderColor: theme.colors.border,
@@ -736,18 +793,26 @@ export function MobileLegalConsent({
               {document.title}
             </Text>
             <Text style={{ color: theme.colors.muted, fontSize: 14 }}>
-              Version {document.version} · Published {effectiveDateLabel}
+              Version {document.version}
+              {expanded ? ` · Published ${effectiveDateLabel}` : ""}
             </Text>
-            <Text
-              accessibilityRole="text"
-              style={{
-                color: theme.colors.text,
-                fontSize: 14,
-                lineHeight: 21,
-              }}
-            >
-              {document.content}
-            </Text>
+            <MobileButton
+              label={`${expanded ? "Close" : "Read"} ${document.title}`}
+              variant="secondary"
+              onPress={() => setExpandedDocument(expanded ? null : documentKey)}
+            />
+            {expanded ? (
+              <Text
+                accessibilityRole="text"
+                style={{
+                  color: theme.colors.text,
+                  fontSize: 14,
+                  lineHeight: 21,
+                }}
+              >
+                {document.content}
+              </Text>
+            ) : null}
             <Pressable
               accessibilityLabel={`Accept ${document.title}, version ${document.version}`}
               accessibilityRole="checkbox"
@@ -832,8 +897,8 @@ export function MobileLegalConsentSection({
   return (
     <>
       <MobileHeading
-        subtitle="Review the current legal documents and accept each one to continue."
-        title="Consent documents"
+        subtitle="Read and accept each document to continue."
+        title="Your consent"
       />
       <MobileLegalConsent
         documents={documents}

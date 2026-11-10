@@ -266,9 +266,10 @@ it.each(["enrollment", "recovery"] as const)(
         screen.getByRole("button", { name: "Verify authenticator" }),
       );
     }
+    await fireEvent.press(screen.getByRole("button", { name: "Need help?" }));
     await fireEvent.press(
       screen.getByRole("button", {
-        name: "Remove setup session from this device",
+        name: "Cancel setup on this device",
       }),
     );
     await waitFor(() =>
@@ -360,9 +361,10 @@ it("cannot restore pending PIN setup after local session removal", async () => {
   await fireEvent.press(
     screen.getByRole("button", { name: "Save Wallet PIN" }),
   );
+  await fireEvent.press(screen.getByRole("button", { name: "Need help?" }));
   await fireEvent.press(
     screen.getByRole("button", {
-      name: "Remove setup session from this device",
+      name: "Cancel setup on this device",
     }),
   );
   await waitFor(() =>
@@ -375,8 +377,7 @@ it("cannot restore pending PIN setup after local session removal", async () => {
 
 it("clears one-time material when the app backgrounds and ignores its delayed replacement", async () => {
   let onChange:
-    | ((state: import("react-native").AppStateStatus) => void)
-    | undefined;
+    ((state: import("react-native").AppStateStatus) => void) | undefined;
   const listener = jest
     .spyOn(AppState, "addEventListener")
     .mockImplementation((type, callback) => {
@@ -393,4 +394,212 @@ it("clears one-time material when the app backgrounds and ignores its delayed re
   expect(screen.queryByText(secret)).toBeNull();
   expect(screen.queryByText(recovery[0]!)).toBeNull();
   listener.mockRestore();
+});
+
+const mockCopySecurityText = jest.fn();
+const mockChooseRecoveryFolder = jest.fn();
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: (...args: unknown[]) => mockCopySecurityText(...args),
+}));
+jest.mock("expo-file-system", () => ({
+  Directory: { pickDirectoryAsync: () => mockChooseRecoveryFolder() },
+}));
+
+it("copies the authenticator key only on request with sensitive clipboard options", async () => {
+  mockCopySecurityText.mockReset().mockResolvedValue(true);
+  const { screen } = await mount();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Set up authenticator" }),
+  );
+  await waitFor(() => expect(screen.getByText(secret)).toBeTruthy());
+  expect(mockCopySecurityText).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Copy setup key" }).props
+        .accessibilityState.disabled,
+    ).toBe(false),
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Copy setup key" }));
+  await waitFor(() =>
+    expect(mockCopySecurityText).toHaveBeenCalledWith(secret, {
+      android: { isSensitive: true },
+      ios: { localOnly: true, expiresAt: expect.any(Date) },
+    }),
+  );
+  expect(screen.queryByText(recovery[0]!)).toBeNull();
+});
+
+it("copies recovery codes without checking the saved box or acknowledging the bundle", async () => {
+  mockCopySecurityText.mockReset().mockResolvedValue(true);
+  const { screen, fetchImpl } = await mount();
+  await enroll(screen);
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Copy recovery codes" }).props
+        .accessibilityState.disabled,
+    ).toBe(false),
+  );
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Copy recovery codes" }),
+  );
+  await waitFor(() =>
+    expect(mockCopySecurityText).toHaveBeenCalledWith(
+      recovery.join("\n") + "\n",
+      expect.any(Object),
+    ),
+  );
+  expect(
+    screen.getByRole("checkbox", {
+      name: "I saved these recovery codes somewhere safe",
+    }).props.accessibilityState.checked,
+  ).toBe(false);
+  expect(
+    fetchImpl.mock.calls.some(([url]) =>
+      String(url).endsWith("/recovery/acknowledge"),
+    ),
+  ).toBe(false);
+});
+
+it("exports codes.txt across the native folder picker, hides plaintext, then acknowledges the same bundle only after fresh proof", async () => {
+  const listeners = new Set<
+    (value: import("react-native").AppStateStatus) => void
+  >();
+  const subscription = jest
+    .spyOn(AppState, "addEventListener")
+    .mockImplementation((event, callback) => {
+      if (event === "change") listeners.add(callback);
+      return {
+        remove: () => {
+          listeners.delete(callback);
+        },
+      };
+    });
+  const chosen = deferred<{
+    list(): [];
+    createFile(
+      name: string,
+      mime: string,
+    ): { write(value: string): Promise<void>; delete(): void };
+  }>();
+  const write = jest.fn(async (_value: string) => undefined);
+  const createFile = jest.fn((name: string, mime: string) => {
+    expect(name).toBe("codes.txt");
+    expect(mime).toBe("text/plain");
+    return { write, delete: jest.fn() };
+  });
+  mockChooseRecoveryFolder.mockReset().mockReturnValue(chosen.promise);
+  try {
+    const { screen, fetchImpl, storage } = await mount();
+    await enroll(screen);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Download codes.txt" }),
+    );
+    await waitFor(() => expect(mockChooseRecoveryFolder).toHaveBeenCalled());
+    await act(async () => {
+      for (const listener of listeners) listener("background");
+    });
+    expect(screen.queryByText(recovery[0]!)).toBeNull();
+    await act(async () => {
+      chosen.resolve({ list: () => [], createFile });
+    });
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledWith(recovery.join("\n") + "\n"),
+    );
+    await act(async () => {
+      for (const listener of listeners) listener("active");
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("Recovery codes saved to codes.txt."),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByText(recovery[0]!)).toBeNull();
+    expect(
+      fetchImpl.mock.calls.some(([url]) =>
+        String(url).endsWith("/recovery/acknowledge"),
+      ),
+    ).toBe(false);
+    await fireEvent.changeText(
+      screen.getByLabelText("Authenticator code"),
+      "654321",
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Verify authenticator" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Authenticator code")).toBeNull(),
+    );
+    await fireEvent.press(
+      screen.getByRole("checkbox", {
+        name: "I saved these recovery codes somewhere safe",
+      }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Continue to Wallet PIN" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Set your Wallet PIN")).toBeTruthy(),
+    );
+    expect(JSON.stringify(await storage.get())).not.toContain("recovery-code-");
+  } finally {
+    subscription.mockRestore();
+  }
+});
+
+it.each(["cancel", "failure"] as const)(
+  "does not claim recovery codes were saved after picker %s",
+  async (outcome) => {
+    mockChooseRecoveryFolder
+      .mockReset()
+      .mockRejectedValue(
+        outcome === "cancel"
+          ? { code: "ERR_PICKER_CANCELLED" }
+          : new Error("private provider detail"),
+      );
+    const { screen, fetchImpl } = await mount();
+    await enroll(screen);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Download codes.txt" }),
+    );
+    await waitFor(() => expect(mockChooseRecoveryFolder).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          outcome === "cancel"
+            ? "Download cancelled. No file was saved."
+            : "Unable to save codes.txt. Choose a writable folder and retry.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(
+      screen.getByRole("checkbox", {
+        name: "I saved these recovery codes somewhere safe",
+      }).props.accessibilityState.checked,
+    ).toBe(false);
+    expect(screen.queryByText("Recovery codes saved to codes.txt.")).toBeNull();
+    expect(
+      fetchImpl.mock.calls.some(([url]) =>
+        String(url).endsWith("/recovery/acknowledge"),
+      ),
+    ).toBe(false);
+  },
+);
+
+it("does not write recovery codes when the setup view unmounts while choosing a folder", async () => {
+  const chosen = deferred<{ list(): []; createFile(): never }>();
+  const createFile = jest.fn((): never => {
+    throw new Error("Must not create after unmount");
+  });
+  mockChooseRecoveryFolder.mockReset().mockReturnValue(chosen.promise);
+  const { screen } = await mount();
+  await enroll(screen);
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Download codes.txt" }),
+  );
+  await waitFor(() => expect(mockChooseRecoveryFolder).toHaveBeenCalled());
+  await screen.unmount();
+  await act(async () => {
+    chosen.resolve({ list: () => [], createFile });
+  });
+  expect(createFile).not.toHaveBeenCalled();
 });

@@ -5,8 +5,8 @@ import type {
   OpenApiOperations,
   ProfileWriteRequest,
   KycDocumentType,
-  BusinessSessionResponse,
   BusinessSessionView,
+  AuthenticatedSessionResponse,
   CompletionRecoveryView,
 } from "@undugu/contracts";
 import {
@@ -188,10 +188,7 @@ function useSessionValue(
       await readState(epoch);
     });
   }
-  function validateBusiness(
-    response: BusinessSessionView,
-    expectedUser: string,
-  ) {
+  function validateBusiness(response: unknown, expectedUser: string) {
     const saved = credentials.current;
     return safeBusinessSessionView(
       response,
@@ -228,7 +225,7 @@ function useSessionValue(
   }
   async function adoptBusiness(
     epoch: number,
-    response: BusinessSessionResponse,
+    response: unknown,
     expectedUser: string,
   ) {
     if (!isCurrent(epoch)) return;
@@ -607,6 +604,39 @@ function useSessionValue(
       return guarded(epoch, () =>
         services.api.proveBusinessTotp(audience, code),
       );
+    },
+    authentication: services.authentication,
+    completeReturningLogin: (
+      response: AuthenticatedSessionResponse,
+      expectedUser: string,
+    ) => {
+      if (!mounted.current) return Promise.resolve();
+      const epoch = invalidate();
+      credentials.current = null;
+      completionIntent.current = null;
+      setCompletionPending(false);
+      setError(null);
+      setState({ kind: "signed_out" });
+      return guarded(epoch, async () => {
+        await services.sessionManager.clear();
+        if (isCurrent(epoch))
+          await adoptBusiness(epoch, response, expectedUser);
+      });
+    },
+    readOwnSessions: () => {
+      const epoch = generation.current;
+      return guarded(epoch, () => services.authentication.ownSessions(audience));
+    },
+    revokeSession: (session_id: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.authentication.revokeSession(session_id, audience),
+      );
+    },
+    logoutAllSessions: async () => {
+      const epoch = generation.current;
+      await guarded(epoch, () => services.authentication.logoutAll(audience));
+      if (isCurrent(epoch)) await clear();
     },
     changeWalletPin: (body: Parameters<typeof services.api.changePin>[1]) => {
       const epoch = generation.current;

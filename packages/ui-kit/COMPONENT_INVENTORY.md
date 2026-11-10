@@ -19,7 +19,8 @@ business logic and navigation remain with their owning application.
 | `MobileCodeField`              | `src/foundation/index.tsx`                   | Six-digit verification code input with accessibility and E2E identifiers                |
 | `MobileButton`                 | `src/foundation/index.tsx`                   | Accessible primary/secondary action with loading and E2E identifiers                    |
 | `MobileNotice`                 | `src/foundation/index.tsx`                   | Informational, success, and error feedback                                              |
-| `MobileLegalConsent`           | `src/foundation/index.tsx`                   | Versioned legal-document acceptance                                                     |
+| `MobileSetupHelp`              | `src/foundation/index.tsx`                   | Explicit troubleshooting disclosure for setup exit and local cancellation               |
+| `MobileLegalConsent`           | `src/foundation/index.tsx`                   | Compact versioned acceptance with an expandable full-text reader                        |
 | `MobileLegalConsentSection`    | `src/foundation/index.tsx`                   | Active legal consent collection and validation                                          |
 | `MobileLoading`                | `src/foundation/index.tsx`                   | Labeled loading presentation                                                            |
 | `MobileTab`                    | `src/dashboard/index.tsx`                    | Five-tab navigation key type                                                            |

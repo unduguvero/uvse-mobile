@@ -41,6 +41,7 @@ export default function AdminRootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="welcome" />
             <Stack.Screen name="login" />
+            <Stack.Screen name="resume-setup" />
             <Stack.Screen name="password-reset" />
             <Stack.Screen name="join" />
             <Stack.Screen name="invitation-code" />
@@ -55,6 +56,7 @@ export default function AdminRootLayout() {
             <Stack.Screen name="community" />
             <Stack.Screen name="grow" />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="security" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="account" />
             <Stack.Screen name="account-deletion/cancel" />

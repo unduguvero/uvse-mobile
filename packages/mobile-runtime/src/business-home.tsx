@@ -1,21 +1,34 @@
 import { ApiError } from "@undugu/api";
 import type { OrganizationKind, WorkspaceView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Text, View } from "react-native";
+import { typography } from "@undugu/design-tokens";
 import {
-  MobileBrand,
+  MobileActionTile,
   MobileButton,
+  MobileDashboardLayout,
   MobileField,
+  MobileFeatureState,
+  MobileGradientCard,
   MobileHeading,
+  MobileIconButton,
   MobileLoading,
   MobileNotice,
-  MobileScreen,
+  MobileSectionTitle,
+  MobileSurface,
+  useMobileTheme,
+  type MobileTab,
 } from "@undugu/ui-kit";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { MobileKycSetup } from "./kyc-setup";
 import { useMobileSession } from "./session";
 
-function WalletPinSecurity() {
+export type MobileBusinessScreenName =
+  MobileTab | "notifications" | "account" | "wallet-pin" | "security";
+export type MobileBusinessDestination =
+  MobileBusinessScreenName | "switch-workspace";
+
+export function MobileWalletPinSecurity() {
   const session = useMobileSession();
   const [code, setCode] = useState("");
   const [oldPin, setOldPin] = useState("");
@@ -216,8 +229,33 @@ function WalletPinSecurity() {
   );
 }
 
-export function MobileBusinessHome() {
+export function MobileBusinessHome({
+  onNavigate,
+}: {
+  onNavigate?: (screen: MobileBusinessScreenName) => void;
+} = {}) {
+  const { state, audience } = useMobileSession();
+  if (
+    state.kind !== "business" ||
+    state.audience !== audience ||
+    state.session?.audience !== audience
+  )
+    return <MobileLoading label="Checking authorized session" />;
+  return (
+    <BusinessHomeContent
+      key={`${audience}:${state.session.session_id}:${state.session.user_id}`}
+      onNavigate={onNavigate}
+    />
+  );
+}
+
+function BusinessHomeContent({
+  onNavigate,
+}: {
+  onNavigate?: (screen: MobileBusinessScreenName) => void;
+}) {
   const session = useMobileSession();
+  const theme = useMobileTheme();
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -351,34 +389,164 @@ export function MobileBusinessHome() {
   if (session.state.kind !== "business")
     return <MobileLoading label="Checking authorized session" />;
   return (
-    <MobileScreen>
-      <MobileBrand audience={session.audience} />
-      <MobileHeading
-        title={
-          session.audience === "client" ? "Member home" : "Admin workspace"
-        }
-        subtitle="Your current account and authorized organization scope."
-      />
+    <MobileDashboardLayout
+      activeTab="home"
+      audience={session.audience}
+      headerAccessory={
+        <MobileIconButton
+          accessibilityLabel="Open notifications"
+          icon="notifications-outline"
+          onPress={onNavigate ? () => onNavigate("notifications") : undefined}
+          variant="subtle"
+        />
+      }
+      onNavigate={(tab) => onNavigate?.(tab)}
+      title={
+        session.audience === "client" ? "Welcome back" : "Workspace overview"
+      }
+      subtitle={
+        session.audience === "client"
+          ? "Your personal account and community in one place."
+          : "Manage your organization within your assigned role and workspace."
+      }
+    >
       {workspace ? (
         <>
-          <MobileNotice
-            message={[
-              workspace.profile?.first_name,
-              workspace.profile?.middle_name,
-              workspace.profile?.last_name,
-            ]
-              .filter(Boolean)
-              .join(" ")}
+          <MobileGradientCard>
+            <Text
+              style={{
+                color: theme.colors.heroText,
+                fontFamily: typography.fonts.body,
+                fontSize: 12,
+                fontWeight: "700",
+                textTransform: "uppercase",
+                letterSpacing: 1,
+              }}
+            >
+              {session.audience === "client"
+                ? "Member home"
+                : "Admin workspace"}
+            </Text>
+            {workspace.profile ? (
+              <Text
+                style={{
+                  color: theme.colors.heroText,
+                  fontFamily: typography.fonts.heading,
+                  fontSize: 24,
+                }}
+              >
+                {[
+                  workspace.profile?.first_name,
+                  workspace.profile?.middle_name,
+                  workspace.profile?.last_name,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </Text>
+            ) : null}
+            <Text
+              style={{
+                color: theme.colors.heroMuted,
+                fontFamily: typography.fonts.body,
+                fontSize: 14,
+                lineHeight: 21,
+              }}
+            >
+              {`${workspace.session.role.replaceAll("_", " ")} · ${workspace.session.organization_name ?? "Platform administration"}`}
+            </Text>
+            {session.audience === "client" ? (
+              <View style={{ gap: 6 }}>
+                <Text
+                  style={{
+                    color: theme.colors.heroMuted,
+                    fontFamily: typography.fonts.body,
+                    fontSize: 12,
+                  }}
+                >
+                  PERSONAL WALLET
+                </Text>
+                <Text
+                  style={{
+                    color: theme.colors.heroText,
+                    fontFamily: typography.fonts.heading,
+                    fontSize: 20,
+                  }}
+                >
+                  Balance unavailable
+                </Text>
+              </View>
+            ) : null}
+          </MobileGradientCard>
+          <MobileSectionTitle
+            title={
+              session.audience === "client"
+                ? "Quick actions"
+                : "Management actions"
+            }
           />
-          <MobileNotice
-            message={`${workspace.session.role.replaceAll("_", " ")} · ${workspace.session.organization_name ?? "Platform administration"}`}
+          {session.audience === "client" ? (
+            <View className="flex-row gap-2">
+              <MobileActionTile
+                description="Not available yet"
+                disabled
+                icon="arrow-up-outline"
+                label="Send"
+              />
+              <MobileActionTile
+                description="Not available yet"
+                disabled
+                icon="arrow-down-outline"
+                label="Request"
+              />
+              <MobileActionTile
+                description="Not available yet"
+                disabled
+                icon="add-outline"
+                label="Top up"
+              />
+            </View>
+          ) : !canCreate ? (
+            <MobileFeatureState
+              kind="empty"
+              title="No quick actions for this scope"
+              description="Available management actions depend on your assigned role and workspace."
+            />
+          ) : null}
+          <MobileSectionTitle
+            title={
+              session.audience === "client"
+                ? "Your community"
+                : "Organizations in your scope"
+            }
           />
+          <MobileSurface>
+            {workspace.organizations.length ? (
+              workspace.organizations.map((org) => (
+                <Text
+                  key={org.id}
+                  style={{
+                    color: theme.colors.text,
+                    fontFamily: typography.fonts.body,
+                    fontSize: 14,
+                    lineHeight: 21,
+                  }}
+                >{`${org.name} · ${org.kind}`}</Text>
+              ))
+            ) : (
+              <Text
+                style={{
+                  color: theme.colors.muted,
+                  fontFamily: typography.fonts.body,
+                }}
+              >
+                No organizations are available in this workspace.
+              </Text>
+            )}
+          </MobileSurface>
+          <MobileSectionTitle title="Account security" />
           <MobileNotice
             message={`Identity documents: ${workspace.kyc.status.replaceAll("_", " ")} (optional)`}
           />
-          {workspace.organizations.map((org) => (
-            <MobileNotice key={org.id} message={`${org.name} · ${org.kind}`} />
-          ))}
           <MobileButton
             label={
               showKyc ? "Hide identity documents" : "Manage identity documents"
@@ -392,7 +560,7 @@ export function MobileBusinessHome() {
             variant="secondary"
             onPress={() => setShowSecurity(!showSecurity)}
           />
-          {showSecurity ? <WalletPinSecurity key={user} /> : null}
+          {showSecurity ? <MobileWalletPinSecurity key={user} /> : null}
           {canCreate ? (
             availableKinds.length ? (
               <View style={{ gap: 12 }}>
@@ -458,22 +626,6 @@ export function MobileBusinessHome() {
           void load();
         }}
       />
-      <MobileButton
-        label="Sign out"
-        disabled={busy}
-        variant="secondary"
-        onPress={() => {
-          void session.logout().catch(() => undefined);
-        }}
-      />
-      <MobileButton
-        label="Remove session from this device"
-        disabled={busy}
-        variant="secondary"
-        onPress={() => {
-          void session.clearLocal();
-        }}
-      />
-    </MobileScreen>
+    </MobileDashboardLayout>
   );
 }

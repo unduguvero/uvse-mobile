@@ -11,6 +11,12 @@ import {
   useMobileTheme,
 } from "@undugu/ui-kit";
 import { useMobileSession } from "./session";
+import {
+  copySecurityMaterial,
+  downloadRecoveryCodes,
+  recoveryCodesText,
+  SecurityMaterialError,
+} from "./security-material";
 
 /** One-time security material stays in this mounted setup view, never persisted. */
 export function MobileSecuritySetup() {
@@ -28,6 +34,13 @@ export function MobileSecuritySetup() {
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [materialNotice, setMaterialNotice] = useState<string | null>(null);
+  const materialTask = useRef(0);
+  const materialHandoff = useRef(false);
+  // Only a nonsecret acknowledgement identifier survives an explicit handoff.
+  const retainedBundle = useRef<string | null>(null);
+  const currentSubject = useRef<string | null>(null);
+  currentSubject.current = status?.user_id ?? null;
   const mounted = useRef(false);
   const viewGeneration = useRef(0);
   useEffect(() => {
@@ -37,31 +50,40 @@ export function MobileSecuritySetup() {
       if (state === "active") return;
       viewGeneration.current += 1;
       setEnrollment(null);
-      setRecovery(null);
+      setRecovery((value) =>
+        value && retainedBundle.current === value.bundle_id
+          ? { bundle_id: value.bundle_id, codes: [] }
+          : null,
+      );
       setSavedCodes(false);
       setCode("");
       setPin("");
       setConfirmation("");
       setProvedUntil(0);
-      setBusy(false);
+      setBusy(materialHandoff.current);
       setError(null);
+      setMaterialNotice(null);
     });
     return () => {
       mounted.current = false;
       viewGeneration.current += 1;
+      materialTask.current += 1;
+      retainedBundle.current = null;
       clearInterval(interval);
-      subscription.remove();
+      subscription?.remove();
     };
   }, []);
   useEffect(() => {
     if (status?.gates.totp_verified) setEnrollment(null);
     if (status?.gates.recovery_codes_acknowledged) {
+      retainedBundle.current = null;
       setRecovery(null);
       setSavedCodes(false);
     }
   }, [status?.gates.totp_verified, status?.gates.recovery_codes_acknowledged]);
   if (!status || !status.gates.profile_complete || !status.capabilities?.totp)
     return null;
+  const securitySubject = status.user_id;
   const fresh = provedUntil > now;
   const configured = status.gates.totp_verified;
   async function run(command: (isCurrent: () => boolean) => Promise<void>) {
@@ -82,6 +104,59 @@ export function MobileSecuritySetup() {
         );
     } finally {
       if (isCurrent()) setBusy(false);
+    }
+  }
+  async function handoffRecovery(download: boolean) {
+    if (!recovery?.codes.length || busy) return;
+    const bundleId = recovery.bundle_id;
+    const codes = [...recovery.codes];
+    const subject = securitySubject;
+    const ticket = ++materialTask.current;
+    const isCurrent = () =>
+      mounted.current &&
+      materialTask.current === ticket &&
+      currentSubject.current === subject;
+    retainedBundle.current = bundleId;
+    materialHandoff.current = true;
+    setBusy(true);
+    setError(null);
+    setMaterialNotice(null);
+    function abandon() {
+      retainedBundle.current = null;
+      setRecovery((value) =>
+        value?.bundle_id === bundleId && !value.codes.length ? null : value,
+      );
+    }
+    try {
+      const result = download
+        ? await downloadRecoveryCodes(codes, isCurrent)
+        : await copySecurityMaterial(recoveryCodesText(codes), isCurrent);
+      if (!isCurrent()) return;
+      if (result === "saved" || result === true) {
+        setMaterialNotice(
+          download
+            ? "Recovery codes saved to codes.txt."
+            : "Recovery codes copied. Store them somewhere private.",
+        );
+      } else {
+        abandon();
+        if (result === "cancelled")
+          setMaterialNotice("Download cancelled. No file was saved.");
+      }
+    } catch (failure) {
+      if (isCurrent()) {
+        abandon();
+        setError(
+          failure instanceof SecurityMaterialError
+            ? failure.message
+            : "Unable to save recovery codes. Please retry.",
+        );
+      }
+    } finally {
+      if (isCurrent()) {
+        materialHandoff.current = false;
+        setBusy(false);
+      }
     }
   }
   const codeField = (
@@ -118,6 +193,32 @@ export function MobileSecuritySetup() {
               {value}
             </Text>
           ))}
+          {recovery.codes.length ? (
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <MobileButton
+                  label="Copy recovery codes"
+                  variant="secondary"
+                  disabled={busy}
+                  onPress={() => {
+                    void handoffRecovery(false);
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <MobileButton
+                  label="Download codes.txt"
+                  variant="secondary"
+                  disabled={busy}
+                  onPress={() => {
+                    void handoffRecovery(true);
+                  }}
+                />
+              </View>
+            </View>
+          ) : (
+            <MobileNotice message="Codes are hidden after leaving the app. If you saved them, verify your authenticator and acknowledge below. Otherwise, replace them after verification." />
+          )}
           <Pressable
             accessibilityRole="checkbox"
             accessibilityLabel="I saved these recovery codes somewhere safe"
@@ -155,6 +256,23 @@ export function MobileSecuritySetup() {
                 }}
               />
             </>
+          ) : null}
+          {!recovery.codes.length ? (
+            <MobileButton
+              label="Replace recovery codes"
+              variant="secondary"
+              disabled={!fresh || busy}
+              onPress={() => {
+                void run(async (isCurrent) => {
+                  const result = await session.regenerateRecovery();
+                  if (result && isCurrent()) {
+                    retainedBundle.current = null;
+                    setRecovery(result);
+                    setSavedCodes(false);
+                  }
+                });
+              }}
+            />
           ) : null}
           <MobileButton
             label="Continue to Wallet PIN"
@@ -194,6 +312,23 @@ export function MobileSecuritySetup() {
               <Text selectable style={{ color: theme.colors.text }}>
                 {enrollment.secret}
               </Text>
+              <MobileButton
+                label="Copy setup key"
+                variant="secondary"
+                disabled={busy || Date.parse(enrollment.expires_at) <= now}
+                onPress={() => {
+                  void run(async (isCurrent) => {
+                    const copied = await copySecurityMaterial(
+                      enrollment.secret,
+                      () =>
+                        isCurrent() &&
+                        Date.parse(enrollment.expires_at) > Date.now(),
+                    );
+                    if (copied && isCurrent())
+                      setMaterialNotice("Setup key copied. Keep it private.");
+                  });
+                }}
+              />
               <MobileNotice
                 message={`Setup expires at ${new Date(enrollment.expires_at).toLocaleTimeString()}.`}
               />
@@ -346,19 +481,22 @@ export function MobileSecuritySetup() {
           />
         </>
       )}
+      {materialNotice ? <MobileNotice message={materialNotice} /> : null}
       {error && error !== session.error ? (
         <MobileNotice tone="error" message={error} />
       ) : null}
-      <MobileButton
-        label="Reload security status"
-        variant="secondary"
-        loading={busy}
-        onPress={() => {
-          void run(async () => {
-            await session.refresh();
-          });
-        }}
-      />
+      {error || session.error ? (
+        <MobileButton
+          label="Retry security setup"
+          variant="secondary"
+          loading={busy}
+          onPress={() => {
+            void run(async () => {
+              await session.refresh();
+            });
+          }}
+        />
+      ) : null}
     </View>
   );
 }

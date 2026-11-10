@@ -1,5 +1,5 @@
 import { MobileWelcome } from "@undugu/ui-kit";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 
 export default function AdminWelcomeScreen() {
   return (
@@ -7,6 +7,7 @@ export default function AdminWelcomeScreen() {
       audience="admin"
       onJoin={() => router.push("/join")}
       onSignIn={() => router.push("/login")}
+      onResumeSetup={() => router.push("/resume-setup" as Href)}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
+import { BusinessRoute } from "../src/business-route";
 export default function Screen() {
-  return <MobileFeatureUnavailable title="Wallet PIN" />;
+  return <BusinessRoute screen="wallet-pin" />;
 }

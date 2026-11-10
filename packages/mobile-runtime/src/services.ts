@@ -1,4 +1,8 @@
-import { createApiClient, createOnboardingApi } from "@undugu/api";
+import {
+  createApiClient,
+  createAuthenticationApi,
+  createOnboardingApi,
+} from "@undugu/api";
 import {
   createMobileSessionManager,
   createMemorySessionStorage,
@@ -6,6 +10,7 @@ import {
   type MobileSessionStorage,
   type MobileAudience,
 } from "@undugu/auth";
+import { createCredentialLifecycle } from "./credential-lifecycle";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { resolveMobileApiBaseUrl } from "./api-url";
@@ -32,7 +37,7 @@ export function createMobileServices(
           },
           audience,
         ));
-  const sessionManager = createMobileSessionManager(storage, audience);
+  const rawSessionManager = createMobileSessionManager(storage, audience);
   const baseUrl =
     options.baseUrl ??
     resolveMobileApiBaseUrl(
@@ -44,14 +49,55 @@ export function createMobileServices(
     baseUrl,
     fetchImpl: options.fetchImpl,
   });
+  const publicAuthentication = createAuthenticationApi(publicClient);
+  const credentialLifecycle = createCredentialLifecycle({
+    audience,
+    sessionManager: rawSessionManager,
+    refresh: (body) => publicAuthentication.refresh(body),
+  });
+  credentialLifecycle.attach();
   const protectedClient = createApiClient({
     baseUrl,
     fetchImpl: options.fetchImpl,
-    accessTokenProvider: () => sessionManager.getAccessToken(),
+    accessTokenProvider: () => credentialLifecycle.getRequestCredential(),
   });
+  const sessionManager = {
+    ...rawSessionManager,
+    async set(...args: Parameters<typeof rawSessionManager.set>) {
+      const saved = await rawSessionManager.set(...args);
+      if (saved) await credentialLifecycle.synchronize();
+      return saved;
+    },
+    async clear() {
+      await rawSessionManager.clear();
+      await credentialLifecycle.synchronize();
+    },
+    async clearIfCurrent(
+      ...args: Parameters<typeof rawSessionManager.clearIfCurrent>
+    ) {
+      const cleared = await rawSessionManager.clearIfCurrent(...args);
+      if (cleared) await credentialLifecycle.synchronize();
+      return cleared;
+    },
+    async prepareConfirmation(
+      ...args: Parameters<typeof rawSessionManager.prepareConfirmation>
+    ) {
+      const saved = await rawSessionManager.prepareConfirmation(...args);
+      if (saved) await credentialLifecycle.synchronize();
+      return saved;
+    },
+    async clearConfirmation(
+      ...args: Parameters<typeof rawSessionManager.clearConfirmation>
+    ) {
+      await rawSessionManager.clearConfirmation(...args);
+      await credentialLifecycle.synchronize();
+    },
+  };
   return {
     sessionManager,
+    credentialLifecycle,
     api: createOnboardingApi(publicClient, protectedClient),
+    authentication: createAuthenticationApi(publicClient, protectedClient),
   };
 }
 export type MobileApiServices = ReturnType<typeof createMobileServices>;

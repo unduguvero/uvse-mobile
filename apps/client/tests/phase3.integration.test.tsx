@@ -282,9 +282,8 @@ describe(`${audience} FastAPI invitation boundary`, () => {
     const saved = await storage.get();
     expect(JSON.stringify(saved)).not.toContain("correct horse");
     expect(JSON.stringify(saved)).not.toContain(proof);
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Sign out of setup" }),
-    );
+    await fireEvent.press(screen.getByRole("button", { name: "Need help?" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Exit setup" }));
     await waitFor(async () => expect(await storage.get()).toBeNull());
   });
   it("does not continue when legal versions conflict and requires renewed acceptance", async () => {
@@ -440,7 +439,7 @@ it("saves and edits the verified subject profile without enabling unfinished sec
     screen.getByLabelText("Phone number"),
     "+254712345678",
   );
-  await fireEvent.press(screen.getByText("Save profile"));
+  await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
   await waitFor(() => expect(screen.getByText("Profile saved")).toBeTruthy());
   const call = environment.fetchImpl.mock.calls.find(
     ([url, init]) => String(url).endsWith("/profile") && init?.method === "PUT",
@@ -461,7 +460,7 @@ it("saves and edits the verified subject profile without enabling unfinished sec
     screen.getByLabelText("Middle name (optional)"),
     "Wanjiku",
   );
-  await fireEvent.press(screen.getByText("Save profile"));
+  await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
   await waitFor(() =>
     expect(
       environment.fetchImpl.mock.calls.filter(
@@ -507,7 +506,7 @@ it("prevents editing profile fields while its submitted save is pending", async 
     screen.getByLabelText("Phone number"),
     "+254712345678",
   );
-  await fireEvent.press(screen.getByText("Save profile"));
+  await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
   try {
     await waitFor(() =>
       expect(screen.getByLabelText("First name").props.editable).toBe(false),

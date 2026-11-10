@@ -10,6 +10,7 @@ type Post<Path extends keyof OpenApiOperations> =
 
 export function createAuthenticationApi(
   publicClient: ReturnType<typeof createApiClient>,
+  protectedClient: ReturnType<typeof createApiClient> = publicClient,
 ) {
   return {
     login: (body: Post<"/api/v1/auth/login">["body"]) =>
@@ -37,5 +38,21 @@ export function createAuthenticationApi(
         "/api/v1/auth/refresh",
         body,
       ),
+    ownSessions: (audience: "client" | "admin") =>
+      protectedClient.get<
+        OpenApiOperations["/api/v1/auth/sessions"]["get"]["responses"]["200"]
+      >("/api/v1/auth/sessions", { query: { audience } }),
+    revokeSession: (session_id: string, audience: "client" | "admin") => {
+      if (!/^[0-9a-f-]{36}$/i.test(session_id))
+        throw new Error("Invalid session identifier.");
+      return protectedClient.post<void>(
+        `/api/v1/auth/sessions/${session_id}/revoke`,
+        { audience },
+      );
+    },
+    logoutAll: (audience: "client" | "admin") =>
+      protectedClient.post<void>("/api/v1/auth/sessions/logout-all", {
+        audience,
+      }),
   };
 }

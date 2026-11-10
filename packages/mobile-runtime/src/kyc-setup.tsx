@@ -131,7 +131,8 @@ export function MobileKycSetup({
       ))}
       {onContinue ? (
         <MobileButton
-          label="Continue to Security"
+          label="Next"
+          accessibilityLabel="Continue to Security"
           disabled={busy}
           onPress={onContinue}
         />

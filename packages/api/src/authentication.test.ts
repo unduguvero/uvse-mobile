@@ -204,6 +204,41 @@ describe.each(["client", "admin"] as const)(
   },
 );
 
+it("lists and revokes only the caller's sessions through the protected client", async () => {
+  const sessionId = "11111111-1111-4111-8111-111111111111";
+  const fetchImpl = vi.fn<typeof fetch>(async (input, options) => {
+    const url = new URL(String(input));
+    const headers = new Headers(options?.headers);
+    expect(headers.get("Authorization")).toBe(`Bearer ${"a".repeat(43)}`);
+    if (url.pathname === "/api/v1/auth/sessions") {
+      expect(options?.method).toBe("GET");
+      expect(url.searchParams.get("audience")).toBe("client");
+      return Response.json({ items: [], next_cursor: null });
+    }
+    expect(url.pathname).toBe(`/api/v1/auth/sessions/${sessionId}/revoke`);
+    expect(options?.method).toBe("POST");
+    expect(options?.body).toBe(JSON.stringify({ audience: "client" }));
+    return new Response(null, { status: 204 });
+  });
+  const api = createAuthenticationApi(
+    createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+    createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }),
+  );
+  await expect(api.ownSessions("client")).resolves.toEqual({
+    items: [],
+    next_cursor: null,
+  });
+  await api.revokeSession(sessionId, "client");
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+  expect(() => api.revokeSession("bad/path", "client")).toThrow(
+    "Invalid session identifier.",
+  );
+});
+
 describe("authentication failures", () => {
   const operations: [string, (api: AuthenticationApi) => Promise<unknown>][] = [
     [
