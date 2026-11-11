@@ -115,6 +115,11 @@ export function MobileCommunityScreen({
     }
   })();
   const tabs = (isClient ? clientTabs : adminTabs) as string[];
+  const availableTabKey = tabs.join("|");
+
+  useEffect(() => {
+    if (!tabs.includes(tab) && tabs[0]) setTab(tabs[0] as CommunityTab);
+  }, [tab, availableTabKey]);
 
   function label(text: string, muted = false) {
     return (

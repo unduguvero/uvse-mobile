@@ -687,6 +687,17 @@ export function businessNavigation(
     expect(requests).toContain("/api/v1/admin/community/approvals/00000000-0000-4000-8000-000000000070/decision");
   });
 
+  it("opens Group Leaders on the role-specific Members tab", async () => {
+    if (audience !== "admin") return;
+    const { screen } = await mount("community", "admin", false, "group_leader");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("tab", { name: "Members" }).props.accessibilityState.selected,
+      ).toBe(true),
+    );
+    expect(screen.queryByRole("tab", { name: "Branches" })).toBeNull();
+  });
+
   it("keeps unavailable finance actions disabled and shows no invented balance or activity", async () => {
     const { screen, requests } = await mount("finance");
     await waitFor(() =>
