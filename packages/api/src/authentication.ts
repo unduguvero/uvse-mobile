@@ -18,6 +18,55 @@ export function createAuthenticationApi(
         "/api/v1/auth/login",
         body,
       ),
+    startFactorRecovery: (
+      body: Post<"/api/v1/auth/factor-recovery/start">["body"],
+    ) =>
+      publicClient.post<
+        Post<"/api/v1/auth/factor-recovery/start">["response"]
+      >("/api/v1/auth/factor-recovery/start", body),
+    verifyFactorRecoveryEmail: (
+      body: Post<"/api/v1/auth/factor-recovery/verify-email">["body"],
+    ) =>
+      publicClient.post<
+        Post<"/api/v1/auth/factor-recovery/verify-email">["response"]
+      >("/api/v1/auth/factor-recovery/verify-email", body),
+    submitFactorRecoveryEvidence: (
+      uploadToken: string,
+      image: {
+        body: Blob | ArrayBuffer;
+        contentType: "image/jpeg" | "image/png";
+      },
+    ) => {
+      if (!/^[A-Za-z0-9_-]{43}$/.test(uploadToken))
+        throw new Error("Invalid recovery upload proof.");
+      return publicClient.postBinary<
+        OpenApiOperations["/api/v1/auth/factor-recovery/evidence"]["post"]["responses"]["202"]
+      >("/api/v1/auth/factor-recovery/evidence", image.body, {
+        headers: {
+          Authorization: `Bearer ${uploadToken}`,
+          "Content-Type": image.contentType,
+        },
+      });
+    },
+    beginFactorRecoveryEnrollment: (
+      body: Post<"/api/v1/auth/factor-recovery/enrollment">["body"],
+    ) =>
+      publicClient.post<
+        Post<"/api/v1/auth/factor-recovery/enrollment">["response"]
+      >("/api/v1/auth/factor-recovery/enrollment", body),
+    verifyFactorRecoveryEnrollment: (
+      body: Post<"/api/v1/auth/factor-recovery/enrollment/verify">["body"],
+    ) =>
+      publicClient.post<
+        Post<"/api/v1/auth/factor-recovery/enrollment/verify">["response"]
+      >("/api/v1/auth/factor-recovery/enrollment/verify", body),
+    acknowledgeFactorRecoveryEnrollment: (
+      body: Post<"/api/v1/auth/factor-recovery/enrollment/acknowledge">["body"],
+    ) =>
+      publicClient.post<void>(
+        "/api/v1/auth/factor-recovery/enrollment/acknowledge",
+        body,
+      ),
     proveTotp: (body: Post<"/api/v1/auth/login/totp">["body"]) =>
       publicClient.post<Post<"/api/v1/auth/login/totp">["response"]>(
         "/api/v1/auth/login/totp",

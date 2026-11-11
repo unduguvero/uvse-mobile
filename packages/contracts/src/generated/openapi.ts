@@ -333,6 +333,80 @@ export type ErrorResponse = {
   error: ErrorDetail;
 };
 
+export type FactorRecoveryEmailRequest = {
+  request_token: string;
+  code: string;
+};
+
+export type FactorRecoveryEmailResponse = {
+  upload_token: string;
+  expires_at: string;
+};
+
+export type FactorRecoveryEnrollmentAckRequest = {
+  enrollment_token: string;
+  bundle_id: string;
+};
+
+export type FactorRecoveryEnrollmentRequest = {
+  reset_proof: string;
+};
+
+export type FactorRecoveryEnrollmentResponse = {
+  enrollment_token: string;
+  enrollment_id: string;
+  expires_at: string;
+  secret: string;
+  otpauth_uri: string;
+};
+
+export type FactorRecoveryEnrollmentVerifyRequest = {
+  enrollment_token: string;
+  code: string;
+};
+
+export type FactorRecoveryEnrollmentVerifyResponse = {
+  bundle_id: string;
+  recovery_codes: Array<string>;
+};
+
+export type FactorRecoveryReviewItemResponse = {
+  case_id: string;
+  subject_id: string;
+  audience: Audience;
+  organization_id: string;
+  submitted_at: string;
+  version: number;
+};
+
+export type FactorRecoveryReviewQueueResponse = {
+  cases: Array<FactorRecoveryReviewItemResponse>;
+};
+
+export type FactorRecoveryReviewRequest = {
+  expected_version: number;
+  decision: "approved" | "rejected";
+  reason_code: string;
+};
+
+export type FactorRecoveryStartRequest = {
+  email: string;
+  password: string;
+  audience: Audience;
+};
+
+export type FactorRecoveryStartResponse = {
+  request_token: string;
+  expires_at: string;
+};
+
+export type FactorRecoverySubmissionResponse = {
+  case_id: string;
+  state: string;
+  version: number;
+  submitted_at: string;
+};
+
 export type FinalConfirmationRequest = {
   state_version: StateVersion;
   confirmed: boolean;
@@ -1574,6 +1648,141 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/auth/factor-recovery/start": {
+    post: {
+  operationId: "start_factor_recovery_api_v1_auth_factor_recovery_start_post";
+  requestBody: FactorRecoveryStartRequest;
+  responses: {
+    "200": FactorRecoveryStartResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/factor-recovery/verify-email": {
+    post: {
+  operationId: "verify_factor_recovery_email_api_v1_auth_factor_recovery_verify_email_post";
+  requestBody: FactorRecoveryEmailRequest;
+  responses: {
+    "200": FactorRecoveryEmailResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/factor-recovery/evidence": {
+    post: {
+  operationId: "submit_factor_recovery_evidence_api_v1_auth_factor_recovery_evidence_post";
+  requestBody: never;
+  responses: {
+    "202": FactorRecoverySubmissionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/factor-recovery/pending": {
+    get: {
+  operationId: "pending_factor_recovery_api_v1_admin_factor_recovery_pending_get";
+  requestBody: never;
+  responses: {
+    "200": FactorRecoveryReviewQueueResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/factor-recovery/{case_id}/evidence": {
+    get: {
+  operationId: "read_factor_recovery_evidence_api_v1_admin_factor_recovery__case_id__evidence_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/factor-recovery/{case_id}/review": {
+    post: {
+  operationId: "review_factor_recovery_api_v1_admin_factor_recovery__case_id__review_post";
+  requestBody: FactorRecoveryReviewRequest;
+  responses: {
+    "200": FactorRecoveryReviewItemResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/factor-recovery/enrollment": {
+    post: {
+  operationId: "begin_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_post";
+  requestBody: FactorRecoveryEnrollmentRequest;
+  responses: {
+    "200": FactorRecoveryEnrollmentResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/factor-recovery/enrollment/verify": {
+    post: {
+  operationId: "verify_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_verify_post";
+  requestBody: FactorRecoveryEnrollmentVerifyRequest;
+  responses: {
+    "200": FactorRecoveryEnrollmentVerifyResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/factor-recovery/enrollment/acknowledge": {
+    post: {
+  operationId: "acknowledge_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_acknowledge_post";
+  requestBody: FactorRecoveryEnrollmentAckRequest;
+  responses: {
+    "200": unknown;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/auth/login": {
     post: {
   operationId: "login_api_v1_auth_login_post";
@@ -2040,6 +2249,15 @@ export const openApiPaths = [
   "/api/v1/auth/session",
   "/api/v1/auth/onboarding/completion-recovery",
   "/api/v1/auth/onboarding/completion-recovery/confirm",
+  "/api/v1/auth/factor-recovery/start",
+  "/api/v1/auth/factor-recovery/verify-email",
+  "/api/v1/auth/factor-recovery/evidence",
+  "/api/v1/admin/factor-recovery/pending",
+  "/api/v1/admin/factor-recovery/{case_id}/evidence",
+  "/api/v1/admin/factor-recovery/{case_id}/review",
+  "/api/v1/auth/factor-recovery/enrollment",
+  "/api/v1/auth/factor-recovery/enrollment/verify",
+  "/api/v1/auth/factor-recovery/enrollment/acknowledge",
   "/api/v1/auth/login",
   "/api/v1/auth/login/totp",
   "/api/v1/auth/login/contexts",
@@ -2123,6 +2341,15 @@ export const openApiOperationIds = [
   "current_session_api_v1_auth_session_get",
   "start_completion_recovery_api_v1_auth_onboarding_completion_recovery_post",
   "finish_completion_recovery_api_v1_auth_onboarding_completion_recovery_confirm_post",
+  "start_factor_recovery_api_v1_auth_factor_recovery_start_post",
+  "verify_factor_recovery_email_api_v1_auth_factor_recovery_verify_email_post",
+  "submit_factor_recovery_evidence_api_v1_auth_factor_recovery_evidence_post",
+  "pending_factor_recovery_api_v1_admin_factor_recovery_pending_get",
+  "read_factor_recovery_evidence_api_v1_admin_factor_recovery__case_id__evidence_get",
+  "review_factor_recovery_api_v1_admin_factor_recovery__case_id__review_post",
+  "begin_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_post",
+  "verify_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_verify_post",
+  "acknowledge_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_acknowledge_post",
   "login_api_v1_auth_login_post",
   "login_totp_api_v1_auth_login_totp_post",
   "login_contexts_api_v1_auth_login_contexts_post",

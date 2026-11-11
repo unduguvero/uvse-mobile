@@ -202,6 +202,22 @@ export function createApiClient({
         method: "PUT",
       });
     },
+    postBinary: <T>(
+      path: string,
+      body: Blob | ArrayBuffer,
+      options?: RequestOptions,
+    ) => {
+      const headers = new Headers(options?.headers);
+      if (!(body instanceof ArrayBuffer)) headers.set("Content-Type", body.type);
+      if (!["image/png", "image/jpeg"].includes(headers.get("Content-Type") ?? ""))
+        throw new Error("A private image content type is required.");
+      return request<T>(path, {
+        ...options,
+        headers,
+        rawBody: body,
+        method: "POST",
+      });
+    },
     post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
       request<T>(path, { ...options, body, method: "POST" }),
   };

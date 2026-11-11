@@ -57,10 +57,12 @@ function validPreview(value: LoginPreviewResponse, audience: string) {
 export function MobileReturningLogin({
   onBack,
   onResumeSetup,
+  onRecovery,
   onAuthenticated,
 }: {
   onBack: () => void;
   onResumeSetup: () => void;
+  onRecovery: () => void;
   onAuthenticated: () => void;
 }) {
   const session = useMobileSession();
@@ -229,6 +231,11 @@ export function MobileReturningLogin({
               });
             }}
           />
+          <MobileButton
+            label="Lost your authenticator?"
+            variant="secondary"
+            onPress={onRecovery}
+          />
         </>
       ) : null}
 
@@ -267,6 +274,11 @@ export function MobileReturningLogin({
                 setCode("");
               });
             }}
+          />
+          <MobileButton
+            label="Lost your authenticator?"
+            variant="secondary"
+            onPress={onRecovery}
           />
           <MobileButton
             label="Back to sign in"

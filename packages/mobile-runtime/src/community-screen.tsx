@@ -7,10 +7,11 @@ import type {
   OrganizationArchiveRequest,
   OrganizationCreateRequest,
   OrganizationUpdateRequest,
+  OpenApiOperations,
 } from "@undugu/contracts";
 import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Image, Pressable, Text, TextInput, View } from "react-native";
 import {
   MobileButton,
   MobileFeatureState,
@@ -35,7 +36,8 @@ type CommunityTab =
   | "Groups"
   | "Approvals"
   | "Requests"
-  | "Group";
+  | "Group"
+  | "Recovery";
 
 export function MobileCommunityScreen({
   onNavigate,
@@ -102,11 +104,11 @@ export function MobileCommunityScreen({
     switch (data.role) {
       case "platform_admin":
       case "foundation_admin":
-        return ["Branches", "CBOs", "Groups", "People", "Staff", "Invitations"];
+        return ["Branches", "CBOs", "Groups", "People", "Staff", "Invitations", "Recovery"];
       case "branch_admin":
-        return ["CBOs", "People", "Invitations", "Staff"];
+        return ["CBOs", "People", "Invitations", "Staff", "Recovery"];
       case "cbo_admin":
-        return ["Groups", "Members", "Invitations", "Approvals"];
+        return ["Groups", "Members", "Invitations", "Approvals", "Recovery"];
       case "group_leader":
         return ["Members", "Invitations", "Requests", "Group"];
     }
@@ -170,6 +172,9 @@ export function MobileCommunityScreen({
           revokeStaff={session.revokeAdminStaff}
           readPeople={session.readAdminPeople}
           endMembership={session.endAdminMembership}
+          readRecoveryQueue={session.readAdminFactorRecoveryQueue}
+          readRecoveryEvidence={session.readAdminFactorRecoveryEvidence}
+          reviewRecovery={session.reviewAdminFactorRecovery}
           currentUserId={session.state.kind === "business" ? session.state.session?.user_id ?? null : null}
           refresh={() => load()}
           load={load}
@@ -336,6 +341,9 @@ function AdminCommunityContent({
   revokeStaff,
   readPeople,
   endMembership: endMembershipApi,
+  readRecoveryQueue,
+  readRecoveryEvidence,
+  reviewRecovery,
   currentUserId,
   refresh,
   load,
@@ -379,6 +387,16 @@ function AdminCommunityContent({
     expectedVersion: number,
     key: string,
   ) => Promise<unknown>;
+  readRecoveryQueue: (
+    organizationId: string,
+  ) => Promise<OpenApiOperations["/api/v1/admin/factor-recovery/pending"]["get"]["responses"]["200"] | undefined>;
+  readRecoveryEvidence: (
+    caseId: string,
+  ) => Promise<{ data: ArrayBuffer; mediaType: "image/jpeg" | "image/png" } | undefined>;
+  reviewRecovery: (
+    caseId: string,
+    body: OpenApiOperations["/api/v1/admin/factor-recovery/{case_id}/review"]["post"]["requestBody"],
+  ) => Promise<OpenApiOperations["/api/v1/admin/factor-recovery/{case_id}/review"]["post"]["responses"]["200"] | undefined>;
   currentUserId: string | null;
   refresh: () => Promise<void>;
   load: (cursor?: string, search?: string) => Promise<void>;
@@ -414,6 +432,20 @@ function AdminCommunityContent({
     membershipId: string;
     version: number;
   } | null>(null);
+  const [recoveryOrganizationId, setRecoveryOrganizationId] = useState(
+    data.scope?.id ?? data.organizations[0]?.id ?? null,
+  );
+  const [recoveryQueue, setRecoveryQueue] = useState<OpenApiOperations["/api/v1/admin/factor-recovery/pending"]["get"]["responses"]["200"] | null>(null);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryFailure, setRecoveryFailure] = useState<string | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
+  const [recoveryImage, setRecoveryImage] = useState<{ caseId: string; uri: string } | null>(null);
+  const [reviewingRecovery, setReviewingRecovery] = useState<string | null>(null);
+  const [pendingRecoveryDecision, setPendingRecoveryDecision] = useState<{
+    caseId: string;
+    version: number;
+    decision: "approved" | "rejected";
+  } | null>(null);
   const selected = data.organizations.find((item) => item.id === selectedId) ?? null;
 
   useEffect(() => {
@@ -425,6 +457,63 @@ function AdminCommunityContent({
     if (!peopleOrganizationId)
       setPeopleOrganizationId(data.scope?.id ?? data.organizations[0]?.id ?? null);
   }, [data.scope?.id, data.organizations, peopleOrganizationId]);
+
+  useEffect(() => {
+    if (!recoveryOrganizationId)
+      setRecoveryOrganizationId(data.scope?.id ?? data.organizations[0]?.id ?? null);
+  }, [data.scope?.id, data.organizations, recoveryOrganizationId]);
+
+  async function loadRecoveryQueue() {
+    if (!recoveryOrganizationId) return;
+    setRecoveryBusy(true);
+    setRecoveryFailure(null);
+    try {
+      const result = await readRecoveryQueue(recoveryOrganizationId);
+      if (result) setRecoveryQueue(result);
+    } catch (failure) {
+      setRecoveryFailure(failure instanceof Error ? failure.message : "Recovery queue could not load.");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+
+  async function viewRecoveryEvidence(caseId: string) {
+    setRecoveryBusy(true);
+    setRecoveryFailure(null);
+    setRecoveryImage(null);
+    try {
+      const result = await readRecoveryEvidence(caseId);
+      if (!result) throw new Error("Photo ID evidence is unavailable.");
+      setRecoveryImage({ caseId, uri: imageAsDataUri(result.data, result.mediaType) });
+    } catch (failure) {
+      setRecoveryFailure(failure instanceof Error ? failure.message : "Photo ID evidence could not load.");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
+
+  async function decideRecovery() {
+    if (!pendingRecoveryDecision || recoveryImage?.caseId !== pendingRecoveryDecision.caseId) return;
+    setReviewingRecovery(pendingRecoveryDecision.caseId);
+    setRecoveryFailure(null);
+    try {
+      await reviewRecovery(pendingRecoveryDecision.caseId, {
+        expected_version: pendingRecoveryDecision.version,
+        decision: pendingRecoveryDecision.decision,
+        reason_code: pendingRecoveryDecision.decision === "approved"
+          ? "identity_document_verified"
+          : "identity_document_invalid",
+      });
+      setRecoveryNotice(pendingRecoveryDecision.decision === "approved" ? "Recovery approved. A one-time proof was sent to the verified email." : "Recovery rejected. The decision is recorded.");
+      setPendingRecoveryDecision(null);
+      setRecoveryImage(null);
+      await loadRecoveryQueue();
+    } catch (failure) {
+      setRecoveryFailure(failure instanceof Error ? failure.message : "Recovery decision could not be saved.");
+    } finally {
+      setReviewingRecovery(null);
+    }
+  }
 
   async function loadStaff(cursor?: string) {
     if (!staffOrganizationId) return;
@@ -484,6 +573,18 @@ function AdminCommunityContent({
       void loadStaff();
     }
   }, [tab, staffOrganizationId]);
+
+  useEffect(() => {
+    if (tab === "Recovery") {
+      setRecoveryQueue(null);
+      setRecoveryImage(null);
+      setPendingRecoveryDecision(null);
+      void loadRecoveryQueue();
+    } else {
+      setRecoveryImage(null);
+      setPendingRecoveryDecision(null);
+    }
+  }, [tab, recoveryOrganizationId]);
 
   useEffect(() => {
     if (tab === "People" || tab === "Members") {
@@ -826,6 +927,65 @@ function AdminCommunityContent({
         {canInvite ? <MobileButton label="Invite staff or members" variant="secondary" onPress={onInvite} /> : null}
       </>
     );
+  if (tab === "Recovery")
+    return (
+      <>
+        <MobileSectionTitle title="Photo ID recovery review" />
+        {recoveryNotice ? <MobileSurface>{label(recoveryNotice)}</MobileSurface> : null}
+        {recoveryFailure ? <MobileFeatureState kind="error" title="Recovery review failed" description={recoveryFailure} onRetry={() => void loadRecoveryQueue()} /> : null}
+        {data.organizations.length ? (
+          <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {data.organizations.map((organization) => (
+              <Pressable
+                key={organization.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: recoveryOrganizationId === organization.id }}
+                onPress={() => {
+                  setRecoveryOrganizationId(organization.id);
+                  setRecoveryImage(null);
+                  setPendingRecoveryDecision(null);
+                }}
+                style={{ borderRadius: 18, borderWidth: 1, borderColor: recoveryOrganizationId === organization.id ? theme.colors.primary : theme.colors.border, paddingHorizontal: 12, paddingVertical: 8 }}
+              >
+                {label(organization.name)}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {recoveryBusy && !recoveryQueue ? <MobileFeatureState kind="loading" title="Loading recovery cases" description="Checking cases in the selected authorized scope." /> : null}
+        {recoveryQueue?.cases.length ? (
+          <View style={{ gap: 12 }}>
+            {recoveryQueue.cases.map((item) => (
+              <MobileSurface key={item.case_id}>
+                {label(`${item.audience === "client" ? "Client" : "Admin"} account recovery`)}
+                {label(`Submitted ${new Date(item.submitted_at).toLocaleString()}`, true)}
+                {label(`Case ${item.case_id}`, true)}
+                <MobileButton label={recoveryImage?.caseId === item.case_id ? "Photo ID opened" : "View photo ID"} variant="secondary" loading={recoveryBusy} onPress={() => void viewRecoveryEvidence(item.case_id)} />
+                {recoveryImage?.caseId === item.case_id ? (
+                  <>
+                    <Image accessibilityLabel="Photo ID submitted for recovery review" source={{ uri: recoveryImage.uri }} resizeMode="contain" style={{ width: "100%", height: 280, backgroundColor: theme.colors.surfaceRaised }} />
+                    {pendingRecoveryDecision?.caseId === item.case_id ? (
+                      <>
+                        {label(`Confirm ${pendingRecoveryDecision.decision === "approved" ? "approval" : "rejection"}. This decision is permanent and sends a setup proof only after approval.`, true)}
+                        <MobileButton label={`Confirm ${pendingRecoveryDecision.decision}`} loading={reviewingRecovery === item.case_id} disabled={reviewingRecovery !== null} onPress={() => void decideRecovery()} />
+                        <MobileButton label="Cancel" variant="secondary" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision(null)} />
+                      </>
+                    ) : (
+                      <View style={{ flexDirection: "row", gap: 10 }}>
+                        <View style={{ flex: 1 }}><MobileButton label="Approve" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision({ caseId: item.case_id, version: item.version, decision: "approved" })} /></View>
+                        <View style={{ flex: 1 }}><MobileButton label="Reject" variant="secondary" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision({ caseId: item.case_id, version: item.version, decision: "rejected" })} /></View>
+                      </View>
+                    )}
+                  </>
+                ) : null}
+              </MobileSurface>
+            ))}
+          </View>
+        ) : recoveryQueue && !recoveryFailure ? (
+          <MobileFeatureState kind="empty" title="No cases awaiting review" description="No photo ID recovery cases are waiting in this selected scope." />
+        ) : null}
+      </>
+    );
   return (
     <MobileFeatureState
       kind="unavailable"
@@ -833,4 +993,12 @@ function AdminCommunityContent({
       description="This FastAPI release does not yet provide the scoped people, membership lifecycle, approval, or staff operations required for this view. No changes can be made here."
     />
   );
+}
+
+function imageAsDataUri(data: ArrayBuffer, mediaType: string): string {
+  const bytes = new Uint8Array(data);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return `data:${mediaType};base64,${globalThis.btoa(binary)}`;
 }

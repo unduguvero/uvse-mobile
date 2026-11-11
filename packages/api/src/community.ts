@@ -1,4 +1,5 @@
 import type {
+  OpenApiOperations,
   AdminCommunityResponse,
   AdminStaffResponse,
   AdminStaffStateView,
@@ -101,6 +102,33 @@ export function createCommunityApi(protectedClient: ApiClient) {
           body: { expected_version: expectedVersion },
         },
       );
+    },
+    readAdminFactorRecoveryQueue(organizationId: string, limit = 50) {
+      if (!isUuid(organizationId))
+        throw new Error("Invalid recovery review scope identifier.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid recovery review page size.");
+      return protectedClient.get<
+        OpenApiOperations["/api/v1/admin/factor-recovery/pending"]["get"]["responses"]["200"]
+      >("/api/v1/admin/factor-recovery/pending", {
+        query: { organization_id: organizationId, limit },
+        cache: "no-store",
+      });
+    },
+    readAdminFactorRecoveryEvidence(caseId: string) {
+      if (!isUuid(caseId)) throw new Error("Invalid recovery case identifier.");
+      return protectedClient.getBinary(
+        `/api/v1/admin/factor-recovery/${caseId}/evidence`,
+      );
+    },
+    reviewAdminFactorRecovery(
+      caseId: string,
+      body: OpenApiOperations["/api/v1/admin/factor-recovery/{case_id}/review"]["post"]["requestBody"],
+    ) {
+      if (!isUuid(caseId)) throw new Error("Invalid recovery case identifier.");
+      return protectedClient.post<
+        OpenApiOperations["/api/v1/admin/factor-recovery/{case_id}/review"]["post"]["responses"]["200"]
+      >(`/api/v1/admin/factor-recovery/${caseId}/review`, body);
     },
     readClientInvitations(cursor?: string, limit = 50) {
       if (cursor !== undefined && !isUuid(cursor))

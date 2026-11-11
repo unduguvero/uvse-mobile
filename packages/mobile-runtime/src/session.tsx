@@ -713,6 +713,33 @@ function useSessionValue(
         return services.community.endAdminMembership(membershipId, expectedVersion, key) as Promise<AdminMembershipStateView>;
       });
     },
+    readAdminFactorRecoveryQueue: (organizationId: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Recovery review is unavailable.");
+        return services.community.readAdminFactorRecoveryQueue(organizationId);
+      });
+    },
+    readAdminFactorRecoveryEvidence: (caseId: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Recovery evidence is unavailable.");
+        return services.community.readAdminFactorRecoveryEvidence(caseId);
+      });
+    },
+    reviewAdminFactorRecovery: (
+      caseId: string,
+      body: Parameters<typeof services.community.reviewAdminFactorRecovery>[1],
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Recovery review is unavailable.");
+        return services.community.reviewAdminFactorRecovery(caseId, body);
+      });
+    },
     respondClientInvitation: (
       invitationId: string,
       action: "accept" | "decline",

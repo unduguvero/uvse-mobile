@@ -100,6 +100,7 @@ export function returningLogin(audience: "client" | "admin") {
             key={loginKey}
             onAuthenticated={onAuthenticated}
             onBack={jest.fn()}
+            onRecovery={jest.fn()}
             onResumeSetup={jest.fn()}
           />
         </MobileSessionProvider>
@@ -159,6 +160,7 @@ export function returningLogin(audience: "client" | "admin") {
             key={loginKey}
             onAuthenticated={onAuthenticated}
             onBack={jest.fn()}
+            onRecovery={jest.fn()}
             onResumeSetup={jest.fn()}
           />
         </MobileSessionProvider>
