@@ -13,6 +13,9 @@ import type {
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
+  OrganizationUpdateRequest,
+  OrganizationArchiveRequest,
+  OrganizationKind,
 } from "@undugu/contracts";
 import {
   businessPair,
@@ -646,14 +649,24 @@ function useSessionValue(
         return { ...workspace, session };
       });
     },
-    readCommunity: (cursor?: string, limit = 50) => {
+    readCommunity: (
+      cursor?: string,
+      limit = 50,
+      search?: string,
+      kind?: OrganizationKind,
+    ) => {
       const epoch = generation.current;
       return guarded(epoch, async () => {
         if (credentials.current?.purpose !== "business")
           throw new Error("Authorized session unavailable.");
         if (audience === "client")
           return services.community.readClientCommunity(cursor, limit) as Promise<ClientCommunityResponse>;
-        return services.community.readAdminCommunity() as Promise<AdminCommunityResponse>;
+        return services.community.readAdminCommunity(
+          cursor,
+          limit,
+          search,
+          kind,
+        ) as Promise<AdminCommunityResponse>;
       });
     },
     readClientInvitations: (cursor?: string, limit = 50) => {
@@ -688,6 +701,26 @@ function useSessionValue(
     ) => {
       const epoch = generation.current;
       return guarded(epoch, () => services.api.createOrganization(body, key));
+    },
+    updateOrganization: (
+      organizationId: string,
+      body: OrganizationUpdateRequest,
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.updateOrganization(organizationId, body, key),
+      );
+    },
+    archiveOrganization: (
+      organizationId: string,
+      body: OrganizationArchiveRequest,
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.archiveOrganization(organizationId, body, key),
+      );
     },
     readAdminInvitations: (organizationId: string) => {
       const epoch = generation.current;

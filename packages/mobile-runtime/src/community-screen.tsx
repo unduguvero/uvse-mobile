@@ -2,10 +2,13 @@ import type {
   AdminCommunityResponse,
   ClientCommunityResponse,
   ClientInvitationListResponse,
+  OrganizationArchiveRequest,
+  OrganizationCreateRequest,
+  OrganizationUpdateRequest,
 } from "@undugu/contracts";
 import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import {
   MobileButton,
   MobileFeatureState,
@@ -18,7 +21,19 @@ import type { MobileBusinessDestination } from "./business-home";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
-type CommunityTab = "My Community" | "Members" | "Invitations" | "Updates";
+type CommunityTab =
+  | "My Community"
+  | "Members"
+  | "Invitations"
+  | "Updates"
+  | "Branches"
+  | "CBOs"
+  | "People"
+  | "Staff"
+  | "Groups"
+  | "Approvals"
+  | "Requests"
+  | "Group";
 
 export function MobileCommunityScreen({
   onNavigate,
@@ -28,7 +43,9 @@ export function MobileCommunityScreen({
   const session = useMobileSession();
   const theme = useMobileTheme();
   const [data, setData] = useState<ClientCommunityResponse | AdminCommunityResponse | null>(null);
-  const [tab, setTab] = useState<CommunityTab>("My Community");
+  const [tab, setTab] = useState<CommunityTab>(
+    session.audience === "client" ? "My Community" : "Branches",
+  );
   const [cursor, setCursor] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,14 +53,21 @@ export function MobileCommunityScreen({
   const generation = useRef(0);
   const isClient = session.audience === "client";
 
-  async function load(nextCursor?: string) {
+  async function load(nextCursor?: string, search?: string) {
     const ticket = ++generation.current;
     setLoading(true);
     setError(null);
     try {
-      const result = await session.readCommunity(nextCursor, 50);
+      const result = await session.readCommunity(nextCursor, 50, search);
       if (ticket !== generation.current || !result) return;
-      setData(result);
+      setData((previous) =>
+        nextCursor && previous && "role" in previous && "role" in result
+          ? {
+              ...result,
+              organizations: [...previous.organizations, ...result.organizations],
+            }
+          : result,
+      );
       setPage(
         isClient
           ? (previous) => {
@@ -76,7 +100,7 @@ export function MobileCommunityScreen({
     switch (data.role) {
       case "platform_admin":
       case "foundation_admin":
-        return ["Branches", "CBOs", "People", "Staff", "Invitations"];
+        return ["Branches", "CBOs", "Groups", "People", "Staff", "Invitations"];
       case "branch_admin":
         return ["CBOs", "People", "Invitations", "Staff"];
       case "cbo_admin":
@@ -137,6 +161,11 @@ export function MobileCommunityScreen({
           label={label}
           canInvite={session.state.kind === "business" && session.state.session?.capabilities.includes("invitations.create") === true}
           onInvite={() => onNavigate("invite-member")}
+          createOrganization={session.createOrganization}
+          updateOrganization={session.updateOrganization}
+          archiveOrganization={session.archiveOrganization}
+          refresh={() => load()}
+          load={load}
         />
       ) : null}
     </View>
@@ -217,7 +246,21 @@ function ClientCommunityContent({
         <MobileSurface>
           {label(data.cbo.name)}
           {label("Community based organization", true)}
+          {data.cbo.public_contact ? (
+            <>
+              {label(data.cbo.public_contact.name ?? "Community contact")}
+              {data.cbo.public_contact.email ? label(data.cbo.public_contact.email, true) : null}
+              {data.cbo.public_contact.phone ? label(data.cbo.public_contact.phone, true) : null}
+            </>
+          ) : null}
           {data.group ? <>{label(data.group.name)}{label("My group", true)}</> : label("Not currently in a Group", true)}
+          {data.group?.public_contact ? (
+            <>
+              {label(data.group.public_contact.name ?? "Group contact")}
+              {data.group.public_contact.email ? label(data.group.public_contact.email, true) : null}
+              {data.group.public_contact.phone ? label(data.group.public_contact.phone, true) : null}
+            </>
+          ) : null}
         </MobileSurface>
       </>
     );
@@ -279,13 +322,187 @@ function AdminCommunityContent({
   label,
   canInvite,
   onInvite,
+  createOrganization,
+  updateOrganization,
+  archiveOrganization,
+  refresh,
+  load,
 }: {
   data: AdminCommunityResponse;
   tab: string;
   label: (text: string, muted?: boolean) => React.ReactNode;
   canInvite: boolean;
   onInvite: () => void;
+  createOrganization: (
+    body: OrganizationCreateRequest,
+    key: string,
+  ) => Promise<unknown>;
+  updateOrganization: (
+    organizationId: string,
+    body: OrganizationUpdateRequest,
+    key: string,
+  ) => Promise<unknown>;
+  archiveOrganization: (
+    organizationId: string,
+    body: OrganizationArchiveRequest,
+    key: string,
+  ) => Promise<unknown>;
+  refresh: () => Promise<void>;
+  load: (cursor?: string, search?: string) => Promise<void>;
 }) {
+  const theme = useMobileTheme();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactPublic, setContactPublic] = useState(false);
+  const [creation, setCreation] = useState<{ kind: string; parentId: string | null } | null>(null);
+  const [createName, setCreateName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const selected = data.organizations.find((item) => item.id === selectedId) ?? null;
+
+  function setOrganization(item: (typeof data.organizations)[number]) {
+    setSelectedId(item.id);
+    setName(item.name);
+    setContactName(item.contact_name ?? "");
+    setContactEmail(item.contact_email ?? "");
+    setContactPhone(item.contact_phone ?? "");
+    setContactPublic(item.contact_public);
+    setNotice(null);
+    setFailure(null);
+  }
+
+  function canEdit(item: (typeof data.organizations)[number]) {
+    if (data.role === "platform_admin" || data.role === "foundation_admin")
+      return item.kind === "branch" || item.kind === "cbo" || item.kind === "group";
+    if (data.role === "branch_admin") return item.kind === "cbo";
+    if (data.role === "cbo_admin" || data.role === "group_leader")
+      return item.kind === "group";
+    return false;
+  }
+
+  function canArchive(item: (typeof data.organizations)[number]) {
+    return canEdit(item) && data.role !== "group_leader";
+  }
+
+  function childKind(parentKind: string | null) {
+    if (parentKind === "foundation") return "branch";
+    if (parentKind === "branch") return "cbo";
+    if (parentKind === "cbo") return "group";
+    return null;
+  }
+
+  function canCreateUnder(parentKind: string | null) {
+    if (data.role === "platform_admin") return parentKind === null;
+    if (data.role === "foundation_admin")
+      return ["foundation", "branch", "cbo"].includes(parentKind ?? "");
+    if (data.role === "branch_admin") return parentKind === "branch";
+    if (data.role === "cbo_admin") return parentKind === "cbo";
+    return false;
+  }
+
+  function childButton(parentId: string | null, parentKind: string | null) {
+    const kind = childKind(parentKind);
+    if (!kind || !canCreateUnder(parentKind)) return null;
+    if (data.role === "platform_admin" && data.organizations.some((item) => item.kind === "foundation"))
+      return null;
+    return (
+      <MobileButton
+        label={`Add ${kind}`}
+        variant="secondary"
+        loading={busy}
+        onPress={() => {
+          setCreation({ kind, parentId });
+          setCreateName("");
+          setNotice(null);
+          setFailure(null);
+        }}
+      />
+    );
+  }
+
+  async function createChild() {
+    if (!creation || !createName.trim()) return;
+    setBusy(true);
+    setNotice(null);
+    setFailure(null);
+    try {
+      const body: OrganizationCreateRequest = {
+        kind: creation.kind as OrganizationCreateRequest["kind"],
+        name: createName.trim(),
+        parent_id: creation.parentId,
+      };
+      await createOrganization(body, createMobileIdempotencyKey());
+      setNotice(`${creation.kind} created.`);
+      setCreation(null);
+      await refresh();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "Unable to create this organization.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveOrganization() {
+    if (!selected) return;
+    setBusy(true);
+    setNotice(null);
+    setFailure(null);
+    try {
+      const body: OrganizationUpdateRequest = {
+        expected_version: selected.version,
+        name,
+        contact_name: contactName.trim() || null,
+        contact_email: contactEmail.trim() || null,
+        contact_phone: contactPhone.trim() || null,
+        contact_public: contactPublic,
+      };
+      await updateOrganization(selected.id, body, createMobileIdempotencyKey());
+      setNotice("Organization details saved.");
+      await refresh();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "Unable to save organization details.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archiveSelected() {
+    if (!selected) return;
+    setBusy(true);
+    setNotice(null);
+    setFailure(null);
+    try {
+      const body: OrganizationArchiveRequest = { expected_version: selected.version };
+      await archiveOrganization(selected.id, body, createMobileIdempotencyKey());
+      setSelectedId(null);
+      setNotice("Organization archived.");
+      await refresh();
+    } catch (error) {
+      const blockers =
+        error instanceof ApiError &&
+        typeof error.payload === "object" && error.payload !== null &&
+        "error" in error.payload && typeof error.payload.error === "object" &&
+        error.payload.error !== null && "blockers" in error.payload.error &&
+        Array.isArray(error.payload.error.blockers)
+          ? error.payload.error.blockers.filter((item): item is string => typeof item === "string")
+          : [];
+      setFailure(
+        blockers.length
+          ? `Archive blocked: ${blockers.map((item) => item.replaceAll("_", " ")).join(", ")}. Resolve these relationships or use the approved lifecycle process.`
+          : error instanceof Error
+            ? error.message
+            : "Unable to archive this organization.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const isOrganizationTab = ["Organizations", "Branches", "CBOs", "Groups", "Group"].includes(tab);
   if (isOrganizationTab) {
     const kind = tab === "Branches" ? "branch" : tab === "CBOs" ? "cbo" : tab === "Groups" || tab === "Group" ? "group" : undefined;
@@ -293,8 +510,59 @@ function AdminCommunityContent({
     return (
       <>
         <MobileSectionTitle title={data.scope ? `${data.scope.name} · ${data.role.replaceAll("_", " ")}` : "Platform administration"} />
-        {rows.length ? <MobileSurface>{rows.map((organization) => <View key={organization.id}>{label(organization.name)}{label(organization.kind.replaceAll("_", " "), true)}</View>)}</MobileSurface> : <MobileFeatureState kind="empty" title="No organizations in this scope" description="No active descendant organizations are available to this assignment." />}
+        {notice ? <MobileSurface>{label(notice)}</MobileSurface> : null}
+        {failure ? <MobileFeatureState kind="error" title="Organization action needs attention" description={failure} /> : null}
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          onSubmitEditing={() => void load(undefined, search)}
+          placeholder="Search organizations"
+          returnKeyType="search"
+          placeholderTextColor={theme.colors.muted}
+          style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }}
+        />
+        {rows.length ? (
+          <View style={{ gap: 12 }}>
+            {rows.map((organization) => (
+              <MobileSurface key={organization.id}>
+                <Pressable accessibilityRole="button" onPress={() => setOrganization(organization)}>
+                  {label(organization.name)}
+                  {label(`${organization.kind.replaceAll("_", " ")} · ${organization.state}`, true)}
+                </Pressable>
+                {childButton(organization.id, organization.kind)}
+              </MobileSurface>
+            ))}
+          </View>
+        ) : <MobileFeatureState kind="empty" title="No organizations in this scope" description="No active descendant organizations are available to this assignment." />}
+        {(!data.scope || !rows.some((item) => item.id === data.scope?.id))
+          ? childButton(data.scope?.id ?? null, data.scope?.kind ?? null)
+          : null}
+        {creation ? (
+          <MobileSurface>
+            <MobileSectionTitle title={`Add ${creation.kind}`} />
+            <TextInput value={createName} onChangeText={setCreateName} placeholder={`${creation.kind} name`} placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
+            <MobileButton label="Save organization" loading={busy} disabled={!createName.trim()} onPress={() => void createChild()} />
+            <MobileButton label="Cancel" variant="secondary" disabled={busy} onPress={() => setCreation(null)} />
+          </MobileSurface>
+        ) : null}
+        {selected && canEdit(selected) ? (
+          <MobileSurface>
+            <MobileSectionTitle title={`Edit ${selected.kind}`} />
+            <TextInput value={name} onChangeText={setName} placeholder="Organization name" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
+            <TextInput value={contactName} onChangeText={setContactName} placeholder="Contact name" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
+            <TextInput value={contactEmail} onChangeText={setContactEmail} placeholder="Contact email" autoCapitalize="none" keyboardType="email-address" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
+            <TextInput value={contactPhone} onChangeText={setContactPhone} placeholder="Contact phone" keyboardType="phone-pad" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
+            <Pressable accessibilityRole="button" accessibilityState={{ checked: contactPublic }} onPress={() => setContactPublic((value) => !value)}>
+              {label(contactPublic ? "✓ Contact details are public to members" : "○ Contact details are private", true)}
+            </Pressable>
+            <MobileButton label="Save changes" loading={busy} onPress={() => void saveOrganization()} />
+            {canArchive(selected) ? (
+              <MobileButton label="Archive organization" variant="secondary" loading={busy} onPress={() => void archiveSelected()} />
+            ) : null}
+          </MobileSurface>
+        ) : null}
         {canInvite ? <MobileButton label="Manage invitations" variant="secondary" onPress={onInvite} /> : null}
+        {data.next_cursor ? <MobileButton label="Load more organizations" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined, search || undefined)} /> : null}
       </>
     );
   }

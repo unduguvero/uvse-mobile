@@ -83,13 +83,19 @@ describe("FastAPI community transport", () => {
 
   it("reads Admin community through the protected Admin endpoint", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
-      expect(new URL(String(input)).pathname).toBe("/api/v1/admin/community");
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/admin/community");
+      expect(url.searchParams.get("cursor")).toBe(id);
+      expect(url.searchParams.get("limit")).toBe("10");
+      expect(url.searchParams.get("search")).toBe("Mwangaza");
+      expect(url.searchParams.get("kind")).toBe("cbo");
       expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"b".repeat(43)}`);
       expect(init?.cache).toBe("no-store");
       return Response.json({
         role: "branch_admin",
         scope: { id, kind: "branch", name: "North Branch", parent_id: null },
         organizations: [],
+        next_cursor: null,
       });
     });
     const client = createApiClient({
@@ -97,10 +103,9 @@ describe("FastAPI community transport", () => {
       fetchImpl,
       accessTokenProvider: async () => "b".repeat(43),
     });
-    await expect(createCommunityApi(client).readAdminCommunity()).resolves.toMatchObject({
-      role: "branch_admin",
-      scope: { id, kind: "branch" },
-    });
+    await expect(
+      createCommunityApi(client).readAdminCommunity(id, 10, "Mwangaza", "cbo"),
+    ).resolves.toMatchObject({ role: "branch_admin", scope: { id, kind: "branch" } });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

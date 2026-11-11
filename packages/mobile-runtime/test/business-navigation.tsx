@@ -93,12 +93,24 @@ export function businessNavigation(
           kind: "foundation",
           name: "Owned organization",
           parent_id: null,
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
         },
         {
           id: "00000000-0000-4000-8000-000000000020",
           kind: "group",
           name: "QA Group",
           parent_id: business.organization_id!,
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
         },
       ],
     };
@@ -351,6 +363,52 @@ export function businessNavigation(
           invitations = [createdInvitation];
           return Response.json(createdInvitation, { status: 201 });
         }
+        if (path === "/api/v1/admin/organizations" && init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({
+            kind: "branch",
+            name: "North Branch",
+            parent_id: business.organization_id,
+          });
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            id: "00000000-0000-4000-8000-000000000060",
+            kind: "branch",
+            name: "North Branch",
+            parent_id: business.organization_id,
+            state: "active",
+            version: 1,
+            contact_name: null,
+            contact_email: null,
+            contact_phone: null,
+            contact_public: false,
+          }, { status: 201 });
+        }
+        if (
+          path === `/api/v1/admin/organizations/${groupId}` &&
+          init?.method === "PATCH"
+        ) {
+          expect(JSON.parse(String(init.body))).toEqual({
+            expected_version: 1,
+            name: "Updated QA Group",
+            contact_name: null,
+            contact_email: null,
+            contact_phone: null,
+            contact_public: false,
+          });
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            id: groupId,
+            kind: "group",
+            name: "Updated QA Group",
+            parent_id: business.organization_id,
+            state: "active",
+            version: 2,
+            contact_name: null,
+            contact_email: null,
+            contact_phone: null,
+            contact_public: false,
+          });
+        }
         if (
           path === "/api/v1/client/home" ||
           path === "/api/v1/admin/workspace"
@@ -373,8 +431,15 @@ export function businessNavigation(
               kind: "foundation",
               name: "Test Foundation",
               parent_id: null,
+              state: "active",
+              version: 1,
+              contact_name: null,
+              contact_email: null,
+              contact_phone: null,
+              contact_public: false,
             },
             organizations: workspace.organizations,
+            next_cursor: null,
           });
         throw new Error(`Unexpected dashboard request: ${path}`);
       },
@@ -468,6 +533,24 @@ export function businessNavigation(
         ].includes(path),
       ),
     ).toBe(true);
+  });
+
+  it("creates scoped Branch organizations and saves real organization changes", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("community");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Branches" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Add branch" }));
+    await fireEvent.changeText(screen.getByPlaceholderText("branch name"), "North Branch");
+    await fireEvent.press(screen.getByRole("button", { name: "Save organization" }));
+    await waitFor(() => expect(requests).toContain("/api/v1/admin/organizations"));
+    await waitFor(() => expect(screen.getByText("branch created.")).toBeTruthy());
+
+    await fireEvent.press(screen.getByRole("tab", { name: "Groups" }));
+    await fireEvent.press(screen.getByRole("button", { name: /QA Group/ }));
+    await fireEvent.changeText(screen.getByPlaceholderText("Organization name"), "Updated QA Group");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByText("Organization details saved.")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/organizations/00000000-0000-4000-8000-000000000020");
   });
 
   it("keeps unavailable finance actions disabled and shows no invented balance or activity", async () => {

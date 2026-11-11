@@ -21,6 +21,12 @@ import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
 type InvitationRole = CreateInvitationRequest["target_role"];
+type ScopedRole =
+  | "platform_admin"
+  | "foundation_admin"
+  | "branch_admin"
+  | "cbo_admin"
+  | "group_leader";
 const roleOptions: ReadonlyArray<{
   value: InvitationRole;
   label: string;
@@ -56,6 +62,7 @@ export function MobileInvitationManagement() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [invitationActionId, setInvitationActionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const mounted = useRef(false);
@@ -137,7 +144,13 @@ export function MobileInvitationManagement() {
   );
   const availableRoles = selectedOrganization
     ? roleOptions.filter((option) =>
-        option.organizations.includes(selectedOrganization.kind),
+        option.organizations.includes(selectedOrganization.kind) &&
+        canInviteTarget(
+          session.state.kind === "business"
+            ? (session.state.session?.role as ScopedRole | undefined)
+            : undefined,
+          option.value,
+        ),
       )
     : [];
 
@@ -184,6 +197,30 @@ export function MobileInvitationManagement() {
         );
     } finally {
       if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function changeInvitation(invitationId: string, action: "resend" | "revoke") {
+    if (invitationActionId || busy) return;
+    setInvitationActionId(invitationId);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.changeAdminInvitation(
+        invitationId,
+        action,
+        createMobileIdempotencyKey(),
+      );
+      setNotice(action === "resend" ? "Invitation delivery queued." : "Invitation revoked.");
+      if (organizationId) await loadInvitations(organizationId);
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to update this invitation. Refresh and try again.",
+      );
+    } finally {
+      setInvitationActionId(null);
     }
   }
 
@@ -294,10 +331,50 @@ export function MobileInvitationManagement() {
             <Text className="text-sm text-basaltBlack dark:text-ivory">
               {`Delivery: ${invitation.delivery?.state.replaceAll("_", " ") ?? "not queued"}`}
             </Text>
+            {invitation.state === "pending" ? (
+              <View className="flex-row gap-2">
+                <MobileButton
+                  label="Resend"
+                  variant="secondary"
+                  disabled={busy || invitationActionId !== null}
+                  loading={invitationActionId === invitation.id}
+                  onPress={() => void changeInvitation(invitation.id, "resend")}
+                />
+                <MobileButton
+                  label="Revoke"
+                  variant="secondary"
+                  disabled={busy || invitationActionId !== null}
+                  onPress={() => void changeInvitation(invitation.id, "revoke")}
+                />
+              </View>
+            ) : null}
           </MobileSurface>
         ))
       )}
       <MobileNotice message="Invitation proofs are sent privately by email and are never shown in this app." />
     </View>
   );
+}
+
+function canInviteTarget(role: ScopedRole | undefined, target: InvitationRole) {
+  const targets: Record<ScopedRole, readonly InvitationRole[]> = {
+    platform_admin: [
+      "foundation_admin",
+      "branch_admin",
+      "cbo_admin",
+      "group_leader",
+      "member",
+    ],
+    foundation_admin: [
+      "foundation_admin",
+      "branch_admin",
+      "cbo_admin",
+      "group_leader",
+      "member",
+    ],
+    branch_admin: ["cbo_admin", "group_leader", "member"],
+    cbo_admin: ["group_leader", "member"],
+    group_leader: ["member"],
+  };
+  return role !== undefined && targets[role].includes(target);
 }

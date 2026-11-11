@@ -19,6 +19,8 @@ import type {
   WorkspaceView,
   OrganizationView,
   OrganizationCreateRequest,
+  OrganizationUpdateRequest,
+  OrganizationArchiveRequest,
   CreateInvitationRequest,
   AdminInvitationView,
   InvitationListResponse,
@@ -208,6 +210,31 @@ export function createOnboardingApi(
         body,
         { headers: { "Idempotency-Key": key } },
       ),
+    updateOrganization: (
+      organization_id: string,
+      body: OrganizationUpdateRequest,
+      key: string,
+    ) => {
+      if (!/^[0-9a-f-]{36}$/i.test(organization_id))
+        throw new Error("Invalid organization identifier.");
+      return protectedClient.request<OrganizationView>(
+        `/api/v1/admin/organizations/${organization_id}`,
+        { method: "PATCH", body, headers: { "Idempotency-Key": key } },
+      );
+    },
+    archiveOrganization: (
+      organization_id: string,
+      body: OrganizationArchiveRequest,
+      key: string,
+    ) => {
+      if (!/^[0-9a-f-]{36}$/i.test(organization_id))
+        throw new Error("Invalid organization identifier.");
+      return protectedClient.post<OrganizationView>(
+        `/api/v1/admin/organizations/${organization_id}/archive`,
+        body,
+        { headers: { "Idempotency-Key": key } },
+      );
+    },
     listAdminInvitations: (organization_id: string, limit = 100) => {
       if (!/^[0-9a-f-]{36}$/i.test(organization_id))
         throw new Error("Invalid invitation organization identifier.");

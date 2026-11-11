@@ -17,6 +17,7 @@ export type AdminCommunityResponse = {
   role: "platform_admin" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
   scope: CommunityOrganizationView | null;
   organizations: Array<CommunityOrganizationView>;
+  next_cursor: string | null;
 };
 
 export type AdminInvitationView = {
@@ -119,9 +120,17 @@ export type ChallengeResponse = {
   attempts_remaining: number;
 };
 
+export type ClientCommunityOrganizationView = {
+  id: string;
+  kind: OrganizationKind;
+  name: string;
+  parent_id: string | null;
+  public_contact: PublishedCommunityContact | null;
+};
+
 export type ClientCommunityResponse = {
-  cbo: CommunityOrganizationView;
-  group: CommunityOrganizationView | null;
+  cbo: ClientCommunityOrganizationView;
+  group: ClientCommunityOrganizationView | null;
   membership_state: "active";
   member_directory_state: "not_in_group" | "available" | "empty";
   members: Array<CommunityMemberView>;
@@ -166,6 +175,12 @@ export type CommunityOrganizationView = {
   kind: OrganizationKind;
   name: string;
   parent_id: string | null;
+  state: string;
+  version: number;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  contact_public: boolean;
 };
 
 export type CompletionRecoveryProof = {
@@ -258,6 +273,7 @@ export type ErrorDetail = {
   code: string;
   message: string;
   request_id: string;
+  blockers?: Array<string> | null;
 };
 
 export type ErrorResponse = {
@@ -511,6 +527,10 @@ export type OnboardingSummary = {
   status: OnboardingStatus;
 };
 
+export type OrganizationArchiveRequest = {
+  expected_version: number;
+};
+
 export type OrganizationCreateRequest = {
   kind: OrganizationKind;
   name: string;
@@ -519,11 +539,26 @@ export type OrganizationCreateRequest = {
 
 export type OrganizationKind = "foundation" | "branch" | "cbo" | "group";
 
+export type OrganizationUpdateRequest = {
+  expected_version: number;
+  name: string;
+  contact_name?: string | null;
+  contact_email?: string | null;
+  contact_phone?: string | null;
+  contact_public?: boolean;
+};
+
 export type OrganizationView = {
   id: string;
   kind: OrganizationKind;
   name: string;
   parent_id: string | null;
+  state: string;
+  version: number;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  contact_public: boolean;
 };
 
 export type OwnSessionPageResponse = {
@@ -603,6 +638,12 @@ export type ProfileWriteRequest = {
 
 export type ProofView = {
   verified: boolean;
+};
+
+export type PublishedCommunityContact = {
+  name: string | null;
+  email: string | null;
+  phone: string | null;
 };
 
 export type RecoveryAckRequest = {
@@ -1633,6 +1674,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/organizations/{organization_id}": {
+    patch: {
+  operationId: "update_org_api_v1_admin_organizations__organization_id__patch";
+  requestBody: OrganizationUpdateRequest;
+  responses: {
+    "200": OrganizationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/organizations/{organization_id}/archive": {
+    post: {
+  operationId: "archive_org_api_v1_admin_organizations__organization_id__archive_post";
+  requestBody: OrganizationArchiveRequest;
+  responses: {
+    "200": OrganizationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/auth/workspaces": {
     get: {
   operationId: "own_workspaces_api_v1_auth_workspaces_get";
@@ -1857,6 +1928,8 @@ export const openApiPaths = [
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
   "/api/v1/admin/organizations",
+  "/api/v1/admin/organizations/{organization_id}",
+  "/api/v1/admin/organizations/{organization_id}/archive",
   "/api/v1/auth/workspaces",
   "/api/v1/auth/workspaces/switch",
   "/api/v1/client/community",
@@ -1934,6 +2007,8 @@ export const openApiOperationIds = [
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
   "create_org_api_v1_admin_organizations_post",
+  "update_org_api_v1_admin_organizations__organization_id__patch",
+  "archive_org_api_v1_admin_organizations__organization_id__archive_post",
   "own_workspaces_api_v1_auth_workspaces_get",
   "switch_workspace_api_v1_auth_workspaces_switch_post",
   "client_community_api_v1_client_community_get",

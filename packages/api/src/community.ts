@@ -3,6 +3,7 @@ import type {
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
+  OrganizationKind,
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 
@@ -20,10 +21,25 @@ export function createCommunityApi(protectedClient: ApiClient) {
         { query: { ...(cursor ? { cursor } : {}), limit }, cache: "no-store" },
       );
     },
-    readAdminCommunity() {
+    readAdminCommunity(
+      cursor?: string,
+      limit = 50,
+      search?: string,
+      kind?: OrganizationKind,
+    ) {
+      if (cursor !== undefined && !isUuid(cursor))
+        throw new Error("Invalid community page cursor.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid community page size.");
+      const query = {
+        ...(cursor ? { cursor } : {}),
+        limit,
+        ...(search?.trim() ? { search: search.trim() } : {}),
+        ...(kind ? { kind } : {}),
+      };
       return protectedClient.request<AdminCommunityResponse>(
         "/api/v1/admin/community",
-        { cache: "no-store" },
+        { query, cache: "no-store" },
       );
     },
     readClientInvitations(cursor?: string, limit = 50) {

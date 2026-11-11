@@ -34,24 +34,48 @@ const foundation = {
   kind: "foundation",
   name: "Foundation",
   parent_id: null,
+  state: "active",
+  version: 1,
+  contact_name: null,
+  contact_email: null,
+  contact_phone: null,
+  contact_public: false,
 } as const;
 const branch = {
   id: "00000000-0000-4000-8000-000000000012",
   kind: "branch",
   name: "Branch",
   parent_id: foundation.id,
+  state: "active",
+  version: 1,
+  contact_name: null,
+  contact_email: null,
+  contact_phone: null,
+  contact_public: false,
 } as const;
 const cbo = {
   id: "00000000-0000-4000-8000-000000000013",
   kind: "cbo",
   name: "CBO",
   parent_id: branch.id,
+  state: "active",
+  version: 1,
+  contact_name: null,
+  contact_email: null,
+  contact_phone: null,
+  contact_public: false,
 } as const;
 const group = {
   id: "00000000-0000-4000-8000-000000000014",
   kind: "group",
   name: "Group",
   parent_id: cbo.id,
+  state: "active",
+  version: 1,
+  contact_name: null,
+  contact_email: null,
+  contact_phone: null,
+  contact_public: false,
 } as const;
 
 function BusinessHome() {
@@ -140,7 +164,16 @@ export function workspaceChoices(audience: "admin" | "client") {
           if (loseResponse && requests.length === 1)
             throw new TypeError("Lost response");
           return Response.json(
-            { id: "00000000-0000-4000-8000-000000000099", ...body },
+            {
+              id: "00000000-0000-4000-8000-000000000099",
+              state: "active",
+              version: 1,
+              contact_name: null,
+              contact_email: null,
+              contact_phone: null,
+              contact_public: false,
+              ...body,
+            },
             { status: 201 },
           );
         }
