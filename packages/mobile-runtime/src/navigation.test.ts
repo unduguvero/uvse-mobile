@@ -1,132 +1,129 @@
 import { describe, expect, it } from "vitest";
-import {
-  getAdminEntryRoute,
-  getClientEntryRoute,
-} from "./navigation";
+import { getClientEntryRoute, getAdminEntryRoute } from "./navigation";
 import type { MobileSessionState } from "./session";
-
-describe("mobile app audience routing", () => {
-  it("shows the invite-or-login entry screen when no session is available", () => {
-    const signedOut: MobileSessionState = { kind: "signed_out" };
-
-    expect(getClientEntryRoute(signedOut)).toBe("/welcome");
-    expect(getAdminEntryRoute(signedOut)).toBe("/welcome");
+describe("restricted onboarding navigation", () => {
+  it("requires a restored session before routing to a workspace", () => {
+    expect(getClientEntryRoute({ kind: "restoring" })).toBe("/loading");
+    expect(getAdminEntryRoute({ kind: "signed_out" })).toBe("/welcome");
   });
-
-  it("resumes Client onboarding only in the Client app", () => {
-    const onboarding: MobileSessionState = {
-      kind: "onboarding",
-      status: {
-        email: "member@example.test",
-        email_verified: true,
-        membership_status: "pending",
-        missing_fields: ["first_name"],
-        onboarding_state: "profile_incomplete",
-        profile: {},
-        profile_complete: false,
-      },
-    };
-
-    expect(getClientEntryRoute(onboarding)).toBe("/onboarding");
-    expect(getAdminEntryRoute(onboarding)).toBe("/login");
-  });
-
-  it("resumes scoped staff onboarding only in the Admin app", () => {
-    const onboarding: MobileSessionState = {
-      kind: "staff_onboarding",
-      status: {
-        email: "staff@example.test",
-        email_verified: true,
-        invited_role: "branch_admin",
-        invited_scope_id: "branch-1",
-        invited_scope_name: "North Branch",
-        invited_scope_type: "branch",
-        missing_fields: ["first_name", "last_name", "phone"],
-        onboarding_state: "profile_incomplete",
-        profile: {},
-        profile_complete: false,
-      },
-    };
-
-    expect(getAdminEntryRoute(onboarding)).toBe("/staff-onboarding");
-    expect(getClientEntryRoute(onboarding)).toBe("/login");
-  });
-
-  it("routes authenticated app sessions to their own starting surfaces", () => {
-    const member = {
-      kind: "client",
-      member: {
-        profile_id: "profile-1",
-        profile: {},
-        membership: {
-          id: "membership-1",
-          status: "active",
-          cbo: { id: "cbo-1", name: "Community" },
-        },
-      },
-    } satisfies MobileSessionState;
-    const admin = {
-      kind: "admin",
-      selectedAssignmentId: "assignment-1",
-      workspace: {
-        assignments: [],
-        selected_assignment_id: "assignment-1",
-      },
-    } satisfies MobileSessionState;
-
-    expect(getClientEntryRoute(member)).toBe("/member");
-    expect(getAdminEntryRoute(member)).toBe("/login");
-    expect(getAdminEntryRoute(admin)).toBe("/workspace");
-    expect(getClientEntryRoute(admin)).toBe("/login");
-  });
-
-  it("routes every authenticated account through security setup before workspace access", () => {
-    const securitySetup: MobileSessionState = {
-      kind: "security_setup",
-      source: "app",
-      status: {
-        allowed_factors: ["totp", "passkey"],
-        is_mfa_setup_complete: false,
-        is_wallet_pin_setup: false,
-        local_biometrics_enabled: false,
-        recovery_codes_remaining: 0,
-        registered_factors: [],
-        role: "branch_admin",
-      },
-    };
-
-    expect(getClientEntryRoute(securitySetup)).toBe("/security-setup");
-    expect(getAdminEntryRoute(securitySetup)).toBe("/security-setup");
-  });
-
-  it("holds locally protected sessions at biometric re-entry", () => {
-    const biometricReentry: MobileSessionState = {
-      kind: "biometric_reentry",
-    };
-
-    expect(getClientEntryRoute(biometricReentry)).toBe("/security-reentry");
-    expect(getAdminEntryRoute(biometricReentry)).toBe("/security-reentry");
-  });
-
-  it("keeps app-specific challenges inside their matching login flow", () => {
-    const clientChallenge: MobileSessionState = {
+  it("routes only the matching continuation to setup", () => {
+    const state: MobileSessionState = {
+      kind: "continuation",
       audience: "client",
-      flow: {
-        kind: "two_factor_required",
-        message: "Verify your sign in.",
-        tempToken: "temporary-token",
-      },
-      kind: "challenge",
+      status: null,
     };
-    const onboardingChallenge: MobileSessionState = {
-      audience: "onboarding",
-      flow: { message: "Check your email.", tempToken: "temporary-token" },
-      kind: "challenge",
-    };
-
-    expect(getClientEntryRoute(clientChallenge)).toBe("/login");
-    expect(getAdminEntryRoute(clientChallenge)).toBe("/login");
-    expect(getClientEntryRoute(onboardingChallenge)).toBe("/join");
-    expect(getAdminEntryRoute(onboardingChallenge)).toBe("/join");
+    expect(getClientEntryRoute(state)).toBe("/join");
+    expect(getAdminEntryRoute(state)).toBe("/welcome");
   });
+});
+
+it("routes matching business sessions and retained confirmation intent", () => {
+  expect(
+    getClientEntryRoute({
+      kind: "business",
+      audience: "client",
+      session: null,
+    }),
+  ).toBe("/member");
+  expect(
+    getAdminEntryRoute({ kind: "business", audience: "admin", session: null }),
+  ).toBe("/workspace");
+  expect(
+    getClientEntryRoute({ kind: "business", audience: "admin", session: null }),
+  ).toBe("/welcome");
+  expect(
+    getClientEntryRoute({ kind: "completion_recovery", audience: "client" }),
+  ).toBe("/join");
+});
+
+import {
+  getOnboardingStep,
+  getAllowedOnboardingStep,
+  getOnboardingStepPath,
+} from "./navigation";
+import type { OnboardingStateResponse } from "@undugu/contracts";
+const setup = (
+  overrides: Partial<OnboardingStateResponse> = {},
+): OnboardingStateResponse => ({
+  user_id: "user",
+  audience: "client",
+  purpose: "onboarding",
+  legal_current: true,
+  email_verified: true,
+  state_version: 1,
+  verification: null,
+  next_action: "complete_profile",
+  allowed_actions: [],
+  gates: {
+    profile_complete: false,
+    totp_verified: false,
+    recovery_codes_acknowledged: false,
+    wallet_pin_configured: false,
+  },
+  capabilities: {
+    profile: true,
+    kyc: true,
+    totp: true,
+    wallet_pin: true,
+    complete: true,
+  },
+  ...overrides,
+});
+it("restores four numbered steps from current gates and keeps legal/email prerequisites outside them", () => {
+  expect(getOnboardingStep(setup())).toBe("profile");
+  expect(getOnboardingStep(setup({ legal_current: false }))).toBeNull();
+  expect(getOnboardingStep(setup({ email_verified: false }))).toBeNull();
+  expect(
+    getOnboardingStep(
+      setup({ gates: { profile_complete: true }, kyc_status: "not_submitted" }),
+    ),
+  ).toBe("kyc");
+  for (const kyc_status of [
+    "skipped",
+    "pending_verification",
+    "verified",
+    "rejected",
+    "needs_changes",
+  ])
+    expect(
+      getOnboardingStep(
+        setup({ gates: { profile_complete: true }, kyc_status }),
+      ),
+    ).toBe("security");
+  expect(
+    getOnboardingStep(
+      setup({
+        gates: {
+          profile_complete: true,
+          totp_verified: true,
+          recovery_codes_acknowledged: true,
+          wallet_pin_configured: true,
+        },
+      }),
+    ),
+  ).toBe("summary");
+});
+it("guards direct links with mandatory server prerequisites without making optional KYC a security gate", () => {
+  expect(getAllowedOnboardingStep(setup(), "summary")).toBe("profile");
+  const profile = setup({
+    gates: { profile_complete: true },
+    kyc_status: "not_submitted",
+  });
+  expect(getAllowedOnboardingStep(profile, "security")).toBe("security");
+  expect(getAllowedOnboardingStep(profile, "summary")).toBe("kyc");
+  expect(getAllowedOnboardingStep(profile, "profile")).toBe("profile");
+  expect(getOnboardingStepPath("profile", "client")).toBe("/onboarding");
+  expect(getOnboardingStepPath("profile", "admin")).toBe("/staff-onboarding");
+  expect(getOnboardingStepPath("kyc", "admin")).toBe("/kyc-setup");
+  expect(getOnboardingStepPath("security", "client")).toBe("/security-setup");
+  expect(getOnboardingStepPath("summary", "client")).toBe(
+    "/onboarding-summary",
+  );
+  expect(
+    getClientEntryRoute({
+      kind: "continuation",
+      audience: "client",
+      status: profile,
+    }),
+  ).toBe("/kyc-setup");
 });

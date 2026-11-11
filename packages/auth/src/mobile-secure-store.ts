@@ -1,65 +1,49 @@
-import type { TokenPair, TokenStorage } from "./session";
-
-const tokenKey = "undugu.auth.tokens";
-
+import type { MobileSessionStorage, MobileAudience } from "./session";
 export interface SecureStoreLike {
-  deleteItemAsync: (key: string) => Promise<void>;
-  getItemAsync: (key: string) => Promise<string | null>;
-  setItemAsync: (key: string, value: string) => Promise<void>;
+  deleteItemAsync(key: string): Promise<void>;
+  getItemAsync(key: string): Promise<string | null>;
+  setItemAsync(key: string, value: string): Promise<void>;
 }
-
-export interface WebStorageLike {
-  getItem: (key: string) => string | null;
-  removeItem: (key: string) => void;
-  setItem: (key: string, value: string) => void;
-}
-
-export interface TokenStorageOptions {
-  key?: string;
-}
-
-export function createSecureStoreTokenStorage(
+const legacyKeys = [
+  "undugu.auth.tokens",
+  "undugu.auth.tokens.client",
+  "undugu.auth.tokens.admin",
+  "undugu.auth.tokens.onboarding",
+  "undugu.auth.tokens.admin-onboarding",
+  "undugu.auth.onboarding.challenge",
+  "undugu.security.biometric-binding",
+];
+export function createSecureSessionStorage(
   secureStore: SecureStoreLike,
-  { key = tokenKey }: TokenStorageOptions = {},
-): TokenStorage {
+  audience: MobileAudience,
+): MobileSessionStorage {
+  const key = `uvse.continuation.v1.${audience}`;
+  let cleanup: Promise<void> | undefined;
+  function prepare() {
+    cleanup ??= Promise.all(
+      legacyKeys.map((oldKey) => secureStore.deleteItemAsync(oldKey)),
+    ).then(() => undefined);
+    return cleanup;
+  }
   return {
-    async clear() {
-      await secureStore.deleteItemAsync(key);
-    },
     async get() {
+      await prepare();
       const value = await secureStore.getItemAsync(key);
-
-      if (!value) {
+      if (value === null) return null;
+      try {
+        return JSON.parse(value) as unknown;
+      } catch {
+        await secureStore.deleteItemAsync(key);
         return null;
       }
-
-      return JSON.parse(value) as TokenPair;
     },
-    async set(tokens) {
-      await secureStore.setItemAsync(key, JSON.stringify(tokens));
+    async set(value) {
+      await prepare();
+      await secureStore.setItemAsync(key, JSON.stringify(value));
     },
-  };
-}
-
-export function createWebTokenStorage(
-  webStorage: WebStorageLike,
-  { key = tokenKey }: TokenStorageOptions = {},
-): TokenStorage {
-  return {
     async clear() {
-      webStorage.removeItem(key);
-    },
-    async get() {
-      const value = webStorage.getItem(key);
-
-      if (!value) {
-        return null;
-      }
-
-      return JSON.parse(value) as TokenPair;
-    },
-    async set(tokens) {
-      webStorage.setItem(key, JSON.stringify(tokens));
+      await prepare();
+      await secureStore.deleteItemAsync(key);
     },
   };
 }

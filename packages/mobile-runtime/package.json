@@ -25,10 +25,11 @@
     "expo-crypto": "catalog:native",
     "expo-device": "catalog:native",
     "expo-document-picker": "catalog:native",
+    "expo-file-system": "catalog:native",
     "expo-linear-gradient": "catalog:native",
     "expo-image-picker": "catalog:native",
     "expo-local-authentication": "catalog:native",
-    "expo-notifications": "~58.1.6",
+    "expo-notifications": "catalog:native",
     "expo-print": "catalog:native",
     "expo-secure-store": "catalog:native",
     "expo-sharing": "catalog:native",
@@ -45,6 +46,7 @@
     "eslint": "catalog:",
     "nativewind": "catalog:native",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@testing-library/react-native": "catalog:native"
   }
 }

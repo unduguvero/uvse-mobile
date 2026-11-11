@@ -1,5 +1,4 @@
-import { MobileSecuritySetup } from "@undugu/mobile-runtime";
-
-export default function AdminSecuritySetupScreen() {
-  return <MobileSecuritySetup />;
+import { OnboardingRoute } from "../src/onboarding-route";
+export default function Screen() {
+  return <OnboardingRoute step="security" />;
 }

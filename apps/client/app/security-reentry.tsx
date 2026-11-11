@@ -1,5 +1,4 @@
-import { MobileBiometricReentry } from "@undugu/mobile-runtime";
-
-export default function ClientBiometricReentryScreen() {
-  return <MobileBiometricReentry />;
+import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
+export default function Screen() {
+  return <MobileFeatureUnavailable title="Secure re-entry" />;
 }

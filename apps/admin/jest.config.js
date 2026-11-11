@@ -3,8 +3,7 @@ module.exports = {
   preset: "@react-native/jest-preset",
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
   moduleNameMapper: {
-    "\\.svg$":
-      "<rootDir>/../../packages/mobile-runtime/test/mocks/svg.js",
+    "\\.svg$": "<rootDir>/../../packages/mobile-runtime/test/mocks/svg.js",
     "\\.ttf$":
       "<rootDir>/../../packages/mobile-runtime/test/mocks/font-asset.js",
     "^@react-native-async-storage/async-storage$":
@@ -17,6 +16,12 @@ module.exports = {
       "<rootDir>/../../packages/mobile-runtime/test/mocks/safe-area-context.js",
     "^expo-notifications$":
       "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-notifications.js",
+    "^expo-clipboard$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-clipboard.js",
+    "^expo-file-system$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-file-system.js",
+    "^expo-secure-store$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-secure-store.js",
   },
   transformIgnorePatterns: [
     "node_modules/.pnpm/(?!(react-native|@react-native\\+|@react-native-community\\+|expo|@expo\\+)[^/]+/)",

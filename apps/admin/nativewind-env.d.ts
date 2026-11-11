@@ -7,3 +7,6 @@ declare module "*.svg" {
   const component: ComponentType<SvgProps>;
   export default component;
 }
+
+// Metro loads side-effect styles through the NativeWind CSS transform.
+declare module "*.css";

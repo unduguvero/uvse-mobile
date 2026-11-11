@@ -1,10 +1,4 @@
-import { MobileWalletPinManagement } from "@undugu/mobile-runtime";
-import { router } from "expo-router";
-
-export default function AdminWalletPinScreen() {
-  return (
-    <MobileWalletPinManagement
-      onDone={() => router.replace("/workspace")}
-    />
-  );
+import { BusinessRoute } from "../src/business-route";
+export default function Screen() {
+  return <BusinessRoute screen="wallet-pin" />;
 }

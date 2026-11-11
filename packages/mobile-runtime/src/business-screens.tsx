@@ -1,0 +1,1478 @@
+import { ApiError } from "@undugu/api";
+import type {
+  AuditListResponse,
+  ContextChoice,
+  KycPendingResponse,
+  KycView,
+  NotificationInboxResponse,
+  OwnSessionResponse,
+  WorkspaceChoicesResponse,
+  WorkspaceView,
+} from "@undugu/contracts";
+import { typography } from "@undugu/design-tokens";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Image, Text, View } from "react-native";
+import {
+  MobileActionTile,
+  MobileAppearanceControl,
+  MobileButton,
+  MobileDashboardLayout,
+  MobileFeatureState,
+  MobileField,
+  MobileIconButton,
+  MobileLoading,
+  MobileNotice,
+  MobileSectionTitle,
+  MobileSettingsRow,
+  MobileSurface,
+  useMobileTheme,
+} from "@undugu/ui-kit";
+import { useMobileAppearance } from "./appearance";
+import {
+  MobileBusinessHome,
+  MobileWalletPinSecurity,
+  type MobileBusinessDestination,
+  type MobileBusinessScreenName,
+} from "./business-home";
+import { MobileKycSetup } from "./kyc-setup";
+import { MobileInvitationManagement } from "./invitation-management";
+import { MobileCommunityScreen } from "./community-screen";
+import { useMobileSession } from "./session";
+
+export function MobileBusinessScreen({
+  audience,
+  screen,
+  onNavigate,
+}: {
+  audience: "client" | "admin";
+  screen: MobileBusinessScreenName;
+  onNavigate: (screen: MobileBusinessDestination) => void;
+}) {
+  const session = useMobileSession();
+  if (
+    session.audience !== audience ||
+    session.state.kind !== "business" ||
+    session.state.audience !== audience ||
+    session.state.session?.audience !== audience
+  )
+    return <MobileLoading label="Checking authorized session" />;
+  if (screen === "home") return <MobileBusinessHome onNavigate={onNavigate} />;
+  return (
+    <BusinessPage
+      key={`${audience}:${session.state.session.session_id}:${screen}`}
+      screen={screen}
+      onNavigate={onNavigate}
+    />
+  );
+}
+
+function AppearancePreferences() {
+  const appearance = useMobileAppearance();
+  return (
+    <MobileAppearanceControl
+      error={appearance.error}
+      mode={appearance.mode}
+      onModeChange={appearance.setMode}
+    />
+  );
+}
+
+function SettingsContent({
+  onNavigate,
+}: {
+  onNavigate: (screen: MobileBusinessDestination) => void;
+}) {
+  const { audience, state } = useMobileSession();
+  const canReviewKyc =
+    audience === "admin" &&
+    state.kind === "business" &&
+    state.session?.capabilities.includes("kyc.review") === true;
+  const canReadAudit =
+    audience === "admin" &&
+    state.kind === "business" &&
+    state.session?.capabilities.includes("audit.read") === true;
+  const canCreateInvitations =
+    audience === "admin" &&
+    state.kind === "business" &&
+    state.session?.capabilities.includes("invitations.create") === true;
+  return (
+    <>
+      <>
+        <MobileSectionTitle title="Workspace" />
+        <MobileSettingsRow
+          label="Switch workspace"
+          description="Choose another active workspace with your authenticator"
+          icon="swap-horizontal-outline"
+          onPress={() => onNavigate("workspace-switcher")}
+        />
+        {audience === "admin" ? (
+          <>
+          {canReviewKyc ? (
+            <>
+              <MobileSectionTitle title="Compliance" />
+              <MobileSettingsRow
+                label="KYC review"
+                description="Open a member’s submitted identity documents"
+                icon="document-text-outline"
+                onPress={() => onNavigate("kyc-review")}
+              />
+            </>
+          ) : null}
+          {canCreateInvitations ? (
+            <MobileSettingsRow
+              label="Invitation management"
+              description="Invite members and staff into an organization scope"
+              icon="person-add-outline"
+              onPress={() => onNavigate("invite-member")}
+            />
+          ) : null}
+          {canReadAudit ? (
+            <MobileSettingsRow
+              label="Audit trail"
+              description="Review access and security events"
+              icon="list-outline"
+              onPress={() => onNavigate("audit")}
+            />
+          ) : null}
+          </>
+        ) : null}
+      </>
+      <MobileSectionTitle
+        title={audience === "admin" ? "Profile and security" : "Profile"}
+      />
+      {audience === "client" ? (
+        <MobileSettingsRow
+          label="Profile details"
+          description="Personal details and identity documents"
+          icon="person-outline"
+          onPress={() => onNavigate("account")}
+        />
+      ) : null}
+      <MobileSettingsRow
+        label={
+          audience === "admin" ? "Personal account" : "Account and privacy"
+        }
+        description="Your personal account and identity documents"
+        icon="person-outline"
+        onPress={() => onNavigate("account")}
+      />
+      {audience === "client" ? <MobileSectionTitle title="Security" /> : null}
+      <MobileSettingsRow
+        label="Wallet PIN"
+        description="Change your individual transaction PIN"
+        icon="key-outline"
+        onPress={() => onNavigate("wallet-pin")}
+      />
+      <MobileSettingsRow
+        label="Security and devices"
+        description="Review active sessions and protect your sign-in"
+        icon="shield-checkmark-outline"
+        onPress={() => onNavigate("security")}
+      />
+      <MobileSectionTitle title="Preferences" />
+      <MobileSurface>
+        <AppearancePreferences />
+      </MobileSurface>
+      <MobileSettingsRow
+        label="Notifications"
+        description="Notices and community announcements"
+        icon="notifications-outline"
+        onPress={() => onNavigate("notifications")}
+      />
+      <MobileSectionTitle title="Support" />
+      <MobileFeatureState
+        kind="unavailable"
+        title="In-app support is not available yet"
+        description="Help and support tools will appear here when available."
+      />
+    </>
+  );
+}
+
+function FinanceContent() {
+  const { audience, state } = useMobileSession();
+  const theme = useMobileTheme();
+  const actions =
+    audience === "client"
+      ? ([
+          { label: "Send", icon: "arrow-up-outline" },
+          { label: "Request", icon: "arrow-down-outline" },
+          { label: "Deposit", icon: "add-outline" },
+          { label: "Withdraw", icon: "remove-outline" },
+        ] as const)
+      : ([
+          { label: "Transfer", icon: "arrow-up-outline" },
+          { label: "Deposit", icon: "add-outline" },
+          { label: "Withdraw", icon: "remove-outline" },
+          { label: "MGR", icon: "people-outline" },
+        ] as const);
+  return (
+    <>
+      {audience === "admin" && state.kind === "business" ? (
+        <Text
+          style={{
+            color: theme.colors.text,
+            fontFamily: typography.fonts.body,
+          }}
+        >
+          {state.session?.organization_name ?? "Platform administration"}
+        </Text>
+      ) : null}
+      <MobileSectionTitle
+        title={audience === "client" ? "Financial actions" : "Scoped actions"}
+      />
+      <View className="gap-3">
+        {[0, 2].map((offset) => (
+          <View className="flex-row gap-3" key={offset}>
+            {actions.slice(offset, offset + 2).map((action) => (
+              <MobileActionTile
+                key={action.label}
+                {...action}
+                description="Not available yet"
+                disabled
+              />
+            ))}
+          </View>
+        ))}
+      </View>
+      <MobileFeatureState
+        kind="unavailable"
+        title="Financial services are not available yet"
+        description="Transfers, deposits, withdrawals and transaction history will appear here when available."
+      />
+    </>
+  );
+}
+
+function MobileSessionManagement() {
+  const session = useMobileSession();
+  const theme = useMobileTheme();
+  const [items, setItems] = useState<OwnSessionResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const currentId =
+    session.state.kind === "business"
+      ? session.state.session?.session_id
+      : undefined;
+  async function load() {
+    const ticket = ++generation.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await session.readOwnSessions();
+      if (ticket === generation.current && result) setItems(result.items);
+    } catch (failure) {
+      if (ticket === generation.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load your sign-in sessions. Retry when you have a connection.",
+        );
+    } finally {
+      if (ticket === generation.current) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+    return () => {
+      generation.current++;
+    };
+  }, [session.services]);
+  async function revoke(id: string) {
+    setBusyId(id);
+    setError(null);
+    try {
+      await session.revokeSession(id);
+      await load();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to revoke this session. Retry when you have a connection.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+  const activeCount = items.filter((item) => item.status === "active").length;
+  return (
+    <View style={{ gap: 16 }}>
+      <MobileSectionTitle title="Your sign-in sessions" />
+      <Text
+        style={{
+          color: theme.colors.muted,
+          fontFamily: typography.fonts.body,
+          fontSize: 13,
+          lineHeight: 19,
+        }}
+      >
+        Review devices that have signed in to this account. Revoking a device
+        ends its access.
+      </Text>
+      {error ? (
+        <MobileFeatureState
+          kind="error"
+          title="Session information unavailable"
+          description={error}
+          onRetry={() => {
+            void load();
+          }}
+        />
+      ) : null}
+      {loading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading sessions"
+          description="Checking the sessions registered for this account."
+        />
+      ) : null}
+      {!loading && !error && items.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No active business sessions"
+          description="There are no business sessions to show for this account."
+        />
+      ) : null}
+      {items.map((item) => {
+        const isCurrent = item.session_id === currentId;
+        return (
+          <MobileSurface key={item.session_id}>
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontFamily: typography.fonts.heading,
+                fontSize: 17,
+              }}
+            >
+              {isCurrent
+                ? "This device"
+                : (item.device_label ??
+                  (item.device_platform
+                    ? `${item.device_platform} device`
+                    : "Signed-in device"))}
+            </Text>
+            <Text
+              style={{
+                color: theme.colors.muted,
+                fontFamily: typography.fonts.body,
+                fontSize: 13,
+              }}
+            >
+              {`${item.status.replaceAll("_", " ")} · ${item.audience === "client" ? "Client" : "Admin"} · ${new Date(item.created_at).toLocaleDateString()}`}
+            </Text>
+            {item.status === "active" && !isCurrent ? (
+              <MobileButton
+                label="Revoke session"
+                variant="secondary"
+                loading={busyId === item.session_id}
+                disabled={busyId !== null && busyId !== item.session_id}
+                onPress={() => {
+                  void revoke(item.session_id);
+                }}
+              />
+            ) : null}
+          </MobileSurface>
+        );
+      })}
+      {activeCount > 1 ? (
+        <MobileButton
+          label="Sign out on all devices"
+          variant="secondary"
+          loading={busyId === "all"}
+          disabled={busyId !== null}
+          onPress={() => {
+            setBusyId("all");
+            setError(null);
+            void session
+              .logoutAllSessions()
+              .catch((failure: unknown) => {
+                setError(
+                  failure instanceof ApiError
+                    ? failure.message
+                    : "Unable to end all sessions. Retry when you have a connection.",
+                );
+              })
+              .finally(() => setBusyId(null));
+          }}
+        />
+      ) : null}
+      <MobileNotice message="Session details come from the account API. This screen does not expose access or refresh tokens." />
+    </View>
+  );
+}
+
+type KycDecision = "verified" | "needs_changes" | "rejected";
+const kycDecisions: Record<
+  KycDecision,
+  { label: string; reason: string; description: string }
+> = {
+  verified: {
+    label: "Verify documents",
+    reason: "documents_match",
+    description: "The submitted documents match the member’s identity.",
+  },
+  needs_changes: {
+    label: "Request clearer documents",
+    reason: "image_unclear",
+    description: "The member needs to upload clearer or corrected images.",
+  },
+  rejected: {
+    label: "Reject documents",
+    reason: "invalid_document",
+    description: "The submitted document is invalid for identity verification.",
+  },
+};
+
+function imageAsDataUri(data: ArrayBuffer, mediaType: string) {
+  const bytes = new Uint8Array(data);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  return `data:${mediaType};base64,${globalThis.btoa(binary)}`;
+}
+
+function MobileKycReview() {
+  const session = useMobileSession();
+  const [organizations, setOrganizations] = useState<WorkspaceView["organizations"]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [cases, setCases] = useState<KycPendingResponse["cases"]>([]);
+  const [scopeLoading, setScopeLoading] = useState(true);
+  const [queueLoading, setQueueLoading] = useState(false);
+  const [subjectId, setSubjectId] = useState("");
+  const [snapshot, setSnapshot] = useState<KycView | null>(null);
+  const [image, setImage] = useState<string | null>(null);
+  const [pending, setPending] = useState<KycDecision | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const operation = useRef(0);
+  const queueOperation = useRef(0);
+  const mounted = useRef(false);
+  const authorized =
+    session.audience === "admin" &&
+    session.state.kind === "business" &&
+    session.state.session?.audience === "admin" &&
+    session.state.session.capabilities.includes("kyc.review");
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      operation.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authorized) {
+      setScopeLoading(false);
+      return;
+    }
+    let active = true;
+    void session
+      .readWorkspace()
+      .then((result) => {
+        if (!active || !result) return;
+        setOrganizations(result.organizations);
+        const currentOrganization =
+          session.state.kind === "business"
+            ? session.state.session?.organization_id
+            : null;
+        setOrganizationId(
+          result.organizations.some((item) => item.id === currentOrganization)
+            ? currentOrganization ?? ""
+            : (result.organizations[0]?.id ?? ""),
+        );
+      })
+      .catch((failure: unknown) => {
+        if (active)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load review scopes. Please retry.",
+          );
+      })
+      .finally(() => {
+        if (active) setScopeLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authorized, session.services]);
+
+  useEffect(() => {
+    const ticket = ++queueOperation.current;
+    setSnapshot(null);
+    setSubjectId("");
+    setImage(null);
+    setPending(null);
+    if (!authorized || !organizationId) {
+      setCases([]);
+      setQueueLoading(false);
+      return;
+    }
+    setQueueLoading(true);
+    setError(null);
+    void session
+      .readPendingAdminKyc(organizationId)
+      .then((result) => {
+        if (result && queueOperation.current === ticket)
+          setCases(result.cases);
+      })
+      .catch((failure: unknown) => {
+        if (queueOperation.current === ticket)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load pending identity reviews.",
+          );
+      })
+      .finally(() => {
+        if (queueOperation.current === ticket) setQueueLoading(false);
+      });
+    return () => {
+      queueOperation.current++;
+    };
+  }, [authorized, organizationId, session.services]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") {
+        setImage(null);
+        setPending(null);
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
+  async function run(action: (current: () => boolean) => Promise<void>) {
+    if (busy || !authorized) return;
+    const ticket = ++operation.current;
+    const current = () => mounted.current && operation.current === ticket;
+    setBusy(true);
+    setError(null);
+    try {
+      await action(current);
+    } catch (failure) {
+      if (current()) {
+        setImage(null);
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "The KYC request could not be completed. Check your review access, then retry.",
+        );
+      }
+    } finally {
+      if (current()) setBusy(false);
+    }
+  }
+
+  if (!authorized)
+    return (
+      <MobileFeatureState
+        kind="unavailable"
+        title="KYC review is not available for this account"
+        description="Use an admin workspace with KYC review access."
+      />
+    );
+
+  return (
+    <View className="gap-4">
+      <MobileSectionTitle title="Organization scope" />
+      {organizations.map((organization) => (
+        <MobileButton
+          key={organization.id}
+          label={`${organization.name} · ${organization.kind}`}
+          accessibilityLabel={`${organization.name}, ${organization.kind}`}
+          disabled={busy}
+          variant={organization.id === organizationId ? "primary" : "secondary"}
+          onPress={() => setOrganizationId(organization.id)}
+        />
+      ))}
+      {scopeLoading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading review scopes"
+          description="Loading organization scopes available to this Admin."
+        />
+      ) : organizations.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No review scopes available"
+          description="This Admin workspace has no organization scopes to review."
+        />
+      ) : null}
+      <MobileSectionTitle title="Pending identity reviews" />
+      {queueLoading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading pending reviews"
+          description="Finding submitted identity documents in this scope."
+        />
+      ) : cases.length === 0 && organizationId ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No pending reviews"
+          description="There are no submitted identity documents in this organization scope."
+        />
+      ) : (
+        cases.map((item) => (
+          <MobileButton
+            key={item.subject_id}
+            label={`${item.subject_id} · ${item.document_count} document${item.document_count === 1 ? "" : "s"}`}
+            accessibilityLabel={`Open pending review for ${item.subject_id}`}
+            disabled={busy}
+            variant="secondary"
+            onPress={() => {
+              setSubjectId(item.subject_id);
+              void run(async (current) => {
+                const result = await session.readAdminKyc(item.subject_id);
+                if (!current() || !result) return;
+                setSnapshot(result);
+                setImage(null);
+                setPending(null);
+              });
+            }}
+          />
+        ))
+      )}
+      {snapshot ? (
+        <>
+          <MobileSectionTitle title="Identity documents" />
+          <MobileNotice
+            message={`Status: ${snapshot.status.replaceAll("_", " ")} · revision ${snapshot.revision}`}
+          />
+          {snapshot.documents.length === 0 ? (
+            <MobileFeatureState
+              kind="unavailable"
+              title="No documents to review"
+              description="This member has not submitted any identity documents."
+            />
+          ) : (
+            snapshot.documents.map((document) => (
+              <MobileButton
+                key={document.id}
+                label={`View ${document.document_type.replaceAll("_", " ")}`}
+                disabled={busy}
+                variant="secondary"
+                onPress={() => {
+                  setImage(null);
+                  void run(async (current) => {
+                    const result = await session.downloadAdminKycDocument(
+                      document.id,
+                    );
+                    if (!current() || !result) return;
+                    setImage(imageAsDataUri(result.data, result.mediaType));
+                    setPending(null);
+                  });
+                }}
+              />
+            ))
+          )}
+          {image ? (
+            <>
+              <Image
+                accessibilityLabel="Private identity document"
+                resizeMode="contain"
+                source={{ uri: image }}
+                style={{ width: "100%", height: 300 }}
+              />
+              <MobileButton
+                label="Hide private document"
+                onPress={() => setImage(null)}
+                variant="secondary"
+              />
+            </>
+          ) : null}
+          {snapshot.documents.length > 0 ? (
+            <>
+              <MobileSectionTitle title="Review decision" />
+              {(Object.keys(kycDecisions) as KycDecision[]).map((decision) => (
+                <MobileButton
+                  key={decision}
+                  label={kycDecisions[decision].label}
+                  disabled={busy}
+                  variant="secondary"
+                  onPress={() => setPending(decision)}
+                />
+              ))}
+              {pending ? (
+                <MobileSurface>
+                  <Text className="text-base text-blindForest dark:text-ivory">
+                    {kycDecisions[pending].description} This decision is recorded in the audit trail.
+                  </Text>
+                  <MobileButton
+                    label="Confirm review decision"
+                    disabled={busy}
+                    loading={busy}
+                    onPress={() => {
+                      void run(async (current) => {
+                        const result = await session.reviewAdminKyc(
+                          subjectId,
+                          {
+                            decision: pending,
+                            expected_revision: snapshot.revision,
+                            reason_code: kycDecisions[pending].reason,
+                          },
+                        );
+                        if (!current() || !result) return;
+                        setSnapshot(result);
+                        setPending(null);
+                        setImage(null);
+                      });
+                    }}
+                  />
+                  <MobileButton
+                    label="Cancel review decision"
+                    disabled={busy}
+                    onPress={() => setPending(null)}
+                    variant="secondary"
+                  />
+                </MobileSurface>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
+      {error ? <MobileNotice tone="error" message={error} /> : null}
+    </View>
+  );
+}
+
+function MobileAuditTrail() {
+  const session = useMobileSession();
+  const [organizations, setOrganizations] = useState<WorkspaceView["organizations"]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [events, setEvents] = useState<AuditListResponse["events"]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const authorized =
+    session.audience === "admin" &&
+    session.state.kind === "business" &&
+    session.state.session?.capabilities.includes("audit.read") === true;
+
+  useEffect(() => {
+    if (!authorized) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    void session
+      .readWorkspace()
+      .then((result) => {
+        if (!active || !result) return;
+        setOrganizations(result.organizations);
+        const currentOrganization =
+          session.state.kind === "business"
+            ? session.state.session?.organization_id
+            : null;
+        setOrganizationId(
+          result.organizations.some((item) => item.id === currentOrganization)
+            ? currentOrganization ?? ""
+            : (result.organizations[0]?.id ?? ""),
+        );
+      })
+      .catch((failure: unknown) => {
+        if (active)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load audit scopes. Please retry.",
+          );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authorized, session.services]);
+
+  useEffect(() => {
+    const ticket = ++generation.current;
+    if (!authorized || !organizationId) {
+      setEvents([]);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    void session
+      .readAdminAudit(organizationId)
+      .then((result) => {
+        if (result && generation.current === ticket) setEvents(result.events);
+      })
+      .catch((failure: unknown) => {
+        if (generation.current === ticket)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load audit events for this scope.",
+          );
+      })
+      .finally(() => {
+        if (generation.current === ticket) setLoading(false);
+      });
+    return () => {
+      generation.current++;
+    };
+  }, [authorized, organizationId, session.services]);
+
+  if (!authorized)
+    return (
+      <MobileFeatureState
+        kind="unavailable"
+        title="Audit trail is not available for this account"
+        description="Use an Admin workspace with audit-read access."
+      />
+    );
+
+  return (
+    <View className="gap-4">
+      <MobileSectionTitle title="Organization scope" />
+      {organizations.map((organization) => (
+        <MobileButton
+          key={organization.id}
+          label={`${organization.name} · ${organization.kind}`}
+          accessibilityLabel={`${organization.name}, ${organization.kind}`}
+          variant={organization.id === organizationId ? "primary" : "secondary"}
+          onPress={() => setOrganizationId(organization.id)}
+        />
+      ))}
+      {loading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading audit events"
+          description="Loading recent records for this organization scope."
+        />
+      ) : events.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No audit events in this scope"
+          description="Recent scoped security and management actions will appear here."
+        />
+      ) : (
+        events.map((event) => (
+          <MobileSurface key={event.id}>
+            <Text className="text-base font-bold text-blindForest dark:text-ivory">
+              {event.action}
+            </Text>
+            <Text className="text-sm text-basaltBlack dark:text-ivory">
+              {`${event.outcome} · ${event.resource_type} · ${new Date(event.occurred_at).toLocaleString()}`}
+            </Text>
+            <Text className="text-xs text-basaltBlack dark:text-ivory">
+              {Object.entries(event.details)
+                .map(([key, value]) => `${key}: ${String(value)}`)
+                .join(" · ")}
+            </Text>
+          </MobileSurface>
+        ))
+      )}
+      {error ? <MobileNotice message={error} tone="error" /> : null}
+    </View>
+  );
+}
+
+function MobileNotificationInbox() {
+  const session = useMobileSession();
+  const [inbox, setInbox] = useState<NotificationInboxResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const authorized =
+    session.state.kind === "business" &&
+    session.state.audience === session.audience &&
+    session.state.session?.audience === session.audience &&
+    session.state.session.purpose === "business";
+
+  async function load() {
+    const ticket = ++generation.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await session.readNotifications();
+      if (result && generation.current === ticket) setInbox(result);
+    } catch (failure) {
+      if (generation.current === ticket)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load notifications. Please retry.",
+        );
+    } finally {
+      if (generation.current === ticket) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!authorized) {
+      setLoading(false);
+      return;
+    }
+    void load();
+    return () => {
+      generation.current++;
+    };
+  }, [authorized, session.services]);
+
+  async function markOneRead(notificationId: string) {
+    if (busyId) return;
+    setBusyId(notificationId);
+    setError(null);
+    try {
+      const result = await session.markNotificationRead(notificationId);
+      if (!result) return;
+      setInbox((current) =>
+        current
+          ? {
+              ...current,
+              unread_count: Math.max(0, current.unread_count - 1),
+              items: current.items.map((item) =>
+                item.id === notificationId ? { ...item, read_at: result.read_at } : item,
+              ),
+            }
+          : current,
+      );
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to update this notification. Please retry.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function markAllRead() {
+    if (busyId) return;
+    setBusyId("all");
+    setError(null);
+    try {
+      await session.markAllNotificationsRead();
+      const result = await session.readNotifications();
+      if (result) setInbox(result);
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to update notifications. Please retry.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (!authorized)
+    return (
+      <MobileFeatureState
+        kind="unavailable"
+        title="Notifications are not available for this session"
+        description="Sign in to the matching Client or Admin workspace to view account notices."
+      />
+    );
+
+  return (
+    <View className="gap-4">
+      <MobileSectionTitle
+        title={inbox ? `${inbox.unread_count} unread notifications` : "Account notifications"}
+      />
+      {inbox && inbox.unread_count > 0 ? (
+        <MobileButton
+          label="Mark all as read"
+          disabled={busyId !== null}
+          loading={busyId === "all"}
+          onPress={() => void markAllRead()}
+        />
+      ) : null}
+      {loading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading notifications"
+          description="Loading account security notices for this session."
+        />
+      ) : error && !inbox ? (
+        <MobileFeatureState
+          kind="error"
+          title="Notifications could not be loaded"
+          description={error}
+          onRetry={() => void load()}
+        />
+      ) : inbox?.items.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No notifications yet"
+          description="Account security notices will appear here."
+        />
+      ) : (
+        inbox?.items.map((item) => (
+          <MobileSurface key={item.id}>
+            <Text className="text-base font-bold text-blindForest dark:text-ivory">
+              {item.notice_kind.replaceAll(".", " · ").replaceAll("_", " ")}
+            </Text>
+            <Text className="text-sm text-basaltBlack dark:text-ivory">{item.message}</Text>
+            <Text className="text-xs text-basaltBlack dark:text-ivory">
+              {`${new Date(item.created_at).toLocaleString()} · ${item.read_at ? "Read" : "Unread"}`}
+            </Text>
+            {!item.read_at ? (
+              <MobileButton
+                label="Mark as read"
+                disabled={busyId !== null}
+                loading={busyId === item.id}
+                variant="secondary"
+                onPress={() => void markOneRead(item.id)}
+              />
+            ) : null}
+          </MobileSurface>
+        ))
+      )}
+      {error && inbox ? <MobileNotice message={error} tone="error" /> : null}
+    </View>
+  );
+}
+
+function MobileWorkspaceSwitcher({
+  onNavigate,
+}: {
+  onNavigate: (screen: MobileBusinessDestination) => void;
+}) {
+  const session = useMobileSession();
+  const [choices, setChoices] = useState<WorkspaceChoicesResponse["items"] | null>(null);
+  const [selected, setSelected] = useState<ContextChoice | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  async function load() {
+    const ticket = ++generation.current;
+    setError(null);
+    try {
+      const result = await session.readOwnWorkspaces();
+      if (result && ticket === generation.current) setChoices(result.items);
+    } catch (failure) {
+      if (ticket === generation.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load your active workspaces.",
+        );
+    }
+  }
+  useEffect(() => {
+    void load();
+    return () => {
+      generation.current++;
+    };
+  }, [session.services]);
+
+  const current =
+    session.state.kind === "business" ? session.state.session : null;
+  function isCurrent(choice: ContextChoice) {
+    if (!current) return false;
+    return (
+      (choice.reference.kind === "membership" &&
+        choice.reference.id === current.membership_id) ||
+      (choice.reference.kind === "admin_assignment" &&
+        choice.reference.id === current.assignment_id) ||
+      (choice.reference.kind === "platform_grant" &&
+        choice.reference.id === current.platform_grant_id)
+    );
+  }
+  async function switchWorkspace() {
+    if (!selected || isCurrent(selected) || !/^\d{6}$/.test(code)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const switched = await session.switchWorkspace(selected.reference, code);
+      setCode("");
+      if (switched) onNavigate("home");
+    } catch (failure) {
+      setCode("");
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The workspace could not be changed. Sign in again if your session ended.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: 16 }}>
+      <MobileSectionTitle title="Your active workspaces" />
+      <Text className="text-sm leading-5 text-basaltBlack dark:text-ivory">
+        Choose one workspace for this sign-in. Your access stays limited to that
+        workspace. Switching requires a fresh authenticator code and ends this
+        device’s current session.
+      </Text>
+      {error ? (
+        <MobileFeatureState
+          kind="error"
+          title="Workspace switch unavailable"
+          description={error}
+          onRetry={() => void load()}
+        />
+      ) : choices === null ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading workspaces"
+          description="Checking your current access."
+        />
+      ) : choices.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No active workspaces"
+          description="Ask an administrator to review your access."
+        />
+      ) : (
+        choices.map((choice) => {
+          const selectedChoice =
+            selected?.reference.kind === choice.reference.kind &&
+            selected.reference.id === choice.reference.id;
+          const currentChoice = isCurrent(choice);
+          const title =
+            choice.organization_name ??
+            (choice.role === "platform_admin" ? "Platform administration" : "Workspace");
+          return (
+            <MobileSurface key={`${choice.reference.kind}:${choice.reference.id}`}>
+              <Text className="text-base font-bold text-blindForest dark:text-ivory">
+                {title}
+              </Text>
+              <Text className="text-sm text-basaltBlack dark:text-ivory">
+                {choice.role.replaceAll("_", " ")}
+              </Text>
+              {currentChoice ? (
+                <MobileNotice message="Current workspace" tone="info" />
+              ) : (
+                <MobileButton
+                  label={selectedChoice ? "Selected" : "Choose workspace"}
+                  variant={selectedChoice ? "primary" : "secondary"}
+                  disabled={busy}
+                  onPress={() => {
+                    setSelected(choice);
+                    setError(null);
+                  }}
+                />
+              )}
+            </MobileSurface>
+          );
+        })
+      )}
+      {selected && !isCurrent(selected) ? (
+        <>
+          <MobileField
+            label="Fresh authenticator code"
+            value={code}
+            onChangeText={(value) =>
+              setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
+            }
+            keyboardType="number-pad"
+            maxLength={6}
+            autoComplete="off"
+            editable={!busy}
+          />
+          <MobileButton
+            label="Switch workspace"
+            loading={busy}
+            disabled={busy || !/^\d{6}$/.test(code)}
+            onPress={() => void switchWorkspace()}
+          />
+        </>
+      ) : null}
+      <MobileButton
+        label="Back to settings"
+        variant="secondary"
+        disabled={busy}
+        onPress={() => onNavigate("settings")}
+      />
+    </View>
+  );
+}
+
+function BusinessPage({
+  screen,
+  onNavigate,
+}: {
+  screen: Exclude<MobileBusinessScreenName, "home">;
+  onNavigate: (screen: MobileBusinessDestination) => void;
+}) {
+  const session = useMobileSession();
+  const theme = useMobileTheme();
+  const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showKyc, setShowKyc] = useState(false);
+  const generation = useRef(0);
+  const needsWorkspace = screen === "account";
+  async function load() {
+    const ticket = ++generation.current;
+    setError(null);
+    try {
+      const result = await session.readWorkspace();
+      if (result && ticket === generation.current) setWorkspace(result);
+    } catch (failure) {
+      if (ticket === generation.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load your account. Please retry.",
+        );
+    }
+  }
+  useEffect(() => {
+    if (needsWorkspace) void load();
+    return () => {
+      generation.current++;
+    };
+  }, [needsWorkspace, session.services]);
+  const titles = {
+    finance: "Finance",
+    community: "Community",
+    grow: "Grow",
+    settings: "Settings",
+    notifications: "Notifications",
+    account: "Personal account",
+    "wallet-pin": "Wallet PIN",
+    security: "Security and devices",
+    "kyc-review": "KYC review",
+    audit: "Audit trail",
+    "invite-member": "Invitation management",
+    "workspace-switcher": "Switch workspace",
+  };
+  const subtitles = {
+    finance:
+      session.audience === "client"
+        ? "Manage your personal financial actions."
+        : "Finance information stays within your active management scope.",
+    community:
+      session.audience === "client"
+        ? "Stay connected to your community."
+        : "View and manage organizations inside your assigned scope.",
+    grow:
+      session.audience === "client"
+        ? "Explore savings, investment and lending opportunities."
+        : "Scoped growth and investment programs.",
+    settings:
+      session.audience === "client"
+        ? "Manage your personal account and app preferences."
+        : "Manage your staff workspace and personal account.",
+    notifications:
+      session.audience === "client"
+        ? "Account security notices for this Client session."
+        : "Account security notices for this Admin session.",
+    account: "Your personal details and optional identity documents.",
+    "wallet-pin": "Protect your individual transactions.",
+    security: "Review your active sign-in sessions.",
+    "kyc-review": "Inspect private documents and record an authorized review decision.",
+    audit: "Review actions recorded across your assigned scope.",
+    "invite-member": "Invite people into an organization you manage.",
+    "workspace-switcher": "Choose an active workspace for this sign-in.",
+  };
+  return (
+    <MobileDashboardLayout
+      activeTab={
+        screen === "notifications" ||
+        screen === "account" ||
+        screen === "wallet-pin" ||
+        screen === "security" ||
+        screen === "kyc-review" ||
+        screen === "audit" ||
+        screen === "invite-member" ||
+        screen === "workspace-switcher"
+          ? "settings"
+          : screen
+      }
+      audience={session.audience}
+      title={titles[screen]}
+      subtitle={subtitles[screen]}
+      onNavigate={onNavigate}
+      headerAccessory={
+        <MobileIconButton
+          accessibilityLabel="Open notifications"
+          icon="notifications-outline"
+          variant="subtle"
+          onPress={() => onNavigate("notifications")}
+        />
+      }
+    >
+      {screen === "notifications" ||
+      screen === "account" ||
+      screen === "wallet-pin" ||
+      screen === "security" ||
+      screen === "kyc-review" ||
+      screen === "audit" ||
+      screen === "workspace-switcher" ? (
+        <View className="items-start">
+          <MobileIconButton
+            accessibilityLabel="Back to Settings"
+            icon="arrow-back-outline"
+            label="Back"
+            onPress={() => onNavigate("settings")}
+          />
+        </View>
+      ) : null}
+      {screen === "finance" ? <FinanceContent /> : null}
+      {screen === "settings" ? (
+        <SettingsContent onNavigate={onNavigate} />
+      ) : null}
+      {screen === "grow" ? (
+        <MobileFeatureState
+          kind="coming-soon"
+          title="Grow is coming soon"
+          description="Savings, investment and lending opportunities will appear here when available."
+        />
+      ) : null}
+      {screen === "community" ? (
+        <MobileCommunityScreen onNavigate={onNavigate} />
+      ) : null}
+      {screen === "notifications" ? <MobileNotificationInbox /> : null}
+      {screen === "audit" ? (
+        <MobileAuditTrail />
+      ) : null}
+      {screen === "invite-member" ? <MobileInvitationManagement /> : null}
+      {screen === "wallet-pin" ? <MobileWalletPinSecurity /> : null}
+      {screen === "security" ? <MobileSessionManagement /> : null}
+      {screen === "kyc-review" ? <MobileKycReview /> : null}
+      {screen === "workspace-switcher" ? (
+        <MobileWorkspaceSwitcher onNavigate={onNavigate} />
+      ) : null}
+      {needsWorkspace ? (
+        error ? (
+          <MobileFeatureState
+            kind="error"
+            title="Unable to load your account"
+            description={error}
+            onRetry={() => {
+              void load();
+            }}
+          />
+        ) : !workspace ? (
+          <MobileFeatureState
+            kind="loading"
+            title="Loading your account"
+            description="Checking your current account and organization scope."
+          />
+        ) : (
+          <>
+            <MobileSectionTitle
+              title={
+                screen === "account"
+                  ? "Profile"
+                  : session.audience === "client"
+                    ? "Your membership"
+                    : "Current scope"
+              }
+            />
+            <MobileSurface>
+              {screen === "account" && workspace.profile ? (
+                <Text
+                  style={{
+                    color: theme.colors.text,
+                    fontFamily: typography.fonts.heading,
+                    fontSize: 20,
+                  }}
+                >
+                  {[
+                    workspace.profile.first_name,
+                    workspace.profile.middle_name,
+                    workspace.profile.last_name,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                </Text>
+              ) : null}
+              {screen === "account" && workspace.profile ? (
+                <Text
+                  style={{
+                    color: theme.colors.muted,
+                    fontFamily: typography.fonts.body,
+                  }}
+                >
+                  {workspace.profile.phone}
+                </Text>
+              ) : null}
+              <Text
+                style={{
+                  color: theme.colors.text,
+                  fontFamily: typography.fonts.body,
+                }}
+              >
+                {workspace.session.organization_name ??
+                  "Platform administration"}
+              </Text>
+              <Text
+                style={{
+                  color: theme.colors.muted,
+                  fontFamily: typography.fonts.body,
+                }}
+              >
+                {workspace.session.role.replaceAll("_", " ")}
+              </Text>
+            </MobileSurface>
+            {screen === "account" ? (
+              <>
+                <MobileSectionTitle title="Identity documents" />
+                <MobileSurface>
+                  <Text
+                    style={{
+                      color: theme.colors.text,
+                      fontFamily: typography.fonts.body,
+                    }}
+                  >
+                    Status: {workspace.kyc.status.replaceAll("_", " ")}{" "}
+                    (optional)
+                  </Text>
+                  <MobileButton
+                    label={
+                      showKyc
+                        ? "Hide identity documents"
+                        : "Manage identity documents"
+                    }
+                    variant="secondary"
+                    onPress={() => setShowKyc(!showKyc)}
+                  />
+                </MobileSurface>
+                {showKyc ? <MobileKycSetup /> : null}
+                <MobileFeatureState
+                  kind="unavailable"
+                  title="Account and privacy tools"
+                  description="Additional account editing and deletion tools are not available in this app yet."
+                />
+              </>
+            ) : (
+              <>
+                <MobileSectionTitle title="Organizations" />
+                <MobileSurface>
+                  {workspace.organizations.length ? (
+                    workspace.organizations.map((organization) => (
+                      <Text
+                        key={organization.id}
+                        style={{
+                          color: theme.colors.text,
+                          fontFamily: typography.fonts.body,
+                          lineHeight: 22,
+                        }}
+                      >
+                        {organization.name} · {organization.kind}
+                      </Text>
+                    ))
+                  ) : (
+                    <Text
+                      style={{
+                        color: theme.colors.muted,
+                        fontFamily: typography.fonts.body,
+                      }}
+                    >
+                      No organizations are available in this workspace.
+                    </Text>
+                  )}
+                </MobileSurface>
+              </>
+            )}
+          </>
+        )
+      ) : null}
+    </MobileDashboardLayout>
+  );
+}

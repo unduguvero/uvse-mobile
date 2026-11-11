@@ -1,7 +1,11 @@
 import { MobileLoading } from "@undugu/ui-kit";
 import "../global.css";
-import { MobilePushNotificationRouter, mobileFontAssets, MobileAppearanceProvider, MobileSessionProvider } from "@undugu/mobile-runtime";
-import { router, Stack } from "expo-router";
+import {
+  mobileFontAssets,
+  MobileAppearanceProvider,
+  MobileSessionProvider,
+} from "@undugu/mobile-runtime";
+import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { Text, View, useColorScheme } from "react-native";
@@ -33,22 +37,19 @@ export default function AdminRootLayout() {
       <MobileAppearanceProvider>
         <MobileSessionProvider audience="admin">
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-          <MobilePushNotificationRouter
-            onApprovalRequest={({ challengeId, choices }) => {
-              router.push(
-                `./push-approval?challenge_id=${encodeURIComponent(challengeId)}&choices=${encodeURIComponent(choices.join(","))}`,
-              );
-            }}
-          />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="welcome" />
             <Stack.Screen name="login" />
+            <Stack.Screen name="factor-recovery" />
+            <Stack.Screen name="resume-setup" />
             <Stack.Screen name="password-reset" />
             <Stack.Screen name="join" />
             <Stack.Screen name="invitation-code" />
             <Stack.Screen name="staff-onboarding" />
             <Stack.Screen name="security-setup" />
+            <Stack.Screen name="kyc-setup" />
+            <Stack.Screen name="onboarding-summary" />
             <Stack.Screen name="security-reentry" />
             <Stack.Screen name="workspace" />
             <Stack.Screen name="workspace-switcher" />
@@ -56,6 +57,9 @@ export default function AdminRootLayout() {
             <Stack.Screen name="community" />
             <Stack.Screen name="grow" />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="security" />
+            <Stack.Screen name="kyc-review" />
+            <Stack.Screen name="audit" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="account" />
             <Stack.Screen name="account-deletion/cancel" />

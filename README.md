@@ -1,179 +1,175 @@
-# Undugu Vero Social Ecosystem Mobile
+# Undugu Vero Mobile
 
-Independent pnpm/Turborepo workspace for the native Undugu Client and Admin
-applications. Django remains the system of record and authorization authority.
-The authenticated web application and the legacy mixed-role Expo app remain in
-`unduguclient`.
+The Client and Admin Expo apps use the independent **uvse-api FastAPI backend**.
+The backend owns identity, sessions, invitations, legal records, persistence,
+verification and authorization. No legacy service endpoints, authentication,
+model tables or generated contracts are used at runtime.
 
-## Workspace
+Phase 4 implements invitation signup/consent/verification, profile editing,
+optional private KYC, real authenticator enrollment and recovery acknowledgement,
+mandatory six-digit Wallet PIN, exact account summary confirmation, activation
+and the initial authorized Client home/Admin workspace. Scoped first-admin
+hierarchy creation and protected PIN change/reset use the independent API.
+Financial operations, general lost-factor/account recovery and deletion remain
+unavailable. Returning password/TOTP login, refresh, own-session management,
+security notifications and fresh-TOTP workspace switching use the independent API.
+Unmigrated routes cannot submit legacy requests. **Resume setup** remains the
+credentials entry for pending accounts; verified email alone grants no business access.
 
-```text
-uvse-mobile/
-├── apps/
-│   ├── admin/              Expo Router Admin app
-│   └── client/             Expo Router Client app
-├── packages/
-│   ├── api/                Typed backend API facade and transport
-│   ├── auth/               Token/session primitives and native storage
-│   ├── config/             Shared TypeScript, ESLint, and test config
-│   ├── contracts/          Backend-exported OpenAPI and generated types
-│   ├── design-tokens/      Semantic light/dark/system theme tokens
-│   └── mobile-runtime/     Audience-bound Client/Admin session and flows
-├── scripts/                OpenAPI generation and drift checks
-└── .github/workflows/      Frozen-install, quality, and Android build gates
-```
+## Toolchain and checks
 
-The Client app (`com.nanelabs.undugu.member`) is for a person's eligible
-Member capabilities and personal account. The Admin app
-(`com.nanelabs.undugu.admin`) is for assigned management workspaces. The
-backend derives app audience and authorization from server-owned identity,
-current assignment, and object scope; local navigation and selected workspace
-are not authorization.
+Use Node **24.16.0** from `.nvmrc` and pnpm **11.18.0** from `packageManager`.
 
-The `api`, `auth`, `contracts`, `design-tokens`, and `config` packages are
-copied into this independent workspace because the mobile app dependency graph
-must not resolve through `unduguclient`. Equivalent shared packages remain in
-`unduguclient` for its web application and legacy mobile app. Backend OpenAPI
-is the source of truth for both generated contract copies; never hand-edit
-generated OpenAPI types.
-
-## Mobile visual system
-
-Client and Admin share a NativeWind v4 design system based on
-`assets/designs/financial_web_app_design.html`. Semantic palette and typography
-tokens are in `packages/design-tokens`; Cabinet Grotesk, Satoshi, and
-JetBrains Mono assets are bundled from that package. The shared runtime
-provides the same five-tab shell (Home, Finance, Community, Grow, Settings),
-light/dark/system appearance, and explicit loading, empty, unavailable,
-no-access, error, and coming-soon states.
-
-This UI-first slice does not simulate backend capabilities. Finance and
-community operations, transaction history, and mobile notifications that lack
-an applicable mobile API are shown as unavailable and cannot submit operations.
-Grow content and Help desk are marked coming soon. Admin workspace changes
-that require server-bound step-up authorization remain disabled until that
-backend operation exists. Do not treat the visual shell as production
-financial functionality.
-
-## Supported toolchain
-
-- Node.js `24.16.0` (`.nvmrc`; package engine is Node 24.x)
-- pnpm `11.18.0` (`packageManager` in `package.json`)
-- Exact Expo, React Native, and supporting package versions in
-  `pnpm-workspace.yaml` and `pnpm-lock.yaml`
-- Java 17 and Android SDK for native Android builds
-
-Use the pinned package manager and install from the lockfile:
-
-```bash
-corepack enable
+```sh
 pnpm install --frozen-lockfile
-```
-
-The current matrix is Expo SDK 58.0.17 and stable React Native 0.88.0;
-`expo install --check` passes for both apps. The lockfile pins stable React
-Native Metro/codegen packages where upstream tooling still references the
-matching release-candidate versions. A native release is not approved by a
-passing workspace build alone: the dependency audit still reports two high
-transitive Expo CLI/Metro advisories (`node-forge` and `braces`) whose patched
-versions were unavailable from the configured npm registry. Resolve those
-advisories and complete native compilation, role, theme, accessibility,
-seeded-runtime, and signing checks recorded in the backend implementation
-documents before release.
-
-## Development
-
-Generate the app-local, ignored `.env.local` files from the shared local
-credential sources before starting Expo:
-
-```bash
-python3 assets/credentials/generate_env.py
-```
-
-Run that command from the workspace root; its source and permissions policy is
-documented in `../assets/credentials/README.md`.
-
-```bash
-pnpm --filter @undugu/client-mobile dev
-pnpm --filter @undugu/admin-mobile dev
-```
-
-Set `EXPO_PUBLIC_API_URL` to the emulator-reachable HTTPS backend for release
-builds. Development may use the existing emulator/loopback default. Do not put
-provider secrets, credentials, or tokens in Expo public variables.
-
-## Invitation and onboarding
-
-Both apps use the same staged onboarding flow after email verification:
-
-1. Complete and save the required profile fields.
-2. Optionally select an avatar, National ID front/back, or passport image.
-   Uploads go to the audience-specific onboarding API and are encrypted by the
-   backend before Sanity storage; the apps receive only upload status.
-3. Review the profile and asset statuses, read the current approved Terms and
-   Privacy documents, and accept their exact versions and hashes.
-4. Complete onboarding. Members wait for scoped membership approval; staff
-   enter only their assigned Admin workspace.
-
-Profile and KYC steps can be revisited before completion. Active legal
-documents are read from the backend, not bundled in the app. If no approved,
-effective Terms and Privacy versions are available, onboarding remains blocked.
-The invitation-link and email-code acceptance paths also require the exact
-current legal versions.
-
-The end-to-end Maestro flows live in `e2e/maestro/`. They require an isolated
-backend/database, private test email capture, active test legal documents, and
-runtime-only invitation, OTP, and legal accessibility-label values. Never use
-production identities or documents. See `e2e/README.md` for invocation
-constraints.
-
-## Verification
-
-```bash
 pnpm contracts:check
-pnpm --filter @undugu/client-mobile exec expo install --check
-pnpm --filter @undugu/admin-mobile exec expo install --check
 pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
 ```
 
-The CI workflow performs those checks and independently prebuilds and compiles
-both Android debug applications. Local Android commands are:
+The shared packages contain API transport, secure continuation storage,
+API-owned generated contracts, runtime screens, design tokens and UI components.
+The original branded welcome, typography, field controls and explicit legal
+checkboxes are reused. Light/dark/system appearance preferences remain local.
 
-```bash
-pnpm android:client
-pnpm android:admin
+Set `EXPO_PUBLIC_API_URL` to the API **origin**, without `/api` or another path.
+HTTPS is required outside development. Android development defaults to
+`http://10.0.2.2:8100`; other development platforms use
+`http://127.0.0.1:8100`. Start the independent API on port 8100 (for example,
+`uv run uvicorn uvse_api.main:app --reload --port 8100` from `uvse-api`), or
+configure the actual origin explicitly. Public Expo variables must contain no secrets.
+
+```sh
+pnpm --filter @undugu/client-mobile dev
+pnpm --filter @undugu/admin-mobile dev
 ```
 
-Debug Android builds are not release-signed artifacts. Production signing,
-store submission, and release HTTPS configuration require the approved
-external signing/deployment environment and are not checked into this
-repository.
+## Invitation and session boundary
 
-## Android IDE import after migration
+Invitations use a case-sensitive 43-character base64url proof. Paste the proof
+or an audience-specific `undugu-client://invitation-code#proof=…` /
+`undugu-admin://invitation-code#proof=…` link. Proofs are retained only in component memory
+until signup; they are never normalized to uppercase, saved as account
+credentials, or placed in route query parameters by the app.
 
-The Admin and Client Android Gradle roots use distinct `uvse-mobile-*` names so
-they do not collide with projects previously imported from `unduguclient`.
-If VS Code or Eclipse reports a duplicate `*-android` project after moving the
-workspace, remove the stale project from the IDE's Java/Gradle project view
-(remove the workspace entry, not files), then reload the current app's
-`android/` Gradle project. The IDE will regenerate its `.settings` metadata
-during import. `.settings` is generated workspace state and must not be added
-to the repository; Gradle project discovery does not require this IDE metadata.
+Signup loads both current legal documents from FastAPI and submits the exact
+IDs, document types, versions and hashes selected through separate checkboxes.
+No welcome-page action constitutes consent. Registration includes an
+idempotency key; retries of the same in-memory submission reuse that key.
+A legal conflict reloads the current documents and clears acceptance.
 
-## Backend contract refresh
+Native SecureStore retains one canonical opaque, audience-bound session record at
+`uvse.continuation.v1.<audience>` with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. The key is
+retained so existing FastAPI setup sessions remain readable. Purpose is explicit:
+restricted onboarding or business. Business restoration always reads current
+`GET /api/v1/auth/session` authority; roles/capabilities are not persisted as grants.
+Old legacy credential keys are deleted, never decoded or migrated. The web preview
+keeps credentials in memory only. Offline removal is separate from server sign-out.
 
-From this repository, regenerate the generated TypeScript contract after the
-backend OpenAPI export is refreshed:
+Before final confirmation, the same serialized SecureStore record retains only the
+original setup bearer plus confirmation key/exact state version. An ambiguous
+response or restart preserves this intent, including a subsequent 401, for the API's
+bounded completion-recovery workflow. Recovery requires password plus a new TOTP;
+its restricted challenge stays only in memory. Successful adoption atomically
+replaces the record with the complete issued business credential pair and minimal
+selected-context kind/ID, and removes confirmation intent. The public session and
+nested workspace session expose only the twelve safe authority fields, never
+access/refresh credentials or activation receipts.
+Other malformed/unauthorized sessions are cleared. Delayed responses cannot restore
+a cleared or switched account. No seed, recovery-code value, PIN, password, document
+URI/name or private asset data is persisted in the credential record.
 
-```bash
+Authenticator and recovery material are explicit one-time views, cleared on
+backgrounding/unmount. PIN fields use secure entry. Optional KYC accepts bounded
+JPEG/PNG images; the picker cache copy is removed and native uploads use supported
+raw ArrayBuffer request bodies rather than React Native's unsupported Blob buffer
+constructor. The API validates/re-encodes/encrypts every image and owns private access.
+KYC review status never gates activation or grants permissions.
+
+Initial business sessions last 15 minutes; completion recovery lasts at most ten
+minutes with five-minute challenges. General login/refresh/lost-factor recovery
+remain later phases. This increment is not a complete production account-access
+lifecycle. See the backend [Phase 4 architecture](../uvse-api/docs/architecture/complete-onboarding.md)
+for owner contracts, limits and long-lived key retention.
+
+## Contract refresh
+
+`packages/contracts/openapi.json` is an export of `uvse_api.main.create_app()`
+from API commit `aa43a50284c637abbdea3047b6f2d147c0488c52`;
+`packages/contracts/src/generated/openapi.ts` is generated from that artifact.
+The schema includes FastAPI-owned returning login and refresh credential pairs.
+Native pair persistence, strict business projections, guarded storage epochs and
+one-use rotation reservations are implemented. Existing FastAPI access-only
+records remain finite. Returning-login screens, the native refresh controller and
+own-session management screens remain pending; an expired access credential
+currently requires fresh authentication. The snapshot includes paged own sessions,
+own-session revocation and explicit Client/Admin logout-all.
+The generator includes every declared response status, including 401, 409,
+422, 429 and 503. Never add a legacy DTO bridge or hand-edit generated types.
+From the mobile repository, export the authoritative API and regenerate:
+
+```sh
+cd ../uvse-api
+uv run python -c 'import json; from uvse_api.main import create_app; print(json.dumps(create_app().openapi(), indent=2))' > ../uvse-mobile/packages/contracts/openapi.json
+cd ../uvse-mobile
 pnpm contracts:generate
 pnpm contracts:check
 ```
 
-The backend owns the OpenAPI schema. Export the same backend revision to both
-`uvse-mobile/packages/contracts/openapi.json` and
-`unduguclient/packages/contracts/openapi.json` so the mobile apps and web app
-remain aligned.
+API schema publication to uvse-web is reserved for the web audience migration;
+this phase does not wire the web application to native bearer sessions.
+
+## Android verification
+
+Java 17 and an operational Android SDK are required for native compilation.
+CI independently prebuilds both apps and assembles debug APKs. A JS/web export
+or unit test is not native device QA. See `e2e/README.md` for the Phase 3 manual
+flow and test limitations. Store signing, submission and deployment are outside
+this change.
+
+## Dependency compatibility
+
+Use the SDK 58 patch versions in `pnpm-workspace.yaml` with Node 24.16.0 and
+pnpm 11.18.0. Both audiences and the shared runtime use the same notification
+catalog entry. React Native, its Jest preset and the existing prerelease Codegen/Metro
+redirects are aligned to 0.88.1. Expo Babel and native module patches follow the
+installed SDK's recommendations. Rebuild native binaries after these updates.
+
+Dependency audits remain part of release review. The 2026-11-03 follow-up audit
+reports **0 critical, 0 high, 2 moderate, 1 low**. Compatible node-forge, undici and
+brace-expansion updates remove the earlier high findings; updated Expo tooling
+removes its Zod dependency. No advisory ignores were added. Remaining findings:
+
+- [glob cancellation](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4): Expo/test
+  tooling still requires older majors; the published fix requires 14.0.2 or newer.
+- [minimatch pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249):
+  ESLint/test tooling requires older majors; the fix requires 11.0.1 or newer.
+- [deepmerge prototype poisoning](https://github.com/advisories/GHSA-gcqx-w48m-w2h4):
+  Jest uses 4.3.1. The audit names 4.3.2, which is not published in the registry at
+  review time.
+
+These are unresolved upstream compatibility limits, not exceptions to security
+checks. Do not force new glob/minimatch APIs onto incompatible parents or infer
+shipped-app exploitability from package audit alone. Recheck upstream adoption
+and audit results before release.
+
+## Verification boundaries
+
+The dependency follow-up passed frozen installation, peer resolution, both Expo
+checks, all 65 direct workspace recommendation comparisons, generated contracts,
+lint, type checking, 112 tests, both web exports and both x86_64 debug APK builds.
+
+Component/transport tests cover both audiences, explicit recovery acknowledgement,
+private binary upload, exact confirmation, durable intent restoration and late-response
+fences. They do not substitute for device journeys. Local Android x86_64 debug builds
+passed for both apps; emulator journey verification was blocked by System UI/launcher
+ANRs and an adb-invisible cold restart. No successful native journey or screenshot is
+claimed. The local evidence register records exact checks and remaining Expo/Gradle
+compatibility warnings; do not suppress compatibility gates to manufacture a pass.
+
+
+After invitation consent and email verification, Client and Admin onboarding uses four separate screens: **Profile (1/4), KYC (2/4), Security (3/4), Summary (4/4)**. Each screen displays its progress and a Back/Continue action. Restoration and direct links use current server gates; optional KYC review never blocks Security or activation. Summary remains the only explicit activation action.
+
+All shared secure fields, including passwords and Wallet PINs, have adjacent labelled visibility controls. Fields start masked, toggle independently, remask when the app leaves the foreground, and never include their values in accessibility labels or saved session data.

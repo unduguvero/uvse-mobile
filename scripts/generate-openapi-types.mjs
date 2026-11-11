@@ -3,10 +3,21 @@ import { dirname, resolve } from "node:path";
 
 const rootDir = resolve(new URL("..", import.meta.url).pathname);
 const schemaPath = resolve(rootDir, "packages/contracts/openapi.json");
-const outputPath = resolve(rootDir, "packages/contracts/src/generated/openapi.ts");
+const outputPath = resolve(
+  rootDir,
+  "packages/contracts/src/generated/openapi.ts",
+);
 const openapi = JSON.parse(readFileSync(schemaPath, "utf8"));
 const schemas = openapi.components?.schemas ?? {};
-const methodNames = new Set(["get", "post", "put", "patch", "delete", "options", "head"]);
+const methodNames = new Set([
+  "get",
+  "post",
+  "put",
+  "patch",
+  "delete",
+  "options",
+  "head",
+]);
 
 function sanitizeIdentifier(value) {
   const sanitized = value.replace(/[^a-zA-Z0-9_$]/g, "_");
@@ -61,7 +72,9 @@ function schemaToType(schema) {
   }
 
   if (Array.isArray(schema.type)) {
-    return schema.type.map((type) => schemaToType({ ...schema, type })).join(" | ");
+    return schema.type
+      .map((type) => schemaToType({ ...schema, type }))
+      .join(" | ");
   }
 
   if (schema.type === "string" && schema.format === "binary") {
@@ -90,61 +103,49 @@ function schemaToType(schema) {
 
   if (schema.type === "object" || schema.properties) {
     const required = new Set(schema.required ?? []);
-    const properties = Object.entries(schema.properties ?? {}).map(([name, child]) => {
-      const optional = required.has(name) ? "" : "?";
-      return `  ${propertyName(name)}${optional}: ${schemaToType(child)};`;
-    });
+    const properties = Object.entries(schema.properties ?? {}).map(
+      ([name, child]) => {
+        const optional = required.has(name) ? "" : "?";
+        return `  ${propertyName(name)}${optional}: ${schemaToType(child)};`;
+      },
+    );
 
     if (schema.additionalProperties && schema.additionalProperties !== true) {
-      properties.push(`  [key: string]: ${schemaToType(schema.additionalProperties)};`);
+      properties.push(
+        `  [key: string]: ${schemaToType(schema.additionalProperties)};`,
+      );
     } else if (schema.additionalProperties === true) {
       properties.push("  [key: string]: unknown;");
     }
 
-    return properties.length > 0 ? `{\n${properties.join("\n")}\n}` : "Record<string, never>";
+    return properties.length > 0
+      ? `{\n${properties.join("\n")}\n}`
+      : "Record<string, never>";
   }
 
   return "unknown";
-}
-
-function responseTypeForStatuses(operation, statuses) {
-  for (const status of statuses) {
-    const schema =
-      operation.responses?.[status]?.content?.["application/json"]?.schema ??
-      operation.responses?.[String(status)]?.content?.["application/json"]?.schema;
-
-    if (schema) {
-      return schemaToType(schema);
-    }
-  }
-
-  return "unknown";
-}
-
-function responseType(operation, status) {
-  return responseTypeForStatuses(operation, [status]);
 }
 
 function requestBodyType(operation) {
   const content = operation.requestBody?.content ?? {};
   const schema =
-    content["application/json"]?.schema ?? content["multipart/form-data"]?.schema;
+    content["application/json"]?.schema ??
+    content["multipart/form-data"]?.schema;
   return schema ? schemaToType(schema) : "never";
 }
 
 function operationType(operation) {
+  const responses = Object.entries(operation.responses ?? {}).map(
+    ([status, response]) => {
+      const schema = response.content?.["application/json"]?.schema;
+      return `    ${JSON.stringify(status)}: ${schema ? schemaToType(schema) : "void"};`;
+    },
+  );
   return `{
   operationId: ${literal(operation.operationId ?? "")};
   requestBody: ${requestBodyType(operation)};
   responses: {
-    ok: ${responseTypeForStatuses(operation, ["200", "201"])};
-    accepted: ${responseType(operation, "202")};
-    nonAuthoritative: ${responseType(operation, "203")};
-    badRequest: ${responseType(operation, "400")};
-    forbidden: ${responseType(operation, "403")};
-    notFound: ${responseType(operation, "404")};
-    tooManyRequests: ${responseType(operation, "429")};
-    serviceUnavailable: ${responseType(operation, "503")};
+${responses.join("\n")}
   };
 }`;
 }
@@ -157,13 +158,17 @@ const pathEntries = Object.entries(openapi.paths ?? {});
 const pathTypes = pathEntries.map(([path, pathItem]) => {
   const methods = Object.entries(pathItem)
     .filter(([method]) => methodNames.has(method))
-    .map(([method, operation]) => `    ${method}: ${operationType(operation)};`);
+    .map(
+      ([method, operation]) => `    ${method}: ${operationType(operation)};`,
+    );
   return `  ${literal(path)}: {\n${methods.join("\n")}\n  };`;
 });
 
 const operationIds = pathEntries.flatMap(([, pathItem]) =>
   Object.entries(pathItem)
-    .filter(([method, operation]) => methodNames.has(method) && operation.operationId)
+    .filter(
+      ([method, operation]) => methodNames.has(method) && operation.operationId,
+    )
     .map(([, operation]) => operation.operationId),
 );
 
@@ -176,7 +181,11 @@ export interface OpenApiOperations {
 ${pathTypes.join("\n")}
 }
 
-export const openApiPaths = ${JSON.stringify(pathEntries.map(([path]) => path), null, 2)} as const;
+export const openApiPaths = ${JSON.stringify(
+  pathEntries.map(([path]) => path),
+  null,
+  2,
+)} as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
 

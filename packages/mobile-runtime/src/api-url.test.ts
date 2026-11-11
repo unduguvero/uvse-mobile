@@ -31,4 +31,15 @@ describe("mobile API URL configuration", () => {
       "http://127.0.0.1:8100",
     );
   });
+  it.each([
+    "https://api.example.test/api",
+    "https://user:secret@api.example.test",
+    "https://api.example.test/?token=private",
+    "https://api.example.test/#private",
+    "file:///api",
+  ])("rejects non-origin configuration: %s", (url) => {
+    expect(() => resolveMobileApiBaseUrl(url, "android", true)).toThrow(
+      "API origin",
+    );
+  });
 });

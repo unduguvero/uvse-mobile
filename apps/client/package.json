@@ -7,7 +7,7 @@
     "build": "env -u NO_COLOR -u FORCE_COLOR expo export --platform web",
     "dev": "env -u NO_COLOR -u FORCE_COLOR expo start",
     "lint": "eslint . --max-warnings=0",
-    "test": "jest --passWithNoTests",
+    "test": "jest --passWithNoTests --runInBand",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -22,7 +22,7 @@
     "expo-font": "catalog:native",
     "expo-linear-gradient": "catalog:native",
     "expo-local-authentication": "catalog:native",
-    "expo-notifications": "~58.1.6",
+    "expo-notifications": "catalog:native",
     "expo-router": "catalog:native",
     "expo-secure-store": "catalog:native",
     "expo-status-bar": "catalog:native",
@@ -50,6 +50,7 @@
     "jest": "catalog:native",
     "react-native-svg-transformer": "1.5.1",
     "tailwindcss": "catalog:native",
-    "typescript": "catalog:native"
+    "typescript": "catalog:native",
+    "@undugu/auth": "workspace:*"
   }
 }
