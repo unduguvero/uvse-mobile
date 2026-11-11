@@ -13,6 +13,12 @@ export type AccountSummary = {
   invitation_id?: string | null;
 };
 
+export type AdminCommunityResponse = {
+  role: "platform_admin" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
+  scope: CommunityOrganizationView | null;
+  organizations: Array<CommunityOrganizationView>;
+};
+
 export type AdminInvitationView = {
   id: string;
   audience: Audience;
@@ -111,6 +117,27 @@ export type ChallengeResponse = {
   expires_at: string;
   retry_after_seconds: number;
   attempts_remaining: number;
+};
+
+export type ClientCommunityResponse = {
+  cbo: CommunityOrganizationView;
+  group: CommunityOrganizationView | null;
+  membership_state: "active";
+  member_directory_state: "not_in_group" | "available" | "empty";
+  members: Array<CommunityMemberView>;
+  next_cursor: string | null;
+};
+
+export type CommunityMemberView = {
+  membership_id: string;
+  display_name: string;
+};
+
+export type CommunityOrganizationView = {
+  id: string;
+  kind: OrganizationKind;
+  name: string;
+  parent_id: string | null;
 };
 
 export type CompletionRecoveryProof = {
@@ -1572,6 +1599,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/community": {
+    get: {
+  operationId: "client_community_api_v1_client_community_get";
+  requestBody: never;
+  responses: {
+    "200": ClientCommunityResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/community": {
+    get: {
+  operationId: "admin_community_api_v1_admin_community_get";
+  requestBody: never;
+  responses: {
+    "200": AdminCommunityResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/audit": {
     get: {
   operationId: "list_audit_api_v1_admin_audit_get";
@@ -1738,6 +1795,8 @@ export const openApiPaths = [
   "/api/v1/admin/organizations",
   "/api/v1/auth/workspaces",
   "/api/v1/auth/workspaces/switch",
+  "/api/v1/client/community",
+  "/api/v1/admin/community",
   "/api/v1/admin/audit",
   "/api/v1/client/notifications",
   "/api/v1/admin/notifications",
@@ -1811,6 +1870,8 @@ export const openApiOperationIds = [
   "create_org_api_v1_admin_organizations_post",
   "own_workspaces_api_v1_auth_workspaces_get",
   "switch_workspace_api_v1_auth_workspaces_switch_post",
+  "client_community_api_v1_client_community_get",
+  "admin_community_api_v1_admin_community_get",
   "list_audit_api_v1_admin_audit_get",
   "list_client_notifications_api_v1_client_notifications_get",
   "list_admin_notifications_api_v1_admin_notifications_get",

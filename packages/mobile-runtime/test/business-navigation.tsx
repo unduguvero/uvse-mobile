@@ -356,6 +356,26 @@ export function businessNavigation(
           path === "/api/v1/admin/workspace"
         )
           return Response.json(workspace);
+        if (path === "/api/v1/client/community")
+          return Response.json({
+            cbo: { id: groupId, kind: "cbo", name: "Test CBO", parent_id: null },
+            group: null,
+            membership_state: "active",
+            member_directory_state: "not_in_group",
+            members: [],
+            next_cursor: null,
+          });
+        if (path === "/api/v1/admin/community")
+          return Response.json({
+            role: "foundation_admin",
+            scope: {
+              id: business.organization_id,
+              kind: "foundation",
+              name: "Test Foundation",
+              parent_id: null,
+            },
+            organizations: workspace.organizations,
+          });
         throw new Error(`Unexpected dashboard request: ${path}`);
       },
     });
@@ -386,6 +406,15 @@ export function businessNavigation(
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Home screen" })).toBeTruthy(),
     );
+    expect(
+      screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel),
+    ).toEqual([
+      "Home screen",
+      "Finance screen",
+      "Grow screen",
+      "Community screen",
+      "Settings screen",
+    ]);
     for (const [tab, label, path] of [
       ["finance", "Finance", "/finance"],
       ["community", "Community", "/community"],
@@ -404,6 +433,15 @@ export function businessNavigation(
             .accessibilityState.selected,
         ).toBe(true),
       );
+      if (tab === "community") {
+        await waitFor(() =>
+          expect(
+            screen.getByText(
+              audience === "client" ? "My membership" : "Branches",
+            ),
+          ).toBeTruthy(),
+        );
+      }
     }
     await fireEvent.press(
       screen.getByRole("button", { name: "Open notifications" }),
@@ -425,6 +463,7 @@ export function businessNavigation(
           audience === "client"
             ? "/api/v1/client/home"
             : "/api/v1/admin/workspace",
+          `/api/v1/${audience}/community`,
           `/api/v1/${audience}/notifications`,
         ].includes(path),
       ),

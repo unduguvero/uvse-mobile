@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from "vitest";
+import { createApiClient } from "./client";
+import { createCommunityApi } from "./community";
+
+const id = "00000000-0000-4000-8000-000000000001";
+
+describe("FastAPI community transport", () => {
+  it("reads Client community pages without exposing credentials in query data", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/client/community");
+      expect(url.searchParams.get("cursor")).toBe(id);
+      expect(url.searchParams.get("limit")).toBe("25");
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"a".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      return Response.json({
+        cbo: { id, kind: "cbo", name: "Mwangaza CBO", parent_id: null },
+        group: null,
+        membership_state: "active",
+        member_directory_state: "not_in_group",
+        members: [],
+        next_cursor: null,
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createCommunityApi(client);
+    await expect(api.readClientCommunity(id, 25)).resolves.toMatchObject({
+      cbo: { id, name: "Mwangaza CBO" },
+      member_directory_state: "not_in_group",
+      members: [],
+    });
+    expect(() => api.readClientCommunity("not-a-uuid")).toThrow("Invalid community page cursor.");
+    expect(() => api.readClientCommunity(undefined, 101)).toThrow("Invalid community page size.");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads Admin community through the protected Admin endpoint", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe("/api/v1/admin/community");
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"b".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      return Response.json({
+        role: "branch_admin",
+        scope: { id, kind: "branch", name: "North Branch", parent_id: null },
+        organizations: [],
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "b".repeat(43),
+    });
+    await expect(createCommunityApi(client).readAdminCommunity()).resolves.toMatchObject({
+      role: "branch_admin",
+      scope: { id, kind: "branch" },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});

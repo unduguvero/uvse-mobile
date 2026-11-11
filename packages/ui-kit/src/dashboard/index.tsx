@@ -31,8 +31,8 @@ export type MobileFeatureStateKind =
 const tabs = [
   { key: "home", label: "Home", icon: "home-outline" },
   { key: "finance", label: "Finance", icon: "wallet-outline" },
-  { key: "community", label: "Community", icon: "people-outline" },
   { key: "grow", label: "Grow", icon: "trending-up-outline" },
+  { key: "community", label: "Community", icon: "people-outline" },
   { key: "settings", label: "Settings", icon: "settings-outline" },
 ] as const satisfies ReadonlyArray<{
   key: MobileTab;

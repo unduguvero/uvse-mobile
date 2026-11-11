@@ -36,6 +36,7 @@ import {
 } from "./business-home";
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
+import { MobileCommunityScreen } from "./community-screen";
 import { useMobileSession } from "./session";
 
 export function MobileBusinessScreen({
@@ -1203,7 +1204,7 @@ function BusinessPage({
   const [error, setError] = useState<string | null>(null);
   const [showKyc, setShowKyc] = useState(false);
   const generation = useRef(0);
-  const needsWorkspace = screen === "community" || screen === "account";
+  const needsWorkspace = screen === "account";
   async function load() {
     const ticket = ++generation.current;
     setError(null);
@@ -1321,6 +1322,9 @@ function BusinessPage({
           title="Grow is coming soon"
           description="Savings, investment and lending opportunities will appear here when available."
         />
+      ) : null}
+      {screen === "community" ? (
+        <MobileCommunityScreen onNavigate={onNavigate} />
       ) : null}
       {screen === "notifications" ? <MobileNotificationInbox /> : null}
       {screen === "audit" ? (
@@ -1464,12 +1468,6 @@ function BusinessPage({
                     </Text>
                   )}
                 </MobileSurface>
-                <MobileSectionTitle title="People and announcements" />
-                <MobileFeatureState
-                  kind="unavailable"
-                  title="Community tools are not available yet"
-                  description="Member directories and community announcements will appear here when available."
-                />
               </>
             )}
           </>

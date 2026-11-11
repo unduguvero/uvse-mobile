@@ -3,6 +3,7 @@ import {
   createAuthenticationApi,
   createOnboardingApi,
 } from "@undugu/api";
+import { createCommunityApi } from "@undugu/api";
 import {
   createMobileSessionManager,
   createMemorySessionStorage,
@@ -98,6 +99,7 @@ export function createMobileServices(
     credentialLifecycle,
     api: createOnboardingApi(publicClient, protectedClient),
     authentication: createAuthenticationApi(publicClient, protectedClient),
+    community: createCommunityApi(protectedClient),
   };
 }
 export type MobileApiServices = ReturnType<typeof createMobileServices>;

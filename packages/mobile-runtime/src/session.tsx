@@ -9,6 +9,8 @@ import type {
   AuthenticatedSessionResponse,
   CompletionRecoveryView,
   CreateInvitationRequest,
+  AdminCommunityResponse,
+  ClientCommunityResponse,
 } from "@undugu/contracts";
 import {
   businessPair,
@@ -640,6 +642,16 @@ function useSessionValue(
         if (workspace.session.session_id !== saved.session_id)
           throw new Error("The API returned a different session.");
         return { ...workspace, session };
+      });
+    },
+    readCommunity: (cursor?: string, limit = 50) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (credentials.current?.purpose !== "business")
+          throw new Error("Authorized session unavailable.");
+        if (audience === "client")
+          return services.community.readClientCommunity(cursor, limit) as Promise<ClientCommunityResponse>;
+        return services.community.readAdminCommunity() as Promise<AdminCommunityResponse>;
       });
     },
     createOrganization: (

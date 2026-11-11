@@ -6131,6 +6131,199 @@
         }
       }
     },
+    "/api/v1/client/community": {
+      "get": {
+        "tags": [
+          "Community"
+        ],
+        "summary": "Client Community",
+        "operationId": "client_community_api_v1_client_community_get",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCommunityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/community": {
+      "get": {
+        "tags": [
+          "Community"
+        ],
+        "summary": "Admin Community",
+        "operationId": "admin_community_api_v1_admin_community_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCommunityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/audit": {
       "get": {
         "tags": [
@@ -6865,6 +7058,46 @@
         ],
         "title": "AccountSummary"
       },
+      "AdminCommunityResponse": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "platform_admin",
+              "foundation_admin",
+              "branch_admin",
+              "cbo_admin",
+              "group_leader"
+            ],
+            "title": "Role"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityOrganizationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityOrganizationView"
+            },
+            "type": "array",
+            "title": "Organizations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "scope",
+          "organizations"
+        ],
+        "title": "AdminCommunityResponse"
+      },
       "AdminInvitationView": {
         "properties": {
           "id": {
@@ -7520,6 +7753,126 @@
           "attempts_remaining"
         ],
         "title": "ChallengeResponse"
+      },
+      "ClientCommunityResponse": {
+        "properties": {
+          "cbo": {
+            "$ref": "#/components/schemas/CommunityOrganizationView"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityOrganizationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "membership_state": {
+            "type": "string",
+            "const": "active",
+            "title": "Membership State"
+          },
+          "member_directory_state": {
+            "type": "string",
+            "enum": [
+              "not_in_group",
+              "available",
+              "empty"
+            ],
+            "title": "Member Directory State"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityMemberView"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cbo",
+          "group",
+          "membership_state",
+          "member_directory_state",
+          "members",
+          "next_cursor"
+        ],
+        "title": "ClientCommunityResponse"
+      },
+      "CommunityMemberView": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 242,
+            "minLength": 1,
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "membership_id",
+          "display_name"
+        ],
+        "title": "CommunityMemberView"
+      },
+      "CommunityOrganizationView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OrganizationKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "parent_id"
+        ],
+        "title": "CommunityOrganizationView"
       },
       "CompletionRecoveryProof": {
         "properties": {
