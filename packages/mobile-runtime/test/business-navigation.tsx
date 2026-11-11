@@ -22,7 +22,8 @@ type Routes = Record<
   | "notifications"
   | "account"
   | "wallet-pin"
-  | "security",
+  | "security"
+  | "workspace-switcher",
   ComponentType
 > & {
   "kyc-review"?: ComponentType;
@@ -481,7 +482,7 @@ export function businessNavigation(
   });
 
   if (audience === "admin") {
-    it("switches workspaces through fresh sign-in and context selection", async () => {
+    it("opens workspace switching from settings", async () => {
       const { screen } = await mount("settings");
       await waitFor(() =>
         expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
@@ -489,7 +490,7 @@ export function businessNavigation(
       await fireEvent.press(
         screen.getByRole("button", { name: "Switch workspace" }),
       );
-      expect(replace).toHaveBeenLastCalledWith("/login");
+      expect(replace).toHaveBeenLastCalledWith("/workspace-switcher");
     });
 
     it("opens scoped KYC review from settings only for authorized admins", async () => {

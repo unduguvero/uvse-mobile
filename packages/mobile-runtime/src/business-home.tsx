@@ -31,9 +31,10 @@ export type MobileBusinessScreenName =
   | "security"
   | "kyc-review"
   | "audit"
-  | "invite-member";
+  | "invite-member"
+  | "workspace-switcher";
 export type MobileBusinessDestination =
-  MobileBusinessScreenName | "switch-workspace";
+  MobileBusinessScreenName;
 
 export function MobileWalletPinSecurity() {
   const session = useMobileSession();

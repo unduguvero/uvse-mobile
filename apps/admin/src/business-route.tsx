@@ -24,10 +24,6 @@ export function BusinessRoute({
     state.session?.audience === "admin";
   const navigate = useCallback(
     (next: MobileBusinessDestination) => {
-      if (next === "switch-workspace") {
-        router.replace("/login" as Href);
-        return;
-      }
       router.replace((next === "home" ? "/workspace" : `/${next}`) as Href);
     },
     [router],

@@ -42,6 +42,16 @@ export function createAuthenticationApi(
       protectedClient.get<
         OpenApiOperations["/api/v1/auth/sessions"]["get"]["responses"]["200"]
       >("/api/v1/auth/sessions", { query: { audience } }),
+    ownWorkspaces: (audience: "client" | "admin") =>
+      protectedClient.get<
+        OpenApiOperations["/api/v1/auth/workspaces"]["get"]["responses"]["200"]
+      >("/api/v1/auth/workspaces", { query: { audience } }),
+    switchWorkspace: (
+      body: Post<"/api/v1/auth/workspaces/switch">["body"],
+    ) =>
+      protectedClient.post<
+        Post<"/api/v1/auth/workspaces/switch">["response"]
+      >("/api/v1/auth/workspaces/switch", body),
     revokeSession: (session_id: string, audience: "client" | "admin") => {
       if (!/^[0-9a-f-]{36}$/i.test(session_id))
         throw new Error("Invalid session identifier.");

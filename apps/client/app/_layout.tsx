@@ -55,6 +55,7 @@ export default function ClientRootLayout() {
             <Stack.Screen name="community" />
             <Stack.Screen name="grow" />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="workspace-switcher" />
             <Stack.Screen name="security" />
             <Stack.Screen name="notifications" />
             <Stack.Screen name="account" />

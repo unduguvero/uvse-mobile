@@ -11,6 +11,7 @@ import security from "../app/security";
 import kycReview from "../app/kyc-review";
 import audit from "../app/audit";
 import inviteMember from "../app/invite-member";
+import workspaceSwitcher from "../app/workspace-switcher";
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: mockReplace }),
@@ -38,6 +39,7 @@ businessNavigation(
     "kyc-review": kycReview,
     audit,
     "invite-member": inviteMember,
+    "workspace-switcher": workspaceSwitcher,
   },
   mockReplace,
 );

@@ -239,6 +239,81 @@ it("lists and revokes only the caller's sessions through the protected client", 
   );
 });
 
+it("lists own workspace choices and sends exact fresh-TOTP switch requests once", async () => {
+  const context = {
+    kind: "admin_assignment",
+    id: "22222222-2222-4222-8222-222222222222",
+  } satisfies Operations["/api/v1/auth/workspaces/switch"]["post"]["requestBody"]["context"];
+  const choice = {
+    reference: context,
+    role: "foundation_admin",
+    organization_id: "33333333-3333-4333-8333-333333333333",
+    organization_name: "Synthetic foundation",
+    organization_kind: "foundation",
+    capabilities: ["organizations.read"],
+  } satisfies Operations["/api/v1/auth/workspaces"]["get"]["responses"]["200"]["items"][number];
+  const response = {
+    session_id: "44444444-4444-4444-8444-444444444444",
+    user_id: "55555555-5555-4555-8555-555555555555",
+    audience: "admin",
+    purpose: "business",
+    expires_at: "2026-11-04T09:15:00Z",
+    role: choice.role,
+    organization_id: choice.organization_id,
+    organization_name: choice.organization_name,
+    membership_id: null,
+    assignment_id: context.id,
+    platform_grant_id: null,
+    capabilities: choice.capabilities,
+    access_token: "a".repeat(43),
+    token_type: "Bearer",
+    refresh_token: `uvr1_${"r".repeat(43)}`,
+    refresh_expires_at: "2026-11-04T09:30:00Z",
+    refresh_absolute_expires_at: "2026-11-04T21:00:00Z",
+    family_id: "66666666-6666-4666-8666-666666666666",
+  } satisfies Operations["/api/v1/auth/workspaces/switch"]["post"]["responses"]["200"];
+  const requests: { url: string; method: string; body: string | null }[] = [];
+  const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe(`Bearer ${"a".repeat(43)}`);
+    requests.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: (init?.body as string | null) ?? null,
+    });
+    if (new URL(String(input)).pathname === "/api/v1/auth/workspaces")
+      return Response.json({ items: [choice] });
+    return Response.json(response);
+  });
+  const api = createAuthenticationApi(
+    createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+    createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }),
+  );
+  await expect(api.ownWorkspaces("admin")).resolves.toEqual({ items: [choice] });
+  const body = {
+    audience: "admin",
+    context,
+    code: "001234",
+  } satisfies Operations["/api/v1/auth/workspaces/switch"]["post"]["requestBody"];
+  await expect(api.switchWorkspace(body)).resolves.toEqual(response);
+  expect(requests).toEqual([
+    {
+      url: "https://api.example/api/v1/auth/workspaces?audience=admin",
+      method: "GET",
+      body: null,
+    },
+    {
+      url: "https://api.example/api/v1/auth/workspaces/switch",
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  ]);
+});
+
 describe("authentication failures", () => {
   const operations: [string, (api: AuthenticationApi) => Promise<unknown>][] = [
     [
@@ -282,6 +357,18 @@ describe("authentication failures", () => {
         api.refresh({
           audience: "client",
           refresh_token: `uvr1_${"o".repeat(43)}`,
+        }),
+    ],
+    [
+      "switchWorkspace",
+      (api) =>
+        api.switchWorkspace({
+          audience: "admin",
+          context: {
+            kind: "admin_assignment",
+            id: "22222222-2222-4222-8222-222222222222",
+          },
+          code: "001234",
         }),
     ],
   ];

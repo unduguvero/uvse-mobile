@@ -609,6 +609,16 @@ export type TotpRequest = {
   code: string;
 };
 
+export type WorkspaceChoicesResponse = {
+  items: Array<ContextChoice>;
+};
+
+export type WorkspaceSwitchRequest = {
+  audience: Audience;
+  context: SelectedContext;
+  code: string;
+};
+
 export type WorkspaceView = {
   session: BusinessSessionView;
   profile: ProfileView | null;
@@ -1534,6 +1544,34 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/auth/workspaces": {
+    get: {
+  operationId: "own_workspaces_api_v1_auth_workspaces_get";
+  requestBody: never;
+  responses: {
+    "200": WorkspaceChoicesResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/workspaces/switch": {
+    post: {
+  operationId: "switch_workspace_api_v1_auth_workspaces_switch_post";
+  requestBody: WorkspaceSwitchRequest;
+  responses: {
+    "200": AuthenticatedSessionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/audit": {
     get: {
   operationId: "list_audit_api_v1_admin_audit_get";
@@ -1698,6 +1736,8 @@ export const openApiPaths = [
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
   "/api/v1/admin/organizations",
+  "/api/v1/auth/workspaces",
+  "/api/v1/auth/workspaces/switch",
   "/api/v1/admin/audit",
   "/api/v1/client/notifications",
   "/api/v1/admin/notifications",
@@ -1769,6 +1809,8 @@ export const openApiOperationIds = [
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
   "create_org_api_v1_admin_organizations_post",
+  "own_workspaces_api_v1_auth_workspaces_get",
+  "switch_workspace_api_v1_auth_workspaces_switch_post",
   "list_audit_api_v1_admin_audit_get",
   "list_client_notifications_api_v1_client_notifications_get",
   "list_admin_notifications_api_v1_admin_notifications_get",

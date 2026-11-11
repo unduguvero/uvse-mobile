@@ -1,10 +1,12 @@
 import { ApiError } from "@undugu/api";
 import type {
   AuditListResponse,
+  ContextChoice,
   KycPendingResponse,
   KycView,
   NotificationInboxResponse,
   OwnSessionResponse,
+  WorkspaceChoicesResponse,
   WorkspaceView,
 } from "@undugu/contracts";
 import { typography } from "@undugu/design-tokens";
@@ -94,15 +96,16 @@ function SettingsContent({
     state.session?.capabilities.includes("invitations.create") === true;
   return (
     <>
-      {audience === "admin" ? (
-        <>
-          <MobileSectionTitle title="Workspace" />
-          <MobileSettingsRow
-            label="Switch workspace"
-            description="Sign in again to choose another workspace"
-            icon="swap-horizontal-outline"
-            onPress={() => onNavigate("switch-workspace")}
-          />
+      <>
+        <MobileSectionTitle title="Workspace" />
+        <MobileSettingsRow
+          label="Switch workspace"
+          description="Choose another active workspace with your authenticator"
+          icon="swap-horizontal-outline"
+          onPress={() => onNavigate("workspace-switcher")}
+        />
+        {audience === "admin" ? (
+          <>
           {canReviewKyc ? (
             <>
               <MobileSectionTitle title="Compliance" />
@@ -130,8 +133,9 @@ function SettingsContent({
               onPress={() => onNavigate("audit")}
             />
           ) : null}
-        </>
-      ) : null}
+          </>
+        ) : null}
+      </>
       <MobileSectionTitle
         title={audience === "admin" ? "Profile and security" : "Profile"}
       />
@@ -1027,6 +1031,165 @@ function MobileNotificationInbox() {
   );
 }
 
+function MobileWorkspaceSwitcher({
+  onNavigate,
+}: {
+  onNavigate: (screen: MobileBusinessDestination) => void;
+}) {
+  const session = useMobileSession();
+  const [choices, setChoices] = useState<WorkspaceChoicesResponse["items"] | null>(null);
+  const [selected, setSelected] = useState<ContextChoice | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  async function load() {
+    const ticket = ++generation.current;
+    setError(null);
+    try {
+      const result = await session.readOwnWorkspaces();
+      if (result && ticket === generation.current) setChoices(result.items);
+    } catch (failure) {
+      if (ticket === generation.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load your active workspaces.",
+        );
+    }
+  }
+  useEffect(() => {
+    void load();
+    return () => {
+      generation.current++;
+    };
+  }, [session.services]);
+
+  const current =
+    session.state.kind === "business" ? session.state.session : null;
+  function isCurrent(choice: ContextChoice) {
+    if (!current) return false;
+    return (
+      (choice.reference.kind === "membership" &&
+        choice.reference.id === current.membership_id) ||
+      (choice.reference.kind === "admin_assignment" &&
+        choice.reference.id === current.assignment_id) ||
+      (choice.reference.kind === "platform_grant" &&
+        choice.reference.id === current.platform_grant_id)
+    );
+  }
+  async function switchWorkspace() {
+    if (!selected || isCurrent(selected) || !/^\d{6}$/.test(code)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const switched = await session.switchWorkspace(selected.reference, code);
+      setCode("");
+      if (switched) onNavigate("home");
+    } catch (failure) {
+      setCode("");
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The workspace could not be changed. Sign in again if your session ended.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: 16 }}>
+      <MobileSectionTitle title="Your active workspaces" />
+      <Text className="text-sm leading-5 text-basaltBlack dark:text-ivory">
+        Choose one workspace for this sign-in. Your access stays limited to that
+        workspace. Switching requires a fresh authenticator code and ends this
+        device’s current session.
+      </Text>
+      {error ? (
+        <MobileFeatureState
+          kind="error"
+          title="Workspace switch unavailable"
+          description={error}
+          onRetry={() => void load()}
+        />
+      ) : choices === null ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading workspaces"
+          description="Checking your current access."
+        />
+      ) : choices.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No active workspaces"
+          description="Ask an administrator to review your access."
+        />
+      ) : (
+        choices.map((choice) => {
+          const selectedChoice =
+            selected?.reference.kind === choice.reference.kind &&
+            selected.reference.id === choice.reference.id;
+          const currentChoice = isCurrent(choice);
+          const title =
+            choice.organization_name ??
+            (choice.role === "platform_admin" ? "Platform administration" : "Workspace");
+          return (
+            <MobileSurface key={`${choice.reference.kind}:${choice.reference.id}`}>
+              <Text className="text-base font-bold text-blindForest dark:text-ivory">
+                {title}
+              </Text>
+              <Text className="text-sm text-basaltBlack dark:text-ivory">
+                {choice.role.replaceAll("_", " ")}
+              </Text>
+              {currentChoice ? (
+                <MobileNotice message="Current workspace" tone="info" />
+              ) : (
+                <MobileButton
+                  label={selectedChoice ? "Selected" : "Choose workspace"}
+                  variant={selectedChoice ? "primary" : "secondary"}
+                  disabled={busy}
+                  onPress={() => {
+                    setSelected(choice);
+                    setError(null);
+                  }}
+                />
+              )}
+            </MobileSurface>
+          );
+        })
+      )}
+      {selected && !isCurrent(selected) ? (
+        <>
+          <MobileField
+            label="Fresh authenticator code"
+            value={code}
+            onChangeText={(value) =>
+              setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
+            }
+            keyboardType="number-pad"
+            maxLength={6}
+            autoComplete="off"
+            editable={!busy}
+          />
+          <MobileButton
+            label="Switch workspace"
+            loading={busy}
+            disabled={busy || !/^\d{6}$/.test(code)}
+            onPress={() => void switchWorkspace()}
+          />
+        </>
+      ) : null}
+      <MobileButton
+        label="Back to settings"
+        variant="secondary"
+        disabled={busy}
+        onPress={() => onNavigate("settings")}
+      />
+    </View>
+  );
+}
+
 function BusinessPage({
   screen,
   onNavigate,
@@ -1074,6 +1237,7 @@ function BusinessPage({
     "kyc-review": "KYC review",
     audit: "Audit trail",
     "invite-member": "Invitation management",
+    "workspace-switcher": "Switch workspace",
   };
   const subtitles = {
     finance:
@@ -1102,6 +1266,7 @@ function BusinessPage({
     "kyc-review": "Inspect private documents and record an authorized review decision.",
     audit: "Review actions recorded across your assigned scope.",
     "invite-member": "Invite people into an organization you manage.",
+    "workspace-switcher": "Choose an active workspace for this sign-in.",
   };
   return (
     <MobileDashboardLayout
@@ -1112,7 +1277,8 @@ function BusinessPage({
         screen === "security" ||
         screen === "kyc-review" ||
         screen === "audit" ||
-        screen === "invite-member"
+        screen === "invite-member" ||
+        screen === "workspace-switcher"
           ? "settings"
           : screen
       }
@@ -1134,7 +1300,8 @@ function BusinessPage({
       screen === "wallet-pin" ||
       screen === "security" ||
       screen === "kyc-review" ||
-      screen === "audit" ? (
+      screen === "audit" ||
+      screen === "workspace-switcher" ? (
         <View className="items-start">
           <MobileIconButton
             accessibilityLabel="Back to Settings"
@@ -1163,6 +1330,9 @@ function BusinessPage({
       {screen === "wallet-pin" ? <MobileWalletPinSecurity /> : null}
       {screen === "security" ? <MobileSessionManagement /> : null}
       {screen === "kyc-review" ? <MobileKycReview /> : null}
+      {screen === "workspace-switcher" ? (
+        <MobileWorkspaceSwitcher onNavigate={onNavigate} />
+      ) : null}
       {needsWorkspace ? (
         error ? (
           <MobileFeatureState

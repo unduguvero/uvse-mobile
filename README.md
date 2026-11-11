@@ -10,8 +10,9 @@ optional private KYC, real authenticator enrollment and recovery acknowledgement
 mandatory six-digit Wallet PIN, exact account summary confirmation, activation
 and the initial authorized Client home/Admin workspace. Scoped first-admin
 hierarchy creation and protected PIN change/reset use the independent API.
-Financial operations, inboxes, general lost-factor/account recovery, deletion,
-returning-user login/refresh and workspace switching remain unavailable.
+Financial operations, general lost-factor/account recovery and deletion remain
+unavailable. Returning password/TOTP login, refresh, own-session management,
+security notifications and fresh-TOTP workspace switching use the independent API.
 Unmigrated routes cannot submit legacy requests. **Resume setup** remains the
 credentials entry for pending accounts; verified email alone grants no business access.
 

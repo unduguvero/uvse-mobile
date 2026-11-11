@@ -258,6 +258,55 @@ function useSessionValue(
       throw failure;
     }
   }
+  async function adoptWorkspaceSwitch(
+    epoch: number,
+    response: AuthenticatedSessionResponse,
+    expectedUser: string,
+    expectedContext: Parameters<typeof services.authentication.switchWorkspace>[0]["context"],
+  ) {
+    if (!isCurrent(epoch)) return;
+    const pair = businessPair(
+      response,
+      { audience, user_id: expectedUser },
+      Date.now(),
+    );
+    if (
+      pair.selected_context.kind !== expectedContext.kind ||
+      pair.selected_context.id !== expectedContext.id
+    )
+      throw new Error("The API returned a different workspace.");
+    const session = safeBusinessSessionView(
+      response,
+      { audience, user_id: expectedUser },
+      Date.now(),
+    );
+    const adopted = invalidate();
+    credentials.current = null;
+    setState({ kind: "restoring" });
+    try {
+      const saved = await services.sessionManager.set(pair, () =>
+        isCurrent(adopted),
+      );
+      if (!saved) throw new Error("The replacement session save was superseded.");
+      if (!isCurrent(adopted)) return;
+      credentials.current = pair;
+      setState({ kind: "business", audience, session });
+    } catch (failure) {
+      if (isCurrent(adopted)) {
+        credentials.current = null;
+        try {
+          await services.sessionManager.clear();
+        } catch {
+          // The old server-side session has already been revoked. Memory stays empty.
+        }
+        if (isCurrent(adopted)) {
+          setState({ kind: "signed_out" });
+          setError("Workspace changed. Sign in again to continue on this device.");
+        }
+      }
+      throw failure;
+    }
+  }
   useEffect(() => {
     mounted.current = true;
     const epoch = invalidate();
@@ -655,6 +704,55 @@ function useSessionValue(
     readOwnSessions: () => {
       const epoch = generation.current;
       return guarded(epoch, () => services.authentication.ownSessions(audience));
+    },
+    readOwnWorkspaces: () => {
+      const epoch = generation.current;
+      return guarded(epoch, () => services.authentication.ownWorkspaces(audience));
+    },
+    switchWorkspace: async (
+      context: Parameters<typeof services.authentication.switchWorkspace>[0]["context"],
+      code: string,
+    ) => {
+      const epoch = generation.current;
+      const saved = credentials.current;
+      if (
+        state.kind !== "business" ||
+        state.audience !== audience ||
+        !saved ||
+        saved.purpose !== "business"
+      )
+        throw new Error("Sign in to switch workspaces.");
+      try {
+        const result = await guarded(epoch, () =>
+          services.authentication.switchWorkspace({
+            audience,
+            context,
+            code,
+          }),
+        );
+        if (result && isCurrent(epoch)) {
+          await adoptWorkspaceSwitch(epoch, result, saved.user_id, context);
+          return true;
+        }
+        return false;
+      } catch (failure) {
+        if (
+          isCurrent(epoch) &&
+          (!(failure instanceof ApiError) || failure.status >= 500)
+        ) {
+          const failed = invalidate();
+          credentials.current = null;
+          setState({ kind: "signed_out" });
+          try {
+            await services.sessionManager.clear();
+          } catch {
+            // A failed remote response is ambiguous; never reuse the old pair.
+          }
+          if (isCurrent(failed))
+            setError("The workspace change may have completed. Sign in again.");
+        }
+        throw failure;
+      }
     },
     revokeSession: (session_id: string) => {
       const epoch = generation.current;
