@@ -6,6 +6,7 @@ import type {
   AdminPeopleResponse,
   AdminMembershipStateView,
   AdminApprovalsResponse,
+  AdminGroupPlacementDecisionView,
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
@@ -104,16 +105,28 @@ export function createCommunityApi(protectedClient: ApiClient) {
         },
       );
     },
-    readAdminApprovals(organizationId: string, cursor?: string, limit = 50) {
+    readAdminApprovals(
+      organizationId: string,
+      cursor?: string,
+      limit = 50,
+      placementCursor?: string,
+    ) {
       if (!isUuid(organizationId)) throw new Error("Invalid approval scope identifier.");
       if (cursor !== undefined && !isUuid(cursor))
         throw new Error("Invalid approval page cursor.");
+      if (placementCursor !== undefined && !isUuid(placementCursor))
+        throw new Error("Invalid Group placement request page cursor.");
       if (!Number.isInteger(limit) || limit < 1 || limit > 100)
         throw new Error("Invalid approval page size.");
       return protectedClient.request<AdminApprovalsResponse>(
         "/api/v1/admin/community/approvals",
         {
-          query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
+          query: {
+            organization_id: organizationId,
+            ...(cursor ? { cursor } : {}),
+            ...(placementCursor ? { placement_cursor: placementCursor } : {}),
+            limit,
+          },
           cache: "no-store",
         },
       );
@@ -130,6 +143,25 @@ export function createCommunityApi(protectedClient: ApiClient) {
       if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
       return protectedClient.request<AdminMembershipStateView>(
         `/api/v1/admin/community/approvals/${membershipId}/decision`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { decision, expected_version: expectedVersion },
+        },
+      );
+    },
+    decideAdminGroupPlacementRequest(
+      requestId: string,
+      decision: "approve" | "reject",
+      expectedVersion: number,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(requestId)) throw new Error("Invalid Group placement request identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid Group placement request revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<AdminGroupPlacementDecisionView>(
+        `/api/v1/admin/community/placement-requests/${requestId}/decision`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },

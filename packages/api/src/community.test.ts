@@ -201,4 +201,73 @@ describe("FastAPI community transport", () => {
     ).resolves.toMatchObject({ state: "revoked", version: 4 });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
+
+  it("reviews a Group placement request through its distinct audited route", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe(
+        `/api/v1/admin/community/placement-requests/${id}/decision`,
+      );
+      expect(init?.method).toBe("POST");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${"h".repeat(43)}`);
+      expect(headers.get("Idempotency-Key")).toBe("placement-review-key");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        decision: "approve",
+        expected_version: 2,
+      });
+      return Response.json({
+        request_id: id,
+        request_state: "approved",
+        membership_id: id,
+        membership_state: "active",
+        version: 3,
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "h".repeat(43),
+    });
+    await expect(
+      createCommunityApi(client).decideAdminGroupPlacementRequest(
+        id,
+        "approve",
+        2,
+        "placement-review-key",
+      ),
+    ).resolves.toMatchObject({ request_state: "approved", version: 3 });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("pages membership approvals and Group placement requests independently", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/admin/community/approvals");
+      expect(url.searchParams.get("organization_id")).toBe(id);
+      expect(url.searchParams.get("cursor")).toBe(id);
+      expect(url.searchParams.get("placement_cursor")).toBe("00000000-0000-4000-8000-000000000002");
+      expect(url.searchParams.get("limit")).toBe("25");
+      return Response.json({
+        organization_id: id,
+        memberships: [],
+        next_cursor: null,
+        placement_requests: [],
+        next_placement_request_cursor: null,
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "i".repeat(43),
+    });
+    await expect(
+      createCommunityApi(client).readAdminApprovals(
+        id,
+        id,
+        25,
+        "00000000-0000-4000-8000-000000000002",
+      ),
+    ).resolves.toMatchObject({ organization_id: id, memberships: [], placement_requests: [] });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
 });

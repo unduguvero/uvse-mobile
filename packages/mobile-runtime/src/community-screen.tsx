@@ -2,6 +2,7 @@ import type {
   AdminCommunityResponse,
   ClientCommunityResponse,
   ClientInvitationListResponse,
+  ClientInvitationResponse,
   AdminStaffResponse,
   AdminPeopleResponse,
   AdminApprovalsResponse,
@@ -180,6 +181,7 @@ export function MobileCommunityScreen({
           endMembership={session.endAdminMembership}
           readApprovals={session.readAdminApprovals}
           decideMembership={session.decideAdminMembership}
+          decideGroupPlacementRequest={session.decideAdminGroupPlacementRequest}
           readRecoveryQueue={session.readAdminFactorRecoveryQueue}
           readRecoveryEvidence={session.readAdminFactorRecoveryEvidence}
           reviewRecovery={session.reviewAdminFactorRecovery}
@@ -210,7 +212,7 @@ function ClientCommunityContent({
     action: "accept" | "decline",
     revision: number,
     key: string,
-  ) => Promise<unknown>;
+  ) => Promise<ClientInvitationResponse | undefined>;
 }) {
   const [invitations, setInvitations] = useState<ClientInvitationListResponse | null>(null);
   const [invitationsLoading, setInvitationsLoading] = useState(false);
@@ -245,8 +247,14 @@ function ClientCommunityContent({
     setInvitationNotice(null);
     setInvitationError(null);
     try {
-      await respondInvitation(id, action, revision, createMobileIdempotencyKey());
-      setInvitationNotice(action === "accept" ? "Invitation accepted." : "Invitation declined.");
+      const result = await respondInvitation(id, action, revision, createMobileIdempotencyKey());
+      setInvitationNotice(
+        action === "accept"
+          ? result?.placement_state === "pending_review"
+            ? "Invitation accepted. Your Group placement is waiting for Group Leader review."
+            : "Invitation accepted."
+          : "Invitation declined.",
+      );
       await loadInvitations();
       if (action === "accept") await load();
     } catch (failure) {
@@ -351,6 +359,7 @@ function AdminCommunityContent({
   endMembership: endMembershipApi,
   readApprovals,
   decideMembership: decideMembershipApi,
+  decideGroupPlacementRequest,
   readRecoveryQueue,
   readRecoveryEvidence,
   reviewRecovery,
@@ -401,9 +410,16 @@ function AdminCommunityContent({
     organizationId: string,
     cursor?: string,
     limit?: number,
+    placementCursor?: string,
   ) => Promise<AdminApprovalsResponse | undefined>;
   decideMembership: (
     membershipId: string,
+    decision: "approve" | "reject",
+    expectedVersion: number,
+    key: string,
+  ) => Promise<unknown>;
+  decideGroupPlacementRequest: (
+    requestId: string,
     decision: "approve" | "reject",
     expectedVersion: number,
     key: string,
@@ -458,7 +474,8 @@ function AdminCommunityContent({
   const [approvalFailure, setApprovalFailure] = useState<string | null>(null);
   const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
   const [pendingMembershipDecision, setPendingMembershipDecision] = useState<{
-    membershipId: string;
+    targetType: "membership" | "placement_request";
+    targetId: string;
     displayName: string;
     decision: "approve" | "reject";
     version: number;
@@ -585,16 +602,31 @@ function AdminCommunityContent({
     }
   }
 
-  async function loadApprovals(cursor?: string) {
+  async function loadApprovals(cursor?: string, placementCursor?: string) {
     if (!approvalOrganizationId) return;
     setApprovalBusy(true);
     setApprovalFailure(null);
     try {
-      const result = await readApprovals(approvalOrganizationId, cursor, 50);
+      const result = await readApprovals(approvalOrganizationId, cursor, 50, placementCursor);
       if (result)
         setApprovalPage((previous) =>
-          cursor && previous
-            ? { ...result, memberships: [...previous.memberships, ...result.memberships] }
+          (cursor || placementCursor) && previous
+            ? {
+                ...result,
+                memberships: cursor
+                  ? [...previous.memberships, ...result.memberships]
+                  : previous.memberships,
+                next_cursor: cursor ? result.next_cursor : previous.next_cursor,
+                placement_requests: placementCursor
+                  ? [
+                      ...(previous.placement_requests ?? []),
+                      ...(result.placement_requests ?? []),
+                    ]
+                  : previous.placement_requests,
+                next_placement_request_cursor: placementCursor
+                  ? result.next_placement_request_cursor
+                  : previous.next_placement_request_cursor,
+              }
             : result,
         );
     } catch (error) {
@@ -609,16 +641,27 @@ function AdminCommunityContent({
     setApprovalBusy(true);
     setApprovalFailure(null);
     try {
-      await decideMembershipApi(
-        pendingMembershipDecision.membershipId,
-        pendingMembershipDecision.decision,
-        pendingMembershipDecision.version,
-        createMobileIdempotencyKey(),
-      );
+      if (pendingMembershipDecision.targetType === "placement_request") {
+        await decideGroupPlacementRequest(
+          pendingMembershipDecision.targetId,
+          pendingMembershipDecision.decision,
+          pendingMembershipDecision.version,
+          createMobileIdempotencyKey(),
+        );
+      } else {
+        await decideMembershipApi(
+          pendingMembershipDecision.targetId,
+          pendingMembershipDecision.decision,
+          pendingMembershipDecision.version,
+          createMobileIdempotencyKey(),
+        );
+      }
+      const subject =
+        pendingMembershipDecision.targetType === "placement_request"
+          ? "Group placement"
+          : "Membership";
       setApprovalNotice(
-        pendingMembershipDecision.decision === "approve"
-          ? "Membership approved and saved."
-          : "Membership request rejected and saved.",
+        `${subject} ${pendingMembershipDecision.decision === "approve" ? "approved" : "rejected"} and saved.`,
       );
       setPendingMembershipDecision(null);
       setApprovalPage(null);
@@ -974,13 +1017,13 @@ function AdminCommunityContent({
         {approvalNotice ? <MobileSurface>{label(approvalNotice)}</MobileSurface> : null}
         {approvalFailure ? <MobileFeatureState kind="error" title="Approvals could not load" description={approvalFailure} onRetry={() => void loadApprovals()} /> : null}
         {approvalBusy && !approvalPage ? <MobileFeatureState kind="loading" title="Loading requests" description="Checking pending memberships in this assigned scope." /> : null}
-        {approvalPage?.memberships.length ? (
+        {approvalPage?.memberships.length || approvalPage?.placement_requests?.length ? (
           <View style={{ gap: 12 }}>
             {approvalPage.memberships.map((membership) => (
               <MobileSurface key={membership.membership_id}>
                 {label(membership.display_name)}
                 {label(`${membership.decision_type === "cbo_admission" ? "CBO admission" : "Group placement"} · ${membership.organization_name}`, true)}
-                {pendingMembershipDecision?.membershipId === membership.membership_id ? (
+                {pendingMembershipDecision?.targetType === "membership" && pendingMembershipDecision.targetId === membership.membership_id ? (
                   <View style={{ gap: 8 }}>
                     {label(
                       pendingMembershipDecision.decision === "approve"
@@ -1006,19 +1049,62 @@ function AdminCommunityContent({
                     <MobileButton
                       label="Approve"
                       disabled={approvalBusy}
-                      onPress={() => setPendingMembershipDecision({ membershipId: membership.membership_id, displayName: membership.display_name, decision: "approve", version: membership.version })}
+                      onPress={() => setPendingMembershipDecision({ targetType: "membership", targetId: membership.membership_id, displayName: membership.display_name, decision: "approve", version: membership.version })}
                     />
                     <MobileButton
                       label="Reject"
                       variant="secondary"
                       disabled={approvalBusy}
-                      onPress={() => setPendingMembershipDecision({ membershipId: membership.membership_id, displayName: membership.display_name, decision: "reject", version: membership.version })}
+                      onPress={() => setPendingMembershipDecision({ targetType: "membership", targetId: membership.membership_id, displayName: membership.display_name, decision: "reject", version: membership.version })}
+                    />
+                  </View>
+                )}
+              </MobileSurface>
+            ))}
+            {(approvalPage.placement_requests ?? []).map((placement) => (
+              <MobileSurface key={placement.request_id}>
+                {label(placement.display_name)}
+                {label(`Group placement request · ${placement.organization_name}`, true)}
+                {pendingMembershipDecision?.targetType === "placement_request" && pendingMembershipDecision.targetId === placement.request_id ? (
+                  <View style={{ gap: 8 }}>
+                    {label(
+                      pendingMembershipDecision.decision === "approve"
+                        ? "Confirm this Group placement. The member will be added to this Group and the decision audited."
+                        : "Confirm rejection. The member will remain a direct CBO member and the decision will be audited.",
+                      true,
+                    )}
+                    <MobileButton
+                      label={pendingMembershipDecision.decision === "approve" ? "Confirm approval" : "Confirm rejection"}
+                      loading={approvalBusy}
+                      disabled={approvalBusy}
+                      onPress={() => void decideMembership()}
+                    />
+                    <MobileButton
+                      label="Cancel"
+                      variant="secondary"
+                      disabled={approvalBusy}
+                      onPress={() => setPendingMembershipDecision(null)}
+                    />
+                  </View>
+                ) : (
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <MobileButton
+                      label="Approve"
+                      disabled={approvalBusy}
+                      onPress={() => setPendingMembershipDecision({ targetType: "placement_request", targetId: placement.request_id, displayName: placement.display_name, decision: "approve", version: placement.version })}
+                    />
+                    <MobileButton
+                      label="Reject"
+                      variant="secondary"
+                      disabled={approvalBusy}
+                      onPress={() => setPendingMembershipDecision({ targetType: "placement_request", targetId: placement.request_id, displayName: placement.display_name, decision: "reject", version: placement.version })}
                     />
                   </View>
                 )}
               </MobileSurface>
             ))}
             {approvalPage.next_cursor ? <MobileButton label="Load more requests" variant="secondary" loading={approvalBusy} onPress={() => void loadApprovals(approvalPage.next_cursor ?? undefined)} /> : null}
+            {approvalPage.next_placement_request_cursor ? <MobileButton label="Load more Group placement requests" variant="secondary" loading={approvalBusy} onPress={() => void loadApprovals(undefined, approvalPage.next_placement_request_cursor ?? undefined)} /> : null}
           </View>
         ) : approvalPage ? (
           <MobileFeatureState kind="empty" title="No pending requests" description="New membership requests in this assigned organization will appear here." />

@@ -28,6 +28,8 @@ export type AdminApprovalsResponse = {
   organization_id: string;
   memberships: Array<AdminApprovalView>;
   next_cursor: string | null;
+  placement_requests?: Array<AdminGroupPlacementRequestView>;
+  next_placement_request_cursor?: string | null;
 };
 
 export type AdminCommunityResponse = {
@@ -35,6 +37,25 @@ export type AdminCommunityResponse = {
   scope: CommunityOrganizationView | null;
   organizations: Array<CommunityOrganizationView>;
   next_cursor: string | null;
+};
+
+export type AdminGroupPlacementDecisionView = {
+  request_id: string;
+  request_state: "approved" | "rejected";
+  membership_id: string;
+  membership_state: "active";
+  version: number;
+};
+
+export type AdminGroupPlacementRequestView = {
+  request_id: string;
+  membership_id: string;
+  display_name: string;
+  organization_id: string;
+  organization_name: string;
+  state: "pending";
+  version: number;
+  created_at: string;
 };
 
 export type AdminInvitationView = {
@@ -217,6 +238,7 @@ export type ClientInvitationResponse = {
   state: "accepted" | "declined";
   revision: number;
   membership_state: "active" | "pending" | null;
+  placement_state?: "pending_review" | null;
 };
 
 export type ClientInvitationResponseRequest = {
@@ -2131,6 +2153,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/placement-requests/{placement_request_id}/decision": {
+    post: {
+  operationId: "decide_group_placement_api_v1_admin_community_placement_requests__placement_request_id__decision_post";
+  requestBody: MembershipDecisionRequest;
+  responses: {
+    "200": AdminGroupPlacementDecisionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/community/approvals/{membership_id}/decision": {
     post: {
   operationId: "decide_membership_approval_api_v1_admin_community_approvals__membership_id__decision_post";
@@ -2333,6 +2371,7 @@ export const openApiPaths = [
   "/api/v1/admin/community/people",
   "/api/v1/admin/community/people/{membership_id}/end",
   "/api/v1/admin/community/approvals",
+  "/api/v1/admin/community/placement-requests/{placement_request_id}/decision",
   "/api/v1/admin/community/approvals/{membership_id}/decision",
   "/api/v1/admin/audit",
   "/api/v1/client/notifications",
@@ -2427,6 +2466,7 @@ export const openApiOperationIds = [
   "admin_people_api_v1_admin_community_people_get",
   "end_membership_api_v1_admin_community_people__membership_id__end_post",
   "admin_membership_approvals_api_v1_admin_community_approvals_get",
+  "decide_group_placement_api_v1_admin_community_placement_requests__placement_request_id__decision_post",
   "decide_membership_approval_api_v1_admin_community_approvals__membership_id__decision_post",
   "list_audit_api_v1_admin_audit_get",
   "list_client_notifications_api_v1_client_notifications_get",
