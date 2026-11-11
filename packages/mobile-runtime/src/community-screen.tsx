@@ -4,6 +4,7 @@ import type {
   ClientInvitationListResponse,
   AdminStaffResponse,
   AdminPeopleResponse,
+  AdminApprovalsResponse,
   OrganizationArchiveRequest,
   OrganizationCreateRequest,
   OrganizationUpdateRequest,
@@ -172,6 +173,8 @@ export function MobileCommunityScreen({
           revokeStaff={session.revokeAdminStaff}
           readPeople={session.readAdminPeople}
           endMembership={session.endAdminMembership}
+          readApprovals={session.readAdminApprovals}
+          decideMembership={session.decideAdminMembership}
           readRecoveryQueue={session.readAdminFactorRecoveryQueue}
           readRecoveryEvidence={session.readAdminFactorRecoveryEvidence}
           reviewRecovery={session.reviewAdminFactorRecovery}
@@ -341,6 +344,8 @@ function AdminCommunityContent({
   revokeStaff,
   readPeople,
   endMembership: endMembershipApi,
+  readApprovals,
+  decideMembership: decideMembershipApi,
   readRecoveryQueue,
   readRecoveryEvidence,
   reviewRecovery,
@@ -384,6 +389,17 @@ function AdminCommunityContent({
   ) => Promise<AdminPeopleResponse | undefined>;
   endMembership: (
     membershipId: string,
+    expectedVersion: number,
+    key: string,
+  ) => Promise<unknown>;
+  readApprovals: (
+    organizationId: string,
+    cursor?: string,
+    limit?: number,
+  ) => Promise<AdminApprovalsResponse | undefined>;
+  decideMembership: (
+    membershipId: string,
+    decision: "approve" | "reject",
     expectedVersion: number,
     key: string,
   ) => Promise<unknown>;
@@ -432,6 +448,17 @@ function AdminCommunityContent({
     membershipId: string;
     version: number;
   } | null>(null);
+  const [approvalPage, setApprovalPage] = useState<AdminApprovalsResponse | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalFailure, setApprovalFailure] = useState<string | null>(null);
+  const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
+  const [pendingMembershipDecision, setPendingMembershipDecision] = useState<{
+    membershipId: string;
+    displayName: string;
+    decision: "approve" | "reject";
+    version: number;
+  } | null>(null);
+  const approvalOrganizationId = data.scope?.id ?? null;
   const [recoveryOrganizationId, setRecoveryOrganizationId] = useState(
     data.scope?.id ?? data.organizations[0]?.id ?? null,
   );
@@ -553,6 +580,51 @@ function AdminCommunityContent({
     }
   }
 
+  async function loadApprovals(cursor?: string) {
+    if (!approvalOrganizationId) return;
+    setApprovalBusy(true);
+    setApprovalFailure(null);
+    try {
+      const result = await readApprovals(approvalOrganizationId, cursor, 50);
+      if (result)
+        setApprovalPage((previous) =>
+          cursor && previous
+            ? { ...result, memberships: [...previous.memberships, ...result.memberships] }
+            : result,
+        );
+    } catch (error) {
+      setApprovalFailure(error instanceof Error ? error.message : "Membership approvals could not load.");
+    } finally {
+      setApprovalBusy(false);
+    }
+  }
+
+  async function decideMembership() {
+    if (!pendingMembershipDecision) return;
+    setApprovalBusy(true);
+    setApprovalFailure(null);
+    try {
+      await decideMembershipApi(
+        pendingMembershipDecision.membershipId,
+        pendingMembershipDecision.decision,
+        pendingMembershipDecision.version,
+        createMobileIdempotencyKey(),
+      );
+      setApprovalNotice(
+        pendingMembershipDecision.decision === "approve"
+          ? "Membership approved and saved."
+          : "Membership request rejected and saved.",
+      );
+      setPendingMembershipDecision(null);
+      setApprovalPage(null);
+      await loadApprovals();
+    } catch (error) {
+      setApprovalFailure(error instanceof Error ? error.message : "Membership decision could not be saved.");
+    } finally {
+      setApprovalBusy(false);
+    }
+  }
+
   async function endMembership(membershipId: string, version: number) {
     setEndingMembership(membershipId);
     setPeopleFailure(null);
@@ -592,6 +664,15 @@ function AdminCommunityContent({
       void loadPeople();
     }
   }, [tab, peopleOrganizationId]);
+
+  useEffect(() => {
+    if (tab === "Approvals" || tab === "Requests") {
+      setApprovalPage(null);
+      setPendingMembershipDecision(null);
+      setApprovalNotice(null);
+      void loadApprovals();
+    }
+  }, [tab, approvalOrganizationId]);
 
   function canRevoke(role: string) {
     if (data.role === "platform_admin" || data.role === "foundation_admin") return true;
@@ -878,6 +959,64 @@ function AdminCommunityContent({
           </View>
         ) : peoplePage ? (
           <MobileFeatureState kind="empty" title="No people in this scope" description="No membership records are visible in this selected organization." />
+        ) : null}
+      </>
+    );
+  if (tab === "Approvals" || tab === "Requests")
+    return (
+      <>
+        <MobileSectionTitle title={tab === "Requests" ? "Group placement requests" : "Membership approvals"} />
+        {approvalNotice ? <MobileSurface>{label(approvalNotice)}</MobileSurface> : null}
+        {approvalFailure ? <MobileFeatureState kind="error" title="Approvals could not load" description={approvalFailure} onRetry={() => void loadApprovals()} /> : null}
+        {approvalBusy && !approvalPage ? <MobileFeatureState kind="loading" title="Loading requests" description="Checking pending memberships in this assigned scope." /> : null}
+        {approvalPage?.memberships.length ? (
+          <View style={{ gap: 12 }}>
+            {approvalPage.memberships.map((membership) => (
+              <MobileSurface key={membership.membership_id}>
+                {label(membership.display_name)}
+                {label(`${membership.decision_type === "cbo_admission" ? "CBO admission" : "Group placement"} · ${membership.organization_name}`, true)}
+                {pendingMembershipDecision?.membershipId === membership.membership_id ? (
+                  <View style={{ gap: 8 }}>
+                    {label(
+                      pendingMembershipDecision.decision === "approve"
+                        ? "Confirm this membership decision. It will be recorded in the audit trail."
+                        : "Confirm rejection. The pending membership will be closed and recorded.",
+                      true,
+                    )}
+                    <MobileButton
+                      label={pendingMembershipDecision.decision === "approve" ? "Confirm approval" : "Confirm rejection"}
+                      loading={approvalBusy}
+                      disabled={approvalBusy}
+                      onPress={() => void decideMembership()}
+                    />
+                    <MobileButton
+                      label="Cancel"
+                      variant="secondary"
+                      disabled={approvalBusy}
+                      onPress={() => setPendingMembershipDecision(null)}
+                    />
+                  </View>
+                ) : (
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <MobileButton
+                      label="Approve"
+                      disabled={approvalBusy}
+                      onPress={() => setPendingMembershipDecision({ membershipId: membership.membership_id, displayName: membership.display_name, decision: "approve", version: membership.version })}
+                    />
+                    <MobileButton
+                      label="Reject"
+                      variant="secondary"
+                      disabled={approvalBusy}
+                      onPress={() => setPendingMembershipDecision({ membershipId: membership.membership_id, displayName: membership.display_name, decision: "reject", version: membership.version })}
+                    />
+                  </View>
+                )}
+              </MobileSurface>
+            ))}
+            {approvalPage.next_cursor ? <MobileButton label="Load more requests" variant="secondary" loading={approvalBusy} onPress={() => void loadApprovals(approvalPage.next_cursor ?? undefined)} /> : null}
+          </View>
+        ) : approvalPage ? (
+          <MobileFeatureState kind="empty" title="No pending requests" description="New membership requests in this assigned organization will appear here." />
         ) : null}
       </>
     );

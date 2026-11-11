@@ -17,6 +17,7 @@ import type {
   AdminStaffStateView,
   AdminPeopleResponse,
   AdminMembershipStateView,
+  AdminApprovalsResponse,
   OrganizationUpdateRequest,
   OrganizationArchiveRequest,
   OrganizationKind,
@@ -711,6 +712,27 @@ function useSessionValue(
         if (audience !== "admin" || credentials.current?.purpose !== "business")
           throw new Error("Scoped membership management is unavailable.");
         return services.community.endAdminMembership(membershipId, expectedVersion, key) as Promise<AdminMembershipStateView>;
+      });
+    },
+    readAdminApprovals: (organizationId: string, cursor?: string, limit = 50) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Membership approvals are unavailable.");
+        return services.community.readAdminApprovals(organizationId, cursor, limit) as Promise<AdminApprovalsResponse>;
+      });
+    },
+    decideAdminMembership: (
+      membershipId: string,
+      decision: "approve" | "reject",
+      expectedVersion: number,
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Membership approvals are unavailable.");
+        return services.community.decideAdminMembership(membershipId, decision, expectedVersion, key) as Promise<AdminMembershipStateView>;
       });
     },
     readAdminFactorRecoveryQueue: (organizationId: string) => {

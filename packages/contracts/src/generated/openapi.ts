@@ -13,6 +13,23 @@ export type AccountSummary = {
   invitation_id?: string | null;
 };
 
+export type AdminApprovalView = {
+  membership_id: string;
+  display_name: string;
+  organization_id: string;
+  organization_name: string;
+  decision_type: "cbo_admission" | "group_placement";
+  state: "pending";
+  version: number;
+  starts_at: string;
+};
+
+export type AdminApprovalsResponse = {
+  organization_id: string;
+  memberships: Array<AdminApprovalView>;
+  next_cursor: string | null;
+};
+
 export type AdminCommunityResponse = {
   role: "platform_admin" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
   scope: CommunityOrganizationView | null;
@@ -564,6 +581,11 @@ export type LoginTotpRequest = {
 
 export type LogoutRequest = {
   audience: Audience;
+};
+
+export type MembershipDecisionRequest = {
+  decision: "approve" | "reject";
+  expected_version: number;
 };
 
 export type MembershipEndRequest = {
@@ -2094,6 +2116,37 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/approvals": {
+    get: {
+  operationId: "admin_membership_approvals_api_v1_admin_community_approvals_get";
+  requestBody: never;
+  responses: {
+    "200": AdminApprovalsResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/community/approvals/{membership_id}/decision": {
+    post: {
+  operationId: "decide_membership_approval_api_v1_admin_community_approvals__membership_id__decision_post";
+  requestBody: MembershipDecisionRequest;
+  responses: {
+    "200": AdminMembershipStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/audit": {
     get: {
   operationId: "list_audit_api_v1_admin_audit_get";
@@ -2279,6 +2332,8 @@ export const openApiPaths = [
   "/api/v1/admin/community/staff/{assignment_id}/revoke",
   "/api/v1/admin/community/people",
   "/api/v1/admin/community/people/{membership_id}/end",
+  "/api/v1/admin/community/approvals",
+  "/api/v1/admin/community/approvals/{membership_id}/decision",
   "/api/v1/admin/audit",
   "/api/v1/client/notifications",
   "/api/v1/admin/notifications",
@@ -2371,6 +2426,8 @@ export const openApiOperationIds = [
   "revoke_staff_api_v1_admin_community_staff__assignment_id__revoke_post",
   "admin_people_api_v1_admin_community_people_get",
   "end_membership_api_v1_admin_community_people__membership_id__end_post",
+  "admin_membership_approvals_api_v1_admin_community_approvals_get",
+  "decide_membership_approval_api_v1_admin_community_approvals__membership_id__decision_post",
   "list_audit_api_v1_admin_audit_get",
   "list_client_notifications_api_v1_client_notifications_get",
   "list_admin_notifications_api_v1_admin_notifications_get",

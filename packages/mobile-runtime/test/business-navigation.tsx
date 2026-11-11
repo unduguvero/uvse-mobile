@@ -42,6 +42,7 @@ export function businessNavigation(
     destination: keyof Routes = "home",
     providerAudience: "client" | "admin" = audience,
     signedOut = false,
+    adminRoleOverride = "foundation_admin",
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -55,7 +56,7 @@ export function businessNavigation(
       audience: providerAudience,
       purpose: "business",
       expires_at: "2099-01-01T00:00:00Z",
-      role: providerAudience === "client" ? "member" : "foundation_admin",
+      role: providerAudience === "client" ? "member" : adminRoleOverride,
       organization_id: "00000000-0000-4000-8000-000000000003",
       organization_name: "Owned organization",
       membership_id:
@@ -163,6 +164,7 @@ export function businessNavigation(
     let invitations: typeof createdInvitation[] = [];
     let staffRevoked = false;
     let membershipEnded = false;
+    let membershipApproved = false;
     const services = createMobileServices(providerAudience, {
       baseUrl: "https://api.example",
       storage: createMemorySessionStorage(
@@ -427,10 +429,10 @@ export function businessNavigation(
           });
         if (path === "/api/v1/admin/community")
           return Response.json({
-            role: "foundation_admin",
+            role: adminRoleOverride as "platform_admin" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader",
             scope: {
               id: business.organization_id,
-              kind: "foundation",
+              kind: adminRoleOverride === "cbo_admin" ? "cbo" : adminRoleOverride === "group_leader" ? "group" : "foundation",
               name: "Test Foundation",
               parent_id: null,
               state: "active",
@@ -443,6 +445,32 @@ export function businessNavigation(
             organizations: workspace.organizations,
             next_cursor: null,
           });
+        if (path === "/api/v1/admin/community/approvals") {
+          expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
+          return Response.json({
+            organization_id: business.organization_id,
+            memberships: membershipApproved ? [] : [
+              {
+                membership_id: "00000000-0000-4000-8000-000000000070",
+                display_name: "Persephone Member",
+                organization_id: business.organization_id,
+                organization_name: "Owned organization",
+                decision_type: adminRoleOverride === "group_leader" ? "group_placement" : "cbo_admission",
+                state: "pending",
+                version: 1,
+                starts_at: "2026-11-01T00:00:00Z",
+              },
+            ],
+            next_cursor: null,
+          });
+        }
+        if (path === "/api/v1/admin/community/approvals/00000000-0000-4000-8000-000000000070/decision") {
+          expect(init?.method).toBe("POST");
+          expect(JSON.parse(String(init?.body))).toEqual({ decision: "approve", expected_version: 1 });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
+          membershipApproved = true;
+          return Response.json({ membership_id: "00000000-0000-4000-8000-000000000070", state: "active", version: 2 });
+        }
         if (path === "/api/v1/admin/community/staff") {
           expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
           expect(url.searchParams.get("limit")).toBe("50");
@@ -644,6 +672,19 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "End membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm end membership" }));
     await waitFor(() => expect(screen.getByText("revoked · Owned organization")).toBeTruthy());
+  });
+
+  it("approves a pending CBO admission through the saved role scoped queue", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("community", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Approvals" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Approvals" }));
+    await waitFor(() => expect(screen.getByText("Persephone Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm approval" }));
+    await waitFor(() => expect(screen.getByText("Membership approved and saved.")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/community/approvals");
+    expect(requests).toContain("/api/v1/admin/community/approvals/00000000-0000-4000-8000-000000000070/decision");
   });
 
   it("keeps unavailable finance actions disabled and shows no invented balance or activity", async () => {
