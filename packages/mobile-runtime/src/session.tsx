@@ -17,6 +17,8 @@ import type {
   AdminStaffStateView,
   AdminPeopleResponse,
   AdminMembershipStateView,
+  AdminExecutiveStateView,
+  ExecutiveOffice,
   AdminApprovalsResponse,
   OrganizationUpdateRequest,
   OrganizationArchiveRequest,
@@ -712,6 +714,38 @@ function useSessionValue(
         if (audience !== "admin" || credentials.current?.purpose !== "business")
           throw new Error("Scoped membership management is unavailable.");
         return services.community.endAdminMembership(membershipId, expectedVersion, key) as Promise<AdminMembershipStateView>;
+      });
+    },
+    appointAdminExecutive: (
+      organizationId: string,
+      membershipId: string,
+      office: ExecutiveOffice,
+      expectedVersion: number | null,
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Executive appointments are unavailable.");
+        return services.community.appointAdminExecutive(
+          organizationId,
+          membershipId,
+          office,
+          expectedVersion,
+          key,
+        ) as Promise<AdminExecutiveStateView>;
+      });
+    },
+    demoteAdminExecutive: (appointmentId: string, expectedVersion: number, key: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Executive appointments are unavailable.");
+        return services.community.demoteAdminExecutive(
+          appointmentId,
+          expectedVersion,
+          key,
+        ) as Promise<AdminExecutiveStateView>;
       });
     },
     readAdminApprovals: (

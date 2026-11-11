@@ -10,6 +10,7 @@ import type {
   OrganizationCreateRequest,
   OrganizationUpdateRequest,
   OpenApiOperations,
+  ExecutiveOffice,
 } from "@undugu/contracts";
 import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
@@ -40,6 +41,12 @@ type CommunityTab =
   | "Requests"
   | "Group"
   | "Recovery";
+
+const EXECUTIVE_OFFICES = ["chairperson", "secretary", "treasurer"] as const satisfies readonly ExecutiveOffice[];
+
+function officeLabel(office: ExecutiveOffice): string {
+  return office.charAt(0).toUpperCase() + office.slice(1);
+}
 
 export function MobileCommunityScreen({
   onNavigate,
@@ -179,6 +186,8 @@ export function MobileCommunityScreen({
           revokeStaff={session.revokeAdminStaff}
           readPeople={session.readAdminPeople}
           endMembership={session.endAdminMembership}
+          appointExecutive={session.appointAdminExecutive}
+          demoteExecutive={session.demoteAdminExecutive}
           readApprovals={session.readAdminApprovals}
           decideMembership={session.decideAdminMembership}
           decideGroupPlacementRequest={session.decideAdminGroupPlacementRequest}
@@ -274,6 +283,12 @@ function ClientCommunityContent({
         <MobileSurface>
           {label(data.cbo.name)}
           {label("Community based organization", true)}
+          {label(
+            data.cbo_executive_office
+              ? `Executive · ${officeLabel(data.cbo_executive_office)}`
+              : "Member",
+            true,
+          )}
           {data.cbo.public_contact ? (
             <>
               {label(data.cbo.public_contact.name ?? "Community contact")}
@@ -281,7 +296,16 @@ function ClientCommunityContent({
               {data.cbo.public_contact.phone ? label(data.cbo.public_contact.phone, true) : null}
             </>
           ) : null}
-          {data.group ? <>{label(data.group.name)}{label("My group", true)}</> : label("Not currently in a Group", true)}
+          {data.group ? <>
+            {label(data.group.name)}
+            {label("My group", true)}
+            {label(
+              data.group_executive_office
+                ? `Executive · ${officeLabel(data.group_executive_office)}`
+                : "Member",
+              true,
+            )}
+          </> : label("Not currently in a Group", true)}
           {data.group?.public_contact ? (
             <>
               {label(data.group.public_contact.name ?? "Group contact")}
@@ -357,6 +381,8 @@ function AdminCommunityContent({
   revokeStaff,
   readPeople,
   endMembership: endMembershipApi,
+  appointExecutive,
+  demoteExecutive,
   readApprovals,
   decideMembership: decideMembershipApi,
   decideGroupPlacementRequest,
@@ -406,6 +432,14 @@ function AdminCommunityContent({
     expectedVersion: number,
     key: string,
   ) => Promise<unknown>;
+  appointExecutive: (
+    organizationId: string,
+    membershipId: string,
+    office: ExecutiveOffice,
+    expectedVersion: number | null,
+    key: string,
+  ) => Promise<unknown>;
+  demoteExecutive: (appointmentId: string, expectedVersion: number, key: string) => Promise<unknown>;
   readApprovals: (
     organizationId: string,
     cursor?: string,
@@ -465,6 +499,15 @@ function AdminCommunityContent({
   const [peopleBusy, setPeopleBusy] = useState(false);
   const [peopleFailure, setPeopleFailure] = useState<string | null>(null);
   const [endingMembership, setEndingMembership] = useState<string | null>(null);
+  const [changingExecutive, setChangingExecutive] = useState<string | null>(null);
+  const [executiveFailure, setExecutiveFailure] = useState<string | null>(null);
+  const [executiveNotice, setExecutiveNotice] = useState<string | null>(null);
+  const [pendingExecutiveChange, setPendingExecutiveChange] = useState<{
+    membershipId: string;
+    appointmentId: string | null;
+    office: ExecutiveOffice | null;
+    version: number | null;
+  } | null>(null);
   const [pendingMembershipEnd, setPendingMembershipEnd] = useState<{
     membershipId: string;
     version: number;
@@ -496,6 +539,10 @@ function AdminCommunityContent({
     decision: "approved" | "rejected";
   } | null>(null);
   const selected = data.organizations.find((item) => item.id === selectedId) ?? null;
+  const peopleOrganization = data.organizations.find((item) => item.id === peopleOrganizationId) ?? null;
+  const canManageExecutives =
+    (data.role === "cbo_admin" && peopleOrganization?.kind === "cbo") ||
+    (data.role === "group_leader" && peopleOrganization?.kind === "group");
 
   useEffect(() => {
     if (!staffOrganizationId)
@@ -684,6 +731,72 @@ function AdminCommunityContent({
       setPeopleFailure(error instanceof Error ? error.message : "Unable to end this membership.");
     } finally {
       setEndingMembership(null);
+    }
+  }
+
+  async function changeExecutiveOffice(
+    membershipId: string,
+    office: ExecutiveOffice,
+    expectedVersion: number | null,
+  ) {
+    if (!peopleOrganizationId) return;
+    setChangingExecutive(membershipId);
+    setExecutiveFailure(null);
+    setExecutiveNotice(null);
+    try {
+      await appointExecutive(
+        peopleOrganizationId,
+        membershipId,
+        office,
+        expectedVersion,
+        createMobileIdempotencyKey(),
+      );
+      setExecutiveNotice(`${officeLabel(office)} appointment saved.`);
+      setPendingExecutiveChange(null);
+      await loadPeople();
+    } catch (error) {
+      setExecutiveFailure(error instanceof Error ? error.message : "Executive appointment could not be saved.");
+    } finally {
+      setChangingExecutive(null);
+    }
+  }
+
+  async function demoteExecutiveAppointment(
+    membershipId: string,
+    appointmentId: string,
+    version: number,
+  ) {
+    setChangingExecutive(membershipId);
+    setExecutiveFailure(null);
+    setExecutiveNotice(null);
+    try {
+      await demoteExecutive(appointmentId, version, createMobileIdempotencyKey());
+      setExecutiveNotice("Executive office removed. The member remains an ordinary member.");
+      setPendingExecutiveChange(null);
+      await loadPeople();
+    } catch (error) {
+      setExecutiveFailure(error instanceof Error ? error.message : "Executive office could not be removed.");
+    } finally {
+      setChangingExecutive(null);
+    }
+  }
+
+  async function confirmExecutiveChange() {
+    if (!pendingExecutiveChange) return;
+    if (pendingExecutiveChange.office) {
+      await changeExecutiveOffice(
+        pendingExecutiveChange.membershipId,
+        pendingExecutiveChange.office,
+        pendingExecutiveChange.version,
+      );
+      return;
+    }
+    if (pendingExecutiveChange.appointmentId && pendingExecutiveChange.version !== null) {
+      await demoteExecutiveAppointment(
+        pendingExecutiveChange.membershipId,
+        pendingExecutiveChange.appointmentId,
+        pendingExecutiveChange.version,
+      );
     }
   }
 
@@ -950,6 +1063,8 @@ function AdminCommunityContent({
       <>
         <MobileSectionTitle title={tab === "Members" ? "Group members" : "People and memberships"} />
         {peopleFailure ? <MobileFeatureState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
+        {executiveNotice ? <MobileSurface>{label(executiveNotice)}</MobileSurface> : null}
+        {executiveFailure ? <MobileFeatureState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
         {data.organizations.length ? (
           <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {data.organizations.map((organization) => (
@@ -975,6 +1090,67 @@ function AdminCommunityContent({
               <MobileSurface key={membership.membership_id}>
                 {label(membership.display_name)}
                 {label(`${membership.state} · ${membership.organization_name}`, true)}
+                {membership.executive_office ? (
+                  label(`Executive · ${officeLabel(membership.executive_office)}`, true)
+                ) : null}
+                {canManageExecutives && membership.state === "active" ? (
+                  <View style={{ gap: 8 }}>
+                    <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                      {membership.executive_office ? "Change executive office" : "Assign an executive office"}
+                    </Text>
+                    {EXECUTIVE_OFFICES.filter((office) => office !== membership.executive_office).map((office) => (
+                      <MobileButton
+                        key={office}
+                        label={`${membership.executive_office ? "Make" : "Appoint"} ${officeLabel(office)}`}
+                        variant="secondary"
+                        loading={changingExecutive === membership.membership_id}
+                        disabled={changingExecutive !== null}
+                        onPress={() => setPendingExecutiveChange({
+                          membershipId: membership.membership_id,
+                          appointmentId: membership.executive_appointment_id,
+                          office,
+                          version: membership.executive_version,
+                        })}
+                      />
+                    ))}
+                    {membership.executive_appointment_id && membership.executive_version ? (
+                      <MobileButton
+                        label="Demote to ordinary member"
+                        variant="secondary"
+                        loading={changingExecutive === membership.membership_id}
+                        disabled={changingExecutive !== null}
+                        onPress={() => setPendingExecutiveChange({
+                          membershipId: membership.membership_id,
+                          appointmentId: membership.executive_appointment_id,
+                          office: null,
+                          version: membership.executive_version,
+                        })}
+                      />
+                    ) : null}
+                    {pendingExecutiveChange?.membershipId === membership.membership_id ? (
+                      <View style={{ gap: 8 }}>
+                        {label(
+                          pendingExecutiveChange.office
+                            ? `Confirm appointing this member as ${officeLabel(pendingExecutiveChange.office)}.`
+                            : "Confirm demotion to ordinary member. The membership stays active.",
+                          true,
+                        )}
+                        <MobileButton
+                          label={pendingExecutiveChange.office ? "Confirm appointment" : "Confirm demotion"}
+                          loading={changingExecutive === membership.membership_id}
+                          disabled={changingExecutive !== null}
+                          onPress={() => void confirmExecutiveChange()}
+                        />
+                        <MobileButton
+                          label="Cancel"
+                          variant="secondary"
+                          disabled={changingExecutive !== null}
+                          onPress={() => setPendingExecutiveChange(null)}
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
                 {data.role !== "group_leader" && membership.state !== "revoked" ? (
                   <MobileButton
                     label="End membership"

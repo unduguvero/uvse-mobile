@@ -39,6 +39,15 @@ export type AdminCommunityResponse = {
   next_cursor: string | null;
 };
 
+export type AdminExecutiveStateView = {
+  appointment_id: string;
+  membership_id: string;
+  organization_id: string;
+  office: ExecutiveOffice;
+  state: "active" | "revoked";
+  version: number;
+};
+
 export type AdminGroupPlacementDecisionView = {
   request_id: string;
   request_state: "approved" | "rejected";
@@ -86,6 +95,9 @@ export type AdminPeopleMemberView = {
   version: number;
   starts_at: string;
   expires_at: string | null;
+  executive_appointment_id: string | null;
+  executive_office: ExecutiveOffice | null;
+  executive_version: number | null;
 };
 
 export type AdminPeopleResponse = {
@@ -223,6 +235,8 @@ export type ClientCommunityResponse = {
   cbo: ClientCommunityOrganizationView;
   group: ClientCommunityOrganizationView | null;
   membership_state: "active";
+  cbo_executive_office: ExecutiveOffice | null;
+  group_executive_office: ExecutiveOffice | null;
   member_directory_state: "not_in_group" | "available" | "empty";
   members: Array<CommunityMemberView>;
   next_cursor: string | null;
@@ -371,6 +385,17 @@ export type ErrorDetail = {
 export type ErrorResponse = {
   error: ErrorDetail;
 };
+
+export type ExecutiveAppointmentRequest = {
+  office: ExecutiveOffice;
+  expected_version?: number | null;
+};
+
+export type ExecutiveDemotionRequest = {
+  expected_version: number;
+};
+
+export type ExecutiveOffice = "chairperson" | "secretary" | "treasurer";
 
 export type FactorRecoveryEmailRequest = {
   request_token: string;
@@ -2122,6 +2147,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/organizations/{organization_id}/executives/{membership_id}": {
+    put: {
+  operationId: "put_executive_appointment_api_v1_admin_community_organizations__organization_id__executives__membership_id__put";
+  requestBody: ExecutiveAppointmentRequest;
+  responses: {
+    "200": AdminExecutiveStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/community/executives/{appointment_id}/demote": {
+    post: {
+  operationId: "post_executive_demotion_api_v1_admin_community_executives__appointment_id__demote_post";
+  requestBody: ExecutiveDemotionRequest;
+  responses: {
+    "200": AdminExecutiveStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/community/people/{membership_id}/end": {
     post: {
   operationId: "end_membership_api_v1_admin_community_people__membership_id__end_post";
@@ -2369,6 +2426,8 @@ export const openApiPaths = [
   "/api/v1/admin/community/staff",
   "/api/v1/admin/community/staff/{assignment_id}/revoke",
   "/api/v1/admin/community/people",
+  "/api/v1/admin/community/organizations/{organization_id}/executives/{membership_id}",
+  "/api/v1/admin/community/executives/{appointment_id}/demote",
   "/api/v1/admin/community/people/{membership_id}/end",
   "/api/v1/admin/community/approvals",
   "/api/v1/admin/community/placement-requests/{placement_request_id}/decision",
@@ -2464,6 +2523,8 @@ export const openApiOperationIds = [
   "admin_staff_api_v1_admin_community_staff_get",
   "revoke_staff_api_v1_admin_community_staff__assignment_id__revoke_post",
   "admin_people_api_v1_admin_community_people_get",
+  "put_executive_appointment_api_v1_admin_community_organizations__organization_id__executives__membership_id__put",
+  "post_executive_demotion_api_v1_admin_community_executives__appointment_id__demote_post",
   "end_membership_api_v1_admin_community_people__membership_id__end_post",
   "admin_membership_approvals_api_v1_admin_community_approvals_get",
   "decide_group_placement_api_v1_admin_community_placement_requests__placement_request_id__decision_post",

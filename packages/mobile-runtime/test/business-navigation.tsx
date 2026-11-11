@@ -43,6 +43,7 @@ export function businessNavigation(
     providerAudience: "client" | "admin" = audience,
     signedOut = false,
     adminRoleOverride = "foundation_admin",
+    clientExecutiveOffice: "chairperson" | null = null,
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -91,7 +92,14 @@ export function businessNavigation(
       organizations: [
         {
           id: business.organization_id!,
-          kind: "foundation",
+          kind:
+            adminRoleOverride === "cbo_admin"
+              ? "cbo"
+              : adminRoleOverride === "group_leader"
+                ? "group"
+                : adminRoleOverride === "branch_admin"
+                  ? "branch"
+                  : "foundation",
           name: "Owned organization",
           parent_id: null,
           state: "active",
@@ -165,6 +173,8 @@ export function businessNavigation(
     let staffRevoked = false;
     let membershipEnded = false;
     let membershipApproved = false;
+    let executiveOffice: "chairperson" | null = null;
+    const appointmentId = "00000000-0000-4000-8000-000000000080";
     const services = createMobileServices(providerAudience, {
       baseUrl: "https://api.example",
       storage: createMemorySessionStorage(
@@ -423,6 +433,8 @@ export function businessNavigation(
             cbo: { id: groupId, kind: "cbo", name: "Test CBO", parent_id: null },
             group: null,
             membership_state: "active",
+            cbo_executive_office: clientExecutiveOffice,
+            group_executive_office: null,
             member_directory_state: "not_in_group",
             members: [],
             next_cursor: null,
@@ -524,6 +536,9 @@ export function businessNavigation(
                 version: membershipEnded ? 2 : 1,
                 starts_at: "2026-11-01T00:00:00Z",
                 expires_at: null,
+                executive_appointment_id: executiveOffice ? appointmentId : null,
+                executive_office: executiveOffice,
+                executive_version: executiveOffice ? 1 : null,
               },
             ],
             next_cursor: null,
@@ -536,6 +551,36 @@ export function businessNavigation(
           membershipEnded = true;
           return Response.json({
             membership_id: "00000000-0000-4000-8000-000000000070",
+            state: "revoked",
+            version: 2,
+          });
+        }
+        if (path === `/api/v1/admin/community/organizations/${business.organization_id}/executives/00000000-0000-4000-8000-000000000070`) {
+          expect(init?.method).toBe("PUT");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            office: "chairperson",
+            expected_version: null,
+          });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
+          executiveOffice = "chairperson";
+          return Response.json({
+            appointment_id: appointmentId,
+            membership_id: "00000000-0000-4000-8000-000000000070",
+            organization_id: business.organization_id,
+            office: "chairperson",
+            state: "active",
+            version: 1,
+          });
+        }
+        if (path === `/api/v1/admin/community/executives/${appointmentId}/demote`) {
+          expect(init?.method).toBe("POST");
+          expect(JSON.parse(String(init?.body))).toEqual({ expected_version: 1 });
+          executiveOffice = null;
+          return Response.json({
+            appointment_id: appointmentId,
+            membership_id: "00000000-0000-4000-8000-000000000070",
+            organization_id: business.organization_id,
+            office: "chairperson",
             state: "revoked",
             version: 2,
           });
@@ -685,6 +730,32 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Membership approved and saved.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/community/approvals");
     expect(requests).toContain("/api/v1/admin/community/approvals/00000000-0000-4000-8000-000000000070/decision");
+  });
+
+  it("lets a CBO Admin assign and demote a member executive office", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("community", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Members" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Members" }));
+    await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Appoint Chairperson" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm appointment" }));
+    await waitFor(() => expect(screen.getByText("Chairperson appointment saved.")).toBeTruthy());
+    expect(screen.getByText("Executive · Chairperson")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Demote to ordinary member" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm demotion" }));
+    await waitFor(() => expect(screen.getByText("Executive office removed. The member remains an ordinary member.")).toBeTruthy());
+    expect(requests).toContain(
+      "/api/v1/admin/community/organizations/00000000-0000-4000-8000-000000000003/executives/00000000-0000-4000-8000-000000000070",
+    );
+  });
+
+  it("shows a Client member's own executive office without changing the member audience", async () => {
+    if (audience !== "client") return;
+    const { screen } = await mount("community", "client", false, "foundation_admin", "chairperson");
+    await waitFor(() => expect(screen.getByText("Community based organization")).toBeTruthy());
+    expect(screen.getByText("Executive · Chairperson")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Appoint|Demote to ordinary member/ })).toBeNull();
   });
 
   it("opens Group Leaders on the role-specific Members tab", async () => {

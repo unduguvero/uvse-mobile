@@ -60,6 +60,8 @@ describe("FastAPI community transport", () => {
         cbo: { id, kind: "cbo", name: "Mwangaza CBO", parent_id: null },
         group: null,
         membership_state: "active",
+        cbo_executive_office: null,
+        group_executive_office: null,
         member_directory_state: "not_in_group",
         members: [],
         next_cursor: null,
@@ -200,6 +202,54 @@ describe("FastAPI community transport", () => {
       createCommunityApi(client).endAdminMembership(id, 3, "membership-end-key"),
     ).resolves.toMatchObject({ state: "revoked", version: 4 });
     expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("assigns and demotes a scoped executive appointment with revisions", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${"e".repeat(43)}`);
+      expect(headers.get("Idempotency-Key")).toBe("executive-appointment-key");
+      if (path === `/api/v1/admin/community/organizations/${id}/executives/${id}`) {
+        expect(init?.method).toBe("PUT");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          office: "chairperson",
+          expected_version: null,
+        });
+        return Response.json({
+          appointment_id: id,
+          membership_id: id,
+          organization_id: id,
+          office: "chairperson",
+          state: "active",
+          version: 1,
+        });
+      }
+      expect(path).toBe(`/api/v1/admin/community/executives/${id}/demote`);
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ expected_version: 1 });
+      return Response.json({
+        appointment_id: id,
+        membership_id: id,
+        organization_id: id,
+        office: "chairperson",
+        state: "revoked",
+        version: 2,
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "e".repeat(43),
+    });
+    const api = createCommunityApi(client);
+    await expect(
+      api.appointAdminExecutive(id, id, "chairperson", null, "executive-appointment-key"),
+    ).resolves.toMatchObject({ office: "chairperson", state: "active" });
+    await expect(
+      api.demoteAdminExecutive(id, 1, "executive-appointment-key"),
+    ).resolves.toMatchObject({ state: "revoked", version: 2 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("reviews a Group placement request through its distinct audited route", async () => {

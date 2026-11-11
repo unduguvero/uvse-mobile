@@ -8111,6 +8111,264 @@
         }
       }
     },
+    "/api/v1/admin/community/organizations/{organization_id}/executives/{membership_id}": {
+      "put": {
+        "tags": [
+          "Community"
+        ],
+        "summary": "Put Executive Appointment",
+        "operationId": "put_executive_appointment_api_v1_admin_community_organizations__organization_id__executives__membership_id__put",
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "membership_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Membership Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutiveAppointmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminExecutiveStateView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/community/executives/{appointment_id}/demote": {
+      "post": {
+        "tags": [
+          "Community"
+        ],
+        "summary": "Post Executive Demotion",
+        "operationId": "post_executive_demotion_api_v1_admin_community_executives__appointment_id__demote_post",
+        "parameters": [
+          {
+            "name": "appointment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Appointment Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutiveDemotionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminExecutiveStateView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/api/v1/admin/community/people/{membership_id}/end": {
       "post": {
         "tags": [
@@ -9521,6 +9779,51 @@
         ],
         "title": "AdminCommunityResponse"
       },
+      "AdminExecutiveStateView": {
+        "properties": {
+          "appointment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Appointment Id"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "office": {
+            "$ref": "#/components/schemas/ExecutiveOffice"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked"
+            ],
+            "title": "State"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "appointment_id",
+          "membership_id",
+          "organization_id",
+          "office",
+          "state",
+          "version"
+        ],
+        "title": "AdminExecutiveStateView"
+      },
       "AdminGroupPlacementDecisionView": {
         "properties": {
           "request_id": {
@@ -9758,6 +10061,39 @@
               }
             ],
             "title": "Expires At"
+          },
+          "executive_appointment_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executive Appointment Id"
+          },
+          "executive_office": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutiveOffice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "executive_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executive Version"
           }
         },
         "additionalProperties": false,
@@ -9771,7 +10107,10 @@
           "state",
           "version",
           "starts_at",
-          "expires_at"
+          "expires_at",
+          "executive_appointment_id",
+          "executive_office",
+          "executive_version"
         ],
         "title": "AdminPeopleMemberView"
       },
@@ -10628,6 +10967,26 @@
             "const": "active",
             "title": "Membership State"
           },
+          "cbo_executive_office": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutiveOffice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_executive_office": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutiveOffice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "member_directory_state": {
             "type": "string",
             "enum": [
@@ -10663,6 +11022,8 @@
           "cbo",
           "group",
           "membership_state",
+          "cbo_executive_office",
+          "group_executive_office",
           "member_directory_state",
           "members",
           "next_cursor"
@@ -11433,6 +11794,55 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "ExecutiveAppointmentRequest": {
+        "properties": {
+          "office": {
+            "$ref": "#/components/schemas/ExecutiveOffice"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "office"
+        ],
+        "title": "ExecutiveAppointmentRequest"
+      },
+      "ExecutiveDemotionRequest": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version"
+        ],
+        "title": "ExecutiveDemotionRequest"
+      },
+      "ExecutiveOffice": {
+        "type": "string",
+        "enum": [
+          "chairperson",
+          "secretary",
+          "treasurer"
+        ],
+        "title": "ExecutiveOffice"
       },
       "FactorRecoveryEmailRequest": {
         "properties": {

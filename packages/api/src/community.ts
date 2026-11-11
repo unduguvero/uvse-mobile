@@ -10,6 +10,8 @@ import type {
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
+  ExecutiveOffice,
+  AdminExecutiveStateView,
   OrganizationKind,
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
@@ -98,6 +100,41 @@ export function createCommunityApi(protectedClient: ApiClient) {
       if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
       return protectedClient.request<AdminMembershipStateView>(
         `/api/v1/admin/community/people/${membershipId}/end`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+        },
+      );
+    },
+    appointAdminExecutive(
+      organizationId: string,
+      membershipId: string,
+      office: ExecutiveOffice,
+      expectedVersion: number | null,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(organizationId) || !isUuid(membershipId))
+        throw new Error("Invalid executive appointment scope or membership.");
+      if (expectedVersion !== null && (!Number.isInteger(expectedVersion) || expectedVersion < 1))
+        throw new Error("Invalid executive appointment revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<AdminExecutiveStateView>(
+        `/api/v1/admin/community/organizations/${organizationId}/executives/${membershipId}`,
+        {
+          method: "PUT",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { office, expected_version: expectedVersion },
+        },
+      );
+    },
+    demoteAdminExecutive(appointmentId: string, expectedVersion: number, idempotencyKey: string) {
+      if (!isUuid(appointmentId)) throw new Error("Invalid executive appointment identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid executive appointment revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<AdminExecutiveStateView>(
+        `/api/v1/admin/community/executives/${appointmentId}/demote`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
