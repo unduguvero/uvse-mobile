@@ -2,7 +2,11 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import type { ComponentType } from "react";
 import { AppState } from "react-native";
 import { businessPair, createMemorySessionStorage } from "@undugu/auth";
-import type { BusinessSessionResponse, WorkspaceView } from "@undugu/contracts";
+import type {
+  BusinessSessionResponse,
+  NotificationInboxResponse,
+  WorkspaceView,
+} from "@undugu/contracts";
 import {
   MobileAppearanceProvider,
   MobileSessionProvider,
@@ -105,6 +109,26 @@ export function businessNavigation(
     let kycRevision = 2;
     const groupId = "00000000-0000-4000-8000-000000000020";
     const auditEventId = "00000000-0000-4000-8000-000000000040";
+    let inbox: NotificationInboxResponse = {
+      audience: providerAudience,
+      unread_count: 2,
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000050",
+          notice_kind: "mfa.verified",
+          message: "Your authenticator was enabled.",
+          created_at: "2026-11-02T00:00:00Z",
+          read_at: null,
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000051",
+          notice_kind: "wallet_pin.changed",
+          message: "Your Wallet PIN was changed.",
+          created_at: "2026-11-01T00:00:00Z",
+          read_at: null,
+        },
+      ],
+    };
     const createdInvitation = {
       id: "00000000-0000-4000-8000-000000000030",
       audience: "client",
@@ -251,6 +275,34 @@ export function businessNavigation(
             ],
           });
         }
+        if (path === `/api/v1/${providerAudience}/notifications` && init?.method === "GET")
+          return Response.json(inbox);
+        if (path.endsWith("/notifications/read-all")) {
+          const updatedCount = inbox.items.filter((item) => item.read_at === null).length;
+          inbox = {
+            ...inbox,
+            unread_count: 0,
+            items: inbox.items.map((item) => ({
+              ...item,
+              read_at: item.read_at ?? "2026-11-03T00:00:00Z",
+            })),
+          };
+          return Response.json({ updated_count: updatedCount });
+        }
+        if (path.includes("/notifications/") && path.endsWith("/read")) {
+          const notificationId = path.split("/").at(-2);
+          const readAt = "2026-11-03T00:00:00Z";
+          inbox = {
+            ...inbox,
+            unread_count: inbox.items.filter((item) =>
+              item.id === notificationId ? false : item.read_at === null,
+            ).length,
+            items: inbox.items.map((item) =>
+              item.id === notificationId ? { ...item, read_at: readAt } : item,
+            ),
+          };
+          return Response.json({ id: notificationId, read_at: readAt });
+        }
         if (path === `/api/v1/admin/kyc/${subjectId}/review`) {
           expect(init?.method).toBe("POST");
           expect(JSON.parse(String(init?.body))).toEqual({
@@ -358,10 +410,9 @@ export function businessNavigation(
     expect(replace).toHaveBeenLastCalledWith("/notifications");
     await navigate("notifications");
     await waitFor(() =>
-      expect(
-        screen.getByText("Notifications are not available yet"),
-      ).toBeTruthy(),
+      expect(screen.getByText("2 unread notifications")).toBeTruthy(),
     );
+    expect(requests).toContain(`/api/v1/${audience}/notifications`);
     expect(
       screen.getByRole("tab", { name: "Settings screen" }).props
         .accessibilityState.selected,
@@ -373,6 +424,7 @@ export function businessNavigation(
           audience === "client"
             ? "/api/v1/client/home"
             : "/api/v1/admin/workspace",
+          `/api/v1/${audience}/notifications`,
         ].includes(path),
       ),
     ).toBe(true);
@@ -462,6 +514,25 @@ export function businessNavigation(
       );
       expect(auditRequests).toContain("/api/v1/admin/audit");
       expect(auditScreen.getByText(/state: verified · version: 3/)).toBeTruthy();
+    });
+
+    it("reads and updates only the active audience notification inbox", async () => {
+      const { screen, requests } = await mount("notifications");
+      await waitFor(() =>
+        expect(screen.getByText("2 unread notifications")).toBeTruthy(),
+      );
+      expect(screen.getByText("Your authenticator was enabled.")).toBeTruthy();
+      expect(requests).toContain(`/api/v1/${audience}/notifications`);
+      await fireEvent.press(screen.getAllByRole("button", { name: "Mark as read" })[0]!);
+      await waitFor(() =>
+        expect(screen.getByText("1 unread notifications")).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Mark all as read" }));
+      await waitFor(() =>
+        expect(screen.getByText("0 unread notifications")).toBeTruthy(),
+      );
+      expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
+      expect(requests).toContain(`/api/v1/${audience}/notifications/read-all`);
     });
 
     it("creates a Client invitation only through the authorized FastAPI scope", async () => {

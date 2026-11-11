@@ -169,4 +169,50 @@ describe("scoped admin KYC transport", () => {
     );
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
+
+  it("uses the authenticated audience for inbox and read-state operations", async () => {
+    const notificationId = "00000000-0000-4000-8000-000000000050";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(new Headers(init?.headers).get("Authorization")).toBe(
+        `Bearer ${"a".repeat(43)}`,
+      );
+      if (url.pathname === "/api/v1/admin/notifications") {
+        expect(init?.method).toBe("GET");
+        expect(url.searchParams.get("limit")).toBe("25");
+        return Response.json({ audience: "admin", unread_count: 0, items: [] });
+      }
+      if (url.pathname.endsWith(`/${notificationId}/read`)) {
+        expect(init?.method).toBe("POST");
+        return Response.json({ id: notificationId, read_at: "2026-11-11T00:00:00Z" });
+      }
+      expect(url.pathname).toBe("/api/v1/client/notifications/read-all");
+      expect(init?.method).toBe("POST");
+      return Response.json({ updated_count: 2 });
+    });
+    const protectedClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createOnboardingApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+      protectedClient,
+    );
+    await expect(api.notifications("admin", 25)).resolves.toEqual({
+      audience: "admin",
+      unread_count: 0,
+      items: [],
+    });
+    await expect(api.markNotificationRead("admin", notificationId)).resolves.toMatchObject({
+      id: notificationId,
+    });
+    await expect(api.markAllNotificationsRead("client")).resolves.toEqual({
+      updated_count: 2,
+    });
+    expect(() => api.markNotificationRead("admin", "invalid")).toThrow(
+      "Invalid notification identifier.",
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
 });

@@ -24,6 +24,9 @@ import type {
   InvitationListResponse,
   PinView,
   CompletionRecoveryView,
+  NotificationInboxResponse,
+  NotificationReadResponse,
+  NotificationReadAllResponse,
 } from "@undugu/contracts";
 import { createApiClient } from "./client";
 type Request<Path extends keyof OpenApiOperations> =
@@ -257,6 +260,24 @@ export function createOnboardingApi(
         query: { organization_id, limit },
       });
     },
+    notifications: (audience: Audience, limit = 50) =>
+      protectedClient.get<NotificationInboxResponse>(
+        `/api/v1/${audience}/notifications`,
+        { query: { limit } },
+      ),
+    markNotificationRead: (audience: Audience, notification_id: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(notification_id))
+        throw new Error("Invalid notification identifier.");
+      return protectedClient.post<NotificationReadResponse>(
+        `/api/v1/${audience}/notifications/${notification_id}/read`,
+        undefined,
+      );
+    },
+    markAllNotificationsRead: (audience: Audience) =>
+      protectedClient.post<NotificationReadAllResponse>(
+        `/api/v1/${audience}/notifications/read-all`,
+        undefined,
+      ),
     reviewAdminKyc: (
       subject_id: string,
       body: {

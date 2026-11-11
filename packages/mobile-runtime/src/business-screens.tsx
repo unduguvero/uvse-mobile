@@ -3,6 +3,7 @@ import type {
   AuditListResponse,
   KycPendingResponse,
   KycView,
+  NotificationInboxResponse,
   OwnSessionResponse,
   WorkspaceView,
 } from "@undugu/contracts";
@@ -867,6 +868,165 @@ function MobileAuditTrail() {
   );
 }
 
+function MobileNotificationInbox() {
+  const session = useMobileSession();
+  const [inbox, setInbox] = useState<NotificationInboxResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const authorized =
+    session.state.kind === "business" &&
+    session.state.audience === session.audience &&
+    session.state.session?.audience === session.audience &&
+    session.state.session.purpose === "business";
+
+  async function load() {
+    const ticket = ++generation.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await session.readNotifications();
+      if (result && generation.current === ticket) setInbox(result);
+    } catch (failure) {
+      if (generation.current === ticket)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load notifications. Please retry.",
+        );
+    } finally {
+      if (generation.current === ticket) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!authorized) {
+      setLoading(false);
+      return;
+    }
+    void load();
+    return () => {
+      generation.current++;
+    };
+  }, [authorized, session.services]);
+
+  async function markOneRead(notificationId: string) {
+    if (busyId) return;
+    setBusyId(notificationId);
+    setError(null);
+    try {
+      const result = await session.markNotificationRead(notificationId);
+      if (!result) return;
+      setInbox((current) =>
+        current
+          ? {
+              ...current,
+              unread_count: Math.max(0, current.unread_count - 1),
+              items: current.items.map((item) =>
+                item.id === notificationId ? { ...item, read_at: result.read_at } : item,
+              ),
+            }
+          : current,
+      );
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to update this notification. Please retry.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function markAllRead() {
+    if (busyId) return;
+    setBusyId("all");
+    setError(null);
+    try {
+      await session.markAllNotificationsRead();
+      const result = await session.readNotifications();
+      if (result) setInbox(result);
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to update notifications. Please retry.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (!authorized)
+    return (
+      <MobileFeatureState
+        kind="unavailable"
+        title="Notifications are not available for this session"
+        description="Sign in to the matching Client or Admin workspace to view account notices."
+      />
+    );
+
+  return (
+    <View className="gap-4">
+      <MobileSectionTitle
+        title={inbox ? `${inbox.unread_count} unread notifications` : "Account notifications"}
+      />
+      {inbox && inbox.unread_count > 0 ? (
+        <MobileButton
+          label="Mark all as read"
+          disabled={busyId !== null}
+          loading={busyId === "all"}
+          onPress={() => void markAllRead()}
+        />
+      ) : null}
+      {loading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading notifications"
+          description="Loading account security notices for this session."
+        />
+      ) : error && !inbox ? (
+        <MobileFeatureState
+          kind="error"
+          title="Notifications could not be loaded"
+          description={error}
+          onRetry={() => void load()}
+        />
+      ) : inbox?.items.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No notifications yet"
+          description="Account security notices will appear here."
+        />
+      ) : (
+        inbox?.items.map((item) => (
+          <MobileSurface key={item.id}>
+            <Text className="text-base font-bold text-blindForest dark:text-ivory">
+              {item.notice_kind.replaceAll(".", " · ").replaceAll("_", " ")}
+            </Text>
+            <Text className="text-sm text-basaltBlack dark:text-ivory">{item.message}</Text>
+            <Text className="text-xs text-basaltBlack dark:text-ivory">
+              {`${new Date(item.created_at).toLocaleString()} · ${item.read_at ? "Read" : "Unread"}`}
+            </Text>
+            {!item.read_at ? (
+              <MobileButton
+                label="Mark as read"
+                disabled={busyId !== null}
+                loading={busyId === item.id}
+                variant="secondary"
+                onPress={() => void markOneRead(item.id)}
+              />
+            ) : null}
+          </MobileSurface>
+        ))
+      )}
+      {error && inbox ? <MobileNotice message={error} tone="error" /> : null}
+    </View>
+  );
+}
+
 function BusinessPage({
   screen,
   onNavigate,
@@ -934,8 +1094,8 @@ function BusinessPage({
         : "Manage your staff workspace and personal account.",
     notifications:
       session.audience === "client"
-        ? "Notifications and community announcements."
-        : "Scoped notices and communications.",
+        ? "Account security notices for this Client session."
+        : "Account security notices for this Admin session.",
     account: "Your personal details and optional identity documents.",
     "wallet-pin": "Protect your individual transactions.",
     security: "Review your active sign-in sessions.",
@@ -995,13 +1155,7 @@ function BusinessPage({
           description="Savings, investment and lending opportunities will appear here when available."
         />
       ) : null}
-      {screen === "notifications" ? (
-        <MobileFeatureState
-          kind="unavailable"
-          title="Notifications are not available yet"
-          description="The FastAPI service does not provide a notifications inbox yet. No legacy service is contacted."
-        />
-      ) : null}
+      {screen === "notifications" ? <MobileNotificationInbox /> : null}
       {screen === "audit" ? (
         <MobileAuditTrail />
       ) : null}

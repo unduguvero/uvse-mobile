@@ -370,6 +370,29 @@ export type LogoutRequest = {
 
 export type NextAction = "accept_legal" | "verify_email" | "complete_profile" | "verify_totp" | "acknowledge_recovery_codes" | "set_wallet_pin" | "review_summary";
 
+export type NotificationInboxResponse = {
+  audience: Audience;
+  unread_count: number;
+  items: Array<NotificationItemView>;
+};
+
+export type NotificationItemView = {
+  id: string;
+  notice_kind: string;
+  message: string;
+  created_at: string;
+  read_at: string | null;
+};
+
+export type NotificationReadAllResponse = {
+  updated_count: number;
+};
+
+export type NotificationReadResponse = {
+  id: string;
+  read_at: string;
+};
+
 export type OnboardingAction = "verify_email" | "accept_privacy_policy" | "accept_terms_of_service" | "complete_profile" | "verify_totp" | "acknowledge_recovery_codes" | "set_wallet_pin" | "edit_profile" | "review_summary" | "confirm_summary" | "manage_kyc" | "continue_home";
 
 export type OnboardingCapabilities = {
@@ -1525,6 +1548,96 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/notifications": {
+    get: {
+  operationId: "list_client_notifications_api_v1_client_notifications_get";
+  requestBody: never;
+  responses: {
+    "200": NotificationInboxResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/notifications": {
+    get: {
+  operationId: "list_admin_notifications_api_v1_admin_notifications_get";
+  requestBody: never;
+  responses: {
+    "200": NotificationInboxResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/notifications/read-all": {
+    post: {
+  operationId: "mark_all_client_notifications_read_api_v1_client_notifications_read_all_post";
+  requestBody: never;
+  responses: {
+    "200": NotificationReadAllResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/notifications/read-all": {
+    post: {
+  operationId: "mark_all_admin_notifications_read_api_v1_admin_notifications_read_all_post";
+  requestBody: never;
+  responses: {
+    "200": NotificationReadAllResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/notifications/{notification_id}/read": {
+    post: {
+  operationId: "mark_client_notification_read_api_v1_client_notifications__notification_id__read_post";
+  requestBody: never;
+  responses: {
+    "200": NotificationReadResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/notifications/{notification_id}/read": {
+    post: {
+  operationId: "mark_admin_notification_read_api_v1_admin_notifications__notification_id__read_post";
+  requestBody: never;
+  responses: {
+    "200": NotificationReadResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -1585,7 +1698,13 @@ export const openApiPaths = [
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
   "/api/v1/admin/organizations",
-  "/api/v1/admin/audit"
+  "/api/v1/admin/audit",
+  "/api/v1/client/notifications",
+  "/api/v1/admin/notifications",
+  "/api/v1/client/notifications/read-all",
+  "/api/v1/admin/notifications/read-all",
+  "/api/v1/client/notifications/{notification_id}/read",
+  "/api/v1/admin/notifications/{notification_id}/read"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -1650,7 +1769,13 @@ export const openApiOperationIds = [
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
   "create_org_api_v1_admin_organizations_post",
-  "list_audit_api_v1_admin_audit_get"
+  "list_audit_api_v1_admin_audit_get",
+  "list_client_notifications_api_v1_client_notifications_get",
+  "list_admin_notifications_api_v1_admin_notifications_get",
+  "mark_all_client_notifications_read_api_v1_client_notifications_read_all_post",
+  "mark_all_admin_notifications_read_api_v1_admin_notifications_read_all_post",
+  "mark_client_notification_read_api_v1_client_notifications__notification_id__read_post",
+  "mark_admin_notification_read_api_v1_admin_notifications__notification_id__read_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

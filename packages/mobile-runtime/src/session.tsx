@@ -681,6 +681,38 @@ function useSessionValue(
       const epoch = generation.current;
       return guarded(epoch, () => services.api.adminAudit(organization_id, limit));
     },
+    readNotifications: (limit = 50) => {
+      if (
+        state.kind !== "business" ||
+        state.session?.audience !== audience ||
+        state.session.purpose !== "business"
+      )
+        return Promise.reject(new Error("Sign in to read notifications."));
+      const epoch = generation.current;
+      return guarded(epoch, () => services.api.notifications(audience, limit));
+    },
+    markNotificationRead: (notification_id: string) => {
+      if (
+        state.kind !== "business" ||
+        state.session?.audience !== audience ||
+        state.session.purpose !== "business"
+      )
+        return Promise.reject(new Error("Sign in to update notifications."));
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.markNotificationRead(audience, notification_id),
+      );
+    },
+    markAllNotificationsRead: () => {
+      if (
+        state.kind !== "business" ||
+        state.session?.audience !== audience ||
+        state.session.purpose !== "business"
+      )
+        return Promise.reject(new Error("Sign in to update notifications."));
+      const epoch = generation.current;
+      return guarded(epoch, () => services.api.markAllNotificationsRead(audience));
+    },
     readAdminKyc: (subject_id: string) => {
       if (audience !== "admin")
         return Promise.reject(new Error("This feature is admin-only."));
