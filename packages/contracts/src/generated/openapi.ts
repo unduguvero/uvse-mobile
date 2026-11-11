@@ -32,6 +32,35 @@ export type AdminInvitationView = {
   delivery?: DeliveryView | null;
 };
 
+export type AdminStaffResponse = {
+  organization_id: string;
+  assignments: Array<AdminStaffView>;
+  next_cursor: string | null;
+};
+
+export type AdminStaffStateView = {
+  assignment_id: string;
+  user_id: string;
+  organization_id: string;
+  role: string;
+  state: string;
+  version: number;
+};
+
+export type AdminStaffView = {
+  assignment_id: string;
+  user_id: string;
+  display_name: string;
+  email: string;
+  organization_id: string;
+  organization_name: string;
+  role: string;
+  state: string;
+  version: number;
+  starts_at: string;
+  expires_at: string | null;
+};
+
 export type Audience = "client" | "admin";
 
 export type AuditEventView = {
@@ -697,6 +726,10 @@ export type SelectedContext = {
 
 export type SessionManagementRequest = {
   audience: Audience;
+};
+
+export type StaffRevokeRequest = {
+  expected_version: number;
 };
 
 export type StateVersion = number;
@@ -1762,6 +1795,37 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/staff": {
+    get: {
+  operationId: "admin_staff_api_v1_admin_community_staff_get";
+  requestBody: never;
+  responses: {
+    "200": AdminStaffResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/community/staff/{assignment_id}/revoke": {
+    post: {
+  operationId: "revoke_staff_api_v1_admin_community_staff__assignment_id__revoke_post";
+  requestBody: StaffRevokeRequest;
+  responses: {
+    "200": AdminStaffStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/audit": {
     get: {
   operationId: "list_audit_api_v1_admin_audit_get";
@@ -1934,6 +1998,8 @@ export const openApiPaths = [
   "/api/v1/auth/workspaces/switch",
   "/api/v1/client/community",
   "/api/v1/admin/community",
+  "/api/v1/admin/community/staff",
+  "/api/v1/admin/community/staff/{assignment_id}/revoke",
   "/api/v1/admin/audit",
   "/api/v1/client/notifications",
   "/api/v1/admin/notifications",
@@ -2013,6 +2079,8 @@ export const openApiOperationIds = [
   "switch_workspace_api_v1_auth_workspaces_switch_post",
   "client_community_api_v1_client_community_get",
   "admin_community_api_v1_admin_community_get",
+  "admin_staff_api_v1_admin_community_staff_get",
+  "revoke_staff_api_v1_admin_community_staff__assignment_id__revoke_post",
   "list_audit_api_v1_admin_audit_get",
   "list_client_notifications_api_v1_client_notifications_get",
   "list_admin_notifications_api_v1_admin_notifications_get",

@@ -13,6 +13,8 @@ import type {
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
+  AdminStaffResponse,
+  AdminStaffStateView,
   OrganizationUpdateRequest,
   OrganizationArchiveRequest,
   OrganizationKind,
@@ -675,6 +677,22 @@ function useSessionValue(
         if (audience !== "client" || credentials.current?.purpose !== "business")
           throw new Error("Client invitations are unavailable.");
         return services.community.readClientInvitations(cursor, limit) as Promise<ClientInvitationListResponse>;
+      });
+    },
+    readAdminStaff: (organizationId: string, cursor?: string, limit = 50) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Scoped staff management is unavailable.");
+        return services.community.readAdminStaff(organizationId, cursor, limit) as Promise<AdminStaffResponse>;
+      });
+    },
+    revokeAdminStaff: (assignmentId: string, expectedVersion: number, key: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Scoped staff management is unavailable.");
+        return services.community.revokeAdminStaff(assignmentId, expectedVersion, key) as Promise<AdminStaffStateView>;
       });
     },
     respondClientInvitation: (

@@ -108,4 +108,52 @@ describe("FastAPI community transport", () => {
     ).resolves.toMatchObject({ role: "branch_admin", scope: { id, kind: "branch" } });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it("reads scoped Admin staff assignments through the protected endpoint", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/admin/community/staff");
+      expect(url.searchParams.get("organization_id")).toBe(id);
+      expect(url.searchParams.get("cursor")).toBe(id);
+      expect(url.searchParams.get("limit")).toBe("10");
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"e".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      return Response.json({ organization_id: id, assignments: [], next_cursor: null });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "e".repeat(43),
+    });
+    await expect(createCommunityApi(client).readAdminStaff(id, id, 10)).resolves.toMatchObject({
+      organization_id: id,
+      assignments: [],
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("revokes a staff assignment with a revision and idempotency key", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe(
+        `/api/v1/admin/community/staff/${id}/revoke`,
+      );
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("staff-revoke-key");
+      expect(JSON.parse(String(init?.body))).toEqual({ expected_version: 3 });
+      return Response.json({
+        assignment_id: id,
+        user_id: id,
+        organization_id: id,
+        role: "group_leader",
+        state: "revoked",
+        version: 4,
+      });
+    });
+    const client = createApiClient({ baseUrl: "https://api.example", fetchImpl });
+    await expect(createCommunityApi(client).revokeAdminStaff(id, 3, "staff-revoke-key")).resolves.toMatchObject({
+      state: "revoked",
+      version: 4,
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
 });

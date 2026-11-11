@@ -2,6 +2,7 @@ import type {
   AdminCommunityResponse,
   ClientCommunityResponse,
   ClientInvitationListResponse,
+  AdminStaffResponse,
   OrganizationArchiveRequest,
   OrganizationCreateRequest,
   OrganizationUpdateRequest,
@@ -164,6 +165,9 @@ export function MobileCommunityScreen({
           createOrganization={session.createOrganization}
           updateOrganization={session.updateOrganization}
           archiveOrganization={session.archiveOrganization}
+          readStaff={session.readAdminStaff}
+          revokeStaff={session.revokeAdminStaff}
+          currentUserId={session.state.kind === "business" ? session.state.session?.user_id ?? null : null}
           refresh={() => load()}
           load={load}
         />
@@ -325,6 +329,9 @@ function AdminCommunityContent({
   createOrganization,
   updateOrganization,
   archiveOrganization,
+  readStaff,
+  revokeStaff,
+  currentUserId,
   refresh,
   load,
 }: {
@@ -347,6 +354,17 @@ function AdminCommunityContent({
     body: OrganizationArchiveRequest,
     key: string,
   ) => Promise<unknown>;
+  readStaff: (
+    organizationId: string,
+    cursor?: string,
+    limit?: number,
+  ) => Promise<AdminStaffResponse | undefined>;
+  revokeStaff: (
+    assignmentId: string,
+    expectedVersion: number,
+    key: string,
+  ) => Promise<unknown>;
+  currentUserId: string | null;
   refresh: () => Promise<void>;
   load: (cursor?: string, search?: string) => Promise<void>;
 }) {
@@ -363,7 +381,65 @@ function AdminCommunityContent({
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [staffOrganizationId, setStaffOrganizationId] = useState(
+    data.scope?.id ?? data.organizations[0]?.id ?? null,
+  );
+  const [staffPage, setStaffPage] = useState<AdminStaffResponse | null>(null);
+  const [staffBusy, setStaffBusy] = useState(false);
+  const [staffFailure, setStaffFailure] = useState<string | null>(null);
+  const [revokingAssignment, setRevokingAssignment] = useState<string | null>(null);
   const selected = data.organizations.find((item) => item.id === selectedId) ?? null;
+
+  useEffect(() => {
+    if (!staffOrganizationId)
+      setStaffOrganizationId(data.scope?.id ?? data.organizations[0]?.id ?? null);
+  }, [data.scope?.id, data.organizations, staffOrganizationId]);
+
+  async function loadStaff(cursor?: string) {
+    if (!staffOrganizationId) return;
+    setStaffBusy(true);
+    setStaffFailure(null);
+    try {
+      const result = await readStaff(staffOrganizationId, cursor, 50);
+      if (!result) return;
+      setStaffPage((previous) =>
+        cursor && previous
+          ? { ...result, assignments: [...previous.assignments, ...result.assignments] }
+          : result,
+      );
+    } catch (error) {
+      setStaffFailure(error instanceof Error ? error.message : "Unable to load staff assignments.");
+    } finally {
+      setStaffBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (tab === "Staff") {
+      setStaffPage(null);
+      void loadStaff();
+    }
+  }, [tab, staffOrganizationId]);
+
+  function canRevoke(role: string) {
+    if (data.role === "platform_admin" || data.role === "foundation_admin") return true;
+    if (data.role === "branch_admin") return role === "cbo_admin" || role === "group_leader";
+    if (data.role === "cbo_admin") return role === "group_leader";
+    return false;
+  }
+
+  async function revokeAssignment(assignmentId: string, version: number) {
+    setRevokingAssignment(assignmentId);
+    setStaffFailure(null);
+    try {
+      await revokeStaff(assignmentId, version, createMobileIdempotencyKey());
+      await loadStaff();
+    } catch (error) {
+      setStaffFailure(error instanceof Error ? error.message : "Unable to revoke this assignment.");
+    } finally {
+      setRevokingAssignment(null);
+    }
+  }
 
   function setOrganization(item: (typeof data.organizations)[number]) {
     setSelectedId(item.id);
@@ -568,6 +644,52 @@ function AdminCommunityContent({
   }
   if (tab === "Invitations" && canInvite)
     return <MobileButton label="Open invitation management" variant="secondary" onPress={onInvite} />;
+  if (tab === "Staff")
+    return (
+      <>
+        <MobileSectionTitle title="Staff assignments" />
+        {staffFailure ? <MobileFeatureState kind="error" title="Staff could not load" description={staffFailure} onRetry={() => void loadStaff()} /> : null}
+        {data.organizations.length ? (
+          <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {data.organizations.map((organization) => (
+              <Pressable
+                key={organization.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: staffOrganizationId === organization.id }}
+                onPress={() => {
+                  setStaffOrganizationId(organization.id);
+                  setStaffPage(null);
+                }}
+                style={{ borderRadius: 18, borderWidth: 1, borderColor: staffOrganizationId === organization.id ? theme.colors.primary : theme.colors.border, paddingHorizontal: 12, paddingVertical: 8 }}
+              >
+                {label(organization.name)}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {staffBusy && !staffPage ? <MobileFeatureState kind="loading" title="Loading staff" description="Checking assignments in the selected authorized descendant scope." /> : null}
+        {staffPage?.assignments.length ? (
+          <View style={{ gap: 12 }}>
+            {staffPage.assignments.map((assignment) => (
+              <MobileSurface key={assignment.assignment_id}>
+                {label(assignment.display_name)}
+                {label(assignment.email, true)}
+                {label(`${assignment.role.replaceAll("_", " ")} · ${assignment.state}`, true)}
+                {label(assignment.organization_name, true)}
+                {assignment.expires_at ? label(`Expires ${new Date(assignment.expires_at).toLocaleDateString()}`, true) : null}
+                {canRevoke(assignment.role) && assignment.state !== "revoked" && assignment.user_id !== currentUserId ? (
+                  <MobileButton label="Revoke assignment" variant="secondary" loading={revokingAssignment === assignment.assignment_id} disabled={revokingAssignment !== null} onPress={() => void revokeAssignment(assignment.assignment_id, assignment.version)} />
+                ) : null}
+              </MobileSurface>
+            ))}
+            {staffPage.next_cursor ? <MobileButton label="Load more staff" variant="secondary" loading={staffBusy} onPress={() => void loadStaff(staffPage.next_cursor ?? undefined)} /> : null}
+          </View>
+        ) : staffPage ? (
+          <MobileFeatureState kind="empty" title="No staff assignments" description="No staff assignments are visible in this selected scope." />
+        ) : null}
+        {canInvite ? <MobileButton label="Invite staff or members" variant="secondary" onPress={onInvite} /> : null}
+      </>
+    );
   return (
     <MobileFeatureState
       kind="unavailable"

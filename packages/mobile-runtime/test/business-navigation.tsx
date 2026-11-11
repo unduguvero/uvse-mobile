@@ -161,6 +161,7 @@ export function businessNavigation(
       },
     };
     let invitations: typeof createdInvitation[] = [];
+    let staffRevoked = false;
     const services = createMobileServices(providerAudience, {
       baseUrl: "https://api.example",
       storage: createMemorySessionStorage(
@@ -441,6 +442,43 @@ export function businessNavigation(
             organizations: workspace.organizations,
             next_cursor: null,
           });
+        if (path === "/api/v1/admin/community/staff") {
+          expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
+          expect(url.searchParams.get("limit")).toBe("50");
+          return Response.json({
+            organization_id: business.organization_id,
+            assignments: [
+              {
+                assignment_id: "00000000-0000-4000-8000-000000000060",
+                user_id: "00000000-0000-4000-8000-000000000061",
+                display_name: "Ruth Staff",
+                email: "ruth@example.test",
+                organization_id: business.organization_id,
+                organization_name: "Owned organization",
+                role: "branch_admin",
+                state: staffRevoked ? "revoked" : "active",
+                version: staffRevoked ? 2 : 1,
+                starts_at: "2026-11-01T00:00:00Z",
+                expires_at: null,
+              },
+            ],
+            next_cursor: null,
+          });
+        }
+        if (path === "/api/v1/admin/community/staff/00000000-0000-4000-8000-000000000060/revoke") {
+          expect(init?.method).toBe("POST");
+          expect(JSON.parse(String(init?.body))).toEqual({ expected_version: 1 });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
+          staffRevoked = true;
+          return Response.json({
+            assignment_id: "00000000-0000-4000-8000-000000000060",
+            user_id: "00000000-0000-4000-8000-000000000061",
+            organization_id: business.organization_id,
+            role: "branch_admin",
+            state: "revoked",
+            version: 2,
+          });
+        }
         throw new Error(`Unexpected dashboard request: ${path}`);
       },
     });
@@ -551,6 +589,17 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(screen.getByText("Organization details saved.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/organizations/00000000-0000-4000-8000-000000000020");
+  });
+
+  it("lists and revokes authorized staff assignments from Admin Community", async () => {
+    if (audience !== "admin") return;
+    const { screen } = await mount("community");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Staff" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Staff" }));
+    await waitFor(() => expect(screen.getByText("Ruth Staff")).toBeTruthy());
+    expect(screen.getByText("ruth@example.test")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Revoke assignment" }));
+    await waitFor(() => expect(screen.getByText("revoked", { exact: false })).toBeTruthy());
   });
 
   it("keeps unavailable finance actions disabled and shows no invented balance or activity", async () => {

@@ -1,5 +1,7 @@
 import type {
   AdminCommunityResponse,
+  AdminStaffResponse,
+  AdminStaffStateView,
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
@@ -40,6 +42,34 @@ export function createCommunityApi(protectedClient: ApiClient) {
       return protectedClient.request<AdminCommunityResponse>(
         "/api/v1/admin/community",
         { query, cache: "no-store" },
+      );
+    },
+    readAdminStaff(organizationId: string, cursor?: string, limit = 50) {
+      if (!isUuid(organizationId)) throw new Error("Invalid staff scope identifier.");
+      if (cursor !== undefined && !isUuid(cursor))
+        throw new Error("Invalid staff page cursor.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid staff page size.");
+      return protectedClient.request<AdminStaffResponse>(
+        "/api/v1/admin/community/staff",
+        {
+          query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
+      );
+    },
+    revokeAdminStaff(assignmentId: string, expectedVersion: number, idempotencyKey: string) {
+      if (!isUuid(assignmentId)) throw new Error("Invalid staff assignment identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid staff assignment revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<AdminStaffStateView>(
+        `/api/v1/admin/community/staff/${assignmentId}/revoke`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+        },
       );
     },
     readClientInvitations(cursor?: string, limit = 50) {
