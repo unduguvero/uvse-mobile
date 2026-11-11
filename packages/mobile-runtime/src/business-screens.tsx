@@ -1,5 +1,7 @@
 import { ApiError } from "@undugu/api";
 import type {
+  AuditListResponse,
+  KycPendingResponse,
   KycView,
   OwnSessionResponse,
   WorkspaceView,
@@ -427,6 +429,11 @@ function imageAsDataUri(data: ArrayBuffer, mediaType: string) {
 
 function MobileKycReview() {
   const session = useMobileSession();
+  const [organizations, setOrganizations] = useState<WorkspaceView["organizations"]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [cases, setCases] = useState<KycPendingResponse["cases"]>([]);
+  const [scopeLoading, setScopeLoading] = useState(true);
+  const [queueLoading, setQueueLoading] = useState(false);
   const [subjectId, setSubjectId] = useState("");
   const [snapshot, setSnapshot] = useState<KycView | null>(null);
   const [image, setImage] = useState<string | null>(null);
@@ -434,6 +441,7 @@ function MobileKycReview() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const operation = useRef(0);
+  const queueOperation = useRef(0);
   const mounted = useRef(false);
   const authorized =
     session.audience === "admin" &&
@@ -448,6 +456,78 @@ function MobileKycReview() {
       operation.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    if (!authorized) {
+      setScopeLoading(false);
+      return;
+    }
+    let active = true;
+    void session
+      .readWorkspace()
+      .then((result) => {
+        if (!active || !result) return;
+        setOrganizations(result.organizations);
+        const currentOrganization =
+          session.state.kind === "business"
+            ? session.state.session?.organization_id
+            : null;
+        setOrganizationId(
+          result.organizations.some((item) => item.id === currentOrganization)
+            ? currentOrganization ?? ""
+            : (result.organizations[0]?.id ?? ""),
+        );
+      })
+      .catch((failure: unknown) => {
+        if (active)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load review scopes. Please retry.",
+          );
+      })
+      .finally(() => {
+        if (active) setScopeLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authorized, session.services]);
+
+  useEffect(() => {
+    const ticket = ++queueOperation.current;
+    setSnapshot(null);
+    setSubjectId("");
+    setImage(null);
+    setPending(null);
+    if (!authorized || !organizationId) {
+      setCases([]);
+      setQueueLoading(false);
+      return;
+    }
+    setQueueLoading(true);
+    setError(null);
+    void session
+      .readPendingAdminKyc(organizationId)
+      .then((result) => {
+        if (result && queueOperation.current === ticket)
+          setCases(result.cases);
+      })
+      .catch((failure: unknown) => {
+        if (queueOperation.current === ticket)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load pending identity reviews.",
+          );
+      })
+      .finally(() => {
+        if (queueOperation.current === ticket) setQueueLoading(false);
+      });
+    return () => {
+      queueOperation.current++;
+    };
+  }, [authorized, organizationId, session.services]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
@@ -473,7 +553,7 @@ function MobileKycReview() {
         setError(
           failure instanceof ApiError
             ? failure.message
-            : "The KYC request could not be completed. Check the account ID and your review access, then retry.",
+            : "The KYC request could not be completed. Check your review access, then retry.",
         );
       }
     } finally {
@@ -492,27 +572,64 @@ function MobileKycReview() {
 
   return (
     <View className="gap-4">
-      <MobileField
-        autoCapitalize="none"
-        autoCorrect={false}
-        label="Member account ID"
-        onChangeText={(value) => setSubjectId(value.trim())}
-        value={subjectId}
-      />
-      <MobileButton
-        label="Open KYC record"
-        disabled={busy || !/^[0-9a-f-]{36}$/i.test(subjectId)}
-        loading={busy}
-        onPress={() => {
-          void run(async (current) => {
-            const result = await session.readAdminKyc(subjectId);
-            if (!current() || !result) return;
-            setSnapshot(result);
-            setImage(null);
-            setPending(null);
-          });
-        }}
-      />
+      <MobileSectionTitle title="Organization scope" />
+      {organizations.map((organization) => (
+        <MobileButton
+          key={organization.id}
+          label={`${organization.name} · ${organization.kind}`}
+          accessibilityLabel={`${organization.name}, ${organization.kind}`}
+          disabled={busy}
+          variant={organization.id === organizationId ? "primary" : "secondary"}
+          onPress={() => setOrganizationId(organization.id)}
+        />
+      ))}
+      {scopeLoading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading review scopes"
+          description="Loading organization scopes available to this Admin."
+        />
+      ) : organizations.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No review scopes available"
+          description="This Admin workspace has no organization scopes to review."
+        />
+      ) : null}
+      <MobileSectionTitle title="Pending identity reviews" />
+      {queueLoading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading pending reviews"
+          description="Finding submitted identity documents in this scope."
+        />
+      ) : cases.length === 0 && organizationId ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No pending reviews"
+          description="There are no submitted identity documents in this organization scope."
+        />
+      ) : (
+        cases.map((item) => (
+          <MobileButton
+            key={item.subject_id}
+            label={`${item.subject_id} · ${item.document_count} document${item.document_count === 1 ? "" : "s"}`}
+            accessibilityLabel={`Open pending review for ${item.subject_id}`}
+            disabled={busy}
+            variant="secondary"
+            onPress={() => {
+              setSubjectId(item.subject_id);
+              void run(async (current) => {
+                const result = await session.readAdminKyc(item.subject_id);
+                if (!current() || !result) return;
+                setSnapshot(result);
+                setImage(null);
+                setPending(null);
+              });
+            }}
+          />
+        ))
+      )}
       {snapshot ? (
         <>
           <MobileSectionTitle title="Identity documents" />
@@ -612,6 +729,140 @@ function MobileKycReview() {
         </>
       ) : null}
       {error ? <MobileNotice tone="error" message={error} /> : null}
+    </View>
+  );
+}
+
+function MobileAuditTrail() {
+  const session = useMobileSession();
+  const [organizations, setOrganizations] = useState<WorkspaceView["organizations"]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [events, setEvents] = useState<AuditListResponse["events"]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const generation = useRef(0);
+  const authorized =
+    session.audience === "admin" &&
+    session.state.kind === "business" &&
+    session.state.session?.capabilities.includes("audit.read") === true;
+
+  useEffect(() => {
+    if (!authorized) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    void session
+      .readWorkspace()
+      .then((result) => {
+        if (!active || !result) return;
+        setOrganizations(result.organizations);
+        const currentOrganization =
+          session.state.kind === "business"
+            ? session.state.session?.organization_id
+            : null;
+        setOrganizationId(
+          result.organizations.some((item) => item.id === currentOrganization)
+            ? currentOrganization ?? ""
+            : (result.organizations[0]?.id ?? ""),
+        );
+      })
+      .catch((failure: unknown) => {
+        if (active)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load audit scopes. Please retry.",
+          );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authorized, session.services]);
+
+  useEffect(() => {
+    const ticket = ++generation.current;
+    if (!authorized || !organizationId) {
+      setEvents([]);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    void session
+      .readAdminAudit(organizationId)
+      .then((result) => {
+        if (result && generation.current === ticket) setEvents(result.events);
+      })
+      .catch((failure: unknown) => {
+        if (generation.current === ticket)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Unable to load audit events for this scope.",
+          );
+      })
+      .finally(() => {
+        if (generation.current === ticket) setLoading(false);
+      });
+    return () => {
+      generation.current++;
+    };
+  }, [authorized, organizationId, session.services]);
+
+  if (!authorized)
+    return (
+      <MobileFeatureState
+        kind="unavailable"
+        title="Audit trail is not available for this account"
+        description="Use an Admin workspace with audit-read access."
+      />
+    );
+
+  return (
+    <View className="gap-4">
+      <MobileSectionTitle title="Organization scope" />
+      {organizations.map((organization) => (
+        <MobileButton
+          key={organization.id}
+          label={`${organization.name} · ${organization.kind}`}
+          accessibilityLabel={`${organization.name}, ${organization.kind}`}
+          variant={organization.id === organizationId ? "primary" : "secondary"}
+          onPress={() => setOrganizationId(organization.id)}
+        />
+      ))}
+      {loading ? (
+        <MobileFeatureState
+          kind="loading"
+          title="Loading audit events"
+          description="Loading recent records for this organization scope."
+        />
+      ) : events.length === 0 ? (
+        <MobileFeatureState
+          kind="empty"
+          title="No audit events in this scope"
+          description="Recent scoped security and management actions will appear here."
+        />
+      ) : (
+        events.map((event) => (
+          <MobileSurface key={event.id}>
+            <Text className="text-base font-bold text-blindForest dark:text-ivory">
+              {event.action}
+            </Text>
+            <Text className="text-sm text-basaltBlack dark:text-ivory">
+              {`${event.outcome} · ${event.resource_type} · ${new Date(event.occurred_at).toLocaleString()}`}
+            </Text>
+            <Text className="text-xs text-basaltBlack dark:text-ivory">
+              {Object.entries(event.details)
+                .map(([key, value]) => `${key}: ${String(value)}`)
+                .join(" · ")}
+            </Text>
+          </MobileSurface>
+        ))
+      )}
+      {error ? <MobileNotice message={error} tone="error" /> : null}
     </View>
   );
 }
@@ -752,21 +1003,7 @@ function BusinessPage({
         />
       ) : null}
       {screen === "audit" ? (
-        session.audience === "admin" &&
-        session.state.kind === "business" &&
-        session.state.session?.capabilities.includes("audit.read") ? (
-          <MobileFeatureState
-            kind="unavailable"
-            title="Audit trail is not available yet"
-            description="The FastAPI service does not provide an audit-read endpoint yet. No legacy service is contacted."
-          />
-        ) : (
-          <MobileFeatureState
-            kind="unavailable"
-            title="Audit trail is not available for this account"
-            description="Use an admin workspace with audit-read access."
-          />
-        )
+        <MobileAuditTrail />
       ) : null}
       {screen === "invite-member" ? <MobileInvitationManagement /> : null}
       {screen === "wallet-pin" ? <MobileWalletPinSecurity /> : null}

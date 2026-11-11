@@ -667,6 +667,20 @@ function useSessionValue(
       await guarded(epoch, () => services.authentication.logoutAll(audience));
       if (isCurrent(epoch)) await clear();
     },
+    readPendingAdminKyc: (organization_id: string, limit = 50) => {
+      if (audience !== "admin")
+        return Promise.reject(new Error("This feature is admin-only."));
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.pendingAdminKyc(organization_id, limit),
+      );
+    },
+    readAdminAudit: (organization_id: string, limit = 50) => {
+      if (audience !== "admin")
+        return Promise.reject(new Error("This feature is admin-only."));
+      const epoch = generation.current;
+      return guarded(epoch, () => services.api.adminAudit(organization_id, limit));
+    },
     readAdminKyc: (subject_id: string) => {
       if (audience !== "admin")
         return Promise.reject(new Error("This feature is admin-only."));

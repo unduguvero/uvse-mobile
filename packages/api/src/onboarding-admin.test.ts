@@ -132,4 +132,41 @@ describe("scoped admin KYC transport", () => {
     ).resolves.toMatchObject({ revision: 2 });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
+
+  it("reads pending KYC and audit data with explicit organization scopes", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(new Headers(init?.headers).get("Authorization")).toBe(
+        `Bearer ${"a".repeat(43)}`,
+      );
+      if (url.pathname === "/api/v1/admin/kyc/pending") {
+        expect(url.searchParams.get("organization_id")).toBe(subject);
+        expect(url.searchParams.get("limit")).toBe("50");
+        return Response.json({ cases: [] });
+      }
+      expect(url.pathname).toBe("/api/v1/admin/audit");
+      expect(url.searchParams.get("organization_id")).toBe(subject);
+      expect(url.searchParams.get("limit")).toBe("25");
+      return Response.json({ organization_id: subject, events: [] });
+    });
+    const publicClient = createApiClient({ baseUrl: "https://api.example", fetchImpl });
+    const protectedClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createOnboardingApi(publicClient, protectedClient);
+    await expect(api.pendingAdminKyc(subject)).resolves.toEqual({ cases: [] });
+    await expect(api.adminAudit(subject, 25)).resolves.toEqual({
+      organization_id: subject,
+      events: [],
+    });
+    expect(() => api.pendingAdminKyc("invalid")).toThrow(
+      "Invalid KYC organization identifier.",
+    );
+    expect(() => api.adminAudit("invalid")).toThrow(
+      "Invalid audit organization identifier.",
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });

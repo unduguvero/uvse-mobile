@@ -104,6 +104,7 @@ export function businessNavigation(
     let kycStatus = "pending_verification";
     let kycRevision = 2;
     const groupId = "00000000-0000-4000-8000-000000000020";
+    const auditEventId = "00000000-0000-4000-8000-000000000040";
     const createdInvitation = {
       id: "00000000-0000-4000-8000-000000000030",
       audience: "client",
@@ -135,7 +136,8 @@ export function businessNavigation(
             ),
       ),
       fetchImpl: async (input, init) => {
-        const path = new URL(String(input)).pathname;
+        const url = new URL(String(input));
+        const path = url.pathname;
         requests.push(path);
         if (path === "/api/v1/auth/session") return Response.json(business);
         if (path === "/api/v1/auth/sessions")
@@ -207,6 +209,48 @@ export function businessNavigation(
               },
             ],
           });
+        if (path === "/api/v1/admin/kyc/pending") {
+          expect(url.searchParams.get("organization_id")).toBe(
+            business.organization_id,
+          );
+          expect(url.searchParams.get("limit")).toBe("50");
+          return Response.json({
+            cases: [
+              {
+                subject_id: subjectId,
+                organization_id: business.organization_id,
+                status: "pending_verification",
+                revision: 2,
+                document_count: 1,
+                updated_at: "2026-11-01T00:00:00Z",
+              },
+            ],
+          });
+        }
+        if (path === "/api/v1/admin/audit") {
+          expect(url.searchParams.get("organization_id")).toBe(
+            business.organization_id,
+          );
+          expect(url.searchParams.get("limit")).toBe("50");
+          return Response.json({
+            organization_id: business.organization_id,
+            events: [
+              {
+                id: auditEventId,
+                actor_type: "user",
+                actor_id: business.user_id,
+                action: "kyc.reviewed",
+                resource_type: "kyc_case",
+                resource_id: subjectId,
+                scope_id: business.organization_id,
+                request_id: "00000000-0000-4000-8000-000000000041",
+                outcome: "success",
+                details: { state: "verified", version: 3 },
+                occurred_at: "2026-11-02T00:00:00Z",
+              },
+            ],
+          });
+        }
         if (path === `/api/v1/admin/kyc/${subjectId}/review`) {
           expect(init?.method).toBe("POST");
           expect(JSON.parse(String(init?.body))).toEqual({
@@ -405,7 +449,7 @@ export function businessNavigation(
       expect(replace).toHaveBeenLastCalledWith("/kyc-review");
     });
 
-    it("shows the audit workspace as unavailable without calling a legacy service", async () => {
+    it("loads only scoped FastAPI audit events", async () => {
       const { screen } = await mount("settings");
       await waitFor(() =>
         expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
@@ -414,9 +458,10 @@ export function businessNavigation(
       expect(replace).toHaveBeenLastCalledWith("/audit");
       const { screen: auditScreen, requests: auditRequests } = await mount("audit");
       await waitFor(() =>
-        expect(auditScreen.getByText("Audit trail is not available yet")).toBeTruthy(),
+        expect(auditScreen.getByText("kyc.reviewed")).toBeTruthy(),
       );
-      expect(auditRequests).not.toContain("/api/v1/audit");
+      expect(auditRequests).toContain("/api/v1/admin/audit");
+      expect(auditScreen.getByText(/state: verified · version: 3/)).toBeTruthy();
     });
 
     it("creates a Client invitation only through the authorized FastAPI scope", async () => {
@@ -457,13 +502,13 @@ export function businessNavigation(
         });
       const { screen, requests } = await mount("kyc-review");
       await waitFor(() =>
-        expect(screen.getByLabelText("Member account ID")).toBeTruthy(),
+        expect(screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        })).toBeTruthy(),
       );
-      await fireEvent.changeText(
-        screen.getByLabelText("Member account ID"),
-        "00000000-0000-4000-8000-000000000010",
-      );
-      await fireEvent.press(screen.getByRole("button", { name: "Open KYC record" }));
+      await fireEvent.press(screen.getByRole("button", {
+        name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+      }));
       await waitFor(() =>
         expect(requests).toContain(
           "/api/v1/admin/kyc/00000000-0000-4000-8000-000000000010",

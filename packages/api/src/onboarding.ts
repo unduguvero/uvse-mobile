@@ -1,4 +1,5 @@
 import type {
+  AuditListResponse,
   OpenApiOperations,
   ContinuationResponse,
   InvitationView,
@@ -10,6 +11,7 @@ import type {
   RecoveryView,
   ProofView,
   KycView,
+  KycPendingResponse,
   KycDocumentType,
   OnboardingSummary,
   BusinessSessionResponse,
@@ -239,6 +241,21 @@ export function createOnboardingApi(
       if (!/^[0-9a-f-]{36}$/i.test(subject_id))
         throw new Error("Invalid KYC subject identifier.");
       return protectedClient.get<KycView>(`/api/v1/admin/kyc/${subject_id}`);
+    },
+    pendingAdminKyc: (organization_id: string, limit = 50) => {
+      if (!/^[0-9a-f-]{36}$/i.test(organization_id))
+        throw new Error("Invalid KYC organization identifier.");
+      return protectedClient.get<KycPendingResponse>(
+        "/api/v1/admin/kyc/pending",
+        { query: { organization_id, limit } },
+      );
+    },
+    adminAudit: (organization_id: string, limit = 50) => {
+      if (!/^[0-9a-f-]{36}$/i.test(organization_id))
+        throw new Error("Invalid audit organization identifier.");
+      return protectedClient.get<AuditListResponse>("/api/v1/admin/audit", {
+        query: { organization_id, limit },
+      });
     },
     reviewAdminKyc: (
       subject_id: string,

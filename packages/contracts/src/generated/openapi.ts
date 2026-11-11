@@ -27,6 +27,27 @@ export type AdminInvitationView = {
 
 export type Audience = "client" | "admin";
 
+export type AuditEventView = {
+  id: string;
+  actor_type: "user" | "operator" | "system";
+  actor_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  scope_id: string | null;
+  request_id: string;
+  outcome: "success" | "denied" | "failure";
+  details: {
+  [key: string]: string | number | boolean | null;
+};
+  occurred_at: string;
+};
+
+export type AuditListResponse = {
+  organization_id: string;
+  events: Array<AuditEventView>;
+};
+
 export type AuthenticatedSessionResponse = {
   session_id: string;
   user_id: string;
@@ -227,6 +248,19 @@ export type KycDocumentView = {
   media_type: string;
   byte_length: number;
   created_at: string;
+};
+
+export type KycPendingCase = {
+  subject_id: string;
+  organization_id: string;
+  status: uvse_api__domains__compliance__kyc__contracts__KycStatus;
+  revision: number;
+  document_count: number;
+  updated_at: string;
+};
+
+export type KycPendingResponse = {
+  cases: Array<KycPendingCase>;
 };
 
 export type KycReviewRequest = {
@@ -1081,6 +1115,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/kyc/pending": {
+    get: {
+  operationId: "pending_kyc_api_v1_admin_kyc_pending_get";
+  requestBody: never;
+  responses: {
+    "200": KycPendingResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/onboarding/{audience}/kyc": {
     get: {
   operationId: "read_onboarding_kyc_api_v1_onboarding__audience__kyc_get";
@@ -1461,6 +1511,20 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/audit": {
+    get: {
+  operationId: "list_audit_api_v1_admin_audit_get";
+  requestBody: never;
+  responses: {
+    "200": AuditListResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -1495,6 +1559,7 @@ export const openApiPaths = [
   "/api/v1/security/{audience}/wallet-pin/verify",
   "/api/v1/security/{audience}/wallet-pin/change",
   "/api/v1/security/{audience}/wallet-pin/reset",
+  "/api/v1/admin/kyc/pending",
   "/api/v1/onboarding/{audience}/kyc",
   "/api/v1/kyc/{audience}",
   "/api/v1/onboarding/{audience}/kyc/skip",
@@ -1519,7 +1584,8 @@ export const openApiPaths = [
   "/api/v1/auth/sessions/{session_id}/revoke",
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
-  "/api/v1/admin/organizations"
+  "/api/v1/admin/organizations",
+  "/api/v1/admin/audit"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -1558,6 +1624,7 @@ export const openApiOperationIds = [
   "verify_pin_api_v1_security__audience__wallet_pin_verify_post",
   "change_pin_api_v1_security__audience__wallet_pin_change_post",
   "reset_pin_api_v1_security__audience__wallet_pin_reset_post",
+  "pending_kyc_api_v1_admin_kyc_pending_get",
   "read_onboarding_kyc_api_v1_onboarding__audience__kyc_get",
   "read_business_kyc_api_v1_kyc__audience__get",
   "skip_onboarding_kyc_api_v1_onboarding__audience__kyc_skip_post",
@@ -1582,7 +1649,8 @@ export const openApiOperationIds = [
   "revoke_session_api_v1_auth_sessions__session_id__revoke_post",
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
-  "create_org_api_v1_admin_organizations_post"
+  "create_org_api_v1_admin_organizations_post",
+  "list_audit_api_v1_admin_audit_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];
