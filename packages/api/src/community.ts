@@ -1,4 +1,9 @@
-import type { AdminCommunityResponse, ClientCommunityResponse } from "@undugu/contracts";
+import type {
+  AdminCommunityResponse,
+  ClientCommunityResponse,
+  ClientInvitationListResponse,
+  ClientInvitationResponse,
+} from "@undugu/contracts";
 import type { createApiClient } from "./client";
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -19,6 +24,35 @@ export function createCommunityApi(protectedClient: ApiClient) {
       return protectedClient.request<AdminCommunityResponse>(
         "/api/v1/admin/community",
         { cache: "no-store" },
+      );
+    },
+    readClientInvitations(cursor?: string, limit = 50) {
+      if (cursor !== undefined && !isUuid(cursor))
+        throw new Error("Invalid invitation page cursor.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid invitation page size.");
+      return protectedClient.request<ClientInvitationListResponse>(
+        "/api/v1/client/invitations",
+        { query: { ...(cursor ? { cursor } : {}), limit }, cache: "no-store" },
+      );
+    },
+    respondClientInvitation(
+      invitationId: string,
+      action: "accept" | "decline",
+      expectedRevision: number,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(invitationId)) throw new Error("Invalid invitation identifier.");
+      if (!Number.isInteger(expectedRevision) || expectedRevision < 1)
+        throw new Error("Invalid invitation revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<ClientInvitationResponse>(
+        `/api/v1/client/invitations/${invitationId}/respond`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { action, expected_revision: expectedRevision },
+        },
       );
     },
   };

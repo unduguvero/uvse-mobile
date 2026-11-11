@@ -1,4 +1,8 @@
-import type { AdminCommunityResponse, ClientCommunityResponse } from "@undugu/contracts";
+import type {
+  AdminCommunityResponse,
+  ClientCommunityResponse,
+  ClientInvitationListResponse,
+} from "@undugu/contracts";
 import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -9,7 +13,9 @@ import {
   MobileSurface,
   useMobileTheme,
 } from "@undugu/ui-kit";
+import { ApiError } from "@undugu/api";
 import type { MobileBusinessDestination } from "./business-home";
+import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
 type CommunityTab = "My Community" | "Members" | "Invitations" | "Updates";
@@ -115,7 +121,14 @@ export function MobileCommunityScreen({
 
       {error ? <MobileFeatureState kind="error" title="Community refresh failed" description={error} onRetry={() => void load(cursor)} /> : null}
       {isClient && data && "cbo" in data ? (
-        <ClientCommunityContent data={page ?? data} tab={tab} label={label} load={load} />
+        <ClientCommunityContent
+          data={page ?? data}
+          tab={tab}
+          label={label}
+          load={load}
+          readInvitations={session.readClientInvitations}
+          respondInvitation={session.respondClientInvitation}
+        />
       ) : null}
       {!isClient && data && "role" in data ? (
         <AdminCommunityContent
@@ -135,12 +148,68 @@ function ClientCommunityContent({
   tab,
   label,
   load,
+  readInvitations,
+  respondInvitation,
 }: {
   data: ClientCommunityResponse;
   tab: CommunityTab;
   label: (text: string, muted?: boolean) => React.ReactNode;
   load: (cursor?: string) => Promise<void>;
+  readInvitations: (cursor?: string, limit?: number) => Promise<ClientInvitationListResponse | undefined>;
+  respondInvitation: (
+    id: string,
+    action: "accept" | "decline",
+    revision: number,
+    key: string,
+  ) => Promise<unknown>;
 }) {
+  const [invitations, setInvitations] = useState<ClientInvitationListResponse | null>(null);
+  const [invitationsLoading, setInvitationsLoading] = useState(false);
+  const [invitationError, setInvitationError] = useState<string | null>(null);
+  const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [invitationNotice, setInvitationNotice] = useState<string | null>(null);
+
+  async function loadInvitations(cursor?: string) {
+    setInvitationsLoading(true);
+    setInvitationError(null);
+    try {
+      const result = await readInvitations(cursor, 50);
+      if (!result) return;
+      setInvitations((previous) =>
+        cursor && previous
+          ? { ...result, invitations: [...previous.invitations, ...result.invitations] }
+          : result,
+      );
+    } catch (failure) {
+      setInvitationError(failure instanceof Error ? failure.message : "Unable to load invitations.");
+    } finally {
+      setInvitationsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (tab === "Invitations") void loadInvitations();
+  }, [tab]);
+
+  async function respond(id: string, action: "accept" | "decline", revision: number) {
+    setRespondingId(id);
+    setInvitationNotice(null);
+    setInvitationError(null);
+    try {
+      await respondInvitation(id, action, revision, createMobileIdempotencyKey());
+      setInvitationNotice(action === "accept" ? "Invitation accepted." : "Invitation declined.");
+      await loadInvitations();
+      if (action === "accept") await load();
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : "Unable to respond to this invitation.";
+      setInvitationError(message);
+      // A 409 means the invitation changed; refresh the authoritative state.
+      if (failure instanceof ApiError && failure.status === 409) await loadInvitations();
+    } finally {
+      setRespondingId(null);
+    }
+  }
+
   if (tab === "My Community")
     return (
       <>
@@ -168,11 +237,38 @@ function ClientCommunityContent({
         )}
       </>
     );
+  if (tab === "Invitations")
+    return (
+      <>
+        <MobileSectionTitle title="Invitations" />
+        {invitationNotice ? <MobileSurface>{label(invitationNotice)}</MobileSurface> : null}
+        {invitationError ? <MobileFeatureState kind="error" title="Invitations could not load" description={invitationError} onRetry={() => void loadInvitations()} /> : null}
+        {invitationsLoading && !invitations ? <MobileFeatureState kind="loading" title="Loading invitations" description="Checking invitations addressed to your verified email." /> : null}
+        {invitations?.invitations.length ? (
+          <View style={{ gap: 12 }}>
+            {invitations.invitations.map((invitation) => (
+              <MobileSurface key={invitation.id}>
+                {label(invitation.organization_name)}
+                {label(invitation.organization_kind === "group" ? "Group invitation" : "CBO invitation", true)}
+                {label(`Expires ${new Date(invitation.expires_at).toLocaleDateString()}`, true)}
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <View style={{ flex: 1 }}><MobileButton label="Accept" loading={respondingId === invitation.id} disabled={respondingId !== null} onPress={() => void respond(invitation.id, "accept", invitation.revision)} /></View>
+                  <View style={{ flex: 1 }}><MobileButton label="Decline" variant="secondary" loading={respondingId === invitation.id} disabled={respondingId !== null} onPress={() => void respond(invitation.id, "decline", invitation.revision)} /></View>
+                </View>
+              </MobileSurface>
+            ))}
+            {invitations.next_cursor ? <MobileButton label="Load more invitations" variant="secondary" loading={invitationsLoading} onPress={() => void loadInvitations(invitations.next_cursor ?? undefined)} /> : null}
+          </View>
+        ) : invitations && !invitationError ? (
+          <MobileFeatureState kind="empty" title="No invitations right now" description="Invitations addressed to your verified account will appear here." />
+        ) : null}
+      </>
+    );
   return (
     <MobileFeatureState
       kind="unavailable"
-      title={tab === "Invitations" ? "Invitation inbox is not available yet" : "Community updates are not available yet"}
-      description={tab === "Invitations" ? "This FastAPI release does not yet provide Client invitation listing or response actions." : "There is no Client-audience community updates API yet."}
+      title="Community updates are not available yet"
+      description="There is no Client-audience community updates API yet."
     />
   );
 }

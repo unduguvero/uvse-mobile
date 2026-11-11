@@ -128,6 +128,34 @@ export type ClientCommunityResponse = {
   next_cursor: string | null;
 };
 
+export type ClientInvitationListResponse = {
+  invitations: Array<ClientInvitationView>;
+  next_cursor: string | null;
+};
+
+export type ClientInvitationResponse = {
+  id: string;
+  state: "accepted" | "declined";
+  revision: number;
+  membership_state: "active" | "pending" | null;
+};
+
+export type ClientInvitationResponseRequest = {
+  action: "accept" | "decline";
+  expected_revision: number;
+};
+
+export type ClientInvitationView = {
+  id: string;
+  organization_id: string;
+  organization_kind: "cbo" | "group";
+  organization_name: string;
+  target_role?: "member";
+  revision: number;
+  state?: "pending";
+  expires_at: string;
+};
+
 export type CommunityMemberView = {
   membership_id: string;
   display_name: string;
@@ -867,6 +895,40 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": InvitationListResponse;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/invitations": {
+    get: {
+  operationId: "list_client_invitations_api_v1_client_invitations_get";
+  requestBody: never;
+  responses: {
+    "200": ClientInvitationListResponse;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/invitations/{invitation_id}/respond": {
+    post: {
+  operationId: "respond_client_invitation_api_v1_client_invitations__invitation_id__respond_post";
+  requestBody: ClientInvitationResponseRequest;
+  responses: {
+    "200": ClientInvitationResponse;
     "400": ErrorResponse;
     "401": ErrorResponse;
     "403": ErrorResponse;
@@ -1749,6 +1811,8 @@ export const openApiPaths = [
   "/api/v1/onboarding/{audience}/email-verification/confirm",
   "/api/v1/auth/logout",
   "/api/v1/admin/invitations",
+  "/api/v1/client/invitations",
+  "/api/v1/client/invitations/{invitation_id}/respond",
   "/api/v1/admin/invitations/{invitation_id}",
   "/api/v1/admin/invitations/{invitation_id}/reissue",
   "/api/v1/admin/invitations/{invitation_id}/resend",
@@ -1823,6 +1887,8 @@ export const openApiOperationIds = [
   "logout_api_v1_auth_logout_post",
   "create_invitation_api_v1_admin_invitations_post",
   "list_invitations_api_v1_admin_invitations_get",
+  "list_client_invitations_api_v1_client_invitations_get",
+  "respond_client_invitation_api_v1_client_invitations__invitation_id__respond_post",
   "get_invitation_api_v1_admin_invitations__invitation_id__get",
   "reissue_invitation_api_v1_admin_invitations__invitation_id__reissue_post",
   "resend_invitation_api_v1_admin_invitations__invitation_id__resend_post",

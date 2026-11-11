@@ -11,6 +11,8 @@ import type {
   CreateInvitationRequest,
   AdminCommunityResponse,
   ClientCommunityResponse,
+  ClientInvitationListResponse,
+  ClientInvitationResponse,
 } from "@undugu/contracts";
 import {
   businessPair,
@@ -652,6 +654,32 @@ function useSessionValue(
         if (audience === "client")
           return services.community.readClientCommunity(cursor, limit) as Promise<ClientCommunityResponse>;
         return services.community.readAdminCommunity() as Promise<AdminCommunityResponse>;
+      });
+    },
+    readClientInvitations: (cursor?: string, limit = 50) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "client" || credentials.current?.purpose !== "business")
+          throw new Error("Client invitations are unavailable.");
+        return services.community.readClientInvitations(cursor, limit) as Promise<ClientInvitationListResponse>;
+      });
+    },
+    respondClientInvitation: (
+      invitationId: string,
+      action: "accept" | "decline",
+      expectedRevision: number,
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "client" || credentials.current?.purpose !== "business")
+          throw new Error("Client invitations are unavailable.");
+        return services.community.respondClientInvitation(
+          invitationId,
+          action,
+          expectedRevision,
+          key,
+        ) as Promise<ClientInvitationResponse>;
       });
     },
     createOrganization: (

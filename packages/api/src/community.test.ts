@@ -5,6 +5,49 @@ import { createCommunityApi } from "./community";
 const id = "00000000-0000-4000-8000-000000000001";
 
 describe("FastAPI community transport", () => {
+  it("lists Client invitations through the protected, paginated FastAPI route", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/client/invitations");
+      expect(url.searchParams.get("cursor")).toBe(id);
+      expect(url.searchParams.get("limit")).toBe("10");
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"c".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      return Response.json({ invitations: [], next_cursor: null });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "c".repeat(43),
+    });
+    await expect(createCommunityApi(client).readClientInvitations(id, 10)).resolves.toEqual({
+      invitations: [],
+      next_cursor: null,
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("responds with an idempotency key and expected invitation revision", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe(`/api/v1/client/invitations/${id}/respond`);
+      expect(init?.method).toBe("POST");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${"d".repeat(43)}`);
+      expect(headers.get("Idempotency-Key")).toBe("invite-response-key");
+      expect(JSON.parse(String(init?.body))).toEqual({ action: "accept", expected_revision: 7 });
+      return Response.json({ id, state: "accepted", revision: 8, membership_state: "pending" });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "d".repeat(43),
+    });
+    await expect(
+      createCommunityApi(client).respondClientInvitation(id, "accept", 7, "invite-response-key"),
+    ).resolves.toMatchObject({ state: "accepted", revision: 8 });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
   it("reads Client community pages without exposing credentials in query data", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));
