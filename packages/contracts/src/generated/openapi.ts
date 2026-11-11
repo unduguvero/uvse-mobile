@@ -32,6 +32,30 @@ export type AdminInvitationView = {
   delivery?: DeliveryView | null;
 };
 
+export type AdminMembershipStateView = {
+  membership_id: string;
+  state: string;
+  version: number;
+};
+
+export type AdminPeopleMemberView = {
+  membership_id: string;
+  display_name: string;
+  cbo_id: string;
+  group_id: string | null;
+  organization_name: string;
+  state: string;
+  version: number;
+  starts_at: string;
+  expires_at: string | null;
+};
+
+export type AdminPeopleResponse = {
+  organization_id: string;
+  memberships: Array<AdminPeopleMemberView>;
+  next_cursor: string | null;
+};
+
 export type AdminStaffResponse = {
   organization_id: string;
   assignments: Array<AdminStaffView>;
@@ -466,6 +490,10 @@ export type LoginTotpRequest = {
 
 export type LogoutRequest = {
   audience: Audience;
+};
+
+export type MembershipEndRequest = {
+  expected_version: number;
 };
 
 export type NextAction = "accept_legal" | "verify_email" | "complete_profile" | "verify_totp" | "acknowledge_recovery_codes" | "set_wallet_pin" | "review_summary";
@@ -1826,6 +1854,37 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/people": {
+    get: {
+  operationId: "admin_people_api_v1_admin_community_people_get";
+  requestBody: never;
+  responses: {
+    "200": AdminPeopleResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/community/people/{membership_id}/end": {
+    post: {
+  operationId: "end_membership_api_v1_admin_community_people__membership_id__end_post";
+  requestBody: MembershipEndRequest;
+  responses: {
+    "200": AdminMembershipStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/audit": {
     get: {
   operationId: "list_audit_api_v1_admin_audit_get";
@@ -2000,6 +2059,8 @@ export const openApiPaths = [
   "/api/v1/admin/community",
   "/api/v1/admin/community/staff",
   "/api/v1/admin/community/staff/{assignment_id}/revoke",
+  "/api/v1/admin/community/people",
+  "/api/v1/admin/community/people/{membership_id}/end",
   "/api/v1/admin/audit",
   "/api/v1/client/notifications",
   "/api/v1/admin/notifications",
@@ -2081,6 +2142,8 @@ export const openApiOperationIds = [
   "admin_community_api_v1_admin_community_get",
   "admin_staff_api_v1_admin_community_staff_get",
   "revoke_staff_api_v1_admin_community_staff__assignment_id__revoke_post",
+  "admin_people_api_v1_admin_community_people_get",
+  "end_membership_api_v1_admin_community_people__membership_id__end_post",
   "list_audit_api_v1_admin_audit_get",
   "list_client_notifications_api_v1_client_notifications_get",
   "list_admin_notifications_api_v1_admin_notifications_get",

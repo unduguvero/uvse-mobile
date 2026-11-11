@@ -3,6 +3,7 @@ import type {
   ClientCommunityResponse,
   ClientInvitationListResponse,
   AdminStaffResponse,
+  AdminPeopleResponse,
   OrganizationArchiveRequest,
   OrganizationCreateRequest,
   OrganizationUpdateRequest,
@@ -167,6 +168,8 @@ export function MobileCommunityScreen({
           archiveOrganization={session.archiveOrganization}
           readStaff={session.readAdminStaff}
           revokeStaff={session.revokeAdminStaff}
+          readPeople={session.readAdminPeople}
+          endMembership={session.endAdminMembership}
           currentUserId={session.state.kind === "business" ? session.state.session?.user_id ?? null : null}
           refresh={() => load()}
           load={load}
@@ -331,6 +334,8 @@ function AdminCommunityContent({
   archiveOrganization,
   readStaff,
   revokeStaff,
+  readPeople,
+  endMembership: endMembershipApi,
   currentUserId,
   refresh,
   load,
@@ -364,6 +369,16 @@ function AdminCommunityContent({
     expectedVersion: number,
     key: string,
   ) => Promise<unknown>;
+  readPeople: (
+    organizationId: string,
+    cursor?: string,
+    limit?: number,
+  ) => Promise<AdminPeopleResponse | undefined>;
+  endMembership: (
+    membershipId: string,
+    expectedVersion: number,
+    key: string,
+  ) => Promise<unknown>;
   currentUserId: string | null;
   refresh: () => Promise<void>;
   load: (cursor?: string, search?: string) => Promise<void>;
@@ -388,12 +403,28 @@ function AdminCommunityContent({
   const [staffBusy, setStaffBusy] = useState(false);
   const [staffFailure, setStaffFailure] = useState<string | null>(null);
   const [revokingAssignment, setRevokingAssignment] = useState<string | null>(null);
+  const [peopleOrganizationId, setPeopleOrganizationId] = useState(
+    data.scope?.id ?? data.organizations[0]?.id ?? null,
+  );
+  const [peoplePage, setPeoplePage] = useState<AdminPeopleResponse | null>(null);
+  const [peopleBusy, setPeopleBusy] = useState(false);
+  const [peopleFailure, setPeopleFailure] = useState<string | null>(null);
+  const [endingMembership, setEndingMembership] = useState<string | null>(null);
+  const [pendingMembershipEnd, setPendingMembershipEnd] = useState<{
+    membershipId: string;
+    version: number;
+  } | null>(null);
   const selected = data.organizations.find((item) => item.id === selectedId) ?? null;
 
   useEffect(() => {
     if (!staffOrganizationId)
       setStaffOrganizationId(data.scope?.id ?? data.organizations[0]?.id ?? null);
   }, [data.scope?.id, data.organizations, staffOrganizationId]);
+
+  useEffect(() => {
+    if (!peopleOrganizationId)
+      setPeopleOrganizationId(data.scope?.id ?? data.organizations[0]?.id ?? null);
+  }, [data.scope?.id, data.organizations, peopleOrganizationId]);
 
   async function loadStaff(cursor?: string) {
     if (!staffOrganizationId) return;
@@ -414,12 +445,52 @@ function AdminCommunityContent({
     }
   }
 
+  async function loadPeople(cursor?: string) {
+    if (!peopleOrganizationId) return;
+    setPeopleBusy(true);
+    setPeopleFailure(null);
+    try {
+      const result = await readPeople(peopleOrganizationId, cursor, 50);
+      if (!result) return;
+      setPeoplePage((previous) =>
+        cursor && previous
+          ? { ...result, memberships: [...previous.memberships, ...result.memberships] }
+          : result,
+      );
+    } catch (error) {
+      setPeopleFailure(error instanceof Error ? error.message : "Unable to load scoped people.");
+    } finally {
+      setPeopleBusy(false);
+    }
+  }
+
+  async function endMembership(membershipId: string, version: number) {
+    setEndingMembership(membershipId);
+    setPeopleFailure(null);
+    try {
+      await endMembershipApi(membershipId, version, createMobileIdempotencyKey());
+      setPendingMembershipEnd(null);
+      await loadPeople();
+    } catch (error) {
+      setPeopleFailure(error instanceof Error ? error.message : "Unable to end this membership.");
+    } finally {
+      setEndingMembership(null);
+    }
+  }
+
   useEffect(() => {
     if (tab === "Staff") {
       setStaffPage(null);
       void loadStaff();
     }
   }, [tab, staffOrganizationId]);
+
+  useEffect(() => {
+    if (tab === "People" || tab === "Members") {
+      setPeoplePage(null);
+      void loadPeople();
+    }
+  }, [tab, peopleOrganizationId]);
 
   function canRevoke(role: string) {
     if (data.role === "platform_admin" || data.role === "foundation_admin") return true;
@@ -644,6 +715,71 @@ function AdminCommunityContent({
   }
   if (tab === "Invitations" && canInvite)
     return <MobileButton label="Open invitation management" variant="secondary" onPress={onInvite} />;
+  if (tab === "People" || tab === "Members")
+    return (
+      <>
+        <MobileSectionTitle title={tab === "Members" ? "Group members" : "People and memberships"} />
+        {peopleFailure ? <MobileFeatureState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
+        {data.organizations.length ? (
+          <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {data.organizations.map((organization) => (
+              <Pressable
+                key={organization.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: peopleOrganizationId === organization.id }}
+                onPress={() => {
+                  setPeopleOrganizationId(organization.id);
+                  setPeoplePage(null);
+                }}
+                style={{ borderRadius: 18, borderWidth: 1, borderColor: peopleOrganizationId === organization.id ? theme.colors.primary : theme.colors.border, paddingHorizontal: 12, paddingVertical: 8 }}
+              >
+                {label(organization.name)}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {peopleBusy && !peoplePage ? <MobileFeatureState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
+        {peoplePage?.memberships.length ? (
+          <View style={{ gap: 12 }}>
+            {peoplePage.memberships.map((membership) => (
+              <MobileSurface key={membership.membership_id}>
+                {label(membership.display_name)}
+                {label(`${membership.state} · ${membership.organization_name}`, true)}
+                {data.role !== "group_leader" && membership.state !== "revoked" ? (
+                  <MobileButton
+                    label="End membership"
+                    variant="secondary"
+                    loading={endingMembership === membership.membership_id}
+                    disabled={endingMembership !== null}
+                    onPress={() => setPendingMembershipEnd({ membershipId: membership.membership_id, version: membership.version })}
+                  />
+                ) : null}
+                {pendingMembershipEnd?.membershipId === membership.membership_id ? (
+                  <View style={{ gap: 8 }}>
+                    {label("This ends the current CBO membership and removes any Group placement.", true)}
+                    <MobileButton
+                      label="Confirm end membership"
+                      loading={endingMembership === membership.membership_id}
+                      disabled={endingMembership !== null}
+                      onPress={() => void endMembership(membership.membership_id, pendingMembershipEnd.version)}
+                    />
+                    <MobileButton
+                      label="Cancel"
+                      variant="secondary"
+                      disabled={endingMembership !== null}
+                      onPress={() => setPendingMembershipEnd(null)}
+                    />
+                  </View>
+                ) : null}
+              </MobileSurface>
+            ))}
+            {peoplePage.next_cursor ? <MobileButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(peoplePage.next_cursor ?? undefined)} /> : null}
+          </View>
+        ) : peoplePage ? (
+          <MobileFeatureState kind="empty" title="No people in this scope" description="No membership records are visible in this selected organization." />
+        ) : null}
+      </>
+    );
   if (tab === "Staff")
     return (
       <>

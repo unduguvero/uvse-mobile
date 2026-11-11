@@ -156,4 +156,49 @@ describe("FastAPI community transport", () => {
     });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
+
+  it("reads scoped Admin membership pages without returning member contact data", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/admin/community/people");
+      expect(url.searchParams.get("organization_id")).toBe(id);
+      expect(url.searchParams.get("cursor")).toBe(id);
+      expect(url.searchParams.get("limit")).toBe("20");
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"f".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      return Response.json({ organization_id: id, memberships: [], next_cursor: null });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "f".repeat(43),
+    });
+    await expect(createCommunityApi(client).readAdminPeople(id, id, 20)).resolves.toEqual({
+      organization_id: id,
+      memberships: [],
+      next_cursor: null,
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("ends a membership with an idempotency key and expected version", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe(`/api/v1/admin/community/people/${id}/end`);
+      expect(init?.method).toBe("POST");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${"g".repeat(43)}`);
+      expect(headers.get("Idempotency-Key")).toBe("membership-end-key");
+      expect(JSON.parse(String(init?.body))).toEqual({ expected_version: 3 });
+      return Response.json({ membership_id: id, state: "revoked", version: 4 });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "g".repeat(43),
+    });
+    await expect(
+      createCommunityApi(client).endAdminMembership(id, 3, "membership-end-key"),
+    ).resolves.toMatchObject({ state: "revoked", version: 4 });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
 });

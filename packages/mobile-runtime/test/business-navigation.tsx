@@ -162,6 +162,7 @@ export function businessNavigation(
     };
     let invitations: typeof createdInvitation[] = [];
     let staffRevoked = false;
+    let membershipEnded = false;
     const services = createMobileServices(providerAudience, {
       baseUrl: "https://api.example",
       storage: createMemorySessionStorage(
@@ -479,6 +480,38 @@ export function businessNavigation(
             version: 2,
           });
         }
+        if (path === "/api/v1/admin/community/people") {
+          expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
+          expect(url.searchParams.get("limit")).toBe("50");
+          return Response.json({
+            organization_id: business.organization_id,
+            memberships: [
+              {
+                membership_id: "00000000-0000-4000-8000-000000000070",
+                display_name: "Nia Member",
+                cbo_id: business.organization_id,
+                group_id: null,
+                organization_name: "Owned organization",
+                state: membershipEnded ? "revoked" : "active",
+                version: membershipEnded ? 2 : 1,
+                starts_at: "2026-11-01T00:00:00Z",
+                expires_at: null,
+              },
+            ],
+            next_cursor: null,
+          });
+        }
+        if (path === "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/end") {
+          expect(init?.method).toBe("POST");
+          expect(JSON.parse(String(init?.body))).toEqual({ expected_version: 1 });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
+          membershipEnded = true;
+          return Response.json({
+            membership_id: "00000000-0000-4000-8000-000000000070",
+            state: "revoked",
+            version: 2,
+          });
+        }
         throw new Error(`Unexpected dashboard request: ${path}`);
       },
     });
@@ -600,6 +633,17 @@ export function businessNavigation(
     expect(screen.getByText("ruth@example.test")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Revoke assignment" }));
     await waitFor(() => expect(screen.getByText("revoked", { exact: false })).toBeTruthy());
+  });
+
+  it("shows scoped people and ends a membership only from an authorized admin role", async () => {
+    if (audience !== "admin") return;
+    const { screen } = await mount("community");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "People" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "People" }));
+    await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "End membership" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm end membership" }));
+    await waitFor(() => expect(screen.getByText("revoked · Owned organization")).toBeTruthy());
   });
 
   it("keeps unavailable finance actions disabled and shows no invented balance or activity", async () => {

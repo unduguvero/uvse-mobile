@@ -2,6 +2,8 @@ import type {
   AdminCommunityResponse,
   AdminStaffResponse,
   AdminStaffStateView,
+  AdminPeopleResponse,
+  AdminMembershipStateView,
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
@@ -65,6 +67,34 @@ export function createCommunityApi(protectedClient: ApiClient) {
       if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
       return protectedClient.request<AdminStaffStateView>(
         `/api/v1/admin/community/staff/${assignmentId}/revoke`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+        },
+      );
+    },
+    readAdminPeople(organizationId: string, cursor?: string, limit = 50) {
+      if (!isUuid(organizationId)) throw new Error("Invalid people scope identifier.");
+      if (cursor !== undefined && !isUuid(cursor))
+        throw new Error("Invalid people page cursor.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid people page size.");
+      return protectedClient.request<AdminPeopleResponse>(
+        "/api/v1/admin/community/people",
+        {
+          query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
+      );
+    },
+    endAdminMembership(membershipId: string, expectedVersion: number, idempotencyKey: string) {
+      if (!isUuid(membershipId)) throw new Error("Invalid membership identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid membership revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<AdminMembershipStateView>(
+        `/api/v1/admin/community/people/${membershipId}/end`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
