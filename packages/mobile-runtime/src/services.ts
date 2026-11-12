@@ -5,6 +5,7 @@ import {
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
 import { createFinanceApi } from "@undugu/api";
+import { createIdentityLinksApi } from "@undugu/api";
 import {
   createMobileSessionManager,
   createMemorySessionStorage,
@@ -102,6 +103,7 @@ export function createMobileServices(
     authentication: createAuthenticationApi(publicClient, protectedClient),
     community: createCommunityApi(protectedClient),
     finance: createFinanceApi(protectedClient),
+    identityLinks: createIdentityLinksApi(protectedClient),
   };
 }
 export type MobileApiServices = ReturnType<typeof createMobileServices>;

@@ -45,6 +45,7 @@ export function businessNavigation(
     signedOut = false,
     adminRoleOverride = "foundation_admin",
     clientExecutiveOffice: "chairperson" | null = null,
+    financePolicyPermission = false,
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -77,6 +78,7 @@ export function businessNavigation(
               "kyc.review",
               "audit.read",
               "invitations.create",
+              ...(financePolicyPermission ? ["finance.policy.manage"] : []),
             ]
           : ["organizations.read"],
       receipt_id: "00000000-0000-4000-8000-000000000006",
@@ -337,6 +339,10 @@ export function businessNavigation(
         }
         if (path === `/api/v1/${providerAudience}/notifications` && init?.method === "GET")
           return Response.json(inbox);
+        if (path === `/api/v1/${providerAudience}/identity-links/pending`)
+          return Response.json({ items: [] });
+        if (path === `/api/v1/${providerAudience}/identity-links/linked`)
+          return Response.json({ items: [] });
         if (path.endsWith("/notifications/read-all")) {
           const updatedCount = inbox.items.filter((item) => item.read_at === null).length;
           inbox = {
@@ -474,6 +480,29 @@ export function businessNavigation(
           return Response.json(workspace);
         if (path === `/api/v1/${providerAudience}/finance`)
           return Response.json(financeOverview);
+        if (path === "/api/v1/admin/finance/policies" && init?.method === "GET")
+          return Response.json({
+            items: [
+              {
+                policy_id: "00000000-0000-4000-8000-000000000080",
+                policy_type: "fee",
+                version: 1,
+                state: "published",
+                effective_at: "2026-11-01T00:00:00Z",
+                threshold_minor: "20000",
+                rate_basis_points: 200,
+                tiers: [],
+              },
+              {
+                policy_id: "00000000-0000-4000-8000-000000000081",
+                policy_type: "approval",
+                version: 1,
+                state: "published",
+                effective_at: "2026-11-01T00:00:00Z",
+                tiers: [{ minimum_amount_minor: "0", additional_approvals: 0 }],
+              },
+            ],
+          });
         if (path === "/api/v1/client/community")
           return Response.json({
             cbo: { id: groupId, kind: "cbo", name: "Test CBO", parent_id: null },
@@ -725,10 +754,37 @@ export function businessNavigation(
             : "/api/v1/admin/workspace",
           `/api/v1/${audience}/finance`,
           `/api/v1/${audience}/community`,
+          `/api/v1/${audience}/identity-links/pending`,
+          `/api/v1/${audience}/identity-links/linked`,
           `/api/v1/${audience}/notifications`,
         ].includes(path),
       ),
     ).toBe(true);
+  });
+
+  it("shows finance policy controls only to a platform-granted Admin session", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount(
+      "finance",
+      "admin",
+      false,
+      "foundation_admin",
+      null,
+      true,
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Finance policy management")).toBeTruthy(),
+    );
+    expect(requests).toContain("/api/v1/admin/finance/policies");
+
+    const ordinaryAdmin = await mount("finance", "admin");
+    await waitFor(() =>
+      expect(ordinaryAdmin.screen.getByText("Available balance")).toBeTruthy(),
+    );
+    expect(
+      ordinaryAdmin.screen.queryByText("Finance policy management"),
+    ).toBeNull();
+    expect(ordinaryAdmin.requests).not.toContain("/api/v1/admin/finance/policies");
   });
 
   it("creates scoped Branch organizations and saves real organization changes", async () => {

@@ -223,4 +223,30 @@ describe("scoped admin KYC transport", () => {
     );
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
+
+  it("proves TOTP for the active business audience session", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/security/client/totp/prove");
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("Authorization")).toBe(
+        `Bearer ${"c".repeat(43)}`,
+      );
+      expect(JSON.parse(String(init?.body))).toEqual({ code: "123456" });
+      return Response.json({ verified: true });
+    });
+    const protectedClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "c".repeat(43),
+    });
+    const api = createOnboardingApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+      protectedClient,
+    );
+    await expect(api.proveBusinessTotp("client", "123456")).resolves.toEqual({
+      verified: true,
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
 });

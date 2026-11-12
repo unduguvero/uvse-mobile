@@ -5,6 +5,165 @@ import { createFinanceApi } from "./finance";
 const id = "00000000-0000-4000-8000-000000000001";
 
 describe("FastAPI finance overview transport", () => {
+  it("sends idempotency keys for Admin policy draft and publish mutations", async () => {
+    const policyId = "00000000-0000-4000-8000-000000000010";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Authorization")).toBe(`Bearer ${"a".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname.endsWith("/fee/drafts")) {
+        expect(headers.get("Idempotency-Key")).toBe("fee-draft-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          expected_version: 1,
+          threshold_minor: 20_000,
+          rate_basis_points: 250,
+        });
+        return Response.json(
+          {
+            policy_id: policyId,
+            policy_type: "fee",
+            version: 2,
+            state: "draft",
+            effective_at: null,
+          },
+          { status: 201 },
+        );
+      }
+      if (url.pathname.endsWith("/approval/drafts")) {
+        expect(headers.get("Idempotency-Key")).toBe("approval-draft-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          expected_version: 1,
+          tiers: [
+            { minimum_amount_minor: 0, additional_approvals: 0 },
+            { minimum_amount_minor: 500_000, additional_approvals: 2 },
+          ],
+        });
+        return Response.json(
+          {
+            policy_id: "00000000-0000-4000-8000-000000000011",
+            policy_type: "approval",
+            version: 2,
+            state: "draft",
+            effective_at: null,
+          },
+          { status: 201 },
+        );
+      }
+      expect(url.pathname).toBe(`/api/v1/admin/finance/policies/fee/${policyId}/publish`);
+      expect(headers.get("Idempotency-Key")).toBe("fee-publish-request-key");
+      return Response.json({
+        policy_id: policyId,
+        policy_type: "fee",
+        version: 2,
+        state: "published",
+        effective_at: "2026-11-12T10:00:00Z",
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createFinanceApi(client);
+    await expect(
+      api.createAdminFeePolicyDraft(
+        { expected_version: 1, threshold_minor: 20_000, rate_basis_points: 250 },
+        "fee-draft-request-key",
+      ),
+    ).resolves.toMatchObject({ policy_id: policyId, state: "draft" });
+    await expect(
+      api.createAdminApprovalPolicyDraft(
+        {
+          expected_version: 1,
+          tiers: [
+            { minimum_amount_minor: 0, additional_approvals: 0 },
+            { minimum_amount_minor: 500_000, additional_approvals: 2 },
+          ],
+        },
+        "approval-draft-request-key",
+      ),
+    ).resolves.toMatchObject({
+      policy_id: "00000000-0000-4000-8000-000000000011",
+      state: "draft",
+    });
+    await expect(
+      api.publishAdminFinancePolicy(
+        "fee",
+        policyId,
+        { expected_version: 2 },
+        "fee-publish-request-key",
+      ),
+    ).resolves.toMatchObject({ policy_id: policyId, state: "published" });
+    expect(() =>
+      api.createAdminFeePolicyDraft(
+        { expected_version: 1, threshold_minor: 20_000, rate_basis_points: 250 },
+        "short",
+      ),
+    ).toThrow("Invalid finance request key.");
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("creates, reads, and validates Client finance quotes without caching", async () => {
+    const quoteId = "00000000-0000-4000-8000-000000000002";
+    const response = {
+      quote_id: quoteId,
+      operation: "withdrawal",
+      source_wallet_id: id,
+      destination_wallet_id: null,
+      amount_minor: "20100",
+      platform_fee_minor: "402",
+      provider_charge_minor: "0",
+      total_debit_minor: "20502",
+      fee_policy_version: 1,
+      approval_policy_version: 1,
+      required_source_approvals: 0,
+      snapshot_digest: "a".repeat(64),
+      state: "issued",
+      created_at: "2026-11-12T10:00:00Z",
+      expires_at: "2026-11-12T10:05:00Z",
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"c".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname === "/api/v1/client/finance/quotes") {
+        expect(init?.method).toBe("POST");
+        expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("request-key-123456");
+        expect(JSON.parse(String(init?.body))).toMatchObject({
+          operation: "withdrawal",
+          amount_minor: "20100",
+        });
+        return Response.json(response, { status: 201 });
+      }
+      if (url.pathname.endsWith("/validate"))
+        return Response.json({ valid: true, reason: "current" });
+      expect(url.pathname).toBe(`/api/v1/client/finance/quotes/${quoteId}`);
+      return Response.json(response);
+    });
+    const api = createFinanceApi(
+      createApiClient({
+        baseUrl: "https://api.example",
+        fetchImpl,
+        accessTokenProvider: async () => "c".repeat(43),
+      }),
+    );
+    const quote = await api.createClientFinanceQuote(
+      { operation: "withdrawal", source_wallet_id: id, amount_minor: "20100" },
+      "request-key-123456",
+    );
+    expect(quote.total_debit_minor).toBe("20502");
+    await expect(api.readClientFinanceQuote(quoteId)).resolves.toMatchObject({
+      quote_id: quoteId,
+    });
+    await expect(api.validateClientFinanceQuote(quoteId)).resolves.toEqual({
+      valid: true,
+      reason: "current",
+    });
+    expect(() => api.readClientFinanceQuote("invalid")).toThrow("Invalid finance quote.");
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it("reads a Client wallet and statement using the protected audience route", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));

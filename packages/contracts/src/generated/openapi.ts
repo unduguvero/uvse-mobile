@@ -476,6 +476,27 @@ export type FinalConfirmationRequest = {
   confirmed: boolean;
 };
 
+export type FinanceApprovalPolicyDraftRequest = {
+  expected_version: number;
+  tiers: Array<FinanceApprovalTierInput>;
+};
+
+export type FinanceApprovalTierInput = {
+  minimum_amount_minor: number;
+  additional_approvals: number;
+};
+
+export type FinanceApprovalTierView = {
+  minimum_amount_minor: string;
+  additional_approvals: number;
+};
+
+export type FinanceFeePolicyDraftRequest = {
+  expected_version: number;
+  threshold_minor: number;
+  rate_basis_points: number;
+};
+
 export type FinanceMetricsView = {
   period_days?: 30;
   inflow_minor: string;
@@ -487,6 +508,64 @@ export type FinanceOverviewResponse = {
   metrics: FinanceMetricsView;
   items: Array<FinanceStatementItem>;
   next_cursor: string | null;
+};
+
+export type FinancePolicyHistoryItem = {
+  policy_id: string;
+  policy_type: "fee" | "approval";
+  version: number;
+  state: "draft" | "published" | "retired";
+  effective_at: string | null;
+  threshold_minor?: string | null;
+  rate_basis_points?: number | null;
+  tiers?: Array<FinanceApprovalTierView>;
+};
+
+export type FinancePolicyHistoryResponse = {
+  items: Array<FinancePolicyHistoryItem>;
+};
+
+export type FinancePolicyPublishRequest = {
+  expected_version: number;
+};
+
+export type FinancePolicyVersionResponse = {
+  policy_id: string;
+  policy_type: "fee" | "approval";
+  version: number;
+  state: "draft" | "published";
+  effective_at: string | null;
+};
+
+export type FinanceQuoteRequest = {
+  operation: "internal_transfer" | "withdrawal";
+  source_wallet_id: string;
+  destination_wallet_id?: string | null;
+  amount_minor: string;
+};
+
+export type FinanceQuoteResponse = {
+  quote_id: string;
+  operation: "internal_transfer" | "withdrawal";
+  currency?: "KES";
+  source_wallet_id: string;
+  destination_wallet_id: string | null;
+  amount_minor: string;
+  platform_fee_minor: string;
+  provider_charge_minor: string;
+  total_debit_minor: string;
+  fee_policy_version: number;
+  approval_policy_version: number;
+  required_source_approvals: number;
+  snapshot_digest: string;
+  state: "issued" | "expired" | "invalidated" | "consumed";
+  created_at: string;
+  expires_at: string;
+};
+
+export type FinanceQuoteValidation = {
+  valid: boolean;
+  reason: "current" | "expired" | "policy_changed" | "authorization_changed";
 };
 
 export type FinanceStatementItem = {
@@ -507,6 +586,44 @@ export type FinanceWalletView = {
   held_minor: string;
   available_minor: string;
   version: number;
+};
+
+export type IdentityLinkAcknowledgement = {
+  completed?: boolean;
+};
+
+export type IdentityLinkCreate = {
+  target_email: string;
+  target_audience: Audience;
+};
+
+export type IdentityLinkPendingItem = {
+  request_id: string;
+  kind: string;
+  created_at: string;
+  expires_at: string;
+};
+
+export type IdentityLinkPendingResponse = {
+  items: Array<IdentityLinkPendingItem>;
+};
+
+export type IdentityLinkRequestAcknowledgement = {
+  requested?: boolean;
+};
+
+export type IdentityLinkedAccount = {
+  identity_id: string;
+  audience: Audience;
+};
+
+export type IdentityLinkedAccountsResponse = {
+  items: Array<IdentityLinkedAccount>;
+};
+
+export type IdentityUnlinkCreate = {
+  target_identity_id: string;
+  target_audience: Audience;
 };
 
 export type InvitationHistoryEvent = {
@@ -1893,6 +2010,111 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/quotes": {
+    post: {
+  operationId: "create_client_finance_quote_api_v1_client_finance_quotes_post";
+  requestBody: FinanceQuoteRequest;
+  responses: {
+    "201": FinanceQuoteResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/quotes/{quote_id}": {
+    get: {
+  operationId: "read_client_finance_quote_api_v1_client_finance_quotes__quote_id__get";
+  requestBody: never;
+  responses: {
+    "200": FinanceQuoteResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/quotes/{quote_id}/validate": {
+    post: {
+  operationId: "validate_client_finance_quote_api_v1_client_finance_quotes__quote_id__validate_post";
+  requestBody: never;
+  responses: {
+    "200": FinanceQuoteValidation;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/policies": {
+    get: {
+  operationId: "read_finance_policy_history_api_v1_admin_finance_policies_get";
+  requestBody: never;
+  responses: {
+    "200": FinancePolicyHistoryResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/policies/fee/drafts": {
+    post: {
+  operationId: "create_finance_fee_policy_draft_api_v1_admin_finance_policies_fee_drafts_post";
+  requestBody: FinanceFeePolicyDraftRequest;
+  responses: {
+    "201": FinancePolicyVersionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/policies/approval/drafts": {
+    post: {
+  operationId: "create_finance_approval_policy_draft_api_v1_admin_finance_policies_approval_drafts_post";
+  requestBody: FinanceApprovalPolicyDraftRequest;
+  responses: {
+    "201": FinancePolicyVersionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/policies/{policy_type}/{policy_id}/publish": {
+    post: {
+  operationId: "publish_finance_policy_api_v1_admin_finance_policies__policy_type___policy_id__publish_post";
+  requestBody: FinancePolicyPublishRequest;
+  responses: {
+    "200": FinancePolicyVersionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/finance": {
     get: {
   operationId: "read_client_finance_api_v1_client_finance_get";
@@ -1917,6 +2139,118 @@ export interface OpenApiOperations {
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/{audience}/identity-links": {
+    post: {
+  operationId: "request_identity_link_api_v1__audience__identity_links_post";
+  requestBody: IdentityLinkCreate;
+  responses: {
+    "202": IdentityLinkRequestAcknowledgement;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/{audience}/identity-links/pending": {
+    get: {
+  operationId: "list_pending_identity_links_api_v1__audience__identity_links_pending_get";
+  requestBody: never;
+  responses: {
+    "200": IdentityLinkPendingResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/{audience}/identity-links/linked": {
+    get: {
+  operationId: "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get";
+  requestBody: never;
+  responses: {
+    "200": IdentityLinkedAccountsResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/{audience}/identity-links/{request_id}/accept": {
+    post: {
+  operationId: "accept_identity_link_api_v1__audience__identity_links__request_id__accept_post";
+  requestBody: never;
+  responses: {
+    "200": IdentityLinkAcknowledgement;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/{audience}/identity-links/{request_id}/decline": {
+    post: {
+  operationId: "decline_identity_link_api_v1__audience__identity_links__request_id__decline_post";
+  requestBody: never;
+  responses: {
+    "200": IdentityLinkAcknowledgement;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/{audience}/identity-links/unlink-request": {
+    post: {
+  operationId: "request_identity_unlink_api_v1__audience__identity_links_unlink_request_post";
+  requestBody: IdentityUnlinkCreate;
+  responses: {
+    "202": IdentityLinkRequestAcknowledgement;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/{audience}/identity-links/{request_id}/unlink-accept": {
+    post: {
+  operationId: "accept_identity_unlink_api_v1__audience__identity_links__request_id__unlink_accept_post";
+  requestBody: never;
+  responses: {
+    "200": IdentityLinkAcknowledgement;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
     "422": ErrorResponse;
     "429": ErrorResponse;
     "503": ErrorResponse;
@@ -2516,8 +2850,22 @@ export const openApiPaths = [
   "/api/v1/auth/factor-recovery/enrollment",
   "/api/v1/auth/factor-recovery/enrollment/verify",
   "/api/v1/auth/factor-recovery/enrollment/acknowledge",
+  "/api/v1/client/finance/quotes",
+  "/api/v1/client/finance/quotes/{quote_id}",
+  "/api/v1/client/finance/quotes/{quote_id}/validate",
+  "/api/v1/admin/finance/policies",
+  "/api/v1/admin/finance/policies/fee/drafts",
+  "/api/v1/admin/finance/policies/approval/drafts",
+  "/api/v1/admin/finance/policies/{policy_type}/{policy_id}/publish",
   "/api/v1/client/finance",
   "/api/v1/admin/finance",
+  "/api/v1/{audience}/identity-links",
+  "/api/v1/{audience}/identity-links/pending",
+  "/api/v1/{audience}/identity-links/linked",
+  "/api/v1/{audience}/identity-links/{request_id}/accept",
+  "/api/v1/{audience}/identity-links/{request_id}/decline",
+  "/api/v1/{audience}/identity-links/unlink-request",
+  "/api/v1/{audience}/identity-links/{request_id}/unlink-accept",
   "/api/v1/auth/login",
   "/api/v1/auth/login/totp",
   "/api/v1/auth/login/contexts",
@@ -2618,8 +2966,22 @@ export const openApiOperationIds = [
   "begin_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_post",
   "verify_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_verify_post",
   "acknowledge_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_acknowledge_post",
+  "create_client_finance_quote_api_v1_client_finance_quotes_post",
+  "read_client_finance_quote_api_v1_client_finance_quotes__quote_id__get",
+  "validate_client_finance_quote_api_v1_client_finance_quotes__quote_id__validate_post",
+  "read_finance_policy_history_api_v1_admin_finance_policies_get",
+  "create_finance_fee_policy_draft_api_v1_admin_finance_policies_fee_drafts_post",
+  "create_finance_approval_policy_draft_api_v1_admin_finance_policies_approval_drafts_post",
+  "publish_finance_policy_api_v1_admin_finance_policies__policy_type___policy_id__publish_post",
   "read_client_finance_api_v1_client_finance_get",
   "read_admin_finance_api_v1_admin_finance_get",
+  "request_identity_link_api_v1__audience__identity_links_post",
+  "list_pending_identity_links_api_v1__audience__identity_links_pending_get",
+  "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get",
+  "accept_identity_link_api_v1__audience__identity_links__request_id__accept_post",
+  "decline_identity_link_api_v1__audience__identity_links__request_id__decline_post",
+  "request_identity_unlink_api_v1__audience__identity_links_unlink_request_post",
+  "accept_identity_unlink_api_v1__audience__identity_links__request_id__unlink_accept_post",
   "login_api_v1_auth_login_post",
   "login_totp_api_v1_auth_login_totp_post",
   "login_contexts_api_v1_auth_login_contexts_post",

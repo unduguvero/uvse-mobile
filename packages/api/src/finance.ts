@@ -1,4 +1,14 @@
-import type { FinanceOverviewResponse } from "@undugu/contracts";
+import type {
+  FinanceOverviewResponse,
+  FinanceApprovalPolicyDraftRequest,
+  FinanceFeePolicyDraftRequest,
+  FinancePolicyHistoryResponse,
+  FinancePolicyPublishRequest,
+  FinancePolicyVersionResponse,
+  FinanceQuoteRequest,
+  FinanceQuoteResponse,
+  FinanceQuoteValidation,
+} from "@undugu/contracts";
 import type { createApiClient } from "./client";
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -18,6 +28,108 @@ function validatePage(cursor: string | undefined, limit: number) {
 
 export function createFinanceApi(protectedClient: ApiClient) {
   return {
+    readAdminFinancePolicyHistory() {
+      return protectedClient.request<FinancePolicyHistoryResponse>(
+        "/api/v1/admin/finance/policies",
+        { cache: "no-store" },
+      );
+    },
+    createAdminFeePolicyDraft(
+      body: FinanceFeePolicyDraftRequest,
+      idempotencyKey: string,
+    ) {
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinancePolicyVersionResponse>(
+        "/api/v1/admin/finance/policies/fee/drafts",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    createAdminApprovalPolicyDraft(
+      body: FinanceApprovalPolicyDraftRequest,
+      idempotencyKey: string,
+    ) {
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinancePolicyVersionResponse>(
+        "/api/v1/admin/finance/policies/approval/drafts",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    publishAdminFinancePolicy(
+      policyType: "fee" | "approval",
+      policyId: string,
+      body: FinancePolicyPublishRequest,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(policyId)) throw new Error("Invalid finance policy version.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinancePolicyVersionResponse>(
+        `/api/v1/admin/finance/policies/${policyType}/${policyId}/publish`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    createClientFinanceQuote(
+      body: FinanceQuoteRequest,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(body.source_wallet_id))
+        throw new Error("Invalid finance source wallet.");
+      if (
+        body.operation === "internal_transfer" &&
+        (!body.destination_wallet_id || !isUuid(body.destination_wallet_id))
+      )
+        throw new Error("Invalid finance destination wallet.");
+      if (
+        body.operation === "withdrawal" &&
+        body.destination_wallet_id !== undefined &&
+        body.destination_wallet_id !== null
+      )
+        throw new Error("A withdrawal cannot have a destination wallet.");
+      if (!/^[1-9][0-9]{0,14}$/.test(body.amount_minor))
+        throw new Error("Invalid finance amount.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinanceQuoteResponse>(
+        "/api/v1/client/finance/quotes",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    readClientFinanceQuote(quoteId: string) {
+      if (!isUuid(quoteId)) throw new Error("Invalid finance quote.");
+      return protectedClient.request<FinanceQuoteResponse>(
+        `/api/v1/client/finance/quotes/${quoteId}`,
+        { cache: "no-store" },
+      );
+    },
+    validateClientFinanceQuote(quoteId: string) {
+      if (!isUuid(quoteId)) throw new Error("Invalid finance quote.");
+      return protectedClient.request<FinanceQuoteValidation>(
+        `/api/v1/client/finance/quotes/${quoteId}/validate`,
+        { method: "POST", cache: "no-store" },
+      );
+    },
     readClientFinance(
       cursor?: string,
       limit = 50,

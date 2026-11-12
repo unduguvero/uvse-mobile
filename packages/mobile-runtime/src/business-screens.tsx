@@ -7,6 +7,9 @@ import type {
   NotificationInboxResponse,
   AdminCommunityResponse,
   FinanceOverviewResponse,
+  FinancePolicyHistoryResponse,
+  IdentityLinkPendingResponse,
+  IdentityLinkedAccountsResponse,
   OwnSessionResponse,
   WorkspaceChoicesResponse,
   WorkspaceView,
@@ -40,6 +43,7 @@ import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { useMobileSession } from "./session";
+import { createMobileIdempotencyKey } from "./idempotency";
 
 export function MobileBusinessScreen({
   audience,
@@ -171,6 +175,7 @@ function SettingsContent({
         icon="shield-checkmark-outline"
         onPress={() => onNavigate("security")}
       />
+      <IdentityLinksSettings />
       <MobileSectionTitle title="Preferences" />
       <MobileSurface>
         <AppearancePreferences />
@@ -187,6 +192,180 @@ function SettingsContent({
         title="In-app support is not available yet"
         description="Help and support tools will appear here when available."
       />
+    </>
+  );
+}
+
+function IdentityLinksSettings() {
+  const session = useMobileSession();
+  const audience = session.audience;
+  const targetAudience = audience === "client" ? "admin" : "client";
+  const [targetEmail, setTargetEmail] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [pending, setPending] = useState<IdentityLinkPendingResponse["items"]>([]);
+  const [linked, setLinked] = useState<IdentityLinkedAccountsResponse["items"]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function refresh() {
+    setLoading(true);
+    setError(null);
+    try {
+      const [pendingResult, linkedResult] = await Promise.all([
+        session.services.identityLinks.listPending(audience),
+        session.services.identityLinks.listLinked(audience),
+      ]);
+      setPending(pendingResult.items);
+      setLinked(linkedResult.items);
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Identity link requests could not be loaded.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refresh();
+  }, [audience, session.services]);
+
+  async function withTotp(action: () => Promise<unknown>, success: string) {
+    if (!/^[0-9]{6}$/.test(totpCode)) {
+      setError("Enter the current six-digit authenticator code.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.proveBusinessTotp(totpCode);
+      await action();
+      setTotpCode("");
+      setNotice(success);
+      await refresh();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The identity request could not be completed.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <MobileSectionTitle title="Linked UVSE accounts" />
+      <Text className="text-sm text-basaltBlack dark:text-ivory">
+        Link a separate Client or Admin account only after verified photo ID review. The accounts keep separate roles and sign-in access.
+      </Text>
+      {linked.length ? (
+        linked.map((account) => (
+          <MobileSurface key={account.identity_id}>
+            <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+              Linked {account.audience === "client" ? "Client" : "Admin"} account
+            </Text>
+            <Text className="text-xs text-basaltBlack dark:text-ivory">
+              Account reference: {account.identity_id}
+            </Text>
+            <MobileButton
+              label="Request unlink"
+              variant="secondary"
+              disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
+              onPress={() =>
+                void withTotp(
+                  () =>
+                    session.services.identityLinks.requestUnlink(audience, {
+                      target_identity_id: account.identity_id,
+                      target_audience: account.audience,
+                    }),
+                  "Unlink request sent for the other account to confirm.",
+                )
+              }
+            />
+          </MobileSurface>
+        ))
+      ) : (
+        <Text className="text-xs text-basaltBlack dark:text-ivory">
+          No other UVSE account is linked to this verified person.
+        </Text>
+      )}
+      <MobileField
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        label={`Other account email (${targetAudience})`}
+        maxLength={320}
+        onChangeText={setTargetEmail}
+        value={targetEmail}
+      />
+      <MobileField
+        autoComplete="one-time-code"
+        keyboardType="number-pad"
+        label="Authenticator code to confirm"
+        maxLength={6}
+        onChangeText={(value) => setTotpCode(value.replace(/[^0-9]/g, "").slice(0, 6))}
+        value={totpCode}
+      />
+      <MobileButton
+        label="Request account link"
+        disabled={loading || !targetEmail.trim() || !/^[0-9]{6}$/.test(totpCode)}
+        loading={loading}
+        onPress={() =>
+          void withTotp(
+            () =>
+              session.services.identityLinks.requestLink(audience, {
+                target_email: targetEmail.trim(),
+                target_audience: targetAudience,
+              }),
+            "If that verified account is eligible, it will receive a link request.",
+          )
+        }
+      />
+      {loading ? <MobileLoading label="Loading identity link requests" /> : null}
+      {pending.map((item) => (
+        <MobileSurface key={item.request_id}>
+          <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+            {item.kind === "link" ? "Account link request" : "Account unlink request"}
+          </Text>
+          <Text className="text-xs text-basaltBlack dark:text-ivory">
+            Expires {new Date(item.expires_at).toLocaleString()}
+          </Text>
+          <View className="flex-row gap-2">
+            <MobileButton
+              label="Accept"
+              disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
+              onPress={() =>
+                void withTotp(
+                  () =>
+                    item.kind === "unlink"
+                      ? session.services.identityLinks.acceptUnlink(audience, item.request_id)
+                      : session.services.identityLinks.accept(audience, item.request_id),
+                  "Identity request confirmed.",
+                )
+              }
+            />
+            <MobileButton
+              label="Decline"
+              variant="secondary"
+              disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
+              onPress={() =>
+                void withTotp(
+                  () => session.services.identityLinks.decline(audience, item.request_id),
+                  "Identity request declined.",
+                )
+              }
+            />
+          </View>
+        </MobileSurface>
+      ))}
+      {error ? <MobileNotice message={error} tone="error" /> : null}
+      {notice ? <MobileNotice message={notice} tone="success" /> : null}
     </>
   );
 }
@@ -537,6 +716,280 @@ function FinanceContent() {
         title="Money movement is not available yet"
         description="Transfers, deposits and withdrawals will appear when their approval and provider flows are ready."
       />
+      <FinancePolicyManagement />
+    </>
+  );
+}
+
+function FinancePolicyManagement() {
+  const session = useMobileSession();
+  const canManage =
+    session.audience === "admin" &&
+    session.state.kind === "business" &&
+    session.state.session?.capabilities.includes("finance.policy.manage") === true;
+  const [history, setHistory] = useState<FinancePolicyHistoryResponse | null>(null);
+  const [thresholdKes, setThresholdKes] = useState("200.00");
+  const [ratePercent, setRatePercent] = useState("2.00");
+  const [approvalThresholdKes, setApprovalThresholdKes] = useState("");
+  const [additionalApprovals, setAdditionalApprovals] = useState("0");
+  const [totpCode, setTotpCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function refresh() {
+    const result = await session.services.finance.readAdminFinancePolicyHistory();
+    setHistory(result);
+  }
+
+  useEffect(() => {
+    if (!canManage) return;
+    void refresh().catch((failure: unknown) =>
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Finance policy history could not be loaded.",
+      ),
+    );
+  }, [canManage, session.services]);
+
+  if (!canManage) return null;
+
+  const feePolicies = history?.items.filter((item) => item.policy_type === "fee") ?? [];
+  const approvalPolicies = history?.items.filter((item) => item.policy_type === "approval") ?? [];
+  const currentFee = feePolicies.find((item) => item.state === "published");
+  const feeDraft = feePolicies.find((item) => item.state === "draft");
+  const nextVersion = feePolicies.reduce((latest, item) => Math.max(latest, item.version), 0);
+  const currentApproval = approvalPolicies.find((item) => item.state === "published");
+  const approvalDraft = approvalPolicies.find((item) => item.state === "draft");
+  const nextApprovalVersion = approvalPolicies.reduce(
+    (latest, item) => Math.max(latest, item.version),
+    0,
+  );
+
+  async function mutate(action: () => Promise<unknown>, success: string) {
+    if (!/^[0-9]{6}$/.test(totpCode)) {
+      setError("Enter the current six-digit authenticator code.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.proveBusinessTotp(totpCode);
+      await action();
+      setTotpCode("");
+      setNotice(success);
+      await refresh();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The finance policy change could not be completed.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function parseMinorUnits(value: string) {
+    const match = /^(0|[1-9][0-9]{0,11})(?:\.([0-9]{1,2}))?$/.exec(value.trim());
+    if (!match) return null;
+    return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  }
+
+  function parseBasisPoints(value: string) {
+    const match = /^(0|[1-9][0-9]{0,2})(?:\.([0-9]{1,2}))?$/.exec(value.trim());
+    if (!match) return null;
+    const points = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+    return points <= 10_000 ? points : null;
+  }
+
+  return (
+    <>
+      <MobileSectionTitle title="Finance policy management" />
+      <Text className="text-sm text-basaltBlack dark:text-ivory">
+        Platform finance settings. Every change is versioned and requires a fresh authenticator code.
+      </Text>
+      {currentFee ? (
+        <MobileSurface>
+          <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+            Published withdrawal fee · v{currentFee.version}
+          </Text>
+          <Text className="text-xs text-basaltBlack dark:text-ivory">
+            Free through KES {formatMinorKes(currentFee.threshold_minor ?? "0")} · {((currentFee.rate_basis_points ?? 0) / 100).toFixed(2)}% above the threshold
+          </Text>
+        </MobileSurface>
+      ) : null}
+      {feePolicies.map((policy) => (
+        <MobileSurface key={policy.policy_id}>
+          <Text className="text-sm text-basaltBlack dark:text-ivory">
+            Withdrawal fee v{policy.version} · {policy.state}
+          </Text>
+          {policy.state === "draft" ? (
+            <MobileButton
+              label="Publish fee policy"
+              loading={loading}
+              disabled={loading}
+              onPress={() =>
+                void mutate(
+                  () =>
+                    session.services.finance.publishAdminFinancePolicy(
+                      "fee",
+                      policy.policy_id,
+                      { expected_version: policy.version },
+                      createMobileIdempotencyKey(),
+                    ),
+                  "Withdrawal fee policy published.",
+                )
+              }
+            />
+          ) : null}
+        </MobileSurface>
+      ))}
+      {!feeDraft ? (
+        <MobileSurface>
+          <MobileField
+            label="Free withdrawal threshold (KES)"
+            value={thresholdKes}
+            onChangeText={setThresholdKes}
+            keyboardType="decimal-pad"
+          />
+          <MobileField
+            label="Fee above threshold (%)"
+            value={ratePercent}
+            onChangeText={setRatePercent}
+            keyboardType="decimal-pad"
+          />
+          <MobileButton
+            label="Save fee draft"
+            loading={loading}
+            disabled={loading}
+            onPress={() => {
+              const threshold = parseMinorUnits(thresholdKes);
+              const rate = parseBasisPoints(ratePercent);
+              if (threshold === null || rate === null) {
+                setError("Enter a valid KES threshold and a fee rate from 0% to 100%.");
+                return;
+              }
+              void mutate(
+                () =>
+                  session.services.finance.createAdminFeePolicyDraft(
+                    {
+                      expected_version: nextVersion,
+                      threshold_minor: threshold,
+                      rate_basis_points: rate,
+                    },
+                    createMobileIdempotencyKey(),
+                  ),
+                "Fee policy draft saved.",
+              );
+            }}
+          />
+        </MobileSurface>
+      ) : null}
+      {currentApproval ? (
+        <MobileSurface>
+          <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+            Published source approvals · v{currentApproval.version}
+          </Text>
+          {(currentApproval.tiers ?? []).map((tier) => (
+            <Text
+              key={`${currentApproval.policy_id}:${tier.minimum_amount_minor}`}
+              className="text-xs text-basaltBlack dark:text-ivory"
+            >
+              From KES {formatMinorKes(tier.minimum_amount_minor)} · {tier.additional_approvals} additional approval(s)
+            </Text>
+          ))}
+        </MobileSurface>
+      ) : null}
+      {approvalPolicies.map((policy) => (
+        <MobileSurface key={policy.policy_id}>
+          <Text className="text-sm text-basaltBlack dark:text-ivory">
+            Source approvals v{policy.version} · {policy.state}
+          </Text>
+          {policy.state === "draft" ? (
+            <MobileButton
+              label="Publish approval policy"
+              loading={loading}
+              disabled={loading}
+              onPress={() =>
+                void mutate(
+                  () =>
+                    session.services.finance.publishAdminFinancePolicy(
+                      "approval",
+                      policy.policy_id,
+                      { expected_version: policy.version },
+                      createMobileIdempotencyKey(),
+                    ),
+                  "Approval policy published.",
+                )
+              }
+            />
+          ) : null}
+        </MobileSurface>
+      ))}
+      {!approvalDraft ? (
+        <MobileSurface>
+          <MobileField
+            label="Threshold for extra source approvals (KES)"
+            value={approvalThresholdKes}
+            onChangeText={setApprovalThresholdKes}
+            keyboardType="decimal-pad"
+          />
+          <MobileField
+            label="Additional approvals at threshold"
+            value={additionalApprovals}
+            onChangeText={setAdditionalApprovals}
+            keyboardType="number-pad"
+          />
+          <MobileButton
+            label="Save approval draft"
+            loading={loading}
+            disabled={loading}
+            onPress={() => {
+              const threshold = approvalThresholdKes.trim()
+                ? parseMinorUnits(approvalThresholdKes)
+                : null;
+              const extra = Number(additionalApprovals);
+              if (
+                !Number.isInteger(extra) ||
+                extra < 0 ||
+                extra > 10 ||
+                ((threshold ?? 0) === 0) !== (extra === 0) ||
+                threshold === null && extra !== 0
+              ) {
+                setError("Set both a positive KES threshold and 1–10 additional approvals, or leave both empty/zero.");
+                return;
+              }
+              const tiers = [
+                { minimum_amount_minor: 0, additional_approvals: 0 },
+                ...(threshold !== null && extra > 0
+                  ? [{ minimum_amount_minor: threshold, additional_approvals: extra }]
+                  : []),
+              ];
+              void mutate(
+                () =>
+                  session.services.finance.createAdminApprovalPolicyDraft(
+                    { expected_version: nextApprovalVersion, tiers },
+                    createMobileIdempotencyKey(),
+                  ),
+                "Approval policy draft saved.",
+              );
+            }}
+          />
+        </MobileSurface>
+      ) : null}
+      <MobileField
+        label="Authenticator code"
+        value={totpCode}
+        onChangeText={setTotpCode}
+        keyboardType="number-pad"
+        maxLength={6}
+        secureTextEntry
+      />
+      {error ? <MobileNotice message={error} tone="error" /> : null}
+      {notice ? <MobileNotice message={notice} tone="success" /> : null}
     </>
   );
 }
