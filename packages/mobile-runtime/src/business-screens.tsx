@@ -5,6 +5,8 @@ import type {
   KycPendingResponse,
   KycView,
   NotificationInboxResponse,
+  AdminCommunityResponse,
+  FinanceOverviewResponse,
   OwnSessionResponse,
   WorkspaceChoicesResponse,
   WorkspaceView,
@@ -191,7 +193,168 @@ function SettingsContent({
 
 function FinanceContent() {
   const { audience, state } = useMobileSession();
+  const session = useMobileSession();
   const theme = useMobileTheme();
+  const [overview, setOverview] = useState<FinanceOverviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [direction, setDirection] = useState<"debit" | "credit" | undefined>();
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const financeReader = useRef(session.readFinance);
+  const communityReader = useRef(session.readCommunity);
+  useEffect(() => {
+    financeReader.current = session.readFinance;
+  }, [session.readFinance]);
+  useEffect(() => {
+    communityReader.current = session.readCommunity;
+  }, [session.readCommunity]);
+  const organizationId =
+    audience === "admin" && state.kind === "business"
+      ? state.session?.organization_id ?? undefined
+      : undefined;
+  const role = state.kind === "business" ? state.session?.role : undefined;
+  const needsOrganizationChoice =
+    audience === "admin" && role !== "cbo_admin" && role !== "group_leader";
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState<string>();
+  const [financeOrganizations, setFinanceOrganizations] = useState<
+    Array<{ id: string; kind: "cbo" | "group"; name: string }>
+  >([]);
+  const [financeScopeCursors, setFinanceScopeCursors] = useState<{
+    cbo: string | null;
+    group: string | null;
+  }>({ cbo: null, group: null });
+  const [financeScopeLoading, setFinanceScopeLoading] = useState(false);
+  const organizationChoiceId = needsOrganizationChoice
+    ? selectedOrganizationId
+    : organizationId;
+  const sessionId =
+    state.kind === "business" ? state.session?.session_id : undefined;
+  useEffect(() => {
+    if (!needsOrganizationChoice || audience !== "admin" || !sessionId) {
+      setFinanceOrganizations([]);
+      setFinanceScopeCursors({ cbo: null, group: null });
+      return;
+    }
+    let active = true;
+    setFinanceScopeLoading(true);
+    void Promise.all([
+      communityReader.current(undefined, 100, undefined, "cbo"),
+      communityReader.current(undefined, 100, undefined, "group"),
+    ])
+      .then(([cboResult, groupResult]) => {
+        if (!active || !cboResult || !groupResult) return;
+        const organizations = [
+          ...(cboResult as AdminCommunityResponse).organizations,
+          ...(groupResult as AdminCommunityResponse).organizations,
+        ]
+          .filter(
+            (organization) =>
+              organization.kind === "cbo" || organization.kind === "group",
+          )
+          .map((organization) => ({
+            id: organization.id,
+            kind: organization.kind as "cbo" | "group",
+            name: organization.name,
+          }));
+        setFinanceOrganizations(organizations);
+        setFinanceScopeCursors({
+          cbo: (cboResult as AdminCommunityResponse).next_cursor,
+          group: (groupResult as AdminCommunityResponse).next_cursor,
+        });
+        setSelectedOrganizationId((current) =>
+          organizations.some((organization) => organization.id === current)
+            ? current
+            : organizations[0]?.id,
+        );
+      })
+      .catch((failure: unknown) => {
+        if (active)
+          setError(
+            failure instanceof ApiError
+              ? failure.message
+              : "Authorized finance scopes could not be loaded.",
+          );
+      })
+      .finally(() => {
+        if (active) setFinanceScopeLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [audience, needsOrganizationChoice, sessionId]);
+  function loadMoreFinanceOrganizations(kind: "cbo" | "group") {
+    const cursor = financeScopeCursors[kind];
+    if (!cursor) return;
+    setFinanceScopeLoading(true);
+    void communityReader.current(cursor, 100, undefined, kind)
+      .then((result) => {
+        if (!result) return;
+        const response = result as AdminCommunityResponse;
+        const next = response.organizations
+          .filter((organization) => organization.kind === kind)
+          .map((organization) => ({
+            id: organization.id,
+            kind,
+            name: organization.name,
+          }));
+        setFinanceOrganizations((current) => {
+          const byId = new Map(current.map((organization) => [organization.id, organization]));
+          for (const organization of next) byId.set(organization.id, organization);
+          return [...byId.values()];
+        });
+        setFinanceScopeCursors((current) => ({
+          ...current,
+          [kind]: response.next_cursor,
+        }));
+      })
+      .catch((failure: unknown) => {
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "More authorized finance scopes could not be loaded.",
+        );
+      })
+      .finally(() => setFinanceScopeLoading(false));
+  }
+  useEffect(() => {
+    let active = true;
+    if (needsOrganizationChoice && !organizationChoiceId) {
+      setOverview(null);
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+    setLoading(true);
+    setError(null);
+    void financeReader.current(
+      organizationChoiceId,
+      undefined,
+      50,
+      appliedSearch || undefined,
+      direction,
+    )
+      .then((result) => {
+        if (!active) return;
+        setOverview(result ?? null);
+      })
+      .catch((failure: unknown) => {
+        if (!active) return;
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Finance summary could not be loaded.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [audience, appliedSearch, direction, needsOrganizationChoice, organizationChoiceId, sessionId]);
   const actions =
     audience === "client"
       ? ([
@@ -204,7 +367,7 @@ function FinanceContent() {
           { label: "Transfer", icon: "arrow-up-outline" },
           { label: "Deposit", icon: "add-outline" },
           { label: "Withdraw", icon: "remove-outline" },
-          { label: "MGR", icon: "people-outline" },
+          { label: "Approvals", icon: "checkmark-circle-outline" },
         ] as const);
   return (
     <>
@@ -219,8 +382,142 @@ function FinanceContent() {
         </Text>
       ) : null}
       <MobileSectionTitle
-        title={audience === "client" ? "Financial actions" : "Scoped actions"}
+        title="Available balance"
       />
+      {needsOrganizationChoice ? (
+        <>
+          <MobileSectionTitle title="Authorized CBO and Group wallets" />
+          {financeOrganizations.length ? (
+            financeOrganizations.map((organization) => (
+              <MobileSurface key={organization.id}>
+                <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+                  {organization.name} · {organization.kind.toUpperCase()}
+                </Text>
+                <MobileButton
+                  label={organizationChoiceId === organization.id ? "Selected wallet" : "View wallet"}
+                  variant={organizationChoiceId === organization.id ? "primary" : "secondary"}
+                  onPress={() => setSelectedOrganizationId(organization.id)}
+                />
+              </MobileSurface>
+            ))
+          ) : !financeScopeLoading ? (
+            <MobileFeatureState
+              kind="unavailable"
+              title="No eligible organization wallets"
+              description="An authorized CBO or Group scope is required to view an organization wallet."
+            />
+          ) : null}
+          {financeScopeCursors.cbo ? (
+            <MobileButton
+              label="Load more CBO wallets"
+              variant="secondary"
+              loading={financeScopeLoading}
+              disabled={financeScopeLoading}
+              onPress={() => loadMoreFinanceOrganizations("cbo")}
+            />
+          ) : null}
+          {financeScopeCursors.group ? (
+            <MobileButton
+              label="Load more Group wallets"
+              variant="secondary"
+              loading={financeScopeLoading}
+              disabled={financeScopeLoading}
+              onPress={() => loadMoreFinanceOrganizations("group")}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {loading ? <MobileLoading label="Loading finance summary" /> : null}
+      {error ? (
+        <MobileNotice tone="error" message={error} />
+      ) : null}
+      {overview ? (
+        <MobileSurface>
+          <Text
+            accessibilityRole="header"
+            style={{ color: theme.colors.text, fontFamily: typography.fonts.heading, fontSize: 26 }}
+          >
+            {formatMinorKes(overview.wallet.available_minor)}
+          </Text>
+          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+            {overview.wallet.organization_name ?? "Personal wallet"}
+          </Text>
+          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+            {formatMinorKes(overview.wallet.posted_minor)} posted · {formatMinorKes(overview.wallet.held_minor)} reserved
+          </Text>
+        </MobileSurface>
+      ) : null}
+      <MobileSectionTitle title="Recent activity" />
+      <MobileField
+        label="Search transactions"
+        value={search}
+        onChangeText={setSearch}
+        returnKeyType="search"
+        maxLength={64}
+        autoComplete="off"
+      />
+      <View className="flex-row gap-2">
+        <MobileButton
+          label="All"
+          variant={direction === undefined ? "primary" : "secondary"}
+          onPress={() => setDirection(undefined)}
+        />
+        <MobileButton
+          label="Money in"
+          variant={direction === "credit" ? "primary" : "secondary"}
+          onPress={() => setDirection("credit")}
+        />
+        <MobileButton
+          label="Money out"
+          variant={direction === "debit" ? "primary" : "secondary"}
+          onPress={() => setDirection("debit")}
+        />
+        <MobileButton label="Apply search" onPress={() => setAppliedSearch(search.trim())} />
+      </View>
+      {overview ? (
+        <MobileSurface>
+          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+            Past 30 days · In {formatMinorKes(overview.metrics.inflow_minor)} · Out {formatMinorKes(overview.metrics.outflow_minor)}
+          </Text>
+        </MobileSurface>
+      ) : null}
+      {overview?.items.length ? (
+        overview.items.map((item) => (
+          <MobileSurface key={item.entry_id}>
+            <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+              {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
+            </Text>
+            <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+              {item.direction === "credit" ? "+" : "−"}{formatMinorKes(item.amount_minor)} · {new Date(item.posted_at).toLocaleDateString()}
+            </Text>
+            <MobileButton
+              label={detailId === item.entry_id ? "Hide details" : "Transaction details"}
+              variant="secondary"
+              onPress={() => setDetailId(detailId === item.entry_id ? null : item.entry_id)}
+            />
+            {detailId === item.entry_id ? (
+              <View accessibilityRole="summary" className="gap-1">
+                <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+                  Transaction reference: {item.entry_id}
+                </Text>
+                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Posted {new Date(item.posted_at).toLocaleString()} · {item.direction === "credit" ? "Money in" : "Money out"}
+                </Text>
+                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Activity: {item.operation}
+                </Text>
+              </View>
+            ) : null}
+          </MobileSurface>
+        ))
+      ) : overview ? (
+        <MobileFeatureState
+          kind="unavailable"
+          title="No wallet activity yet"
+          description="Your posted transactions will appear here."
+        />
+      ) : null}
+      <MobileSectionTitle title="Financial actions" />
       <View className="gap-3">
         {[0, 2].map((offset) => (
           <View className="flex-row gap-3" key={offset}>
@@ -237,11 +534,18 @@ function FinanceContent() {
       </View>
       <MobileFeatureState
         kind="unavailable"
-        title="Financial services are not available yet"
-        description="Transfers, deposits, withdrawals and transaction history will appear here when available."
+        title="Money movement is not available yet"
+        description="Transfers, deposits and withdrawals will appear when their approval and provider flows are ready."
       />
     </>
   );
+}
+
+function formatMinorKes(value: string) {
+  const amount = BigInt(value);
+  const whole = (amount / 100n).toLocaleString("en-KE");
+  const fraction = String(amount % 100n).padStart(2, "0");
+  return `KES ${whole}.${fraction}`;
 }
 
 function MobileSessionManagement() {
@@ -1364,7 +1668,7 @@ function BusinessPage({
         <MobileFeatureState
           kind="coming-soon"
           title="Grow is coming soon"
-          description="Savings, investment and lending opportunities will appear here when available."
+          description="Savings, loans, investments and merry-go-round programs will appear here when their services are available."
         />
       ) : null}
       {screen === "community" ? (

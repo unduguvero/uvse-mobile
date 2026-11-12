@@ -10,6 +10,7 @@ import type {
   CompletionRecoveryView,
   CreateInvitationRequest,
   AdminCommunityResponse,
+  FinanceOverviewResponse,
   ClientCommunityResponse,
   ClientInvitationListResponse,
   ClientInvitationResponse,
@@ -674,6 +675,33 @@ function useSessionValue(
           search,
           kind,
         ) as Promise<AdminCommunityResponse>;
+      });
+    },
+    readFinance: (
+      organizationId?: string,
+      cursor?: string,
+      limit = 50,
+      search?: string,
+      direction?: "debit" | "credit",
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (credentials.current?.purpose !== "business")
+          throw new Error("Authorized session unavailable.");
+        if (audience === "client")
+          return services.finance.readClientFinance(
+            cursor,
+            limit,
+            search,
+            direction,
+          ) as Promise<FinanceOverviewResponse>;
+        return services.finance.readAdminFinance(
+          organizationId,
+          cursor,
+          limit,
+          search,
+          direction,
+        ) as Promise<FinanceOverviewResponse>;
       });
     },
     readClientInvitations: (cursor?: string, limit = 50) => {

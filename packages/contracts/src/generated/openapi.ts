@@ -476,6 +476,39 @@ export type FinalConfirmationRequest = {
   confirmed: boolean;
 };
 
+export type FinanceMetricsView = {
+  period_days?: 30;
+  inflow_minor: string;
+  outflow_minor: string;
+};
+
+export type FinanceOverviewResponse = {
+  wallet: FinanceWalletView;
+  metrics: FinanceMetricsView;
+  items: Array<FinanceStatementItem>;
+  next_cursor: string | null;
+};
+
+export type FinanceStatementItem = {
+  entry_id: string;
+  posted_at: string;
+  direction: "debit" | "credit";
+  amount_minor: string;
+  operation: string;
+};
+
+export type FinanceWalletView = {
+  wallet_id: string;
+  owner_kind: "personal" | "cbo" | "group";
+  organization_id: string | null;
+  organization_name: string | null;
+  currency: "KES";
+  posted_minor: string;
+  held_minor: string;
+  available_minor: string;
+  version: number;
+};
+
 export type InvitationHistoryEvent = {
   id: string;
   action: string;
@@ -1860,6 +1893,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance": {
+    get: {
+  operationId: "read_client_finance_api_v1_client_finance_get";
+  requestBody: never;
+  responses: {
+    "200": FinanceOverviewResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance": {
+    get: {
+  operationId: "read_admin_finance_api_v1_admin_finance_get";
+  requestBody: never;
+  responses: {
+    "200": FinanceOverviewResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/auth/login": {
     post: {
   operationId: "login_api_v1_auth_login_post";
@@ -2453,6 +2516,8 @@ export const openApiPaths = [
   "/api/v1/auth/factor-recovery/enrollment",
   "/api/v1/auth/factor-recovery/enrollment/verify",
   "/api/v1/auth/factor-recovery/enrollment/acknowledge",
+  "/api/v1/client/finance",
+  "/api/v1/admin/finance",
   "/api/v1/auth/login",
   "/api/v1/auth/login/totp",
   "/api/v1/auth/login/contexts",
@@ -2553,6 +2618,8 @@ export const openApiOperationIds = [
   "begin_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_post",
   "verify_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_verify_post",
   "acknowledge_factor_recovery_enrollment_api_v1_auth_factor_recovery_enrollment_acknowledge_post",
+  "read_client_finance_api_v1_client_finance_get",
+  "read_admin_finance_api_v1_admin_finance_get",
   "login_api_v1_auth_login_post",
   "login_totp_api_v1_auth_login_totp_post",
   "login_contexts_api_v1_auth_login_contexts_post",

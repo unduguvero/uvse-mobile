@@ -4,6 +4,7 @@ import { AppState } from "react-native";
 import { businessPair, createMemorySessionStorage } from "@undugu/auth";
 import type {
   BusinessSessionResponse,
+  FinanceOverviewResponse,
   NotificationInboxResponse,
   WorkspaceView,
 } from "@undugu/contracts";
@@ -124,6 +125,7 @@ export function businessNavigation(
       ],
     };
     const requests: string[] = [];
+    const queryStrings: string[] = [];
     let remoteRevoked = false;
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
@@ -156,6 +158,30 @@ export function businessNavigation(
           read_at: null,
         },
       ],
+    };
+    const financeOverview: FinanceOverviewResponse = {
+      wallet: {
+        wallet_id: "00000000-0000-4000-8000-000000000090",
+        owner_kind: providerAudience === "client" ? "personal" : "cbo",
+        organization_id: providerAudience === "client" ? null : business.organization_id,
+        organization_name: providerAudience === "client" ? null : business.organization_name,
+        currency: "KES",
+        posted_minor: "20300",
+        held_minor: "300",
+        available_minor: "20000",
+        version: 4,
+      },
+      metrics: { period_days: 30, inflow_minor: "2300", outflow_minor: "1200" },
+      items: [
+        {
+          entry_id: "00000000-0000-4000-8000-000000000091",
+          posted_at: "2026-11-02T00:00:00Z",
+          direction: "credit",
+          amount_minor: "2300",
+          operation: "internal_transfer.settled",
+        },
+      ],
+      next_cursor: null,
     };
     const createdInvitation = {
       id: "00000000-0000-4000-8000-000000000030",
@@ -196,6 +222,7 @@ export function businessNavigation(
         const url = new URL(String(input));
         const path = url.pathname;
         requests.push(path);
+        queryStrings.push(url.search);
         if (path === "/api/v1/auth/session") return Response.json(business);
         if (path === "/api/v1/auth/sessions")
           return Response.json({
@@ -445,6 +472,8 @@ export function businessNavigation(
           path === "/api/v1/admin/workspace"
         )
           return Response.json(workspace);
+        if (path === `/api/v1/${providerAudience}/finance`)
+          return Response.json(financeOverview);
         if (path === "/api/v1/client/community")
           return Response.json({
             cbo: { id: groupId, kind: "cbo", name: "Test CBO", parent_id: null },
@@ -471,7 +500,11 @@ export function businessNavigation(
               contact_phone: null,
               contact_public: false,
             },
-            organizations: workspace.organizations,
+            organizations: workspace.organizations.filter(
+              (organization) =>
+                url.searchParams.get("kind") === null ||
+                organization.kind === url.searchParams.get("kind"),
+            ),
             next_cursor: null,
           });
         if (path === "/api/v1/admin/community/approvals") {
@@ -623,6 +656,7 @@ export function businessNavigation(
     return {
       screen,
       requests,
+      queryStrings,
       navigate: (name: keyof Routes) => screen.rerender(content(name)),
     };
   }
@@ -689,6 +723,7 @@ export function businessNavigation(
           audience === "client"
             ? "/api/v1/client/home"
             : "/api/v1/admin/workspace",
+          `/api/v1/${audience}/finance`,
           `/api/v1/${audience}/community`,
           `/api/v1/${audience}/notifications`,
         ].includes(path),
@@ -786,25 +821,50 @@ export function businessNavigation(
     expect(screen.queryByRole("tab", { name: "Branches" })).toBeNull();
   });
 
-  it("keeps unavailable finance actions disabled and shows no invented balance or activity", async () => {
-    const { screen, requests } = await mount("finance");
+  it("shows the API-backed Finance overview, search controls and transaction details", async () => {
+    const { screen, requests, queryStrings } = await mount("finance");
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Finance screen" })).toBeTruthy(),
     );
-    expect(
-      screen.getByText("Financial services are not available yet"),
-    ).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("KES 200.00")).toBeTruthy());
+    expect(screen.getByText("Past 30 days · In KES 23.00 · Out KES 12.00")).toBeTruthy();
+    expect(screen.getByLabelText("Search transactions")).toBeTruthy();
+    expect(screen.getByText("internal transfer settled")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Search transactions"), "transfer");
+    await fireEvent.press(screen.getByRole("button", { name: "Apply search" }));
+    await waitFor(() =>
+      expect(
+        queryStrings.some((query) => {
+          const params = new URLSearchParams(query);
+          return params.get("search") === "transfer" && params.get("limit") === "50";
+        }),
+      ).toBe(true),
+      { timeout: 1000 },
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Money in" }));
+    await waitFor(() =>
+      expect(
+        queryStrings.some((query) => {
+          const params = new URLSearchParams(query);
+          return (
+            params.get("search") === "transfer" &&
+            params.get("direction") === "credit" &&
+            params.get("limit") === "50"
+          );
+        }),
+      ).toBe(true),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Transaction details" }));
+    expect(screen.getByText(/Transaction reference:/)).toBeTruthy();
+    expect(screen.getByText("Activity: internal_transfer.settled")).toBeTruthy();
     for (const label of audience === "client"
       ? ["Send", "Request", "Deposit", "Withdraw"]
-      : ["Transfer", "Deposit", "Withdraw", "MGR"]) {
+      : ["Transfer", "Deposit", "Withdraw", "Approvals"]) {
       expect(
         screen.getByRole("button", { name: `${label}. Not available yet` }),
       ).toBeDisabled();
     }
-    expect(screen.queryByText(/KES\s*[\d,]+/)).toBeNull();
-    expect(
-      requests.some((path) => /finance|wallet|transaction/.test(path)),
-    ).toBe(false);
+    expect(requests).toContain(`/api/v1/${audience}/finance`);
   });
 
   it("connects grouped settings to real account and PIN destinations", async () => {
