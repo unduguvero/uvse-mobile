@@ -1021,6 +1021,18 @@ function useSessionValue(
         services.api.markNotificationRead(audience, notification_id),
       );
     },
+    archiveNotification: (notification_id: string) => {
+      if (
+        state.kind !== "business" ||
+        state.session?.audience !== audience ||
+        state.session.purpose !== "business"
+      )
+        return Promise.reject(new Error("Sign in to update notifications."));
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.archiveNotification(audience, notification_id),
+      );
+    },
     markAllNotificationsRead: () => {
       if (
         state.kind !== "business" ||

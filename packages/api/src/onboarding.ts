@@ -29,6 +29,7 @@ import type {
   NotificationInboxResponse,
   NotificationReadResponse,
   NotificationReadAllResponse,
+  NotificationArchiveResponse,
 } from "@undugu/contracts";
 import { createApiClient } from "./client";
 type Request<Path extends keyof OpenApiOperations> =
@@ -297,6 +298,14 @@ export function createOnboardingApi(
         throw new Error("Invalid notification identifier.");
       return protectedClient.post<NotificationReadResponse>(
         `/api/v1/${audience}/notifications/${notification_id}/read`,
+        undefined,
+      );
+    },
+    archiveNotification: (audience: Audience, notification_id: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(notification_id))
+        throw new Error("Invalid notification identifier.");
+      return protectedClient.post<NotificationArchiveResponse>(
+        `/api/v1/${audience}/notifications/${notification_id}/archive`,
         undefined,
       );
     },

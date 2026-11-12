@@ -641,6 +641,11 @@ export type MembershipEndRequest = {
 
 export type NextAction = "accept_legal" | "verify_email" | "complete_profile" | "verify_totp" | "acknowledge_recovery_codes" | "set_wallet_pin" | "review_summary";
 
+export type NotificationArchiveResponse = {
+  id: string;
+  archived_at: string;
+};
+
 export type NotificationInboxResponse = {
   audience: Audience;
   unread_count: number;
@@ -650,7 +655,10 @@ export type NotificationInboxResponse = {
 export type NotificationItemView = {
   id: string;
   notice_kind: string;
+  category: string;
+  title: string;
   message: string;
+  severity: string;
   created_at: string;
   read_at: string | null;
 };
@@ -2346,6 +2354,45 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/notifications/{notification_id}/archive": {
+    post: {
+  operationId: "archive_client_notification_api_v1_client_notifications__notification_id__archive_post";
+  requestBody: never;
+  responses: {
+    "200": NotificationArchiveResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/notifications/{notification_id}/archive": {
+    post: {
+  operationId: "archive_admin_notification_api_v1_admin_notifications__notification_id__archive_post";
+  requestBody: never;
+  responses: {
+    "200": NotificationArchiveResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/integrations/notifications/resend/webhook": {
+    post: {
+  operationId: "resend_webhook_api_v1_integrations_notifications_resend_webhook_post";
+  requestBody: never;
+  responses: {
+    "204": void;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -2438,7 +2485,10 @@ export const openApiPaths = [
   "/api/v1/client/notifications/read-all",
   "/api/v1/admin/notifications/read-all",
   "/api/v1/client/notifications/{notification_id}/read",
-  "/api/v1/admin/notifications/{notification_id}/read"
+  "/api/v1/admin/notifications/{notification_id}/read",
+  "/api/v1/client/notifications/{notification_id}/archive",
+  "/api/v1/admin/notifications/{notification_id}/archive",
+  "/api/v1/integrations/notifications/resend/webhook"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -2535,7 +2585,10 @@ export const openApiOperationIds = [
   "mark_all_client_notifications_read_api_v1_client_notifications_read_all_post",
   "mark_all_admin_notifications_read_api_v1_admin_notifications_read_all_post",
   "mark_client_notification_read_api_v1_client_notifications__notification_id__read_post",
-  "mark_admin_notification_read_api_v1_admin_notifications__notification_id__read_post"
+  "mark_admin_notification_read_api_v1_admin_notifications__notification_id__read_post",
+  "archive_client_notification_api_v1_client_notifications__notification_id__archive_post",
+  "archive_admin_notification_api_v1_admin_notifications__notification_id__archive_post",
+  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

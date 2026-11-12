@@ -186,6 +186,11 @@ describe("scoped admin KYC transport", () => {
         expect(init?.method).toBe("POST");
         return Response.json({ id: notificationId, read_at: "2026-11-11T00:00:00Z" });
       }
+      if (url.pathname.endsWith(`/${notificationId}/archive`)) {
+        expect(url.pathname).toBe(`/api/v1/admin/notifications/${notificationId}/archive`);
+        expect(init?.method).toBe("POST");
+        return Response.json({ id: notificationId, archived_at: "2026-11-11T00:00:00Z" });
+      }
       expect(url.pathname).toBe("/api/v1/client/notifications/read-all");
       expect(init?.method).toBe("POST");
       return Response.json({ updated_count: 2 });
@@ -207,12 +212,15 @@ describe("scoped admin KYC transport", () => {
     await expect(api.markNotificationRead("admin", notificationId)).resolves.toMatchObject({
       id: notificationId,
     });
+    await expect(api.archiveNotification("admin", notificationId)).resolves.toMatchObject({
+      id: notificationId,
+    });
     await expect(api.markAllNotificationsRead("client")).resolves.toEqual({
       updated_count: 2,
     });
     expect(() => api.markNotificationRead("admin", "invalid")).toThrow(
       "Invalid notification identifier.",
     );
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 });

@@ -138,14 +138,20 @@ export function businessNavigation(
         {
           id: "00000000-0000-4000-8000-000000000050",
           notice_kind: "mfa.verified",
+          category: "security",
+          title: "Authenticator enabled",
           message: "Your authenticator was enabled.",
+          severity: "normal",
           created_at: "2026-11-02T00:00:00Z",
           read_at: null,
         },
         {
           id: "00000000-0000-4000-8000-000000000051",
           notice_kind: "wallet_pin.changed",
+          category: "security",
+          title: "Wallet PIN updated",
           message: "Your Wallet PIN was changed.",
+          severity: "normal",
           created_at: "2026-11-01T00:00:00Z",
           read_at: null,
         },
@@ -329,6 +335,17 @@ export function businessNavigation(
             ),
           };
           return Response.json({ id: notificationId, read_at: readAt });
+        }
+        if (path.includes("/notifications/") && path.endsWith("/archive")) {
+          const notificationId = path.split("/").at(-2);
+          inbox = {
+            ...inbox,
+            items: inbox.items.filter((item) => item.id !== notificationId),
+          };
+          return Response.json({
+            id: notificationId,
+            archived_at: "2026-11-03T00:00:00Z",
+          });
         }
         if (path === `/api/v1/admin/kyc/${subjectId}/review`) {
           expect(init?.method).toBe("POST");
@@ -872,6 +889,13 @@ export function businessNavigation(
       );
       expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
       expect(requests).toContain(`/api/v1/${audience}/notifications/read-all`);
+      await fireEvent.press(screen.getAllByRole("button", { name: "Archive" })[0]!);
+      await waitFor(() =>
+        expect(screen.queryByText("Your authenticator was enabled.")).toBeNull(),
+      );
+      expect(requests).toContain(
+        `/api/v1/${audience}/notifications/00000000-0000-4000-8000-000000000050/archive`,
+      );
     });
 
     it("creates a Client invitation only through the authorized FastAPI scope", async () => {

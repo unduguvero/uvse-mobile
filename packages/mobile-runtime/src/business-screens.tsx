@@ -964,6 +964,40 @@ function MobileNotificationInbox() {
     }
   }
 
+  async function archiveOne(notificationId: string) {
+    if (busyId) return;
+    setBusyId(notificationId);
+    setError(null);
+    try {
+      await session.archiveNotification(notificationId);
+      setInbox((current) =>
+        current
+          ? {
+              ...current,
+              unread_count: Math.max(
+                0,
+                current.unread_count -
+                  (current.items.some(
+                    (item) => item.id === notificationId && !item.read_at,
+                  )
+                    ? 1
+                    : 0),
+              ),
+              items: current.items.filter((item) => item.id !== notificationId),
+            }
+          : current,
+      );
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to archive this notification. Please retry.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (!authorized)
     return (
       <MobileFeatureState
@@ -1003,13 +1037,16 @@ function MobileNotificationInbox() {
         <MobileFeatureState
           kind="empty"
           title="No notifications yet"
-          description="Account security notices will appear here."
+          description="Account updates and security notices will appear here."
         />
       ) : (
         inbox?.items.map((item) => (
           <MobileSurface key={item.id}>
             <Text className="text-base font-bold text-blindForest dark:text-ivory">
-              {item.notice_kind.replaceAll(".", " · ").replaceAll("_", " ")}
+              {item.title}
+            </Text>
+            <Text className="text-xs uppercase tracking-wide text-basaltBlack dark:text-ivory">
+              {`${item.category} · ${item.severity}`}
             </Text>
             <Text className="text-sm text-basaltBlack dark:text-ivory">{item.message}</Text>
             <Text className="text-xs text-basaltBlack dark:text-ivory">
@@ -1024,6 +1061,13 @@ function MobileNotificationInbox() {
                 onPress={() => void markOneRead(item.id)}
               />
             ) : null}
+            <MobileButton
+              label="Archive"
+              disabled={busyId !== null}
+              loading={busyId === item.id}
+              variant="secondary"
+              onPress={() => void archiveOne(item.id)}
+            />
           </MobileSurface>
         ))
       )}
