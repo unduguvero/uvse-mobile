@@ -7,6 +7,10 @@ import type {
   NotificationInboxResponse,
   AdminCommunityResponse,
   FinanceOverviewResponse,
+  FinanceQuoteResponse,
+  FinanceRequestPage,
+  FinanceRequestView,
+  FinanceTransferDestinations,
   FinancePolicyHistoryResponse,
   IdentityLinkPendingResponse,
   IdentityLinkedAccountsResponse,
@@ -381,6 +385,20 @@ function FinanceContent() {
   const [appliedSearch, setAppliedSearch] = useState("");
   const [direction, setDirection] = useState<"debit" | "credit" | undefined>();
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [transferDestinations, setTransferDestinations] = useState<FinanceTransferDestinations | null>(null);
+  const [financeRequests, setFinanceRequests] = useState<FinanceRequestView[]>([]);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
+  const [transferSourceWalletId, setTransferSourceWalletId] = useState("");
+  const [transferDestinationWalletId, setTransferDestinationWalletId] = useState("");
+  const [transferAmount, setTransferAmount] = useState("");
+  const [transferPin, setTransferPin] = useState("");
+  const [transferJustification, setTransferJustification] = useState("");
+  const [transferQuote, setTransferQuote] = useState<FinanceQuoteResponse | null>(null);
+  const [financeActionBusy, setFinanceActionBusy] = useState(false);
+  const [financeActionError, setFinanceActionError] = useState<string | null>(null);
+  const [financeActionNotice, setFinanceActionNotice] = useState<string | null>(null);
+  const [decisionReason, setDecisionReason] = useState("");
   const financeReader = useRef(session.readFinance);
   const communityReader = useRef(session.readCommunity);
   useEffect(() => {
@@ -534,6 +552,191 @@ function FinanceContent() {
       active = false;
     };
   }, [audience, appliedSearch, direction, needsOrganizationChoice, organizationChoiceId, sessionId]);
+  useEffect(() => {
+    let active = true;
+    if (audience === "client" && sessionId) {
+      void Promise.all([
+        session.services.finance.readClientFinanceTransferDestinations(),
+        session.services.finance.readClientFinanceRequests(),
+      ])
+        .then(([destinations, requests]) => {
+          if (!active) return;
+          setTransferDestinations(destinations);
+          setFinanceRequests(requests.items);
+        })
+        .catch((failure: unknown) => {
+          if (active)
+            setFinanceActionError(
+              failure instanceof ApiError
+                ? failure.message
+                : "Finance requests could not be loaded.",
+            );
+        });
+    } else if (
+      audience === "admin" &&
+      organizationChoiceId &&
+      (role === "group_leader" || role === "cbo_admin")
+    ) {
+      void session.services.finance
+        .readAdminFinanceRequests(organizationChoiceId)
+        .then((requests) => {
+          if (active) setFinanceRequests(requests.items);
+        })
+        .catch((failure: unknown) => {
+          if (active)
+            setFinanceActionError(
+              failure instanceof ApiError
+                ? failure.message
+                : "Finance approvals could not be loaded.",
+            );
+        });
+    } else {
+      setFinanceRequests([]);
+    }
+    return () => {
+      active = false;
+    };
+  }, [audience, organizationChoiceId, role, session.services.finance, sessionId]);
+
+  const canApproveFinance =
+    audience === "admin" && (role === "group_leader" || role === "cbo_admin");
+  const transferSources = [
+    ...(overview?.wallet.owner_kind === "personal"
+      ? [{ wallet_id: overview.wallet.wallet_id, label: `Personal wallet · ${formatMinorKes(overview.wallet.available_minor)} available` }]
+      : []),
+    ...(transferDestinations?.items
+      .filter((wallet) => wallet.can_initiate)
+      .map((wallet) => ({
+        wallet_id: wallet.wallet_id,
+        label: `${wallet.organization_name} · executive wallet · ${formatMinorKes(wallet.available_minor)} available`,
+      })) ?? []),
+  ];
+  const transferDestinationsForSource =
+    transferDestinations?.items.filter(
+      (wallet) => wallet.wallet_id !== transferSourceWalletId,
+    ) ?? [];
+
+  async function loadFinanceOverview() {
+    const next = await financeReader.current(
+      organizationChoiceId,
+      undefined,
+      50,
+      appliedSearch || undefined,
+      direction,
+    );
+    setOverview(next ?? null);
+  }
+
+  async function createTransferQuote() {
+    if (!transferSourceWalletId || !transferDestinationWalletId) {
+      setFinanceActionError("Choose a source and destination wallet.");
+      return;
+    }
+    const amountMinor = parseFinanceMinorUnits(transferAmount);
+    if (!amountMinor || amountMinor <= 0) {
+      setFinanceActionError("Enter a valid KES amount.");
+      return;
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    setTransferQuote(null);
+    try {
+      const quote = await session.services.finance.createClientFinanceQuote(
+        {
+          operation: "internal_transfer",
+          source_wallet_id: transferSourceWalletId,
+          destination_wallet_id: transferDestinationWalletId,
+          amount_minor: String(amountMinor),
+        },
+        createMobileIdempotencyKey(),
+      );
+      setTransferQuote(quote);
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "A transfer quote could not be created.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function submitTransferRequest() {
+    if (!transferQuote) return;
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    try {
+      const result = await session.services.finance.createClientFinanceRequest(
+        {
+          quote_id: transferQuote.quote_id,
+          wallet_pin: transferPin,
+          justification: transferJustification.trim() || null,
+        },
+        createMobileIdempotencyKey(),
+      );
+      setFinanceRequests((current) => [result, ...current.filter((item) => item.request_id !== result.request_id)]);
+      setFinanceActionNotice(
+        result.state === "posted"
+          ? "Transfer sent and posted."
+          : "Request sent. The source organization approver must review it.",
+      );
+      setTransferQuote(null);
+      setTransferPin("");
+      setTransferAmount("");
+      setTransferJustification("");
+      await loadFinanceOverview();
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "The transfer could not be submitted.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function decideFinanceRequest(requestId: string, approve: boolean) {
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    try {
+      await session.services.finance.decideAdminFinanceRequest(
+        requestId,
+        { approve, reason: decisionReason.trim() || null },
+        createMobileIdempotencyKey(),
+      );
+      const requests = organizationChoiceId
+        ? await session.services.finance.readAdminFinanceRequests(organizationChoiceId)
+        : { items: [], next_cursor: null };
+      setFinanceRequests(requests.items);
+      setDecisionReason("");
+      setFinanceActionNotice(approve ? "Transfer approved and posted." : "Transfer rejected; reserved funds were released.");
+      await loadFinanceOverview();
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "The approval decision could not be saved.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function cancelFinanceRequest(requestId: string) {
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    try {
+      const result = await session.services.finance.cancelClientFinanceRequest(
+        requestId,
+        createMobileIdempotencyKey(),
+      );
+      setFinanceRequests((current) => current.map((item) => item.request_id === requestId ? result : item));
+      setFinanceActionNotice("Transfer request cancelled and reserved funds released.");
+      await loadFinanceOverview();
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "The transfer request could not be cancelled.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
   const actions =
     audience === "client"
       ? ([
@@ -700,22 +903,192 @@ function FinanceContent() {
       <View className="gap-3">
         {[0, 2].map((offset) => (
           <View className="flex-row gap-3" key={offset}>
-            {actions.slice(offset, offset + 2).map((action) => (
-              <MobileActionTile
-                key={action.label}
-                {...action}
-                description="Not available yet"
-                disabled
-              />
-            ))}
+            {actions.slice(offset, offset + 2).map((action) => {
+              const enabled = audience === "client"
+                ? action.label === "Send"
+                : action.label === "Approvals" && canApproveFinance;
+              return (
+                <MobileActionTile
+                  key={action.label}
+                  {...action}
+                  description={
+                    enabled && action.label === "Send"
+                      ? "Transfer to your CBO or Group, or request organization approval."
+                      : enabled
+                        ? "Review transfers from your assigned organization wallet."
+                        : "This action will be available when its payment flow is ready."
+                  }
+                  disabled={!enabled}
+                  onPress={
+                    enabled
+                      ? () => {
+                          setFinanceActionError(null);
+                          setFinanceActionNotice(null);
+                          if (action.label === "Send") setTransferOpen((open) => !open);
+                          if (action.label === "Approvals") setApprovalInboxOpen((open) => !open);
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })}
           </View>
         ))}
       </View>
-      <MobileFeatureState
-        kind="unavailable"
-        title="Money movement is not available yet"
-        description="Transfers, deposits and withdrawals will appear when their approval and provider flows are ready."
-      />
+      {financeActionError ? <MobileNotice tone="error" message={financeActionError} /> : null}
+      {financeActionNotice ? <MobileNotice tone="success" message={financeActionNotice} /> : null}
+      {transferOpen && audience === "client" ? (
+        <MobileSurface>
+          <MobileSectionTitle title="Internal transfer" />
+          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+            Personal transfers require Wallet PIN and recent authenticator verification. Organization transfers wait for an independent source approver.
+          </Text>
+          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            From wallet
+          </Text>
+          {transferSources.map((wallet) => (
+            <MobileButton
+              key={wallet.wallet_id}
+              label={`${wallet.label}${transferSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}
+              variant={transferSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
+              onPress={() => {
+                setTransferSourceWalletId(wallet.wallet_id);
+                setTransferDestinationWalletId("");
+                setTransferQuote(null);
+              }}
+            />
+          ))}
+          {!transferSources.length ? (
+            <MobileFeatureState kind="unavailable" title="No source wallet available" description="A personal wallet or current executive appointment is required to initiate a transfer." />
+          ) : null}
+          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            To wallet
+          </Text>
+          {transferDestinationsForSource.map((wallet) => (
+            <MobileButton
+              key={wallet.wallet_id}
+              label={`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}
+              variant={transferDestinationWalletId === wallet.wallet_id ? "primary" : "secondary"}
+              onPress={() => {
+                setTransferDestinationWalletId(wallet.wallet_id);
+                setTransferQuote(null);
+              }}
+            />
+          ))}
+          <MobileField
+            label="Amount (KES)"
+            value={transferAmount}
+            onChangeText={(value) => {
+              setTransferAmount(value);
+              setTransferQuote(null);
+            }}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            editable={!financeActionBusy}
+          />
+          <MobileField
+            label="Reference or reason (optional)"
+            value={transferJustification}
+            onChangeText={setTransferJustification}
+            maxLength={240}
+            editable={!financeActionBusy}
+          />
+          {transferQuote ? (
+            <View className="gap-2">
+              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+                Transfer {formatMinorKes(transferQuote.amount_minor)} · Fee {formatMinorKes(transferQuote.platform_fee_minor)} · Total {formatMinorKes(transferQuote.total_debit_minor)}
+              </Text>
+              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                Quote valid until {new Date(transferQuote.expires_at).toLocaleTimeString()} · approval policy v{transferQuote.approval_policy_version}
+              </Text>
+              <MobileField
+                label="Wallet PIN"
+                value={transferPin}
+                onChangeText={setTransferPin}
+                keyboardType="number-pad"
+                secureTextEntry
+                maxLength={6}
+                editable={!financeActionBusy}
+              />
+              <MobileButton
+                label={transferQuote.required_source_approvals > 0 ? "Request approval" : "Send transfer"}
+                loading={financeActionBusy}
+                disabled={financeActionBusy || transferPin.length !== 6}
+                onPress={() => void submitTransferRequest()}
+              />
+            </View>
+          ) : (
+            <MobileButton
+              label="Review transfer"
+              loading={financeActionBusy}
+              disabled={financeActionBusy || !transferSourceWalletId || !transferDestinationWalletId || !transferAmount.trim()}
+              onPress={() => void createTransferQuote()}
+            />
+          )}
+          <MobileButton
+            label="Close"
+            variant="secondary"
+            disabled={financeActionBusy}
+            onPress={() => {
+              setTransferOpen(false);
+              setTransferQuote(null);
+              setTransferPin("");
+            }}
+          />
+        </MobileSurface>
+      ) : null}
+      {approvalInboxOpen && audience === "admin" ? (
+        <MobileSurface>
+          <MobileSectionTitle title="Source wallet approvals" />
+          {financeRequests.length ? financeRequests.map((item) => (
+            <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request_id}>
+              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
+              </Text>
+              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
+              </Text>
+              {item.justification ? <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>{item.justification}</Text> : null}
+              <View className="flex-row gap-2">
+                <MobileButton label="Approve" disabled={financeActionBusy} loading={financeActionBusy} onPress={() => void decideFinanceRequest(item.request_id, true)} />
+                <MobileButton label="Reject" variant="secondary" disabled={financeActionBusy || !decisionReason.trim()} onPress={() => void decideFinanceRequest(item.request_id, false)} />
+              </View>
+            </View>
+          )) : (
+            <MobileFeatureState kind="unavailable" title="No pending finance requests" description="Requests from this source wallet will appear here." />
+          )}
+          {financeRequests.length ? (
+            <MobileField label="Decision reason (required for rejection)" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} />
+          ) : null}
+          <MobileButton label="Refresh approvals" variant="secondary" loading={financeActionBusy} disabled={financeActionBusy || !organizationChoiceId} onPress={() => {
+            if (!organizationChoiceId) return;
+            setFinanceActionBusy(true);
+            void session.services.finance.readAdminFinanceRequests(organizationChoiceId)
+              .then((page) => setFinanceRequests(page.items))
+              .catch((failure: unknown) => setFinanceActionError(failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed."))
+              .finally(() => setFinanceActionBusy(false));
+          }} />
+          <MobileButton label="Close approvals" variant="secondary" onPress={() => setApprovalInboxOpen(false)} />
+        </MobileSurface>
+      ) : null}
+      {audience === "client" ? (
+        <MobileSurface>
+          <MobileSectionTitle title="Transfer requests" />
+          {financeRequests.length ? financeRequests.map((item) => (
+            <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request_id}>
+              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
+              </Text>
+              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                Fee {formatMinorKes(item.platform_fee_minor ?? "0")} · {item.completed_approvals}/{item.required_approvals} approvals
+              </Text>
+              {item.state === "pending_approval" ? <MobileButton label="Cancel request" variant="secondary" disabled={financeActionBusy} onPress={() => void cancelFinanceRequest(item.request_id)} /> : null}
+            </View>
+          )) : (
+            <MobileFeatureState kind="unavailable" title="No transfer requests" description="Your transfer receipts and approval progress will appear here." />
+          )}
+        </MobileSurface>
+      ) : null}
       <FinancePolicyManagement />
     </>
   );
@@ -999,6 +1372,13 @@ function formatMinorKes(value: string) {
   const whole = (amount / 100n).toLocaleString("en-KE");
   const fraction = String(amount % 100n).padStart(2, "0");
   return `KES ${whole}.${fraction}`;
+}
+
+function parseFinanceMinorUnits(value: string): number | null {
+  const match = /^(0|[1-9][0-9]{0,11})(?:\.([0-9]{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const minor = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return Number.isSafeInteger(minor) ? minor : null;
 }
 
 function MobileSessionManagement() {

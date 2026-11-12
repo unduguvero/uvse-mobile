@@ -2,12 +2,18 @@ import type {
   FinanceOverviewResponse,
   FinanceApprovalPolicyDraftRequest,
   FinanceFeePolicyDraftRequest,
+  FinanceDecisionRequest,
+  FinanceDecisionView,
   FinancePolicyHistoryResponse,
   FinancePolicyPublishRequest,
   FinancePolicyVersionResponse,
   FinanceQuoteRequest,
   FinanceQuoteResponse,
   FinanceQuoteValidation,
+  FinanceRequestCreate,
+  FinanceRequestPage,
+  FinanceRequestView,
+  FinanceTransferDestinations,
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 
@@ -128,6 +134,82 @@ export function createFinanceApi(protectedClient: ApiClient) {
       return protectedClient.request<FinanceQuoteValidation>(
         `/api/v1/client/finance/quotes/${quoteId}/validate`,
         { method: "POST", cache: "no-store" },
+      );
+    },
+    readClientFinanceTransferDestinations() {
+      return protectedClient.request<FinanceTransferDestinations>(
+        "/api/v1/client/finance/transfer-destinations",
+        { cache: "no-store" },
+      );
+    },
+    readClientFinanceRequests(cursor?: string, limit = 20) {
+      validatePage(cursor, Math.min(limit, 50));
+      if (limit > 50) throw new Error("Invalid finance request page size.");
+      return protectedClient.request<FinanceRequestPage>(
+        "/api/v1/client/finance/requests",
+        {
+          query: { ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
+      );
+    },
+    createClientFinanceRequest(body: FinanceRequestCreate, idempotencyKey: string) {
+      if (!isUuid(body.quote_id)) throw new Error("Invalid finance quote.");
+      if (!/^[0-9]{6}$/.test(body.wallet_pin))
+        throw new Error("Enter your six-digit Wallet PIN.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinanceRequestView>(
+        "/api/v1/client/finance/requests",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    cancelClientFinanceRequest(requestId: string, idempotencyKey: string) {
+      if (!isUuid(requestId)) throw new Error("Invalid finance request.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinanceRequestView>(
+        `/api/v1/client/finance/requests/${requestId}/cancel`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminFinanceRequests(organizationId: string, cursor?: string, limit = 20) {
+      if (!isUuid(organizationId)) throw new Error("Invalid finance organization scope.");
+      validatePage(cursor, Math.min(limit, 50));
+      if (limit > 50) throw new Error("Invalid finance request page size.");
+      return protectedClient.request<FinanceRequestPage>(
+        "/api/v1/admin/finance/requests",
+        {
+          query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
+      );
+    },
+    decideAdminFinanceRequest(
+      requestId: string,
+      body: FinanceDecisionRequest,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(requestId)) throw new Error("Invalid finance request.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinanceDecisionView>(
+        `/api/v1/admin/finance/requests/${requestId}/decision`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
       );
     },
     readClientFinance(

@@ -753,6 +753,12 @@ export function businessNavigation(
             ? "/api/v1/client/home"
             : "/api/v1/admin/workspace",
           `/api/v1/${audience}/finance`,
+          ...(audience === "client"
+            ? [
+                "/api/v1/client/finance/transfer-destinations",
+                "/api/v1/client/finance/requests",
+              ]
+            : []),
           `/api/v1/${audience}/community`,
           `/api/v1/${audience}/identity-links/pending`,
           `/api/v1/${audience}/identity-links/linked`,
@@ -913,12 +919,25 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Transaction details" }));
     expect(screen.getByText(/Transaction reference:/)).toBeTruthy();
     expect(screen.getByText("Activity: internal_transfer.settled")).toBeTruthy();
-    for (const label of audience === "client"
-      ? ["Send", "Request", "Deposit", "Withdraw"]
-      : ["Transfer", "Deposit", "Withdraw", "Approvals"]) {
+    if (audience === "client") {
       expect(
-        screen.getByRole("button", { name: `${label}. Not available yet` }),
-      ).toBeDisabled();
+        screen.getByRole("button", {
+          name: "Send. Transfer to your CBO or Group, or request organization approval.",
+        }),
+      ).toBeEnabled();
+      for (const label of ["Request", "Deposit", "Withdraw"]) {
+        expect(
+          screen.getByRole("button", { name: `${label}. This action will be available when its payment flow is ready.` }),
+        ).toBeDisabled();
+      }
+    } else {
+      for (const label of ["Transfer", "Deposit", "Withdraw", "Approvals"]) {
+        expect(
+          screen.getByRole("button", {
+            name: `${label}. This action will be available when its payment flow is ready.`,
+          }),
+        ).toBeDisabled();
+      }
     }
     expect(requests).toContain(`/api/v1/${audience}/finance`);
   });

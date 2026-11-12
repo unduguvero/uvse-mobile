@@ -240,4 +240,62 @@ describe("FastAPI finance overview transport", () => {
     });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
+
+  it("submits Client transfers and loads scoped Admin approvals through FastAPI", async () => {
+    const requestId = "00000000-0000-4000-8000-000000000020";
+    const payload = {
+      request_id: requestId,
+      operation: "internal_transfer",
+      source_wallet_id: id,
+      destination_wallet_id: "00000000-0000-4000-8000-000000000002",
+      source_organization_id: id,
+      amount_minor: "10000",
+      platform_fee_minor: "0",
+      total_debit_minor: "10000",
+      state: "pending_approval",
+      required_approvals: 1,
+      completed_approvals: 0,
+      approval_policy_version: 1,
+      justification: "Group transfer",
+      journal_batch_id: null,
+      created_at: "2026-11-12T10:00:00Z",
+      expires_at: "2026-11-13T10:00:00Z",
+      settled_at: null,
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      if (url.pathname.endsWith("transfer-destinations")) {
+        expect(init?.cache).toBe("no-store");
+        return Response.json({ items: [{ wallet_id: id, organization_id: id, organization_kind: "group", organization_name: "Athena Group", can_initiate: true }] });
+      }
+      if (url.pathname === "/api/v1/client/finance/requests" && init?.method === "POST") {
+        expect(headers.get("Idempotency-Key")).toBe("finance-request-create-key");
+        expect(JSON.parse(String(init.body))).toEqual({ quote_id: id, wallet_pin: "123456", justification: "Group transfer" });
+        return Response.json(payload, { status: 201 });
+      }
+      if (url.pathname === "/api/v1/admin/finance/requests") {
+        expect(url.searchParams.get("organization_id")).toBe(id);
+        return Response.json({ items: [payload], next_cursor: null });
+      }
+      expect(url.pathname).toBe(`/api/v1/admin/finance/requests/${requestId}/decision`);
+      expect(headers.get("Idempotency-Key")).toBe("finance-request-decision-key");
+      expect(JSON.parse(String(init?.body))).toEqual({ approve: true });
+      return Response.json({ request: { ...payload, state: "posted", completed_approvals: 1 }, completed_approvals: 1 });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createFinanceApi(client);
+    await expect(api.readClientFinanceTransferDestinations()).resolves.toMatchObject({
+      items: [{ organization_name: "Athena Group", can_initiate: true }],
+    });
+    await expect(api.createClientFinanceRequest({ quote_id: id, wallet_pin: "123456", justification: "Group transfer" }, "finance-request-create-key")).resolves.toMatchObject({ request_id: requestId, state: "pending_approval" });
+    await expect(api.readAdminFinanceRequests(id)).resolves.toMatchObject({ items: [{ request_id: requestId }] });
+    await expect(api.decideAdminFinanceRequest(requestId, { approve: true }, "finance-request-decision-key")).resolves.toMatchObject({ request: { state: "posted" }, completed_approvals: 1 });
+    expect(() => api.createClientFinanceRequest({ quote_id: id, wallet_pin: "bad", justification: null }, "finance-request-create-key")).toThrow("Enter your six-digit Wallet PIN.");
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
 });

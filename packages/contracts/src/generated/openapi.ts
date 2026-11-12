@@ -491,6 +491,16 @@ export type FinanceApprovalTierView = {
   additional_approvals: number;
 };
 
+export type FinanceDecisionRequest = {
+  approve: boolean;
+  reason?: string | null;
+};
+
+export type FinanceDecisionView = {
+  request: FinanceRequestView;
+  completed_approvals: number;
+};
+
 export type FinanceFeePolicyDraftRequest = {
   expected_version: number;
   threshold_minor: number;
@@ -568,12 +578,58 @@ export type FinanceQuoteValidation = {
   reason: "current" | "expired" | "policy_changed" | "authorization_changed";
 };
 
+export type FinanceRequestCreate = {
+  quote_id: string;
+  wallet_pin: string;
+  justification?: string | null;
+};
+
+export type FinanceRequestPage = {
+  items: Array<FinanceRequestView>;
+  next_cursor: string | null;
+};
+
+export type FinanceRequestView = {
+  request_id: string;
+  operation?: "internal_transfer";
+  source_wallet_id: string;
+  destination_wallet_id: string;
+  source_organization_id: string | null;
+  amount_minor: string;
+  platform_fee_minor?: string;
+  total_debit_minor: string;
+  state: "pending_approval" | "posted" | "rejected" | "cancelled" | "expired";
+  required_approvals: number;
+  completed_approvals: number;
+  approval_policy_version: number;
+  justification: string | null;
+  journal_batch_id: string | null;
+  created_at: string;
+  expires_at: string;
+  settled_at: string | null;
+};
+
 export type FinanceStatementItem = {
   entry_id: string;
   posted_at: string;
   direction: "debit" | "credit";
   amount_minor: string;
   operation: string;
+};
+
+export type FinanceTransferDestination = {
+  wallet_id: string;
+  organization_id: string;
+  organization_kind: "cbo" | "group";
+  organization_name: string;
+  can_initiate: boolean;
+  posted_minor: string;
+  held_minor: string;
+  available_minor: string;
+};
+
+export type FinanceTransferDestinations = {
+  items: Array<FinanceTransferDestination>;
 };
 
 export type FinanceWalletView = {
@@ -2145,6 +2201,100 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/requests": {
+    post: {
+  operationId: "create_finance_request_api_v1_client_finance_requests_post";
+  requestBody: FinanceRequestCreate;
+  responses: {
+    "201": FinanceRequestView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_client_finance_requests_api_v1_client_finance_requests_get";
+  requestBody: never;
+  responses: {
+    "200": FinanceRequestPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/transfer-destinations": {
+    get: {
+  operationId: "list_client_transfer_destinations_api_v1_client_finance_transfer_destinations_get";
+  requestBody: never;
+  responses: {
+    "200": FinanceTransferDestinations;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/requests": {
+    get: {
+  operationId: "list_admin_finance_requests_api_v1_admin_finance_requests_get";
+  requestBody: never;
+  responses: {
+    "200": FinanceRequestPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/requests/{request_id}/decision": {
+    post: {
+  operationId: "decide_finance_request_api_v1_admin_finance_requests__request_id__decision_post";
+  requestBody: FinanceDecisionRequest;
+  responses: {
+    "200": FinanceDecisionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/requests/{request_id}/cancel": {
+    post: {
+  operationId: "cancel_finance_request_api_v1_client_finance_requests__request_id__cancel_post";
+  requestBody: never;
+  responses: {
+    "200": FinanceRequestView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/{audience}/identity-links": {
     post: {
   operationId: "request_identity_link_api_v1__audience__identity_links_post";
@@ -2859,6 +3009,11 @@ export const openApiPaths = [
   "/api/v1/admin/finance/policies/{policy_type}/{policy_id}/publish",
   "/api/v1/client/finance",
   "/api/v1/admin/finance",
+  "/api/v1/client/finance/requests",
+  "/api/v1/client/finance/transfer-destinations",
+  "/api/v1/admin/finance/requests",
+  "/api/v1/admin/finance/requests/{request_id}/decision",
+  "/api/v1/client/finance/requests/{request_id}/cancel",
   "/api/v1/{audience}/identity-links",
   "/api/v1/{audience}/identity-links/pending",
   "/api/v1/{audience}/identity-links/linked",
@@ -2975,6 +3130,12 @@ export const openApiOperationIds = [
   "publish_finance_policy_api_v1_admin_finance_policies__policy_type___policy_id__publish_post",
   "read_client_finance_api_v1_client_finance_get",
   "read_admin_finance_api_v1_admin_finance_get",
+  "create_finance_request_api_v1_client_finance_requests_post",
+  "list_client_finance_requests_api_v1_client_finance_requests_get",
+  "list_client_transfer_destinations_api_v1_client_finance_transfer_destinations_get",
+  "list_admin_finance_requests_api_v1_admin_finance_requests_get",
+  "decide_finance_request_api_v1_admin_finance_requests__request_id__decision_post",
+  "cancel_finance_request_api_v1_client_finance_requests__request_id__cancel_post",
   "request_identity_link_api_v1__audience__identity_links_post",
   "list_pending_identity_links_api_v1__audience__identity_links_pending_get",
   "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get",
