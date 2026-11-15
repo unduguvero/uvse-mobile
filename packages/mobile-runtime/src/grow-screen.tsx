@@ -54,6 +54,7 @@ export function MobileGrowScreen() {
   const [description, setDescription] = useState("");
   const [targetAmount, setTargetAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [recurrence, setRecurrence] = useState<ProgramProposal["recurrence"]>(null);
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
   const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
   const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
@@ -64,6 +65,8 @@ export function MobileGrowScreen() {
   const approvalIntents = useRef<Record<string, string>>({});
   const participationIntents = useRef<Record<string, string>>({});
   const extensionIntents = useRef<Record<string, { body: string; key: string }>>({});
+  const cycleScheduleIntents = useRef<Record<string, string>>({});
+  const cycleOptOutIntents = useRef<Record<string, string>>({});
 
   const authorized =
     session.state.kind === "business" &&
@@ -156,6 +159,7 @@ export function MobileGrowScreen() {
       description: description.trim(),
       target_minor: targetMinor,
       due_at: dueAt,
+      recurrence: recurrence ?? null,
     };
     const bodyKey = JSON.stringify(body);
     if (!intent.current || intent.current.body !== bodyKey)
@@ -170,6 +174,7 @@ export function MobileGrowScreen() {
       setDescription("");
       setTargetAmount("");
       setDueDate("");
+      setRecurrence(null);
       setStep(1);
       setNotice("Your goal was submitted for Admin review.");
       await load();
@@ -204,6 +209,46 @@ export function MobileGrowScreen() {
           ? failure.message
           : "The goal could not be approved. Refresh and check its current state.",
       );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function scheduleCycle(program: ProgramView) {
+    if (!program.cycle_id) return;
+    const cycleId = program.cycle_id;
+    const key = cycleScheduleIntents.current[cycleId] ?? createMobileIdempotencyKey();
+    cycleScheduleIntents.current[cycleId] = key;
+    setBusyId(`schedule:${cycleId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.scheduleAdminGrowCycle(cycleId, {}, key);
+      delete cycleScheduleIntents.current[cycleId];
+      setNotice("The next contribution cycle is scheduled. Members can opt out before it starts.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The next cycle could not be scheduled.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function optOutCycle(program: ProgramView) {
+    if (!program.cycle_id) return;
+    const cycleId = program.cycle_id;
+    const key = cycleOptOutIntents.current[cycleId] ?? createMobileIdempotencyKey();
+    cycleOptOutIntents.current[cycleId] = key;
+    setBusyId(`opt-out:${cycleId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.optOutClientGrowCycle(cycleId, key);
+      delete cycleOptOutIntents.current[cycleId];
+      setNotice("You will not be included in this contribution cycle.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "You could not opt out of this cycle.");
     } finally {
       setBusyId(null);
     }
@@ -584,8 +629,23 @@ export function MobileGrowScreen() {
                   label="Deadline (YYYY-MM-DD)"
                   value={dueDate}
                   onChangeText={setDueDate}
-                  placeholder="2026-12-31"
+                  placeholder="YYYY-MM-DD"
                 />
+                <View className="gap-2">
+                  <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Repeat this goal</Text>
+                  <View className="flex-row gap-2">
+                    <View className="flex-1">
+                      <MobileButton label="No repeat" variant={recurrence === null ? "primary" : "secondary"} onPress={() => setRecurrence(null)} />
+                    </View>
+                    <View className="flex-1">
+                      <MobileButton label="Weekly" variant={recurrence === "weekly" ? "primary" : "secondary"} onPress={() => setRecurrence("weekly")} />
+                    </View>
+                    <View className="flex-1">
+                      <MobileButton label="Monthly" variant={recurrence === "monthly" ? "primary" : "secondary"} onPress={() => setRecurrence("monthly")} />
+                    </View>
+                  </View>
+                  {recurrence ? <MobileNotice message={`A new cycle is prepared ${recurrence}. An Admin confirms it before it opens.`} /> : null}
+                </View>
                 <View className="flex-row gap-3">
                   <View className="flex-1">
                     <MobileButton label="Back" variant="secondary" onPress={() => setStep(1)} />
@@ -606,6 +666,7 @@ export function MobileGrowScreen() {
                 <Text className="text-sm text-seaGrey dark:text-radiantDawn">{description || "Personal goal"}</Text>
                 <Text className="text-sm text-basaltBlack dark:text-ivory">Target: {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</Text>
                 <Text className="text-sm text-basaltBlack dark:text-ivory">Deadline: {dueDate}</Text>
+                {recurrence ? <Text className="text-sm text-basaltBlack dark:text-ivory">Repeats: {recurrence}</Text> : null}
                 <MobileNotice message="An Admin must approve your goal before its first contribution cycle begins." />
                 <View className="flex-row gap-3">
                   <View className="flex-1">
@@ -618,7 +679,7 @@ export function MobileGrowScreen() {
               </>
             ) : null}
           </MobileSurface>
-          <MobileNotice message="Organization goal proposals require an Executive appointment. Recurring cycles and merry-go-round are not available yet." />
+          <MobileNotice message="Organization goal proposals require an Executive appointment. Merry-go-round is still unavailable." />
           {invitations.length ? (
             <>
               <MobileSectionTitle title="Contribution invitations" />
@@ -707,6 +768,7 @@ export function MobileGrowScreen() {
                   <Text className="text-sm text-seaGrey dark:text-radiantDawn">{formatGrowKes(program.target_minor)} · due {program.due_at.slice(0, 10)}</Text>
                   <Text className="text-sm text-seaGrey dark:text-radiantDawn">Collected {formatGrowKes(program.collected_minor)}</Text>
                   <Text className="text-sm text-seaGrey dark:text-radiantDawn">{program.state.replaceAll("_", " ")}</Text>
+                  {program.recurrence ? <Text className="text-sm text-seaGrey dark:text-radiantDawn">Cycle {program.cycle_number ?? 1} · repeats {program.recurrence}</Text> : null}
                 </View>
               </View>
               {session.audience === "admin" && program.state === "proposed" ? (
@@ -716,6 +778,19 @@ export function MobileGrowScreen() {
                   disabled={busyId !== null}
                   onPress={() => void approveProgram(program.program_id)}
                 />
+              ) : null}
+              {session.audience === "admin" && program.state === "active" && program.recurrence && program.cycle_state === "enrolling" ? (
+                <View className="gap-2 rounded-2xl border border-seaGrey/20 p-4">
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">
+                    Review cycle {program.cycle_number} · target {formatGrowKes(program.target_minor)} · starts {program.cycle_starts_at?.slice(0, 10)} · due {program.due_at.slice(0, 10)}
+                  </Text>
+                  <MobileButton
+                    label="Confirm and schedule cycle"
+                    loading={busyId === `schedule:${program.cycle_id}`}
+                    disabled={busyId !== null || !program.cycle_id}
+                    onPress={() => void scheduleCycle(program)}
+                  />
+                </View>
               ) : null}
               {session.audience === "admin" && program.extension_request_id ? (
                 <View className="gap-3 rounded-2xl border border-seaGrey/20 p-4">
@@ -877,9 +952,26 @@ export function MobileGrowScreen() {
               {session.audience === "client" && program.state === "active" && program.cycle_state === "extension_requested" ? (
                 <MobileNotice message={program.can_request_extension ? "Your deadline extension request is waiting for Admin review. Contributions are paused until it is decided." : "Contributions are temporarily paused while an Admin reviews a deadline request."} />
               ) : null}
+              {session.audience === "client" && program.recurrence && program.cycle_id && program.cycle_participation_state === "enrolled" && (program.cycle_state === "enrolling" || program.cycle_state === "scheduled") && program.cycle_starts_at && new Date(program.cycle_starts_at) > new Date() ? (
+                <View className="gap-2 rounded-2xl border border-seaGrey/20 p-4">
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">
+                    Cycle {program.cycle_number} starts {program.cycle_starts_at.slice(0, 10)}. You can opt out before then.
+                  </Text>
+                  <MobileButton
+                    label="Opt out of this cycle"
+                    variant="secondary"
+                    loading={busyId === `opt-out:${program.cycle_id}`}
+                    disabled={busyId !== null}
+                    onPress={() => void optOutCycle(program)}
+                  />
+                </View>
+              ) : null}
+              {session.audience === "client" && program.recurrence && program.cycle_state === "scheduled" && program.cycle_starts_at ? (
+                <MobileNotice message={`Next cycle starts ${program.cycle_starts_at.slice(0, 10)}. Contributions open at that time.`} />
+              ) : null}
               {session.audience === "client" && program.state === "active" && program.cycle_state === "active" && program.participation_id && program.participation_state === "approved" ? (
                 <>
-                  {program.assigned_minor ? <Text className="text-sm text-seaGrey dark:text-radiantDawn">Assigned amount: {formatGrowKes(program.assigned_minor)}</Text> : null}
+                  {program.cycle_assigned_minor ?? program.assigned_minor ? <Text className="text-sm text-seaGrey dark:text-radiantDawn">Assigned amount: {formatGrowKes(program.cycle_assigned_minor ?? program.assigned_minor!)}</Text> : null}
                   <MobileField
                     label="Contribute (KES)"
                     value={paymentAmounts[program.program_id] ?? ""}

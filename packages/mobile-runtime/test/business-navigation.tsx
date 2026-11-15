@@ -9,6 +9,7 @@ import type {
   ContributionObligationView,
   ParticipationPage,
   NotificationInboxResponse,
+  ProgramView,
   WorkspaceView,
 } from "@undugu/contracts";
 import {
@@ -52,6 +53,7 @@ export function businessNavigation(
     financeUnavailable = false,
     clientContributionSeed: ContributionObligationView[] = [],
     growInvitationSeed: ParticipationPage["items"] = [],
+    growProgramSeed: ProgramView[] = [],
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -139,6 +141,7 @@ export function businessNavigation(
     const queryStrings: string[] = [];
     let clientContributionItems = clientContributionSeed;
     let growInvitations = growInvitationSeed;
+    const growPrograms = growProgramSeed;
     let remoteRevoked = false;
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
@@ -551,6 +554,7 @@ export function businessNavigation(
               description: "Term fees",
               target_minor: "10000",
               due_at: "2026-12-31T20:59:59.000Z",
+              recurrence: "monthly",
             });
             return Response.json({
               program_id: "00000000-0000-4000-8000-000000000180",
@@ -567,8 +571,10 @@ export function businessNavigation(
               participation_id: null,
             }, { status: 201 });
           }
-          return Response.json({ items: [] });
+          return Response.json({ items: growPrograms });
         }
+        if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
+          return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
         if (path === "/api/v1/client/grow/contribution-invitations")
           return Response.json({ items: growInvitations });
         if (/^\/api\/v1\/client\/grow\/contribution-programs\/[0-9a-f-]+\/participation\/respond$/.test(path) && init?.method === "POST") {
@@ -598,6 +604,10 @@ export function businessNavigation(
           });
         if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/participants$/.test(path))
           return Response.json({ items: [] });
+        if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/schedule$/.test(path) && init?.method === "POST")
+          return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "scheduled" });
+        if (path === "/api/v1/admin/grow/contribution-programs" && growPrograms.length > 0)
+          return Response.json({ items: growPrograms });
         if (path === "/api/v1/admin/grow/contribution-programs")
           return Response.json({ items: [{
             program_id: "00000000-0000-4000-8000-000000000181",
@@ -1168,9 +1178,13 @@ export function businessNavigation(
       await fireEvent.changeText(screen.getByLabelText("What are you saving toward?"), "Term fees");
       await fireEvent.press(screen.getByRole("button", { name: "Next" }));
       await fireEvent.changeText(screen.getByLabelText("Target amount (KES)"), "100.00");
+      expect(screen.getByRole("button", { name: "Review" })).toBeDisabled();
+      expect(screen.getByLabelText("Deadline (YYYY-MM-DD)")).toHaveProp("placeholder", "YYYY-MM-DD");
       await fireEvent.changeText(screen.getByLabelText("Deadline (YYYY-MM-DD)"), "2026-12-31");
+      await fireEvent.press(screen.getByRole("button", { name: "Monthly" }));
       await fireEvent.press(screen.getByRole("button", { name: "Review" }));
       expect(screen.getByText("Target: KES 100.00")).toBeTruthy();
+      expect(screen.getByText("Repeats: monthly")).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Submit goal" }));
       await waitFor(() => expect(screen.getByText("Your goal was submitted for Admin review.")).toBeTruthy());
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
@@ -1191,6 +1205,34 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Accept" }));
       await waitFor(() => expect(screen.getByText("Invitation accepted. An Admin will assign your amount.")).toBeTruthy());
       expect(requests).toContain("/api/v1/client/grow/contribution-programs/00000000-0000-4000-8000-000000000250/participation/respond");
+    });
+
+    it("lets an enrolled Client opt out before a recurring cycle starts", async () => {
+      const cycleId = "00000000-0000-4000-8000-000000000260";
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000261",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        recurrence: "monthly",
+        title: "Monthly school fees",
+        target_minor: "50000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: cycleId,
+        cycle_state: "scheduled",
+        cycle_number: 2,
+        cycle_starts_at: "2026-12-01T00:00:00Z",
+        cycle_participation_state: "enrolled",
+        cycle_assigned_minor: "50000",
+      };
+      const { screen, requests } = await mount("grow", "client", false, "foundation_admin", null, false, false, [], [], [program]);
+      await waitFor(() => expect(screen.getByText("Cycle 2 starts 2026-12-01. You can opt out before then.")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Opt out of this cycle" }));
+      await waitFor(() => expect(screen.getByText("You will not be included in this contribution cycle.")).toBeTruthy());
+      expect(requests).toContain(`/api/v1/client/grow/contribution-cycles/${cycleId}/opt-out`);
     });
   }
 
@@ -1499,6 +1541,33 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Approve and start cycle" }));
     await waitFor(() => expect(screen.getByText("The goal was approved and its first cycle is active.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/approve");
+  });
+
+  it("lets a scoped Admin confirm the next recurring cycle", async () => {
+    if (audience !== "admin") return;
+    const cycleId = "00000000-0000-4000-8000-000000000270";
+    const program: ProgramView = {
+      program_id: "00000000-0000-4000-8000-000000000271",
+      scope_organization_id: "00000000-0000-4000-8000-000000000003",
+      program_type: "organization_goal",
+      funding_mode: "fixed_total",
+      recurrence: "weekly",
+      title: "Weekly community garden",
+      target_minor: "80000",
+      collected_minor: "0",
+      due_at: "2026-11-30T20:59:59Z",
+      state: "active",
+      version: 3,
+      cycle_id: cycleId,
+      cycle_state: "enrolling",
+      cycle_number: 2,
+      cycle_starts_at: "2026-11-23T00:00:00Z",
+    };
+    const { screen, requests } = await mount("grow", "admin", false, "cbo_admin", null, false, false, [], [], [program]);
+    await waitFor(() => expect(screen.getByText(/Review cycle 2 · target KES 800.00/)).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm and schedule cycle" }));
+    await waitFor(() => expect(screen.getByText("The next contribution cycle is scheduled. Members can opt out before it starts.")).toBeTruthy());
+    expect(requests).toContain(`/api/v1/admin/grow/contribution-cycles/${cycleId}/schedule`);
   });
 
   it("shows Branch custody approvals without loading CBO goal administration", async () => {

@@ -1295,6 +1295,7 @@ export type ProgramProposal = {
   scope_organization_id: string;
   program_type: "personal_goal" | "organization_goal" | "welfare";
   funding_mode?: "fixed_total" | "matched_per_participant";
+  recurrence?: "weekly" | "monthly" | null;
   title: string;
   description?: string;
   category?: string;
@@ -1307,6 +1308,7 @@ export type ProgramView = {
   scope_organization_id: string;
   program_type: "personal_goal" | "organization_goal" | "welfare";
   funding_mode: "fixed_total" | "matched_per_participant";
+  recurrence?: "weekly" | "monthly" | null;
   title: string;
   target_minor: string;
   collected_minor: string;
@@ -1318,6 +1320,10 @@ export type ProgramView = {
   participation_state?: string | null;
   assigned_minor?: string | null;
   cycle_state?: string | null;
+  cycle_number?: number | null;
+  cycle_starts_at?: string | null;
+  cycle_participation_state?: string | null;
+  cycle_assigned_minor?: string | null;
   extension_request_id?: string | null;
   extension_requested_due_at?: string | null;
   extension_reason?: string | null;
@@ -1401,6 +1407,10 @@ export type ResumeRequest = {
   email: string;
   password: string;
   audience: Audience;
+};
+
+export type ScheduleCycleRequest = {
+  due_at?: string | null;
 };
 
 export type SecuritySummary = {
@@ -3161,6 +3171,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/opt-out": {
+    post: {
+  operationId: "opt_out_client_contribution_cycle_api_v1_client_grow_contribution_cycles__cycle_id__opt_out_post";
+  requestBody: never;
+  responses: {
+    "200": CycleCommandView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/schedule": {
+    post: {
+  operationId: "schedule_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__schedule_post";
+  requestBody: ScheduleCycleRequest;
+  responses: {
+    "200": CycleCommandView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/{audience}/identity-links": {
     post: {
   operationId: "request_identity_link_api_v1__audience__identity_links_post";
@@ -3934,6 +3974,8 @@ export const openApiPaths = [
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile",
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/extensions",
   "/api/v1/admin/grow/contribution-extensions/{extension_id}/decision",
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/opt-out",
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/schedule",
   "/api/v1/{audience}/identity-links",
   "/api/v1/{audience}/identity-links/pending",
   "/api/v1/{audience}/identity-links/linked",
@@ -4094,6 +4136,8 @@ export const openApiOperationIds = [
   "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post",
   "request_client_contribution_extension_api_v1_client_grow_contribution_cycles__cycle_id__extensions_post",
   "decide_admin_contribution_extension_api_v1_admin_grow_contribution_extensions__extension_id__decision_post",
+  "opt_out_client_contribution_cycle_api_v1_client_grow_contribution_cycles__cycle_id__opt_out_post",
+  "schedule_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__schedule_post",
   "request_identity_link_api_v1__audience__identity_links_post",
   "list_pending_identity_links_api_v1__audience__identity_links_pending_get",
   "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get",

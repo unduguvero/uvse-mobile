@@ -41,6 +41,7 @@ import type {
   ExtensionRequestBody,
   ExtensionDecisionBody,
   ExtensionView,
+  ScheduleCycleRequest,
   ReleaseQueuePage,
   ReconciliationView,
   ContributionPaymentRequest,
@@ -226,6 +227,35 @@ export function createFinanceApi(protectedClient: ApiClient) {
       validateIdempotencyKey(idempotencyKey);
       return protectedClient.request<CycleCommandView>(
         `/api/v1/client/grow/contribution-cycles/${cycleId}/payments`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    optOutClientGrowCycle(cycleId: string, idempotencyKey: string) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<CycleCommandView>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/opt-out`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    scheduleAdminGrowCycle(
+      cycleId: string,
+      body: ScheduleCycleRequest,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<CycleCommandView>(
+        `/api/v1/admin/grow/contribution-cycles/${cycleId}/schedule`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
