@@ -5,14 +5,25 @@ The backend owns identity, sessions, invitations, legal records, persistence,
 verification and authorization. No legacy service endpoints, authentication,
 model tables or generated contracts are used at runtime.
 
-Phase 4 implements invitation signup/consent/verification, profile editing,
+Invitation signup/consent/verification, profile editing,
 optional private KYC, real authenticator enrollment and recovery acknowledgement,
 mandatory six-digit Wallet PIN, exact account summary confirmation, activation
 and the initial authorized Client home/Admin workspace. Scoped first-admin
 hierarchy creation and protected PIN change/reset use the independent API.
-Financial operations, general lost-factor/account recovery and deletion remain
-unavailable. Returning password/TOTP login, refresh, own-session management,
-security notifications and fresh-TOTP workspace switching use the independent API.
+Finance now includes wallet summaries and statements, internal transfers,
+withdrawal requests/approvals, payout reconciliation, and a Client M-Pesa STK
+deposit flow. A wallet is credited only after a matching provider callback; no
+deposit transaction has yet been completed on a physical device. Savings,
+loans, investments and merry-go-round products belong on Grow. General
+lost-factor/account recovery and deletion remain unavailable. Returning
+password/TOTP login, refresh, own-session management, security notifications
+and fresh-TOTP workspace switching use the independent API.
+Finance also includes Branch Admin transfers within the assigned Branch
+subtree (recent Admin TOTP, no approval step) and contribution enrollment:
+members accept an invitation or request to join, then Admins approve and assign
+an amount. Members can pay in installments up to their assigned remainder.
+Contribution notices target only active approved subscribers who still owe;
+the API scheduler must be configured before deadline reminders are operational.
 Unmigrated routes cannot submit legacy requests. **Resume setup** remains the
 credentials entry for pending accounts; verified email alone grants no business access.
 
@@ -30,7 +41,12 @@ pnpm build
 ```
 
 The shared packages contain API transport, secure continuation storage,
-API-owned generated contracts, runtime screens, design tokens and UI components.
+API-owned generated contracts, runtime screens, UVSE design tokens and UI
+components. The existing UVSE UI kit and design tokens remain the app styling
+source. NativeKit is registered and buildable as a standalone workspace repo,
+but its app integration is deferred after a React Native runtime incompatibility
+was reproduced on Android. Auth, finance and organization policy stay in
+uvse-mobile and uvse-api.
 The original branded welcome, typography, field controls and explicit legal
 checkboxes are reused. Light/dark/system appearance preferences remain local.
 
@@ -45,6 +61,20 @@ configure the actual origin explicitly. Public Expo variables must contain no se
 pnpm --filter @undugu/client-mobile dev
 pnpm --filter @undugu/admin-mobile dev
 ```
+
+From the workspace root, `make client` / `make admin` configures ADB reverse for
+Metro and API ports, starts Metro in development-client mode and opens the
+matching installed app. `make
+android-client` / `make android-admin` build and install the existing native
+project on the selected authorized device; set `ANDROID_SERIAL` when choosing
+between USB and Wi-Fi transports. `make android-apk-client` and
+`make android-apk-admin` build local debug APKs without requiring a device.
+Artifacts are copied to `_local/builds/`. `make android-prebuild-client` and
+`make android-prebuild-admin` regenerate native projects from Expo configuration;
+keep custom native changes in config plugins or back them up first. Use
+`UVSE_API_PORT=8103` when the local API uses the E2E sandbox port. `make doctor`,
+`make android-devices` and
+`make status` help diagnose SDK, device and workspace setup.
 
 ## Invitation and session boundary
 
@@ -89,23 +119,25 @@ constructor. The API validates/re-encodes/encrypts every image and owns private 
 KYC review status never gates activation or grants permissions.
 
 Initial business sessions last 15 minutes; completion recovery lasts at most ten
-minutes with five-minute challenges. General login/refresh/lost-factor recovery
-remain later phases. This increment is not a complete production account-access
-lifecycle. See the backend [Phase 4 architecture](../uvse-api/docs/architecture/complete-onboarding.md)
+minutes with five-minute challenges. Returning password/TOTP login, guarded
+refresh rotation, own-session listing/revocation, logout-all, lost-factor photo-ID
+review and fresh-TOTP workspace switching are implemented in the current native
+apps. Lost-factor review does not issue a business session; a person must finish
+new factor enrollment and acknowledgement. See the backend [Phase 4 architecture](../uvse-api/docs/architecture/complete-onboarding.md)
 for owner contracts, limits and long-lived key retention.
 
 ## Contract refresh
 
-`packages/contracts/openapi.json` is an export of `uvse_api.main.create_app()`
-from API commit `aa43a50284c637abbdea3047b6f2d147c0488c52`;
+`packages/contracts/openapi.json` is exported from the current
+`uvse_api.main.create_app()` OpenAPI schema;
 `packages/contracts/src/generated/openapi.ts` is generated from that artifact.
 The schema includes FastAPI-owned returning login and refresh credential pairs.
-Native pair persistence, strict business projections, guarded storage epochs and
-one-use rotation reservations are implemented. Existing FastAPI access-only
-records remain finite. Returning-login screens, the native refresh controller and
-own-session management screens remain pending; an expired access credential
-currently requires fresh authentication. The snapshot includes paged own sessions,
-own-session revocation and explicit Client/Admin logout-all.
+Native pair persistence, strict business projections, guarded storage epochs,
+one-use rotation reservations, the returning-login screens and own-session
+management screens are implemented for Client and Admin audiences. Existing
+FastAPI access-only records remain finite and require fresh authentication when
+they expire. The snapshot includes paged own sessions, own-session revocation
+and explicit Client/Admin logout-all.
 The generator includes every declared response status, including 401, 409,
 422, 429 and 503. Never add a legacy DTO bridge or hand-edit generated types.
 From the mobile repository, export the authoritative API and regenerate:
@@ -124,15 +156,16 @@ this phase does not wire the web application to native bearer sessions.
 ## Android verification
 
 Java 17 and an operational Android SDK are required for native compilation.
-CI independently prebuilds both apps and assembles debug APKs. A JS/web export
-or unit test is not native device QA. See `e2e/README.md` for the Phase 3 manual
-flow and test limitations. Store signing, submission and deployment are outside
-this change.
+A JS/web export or unit test is not native device QA. Use `e2e/README.md` for the
+persistent local Greek-themed users, client/admin account boundaries and full
+API-backed verification flow. Store signing, submission and deployment are
+outside this change.
 
 ## Dependency compatibility
 
 Use the SDK 58 patch versions in `pnpm-workspace.yaml` with Node 24.16.0 and
-pnpm 11.18.0. Both audiences and the shared runtime use the same notification
+pnpm 11.18.0. Both apps include the SDK-aligned Expo development client for
+native development builds. Both audiences and the shared runtime use the same notification
 catalog entry. React Native, its Jest preset and the existing prerelease Codegen/Metro
 redirects are aligned to 0.88.1. Expo Babel and native module patches follow the
 installed SDK's recommendations. Rebuild native binaries after these updates.

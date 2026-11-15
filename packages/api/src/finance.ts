@@ -1,4 +1,14 @@
 import type {
+  DepositCreate,
+  DepositView,
+  ContributionObligationCreate,
+  ContributionObligationPage,
+  ContributionObligationView,
+  ContributionInviteCreate,
+  ContributionInvitationDecision,
+  ContributionSubscriptionAdminPage,
+  ContributionSubscriptionDecision,
+  ContributionSubscriptionView,
   FinanceOverviewResponse,
   FinanceApprovalPolicyDraftRequest,
   FinanceFeePolicyDraftRequest,
@@ -13,7 +23,19 @@ import type {
   FinanceRequestCreate,
   FinanceRequestPage,
   FinanceRequestView,
+  FinanceReconciliationPage,
+  FinanceStatusQueryRequest,
+  FinanceStatusQueryView,
   FinanceTransferDestinations,
+  FinanceRecipientPage,
+  BranchTransferDestinations,
+  BranchFinanceTransferCreate,
+  ProgramProposal,
+  ProgramPage,
+  ProgramView,
+  ContributionPaymentRequest,
+  CycleCommandView,
+  ApprovalView,
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 
@@ -32,8 +54,251 @@ function validatePage(cursor: string | undefined, limit: number) {
     throw new Error("Invalid finance page size.");
 }
 
+function validateIdempotencyKey(key: string) {
+  if (key.length < 16 || key.length > 128)
+    throw new Error("Invalid finance request key.");
+}
+
 export function createFinanceApi(protectedClient: ApiClient) {
   return {
+    readClientGrowPrograms(limit = 50) {
+      validatePage(undefined, limit);
+      return protectedClient.request<ProgramPage>(
+        "/api/v1/client/grow/contribution-programs",
+        { query: { limit }, cache: "no-store" },
+      );
+    },
+    createClientGrowProgram(body: ProgramProposal, idempotencyKey: string) {
+      if (!/^[1-9][0-9]{0,14}$/.test(body.target_minor))
+        throw new Error("Enter a valid contribution target.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ProgramView>(
+        "/api/v1/client/grow/contribution-programs",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminGrowPrograms(organizationId: string, limit = 50) {
+      if (!isUuid(organizationId)) throw new Error("Invalid Grow organization.");
+      validatePage(undefined, limit);
+      return protectedClient.request<ProgramPage>(
+        "/api/v1/admin/grow/contribution-programs",
+        { query: { organization_id: organizationId, limit }, cache: "no-store" },
+      );
+    },
+    approveAdminGrowProgram(programId: string, idempotencyKey: string) {
+      if (!isUuid(programId)) throw new Error("Invalid contribution program.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ProgramView>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/approve`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    payClientGrowCycle(
+      cycleId: string,
+      body: ContributionPaymentRequest,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(cycleId) || !isUuid(body.participation_id))
+        throw new Error("Invalid contribution cycle or participation.");
+      if (!/^[1-9][0-9]{0,14}$/.test(body.amount_minor))
+        throw new Error("Enter a valid contribution payment.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<CycleCommandView>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/payments`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    requestAdminGrowPayout(cycleId: string, idempotencyKey: string) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ApprovalView>(
+        `/api/v1/admin/grow/contribution-cycles/${cycleId}/payout`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    approveAdminGrowPayout(
+      payoutId: string,
+      side: "branch_custodian" | "owner_admin",
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(payoutId)) throw new Error("Invalid contribution payout.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ApprovalView>(
+        `/api/v1/admin/grow/contribution-payouts/${payoutId}/approve/${side}`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminBranchTransferDestinations(cursor?: string, limit = 50) {
+      validatePage(cursor, limit);
+      return protectedClient.request<BranchTransferDestinations>(
+        "/api/v1/admin/finance/branch-transfer-destinations",
+        { query: { ...(cursor ? { cursor } : {}), limit }, cache: "no-store" },
+      );
+    },
+    createAdminBranchTransfer(body: BranchFinanceTransferCreate, idempotencyKey: string) {
+      if (!isUuid(body.source_wallet_id))
+        throw new Error("Invalid Branch source wallet.");
+      if (
+        Number(body.destination_wallet_id != null) +
+          Number(body.destination_member_id != null) +
+          Number((body.allocations?.length ?? 0) > 0) !==
+        1
+      )
+        throw new Error("Choose one Branch transfer destination.");
+      if (!/^[1-9][0-9]{0,14}$/.test(body.amount_minor))
+        throw new Error("Invalid finance amount.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<FinanceRequestView>(
+        "/api/v1/admin/finance/branch-transfers",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    inviteAdminContributionMember(
+      obligationId: string,
+      body: ContributionInviteCreate,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(obligationId) || !isUuid(body.membership_id))
+        throw new Error("Invalid contribution member or obligation.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<ContributionSubscriptionView>(
+        `/api/v1/admin/finance/contributions/${obligationId}/subscriptions`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminContributionSubscriptions(obligationId: string) {
+      if (!isUuid(obligationId)) throw new Error("Invalid contribution obligation.");
+      return protectedClient.request<ContributionSubscriptionAdminPage>(
+        `/api/v1/admin/finance/contributions/${obligationId}/subscriptions`,
+        { cache: "no-store" },
+      );
+    },
+    decideAdminContributionSubscription(
+      subscriptionId: string,
+      body: ContributionSubscriptionDecision,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(subscriptionId)) throw new Error("Invalid contribution subscription.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<ContributionSubscriptionView>(
+        `/api/v1/admin/finance/contribution-subscriptions/${subscriptionId}/decision`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    requestClientContributionJoin(obligationId: string, idempotencyKey: string) {
+      if (!isUuid(obligationId)) throw new Error("Invalid contribution obligation.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<ContributionSubscriptionView>(
+        `/api/v1/client/finance/contributions/${obligationId}/join`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    decideClientContributionInvitation(
+      obligationId: string,
+      body: ContributionInvitationDecision,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(obligationId)) throw new Error("Invalid contribution obligation.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<ContributionSubscriptionView>(
+        `/api/v1/client/finance/contributions/${obligationId}/invitation`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    createAdminContributionObligation(
+      body: ContributionObligationCreate,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(body.organization_id))
+        throw new Error("Invalid contribution organization.");
+      if (!body.title.trim() || body.title.length > 120)
+        throw new Error("Enter a contribution title.");
+      if (!/^[1-9][0-9]{0,14}$/.test(body.target_minor))
+        throw new Error("Enter a valid contribution amount.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<ContributionObligationView>(
+        "/api/v1/admin/finance/contributions/obligations",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    readClientContributions(limit = 50) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid contribution page size.");
+      return protectedClient.request<ContributionObligationPage>(
+        "/api/v1/client/finance/contributions",
+        { query: { limit }, cache: "no-store" },
+      );
+    },
+    readAdminContributions(organizationId: string, limit = 50) {
+      if (!isUuid(organizationId))
+        throw new Error("Invalid contribution organization.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid contribution page size.");
+      return protectedClient.request<ContributionObligationPage>(
+        "/api/v1/admin/finance/contributions",
+        {
+          query: { organization_id: organizationId, limit },
+          cache: "no-store",
+        },
+      );
+    },
     readAdminFinancePolicyHistory() {
       return protectedClient.request<FinancePolicyHistoryResponse>(
         "/api/v1/admin/finance/policies",
@@ -97,17 +362,35 @@ export function createFinanceApi(protectedClient: ApiClient) {
     ) {
       if (!isUuid(body.source_wallet_id))
         throw new Error("Invalid finance source wallet.");
-      if (
-        body.operation === "internal_transfer" &&
-        (!body.destination_wallet_id || !isUuid(body.destination_wallet_id))
-      )
-        throw new Error("Invalid finance destination wallet.");
+      if (body.operation === "internal_transfer") {
+        const hasWallet = body.destination_wallet_id != null;
+        const hasMember = body.destination_member_id != null;
+        const allocations = body.allocations ?? [];
+        const hasAllocations = allocations.length > 0;
+        if (
+          Number(hasWallet) + Number(hasMember) + Number(hasAllocations) !== 1 ||
+          (hasWallet && !isUuid(body.destination_wallet_id ?? "")) ||
+          (hasMember && !isUuid(body.destination_member_id ?? "")) ||
+          (hasAllocations &&
+            (allocations.length < 2 ||
+              allocations.length > 100 ||
+              allocations.some((leg) =>
+                (Number(leg.destination_wallet_id != null) +
+                  Number(leg.destination_member_id != null) !==
+                  1) ||
+                (Number(leg.amount_minor != null) + Number(leg.basis_points != null) !== 1) ||
+                (leg.destination_wallet_id != null && !isUuid(leg.destination_wallet_id)) ||
+                (leg.destination_member_id != null && !isUuid(leg.destination_member_id))
+              )))
+        )
+          throw new Error("Choose valid finance destinations and allocations.");
+      }
       if (
         body.operation === "withdrawal" &&
-        body.destination_wallet_id !== undefined &&
-        body.destination_wallet_id !== null
+        (body.destination_wallet_id !== undefined && body.destination_wallet_id !== null) ||
+        (body.destination_member_id !== undefined && body.destination_member_id !== null)
       )
-        throw new Error("A withdrawal cannot have a destination wallet.");
+        throw new Error("A withdrawal cannot have an internal destination.");
       if (!/^[1-9][0-9]{0,14}$/.test(body.amount_minor))
         throw new Error("Invalid finance amount.");
       if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
@@ -140,6 +423,17 @@ export function createFinanceApi(protectedClient: ApiClient) {
       return protectedClient.request<FinanceTransferDestinations>(
         "/api/v1/client/finance/transfer-destinations",
         { cache: "no-store" },
+      );
+    },
+    readClientFinanceRecipients(cursor?: string, limit = 25) {
+      validatePage(cursor, Math.min(limit, 50));
+      if (limit > 50) throw new Error("Invalid finance recipient page size.");
+      return protectedClient.request<FinanceRecipientPage>(
+        "/api/v1/client/finance/recipients",
+        {
+          query: { ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
       );
     },
     readClientFinanceRequests(cursor?: string, limit = 20) {
@@ -194,6 +488,37 @@ export function createFinanceApi(protectedClient: ApiClient) {
         },
       );
     },
+    readAdminFinanceReconciliation(organizationId: string) {
+      if (!isUuid(organizationId))
+        throw new Error("Invalid finance organization scope.");
+      return protectedClient.request<FinanceReconciliationPage>(
+        "/api/v1/admin/finance/reconciliation",
+        { query: { organization_id: organizationId }, cache: "no-store" },
+      );
+    },
+    requestAdminFinanceStatusQuery(
+      requestId: string,
+      organizationId: string,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(requestId)) throw new Error("Invalid finance request.");
+      if (!isUuid(organizationId))
+        throw new Error("Invalid finance organization scope.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      const body: FinanceStatusQueryRequest = {
+        organization_id: organizationId,
+      };
+      return protectedClient.request<FinanceStatusQueryView>(
+        `/api/v1/admin/finance/reconciliation/${requestId}/status-query`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
     decideAdminFinanceRequest(
       requestId: string,
       body: FinanceDecisionRequest,
@@ -228,6 +553,27 @@ export function createFinanceApi(protectedClient: ApiClient) {
       return protectedClient.request<FinanceOverviewResponse>(
         "/api/v1/client/finance",
         { query, cache: "no-store" },
+      );
+    },
+    createClientFinanceDeposit(body: DepositCreate, idempotencyKey: string) {
+      if (!/^[1-9][0-9]{0,8}$/.test(body.amount_minor))
+        throw new Error("Invalid finance amount.");
+      if (!/^\+254[17][0-9]{8}$/.test(body.payer_phone))
+        throw new Error("Enter a valid Kenyan M-Pesa number in +254 format.");
+      if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
+        throw new Error("Invalid finance request key.");
+      return protectedClient.request<DepositView>("/api/v1/client/finance/deposits", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body,
+        cache: "no-store",
+      });
+    },
+    readClientFinanceDeposit(depositId: string) {
+      if (!isUuid(depositId)) throw new Error("Invalid finance deposit.");
+      return protectedClient.request<DepositView>(
+        `/api/v1/client/finance/deposits/${depositId}`,
+        { cache: "no-store" },
       );
     },
     readAdminFinance(

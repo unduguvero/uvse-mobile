@@ -135,6 +135,11 @@ export type AdminStaffView = {
   expires_at: string | null;
 };
 
+export type ApprovalView = {
+  record_id: string;
+  state: string;
+};
+
 export type Audience = "client" | "admin";
 
 export type AuditEventView = {
@@ -177,6 +182,29 @@ export type AuthenticatedSessionResponse = {
   refresh_expires_at: string;
   refresh_absolute_expires_at: string;
   family_id: string;
+};
+
+export type BranchFinanceTransferCreate = {
+  source_wallet_id: string;
+  destination_wallet_id?: string | null;
+  destination_member_id?: string | null;
+  allocations?: Array<FinanceTransferAllocationInput> | null;
+  amount_minor: string;
+  justification?: string | null;
+};
+
+export type BranchOrganizationDestination = {
+  wallet_id: string;
+  organization_id: string;
+  organization_kind: "cbo" | "group";
+  organization_name: string;
+  available_minor: string;
+};
+
+export type BranchTransferDestinations = {
+  organizations: Array<BranchOrganizationDestination>;
+  members: Array<FinanceRecipient>;
+  next_member_cursor: string | null;
 };
 
 export type BusinessSessionResponse = {
@@ -344,6 +372,82 @@ export type ContinuationResponse = {
   next_action: NextAction;
 };
 
+export type ContributionInvitationDecision = {
+  accept: boolean;
+};
+
+export type ContributionInviteCreate = {
+  membership_id: string;
+};
+
+export type ContributionObligationCreate = {
+  organization_id: string;
+  title: string;
+  description?: string | null;
+  target_minor: string;
+  due_at: string;
+};
+
+export type ContributionObligationPage = {
+  items: Array<ContributionObligationView>;
+};
+
+export type ContributionObligationView = {
+  obligation_id: string;
+  organization_id: string;
+  organization_kind: "cbo" | "group";
+  title: string;
+  description: string | null;
+  currency: "KES";
+  target_minor: string;
+  paid_minor: string;
+  remaining_minor: string;
+  due_at: string | null;
+  enrollment_required?: boolean;
+  subscription_state?: "invited" | "requested" | "active" | "declined" | "cancelled" | "not_subscribed" | "legacy" | null;
+  assigned_minor?: string | null;
+  member_paid_minor?: string | null;
+  member_remaining_minor?: string | null;
+  can_pay?: boolean;
+  state: "open" | "closed" | "cancelled";
+  version: number;
+  created_at: string;
+};
+
+export type ContributionPaymentRequest = {
+  participation_id: string;
+  amount_minor: string;
+};
+
+export type ContributionSubscriptionAdminItem = {
+  subscription_id: string;
+  obligation_id: string;
+  state: "invited" | "requested" | "active" | "declined" | "cancelled";
+  assigned_amount_minor: string | null;
+  member_paid_minor: string;
+  member_remaining_minor: string | null;
+  member_id: string;
+  display_name: string;
+};
+
+export type ContributionSubscriptionAdminPage = {
+  items: Array<ContributionSubscriptionAdminItem>;
+};
+
+export type ContributionSubscriptionDecision = {
+  action: "approve" | "decline" | "cancel";
+  assigned_amount_minor?: string | null;
+};
+
+export type ContributionSubscriptionView = {
+  subscription_id: string;
+  obligation_id: string;
+  state: "invited" | "requested" | "active" | "declined" | "cancelled";
+  assigned_amount_minor: string | null;
+  member_paid_minor: string;
+  member_remaining_minor: string | null;
+};
+
 export type CreateInvitationRequest = {
   recipient_email: string;
   target_role: "member" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
@@ -355,6 +459,13 @@ export type CurrentLegalResponse = {
   documents: Array<LegalDocumentView>;
 };
 
+export type CycleCommandView = {
+  cycle_id: string;
+  state: string;
+  collected_minor: string;
+  target_minor: string;
+};
+
 export type DeliveryView = {
   id: string;
   state: string;
@@ -362,6 +473,22 @@ export type DeliveryView = {
   valid_until: string;
   completed_at: string | null;
   last_error_code: string | null;
+};
+
+export type DepositCreate = {
+  amount_minor: string;
+  payer_phone: string;
+};
+
+export type DepositView = {
+  deposit_id: string;
+  wallet_id: string;
+  amount_minor: string;
+  currency?: "KES";
+  state: "ready" | "dispatching" | "processing" | "needs_reconciliation" | "settled" | "failed";
+  provider_receipt_id: string | null;
+  created_at: string;
+  settled_at: string | null;
 };
 
 export type EnrollmentRequest = {
@@ -547,11 +674,19 @@ export type FinancePolicyVersionResponse = {
   effective_at: string | null;
 };
 
+export type FinanceQuoteAllocationView = {
+  destination_wallet_id: string;
+  amount_minor: string;
+};
+
 export type FinanceQuoteRequest = {
   operation: "internal_transfer" | "withdrawal";
   source_wallet_id: string;
   destination_wallet_id?: string | null;
+  destination_member_id?: string | null;
+  allocations?: Array<FinanceTransferAllocationInput> | null;
   amount_minor: string;
+  recipient_phone?: string | null;
 };
 
 export type FinanceQuoteResponse = {
@@ -560,6 +695,8 @@ export type FinanceQuoteResponse = {
   currency?: "KES";
   source_wallet_id: string;
   destination_wallet_id: string | null;
+  allocations?: Array<FinanceQuoteAllocationView>;
+  recipient_preview?: string | null;
   amount_minor: string;
   platform_fee_minor: string;
   provider_charge_minor: string;
@@ -578,8 +715,38 @@ export type FinanceQuoteValidation = {
   reason: "current" | "expired" | "policy_changed" | "authorization_changed";
 };
 
+export type FinanceRecipient = {
+  member_id: string;
+  display_name: string;
+  group_id: string | null;
+};
+
+export type FinanceRecipientPage = {
+  items: Array<FinanceRecipient>;
+  next_cursor: string | null;
+};
+
+export type FinanceReconciliationItem = {
+  request: FinanceRequestView;
+  provider_state: string;
+  provider_code: string | null;
+  latest_query_state: string | null;
+  latest_query_at: string | null;
+  query_pending: boolean;
+};
+
+export type FinanceReconciliationPage = {
+  items: Array<FinanceReconciliationItem>;
+};
+
+export type FinanceRequestAllocationView = {
+  destination_wallet_id: string;
+  amount_minor: string;
+};
+
 export type FinanceRequestCreate = {
   quote_id: string;
+  contribution_obligation_id?: string | null;
   wallet_pin: string;
   justification?: string | null;
 };
@@ -591,14 +758,15 @@ export type FinanceRequestPage = {
 
 export type FinanceRequestView = {
   request_id: string;
-  operation?: "internal_transfer";
+  operation: "internal_transfer" | "withdrawal";
   source_wallet_id: string;
-  destination_wallet_id: string;
+  destination_wallet_id: string | null;
+  allocations?: Array<FinanceRequestAllocationView>;
   source_organization_id: string | null;
   amount_minor: string;
-  platform_fee_minor?: string;
+  platform_fee_minor: string;
   total_debit_minor: string;
-  state: "pending_approval" | "posted" | "rejected" | "cancelled" | "expired";
+  state: "pending_approval" | "approved" | "processing" | "needs_reconciliation" | "posted" | "failed" | "rejected" | "cancelled" | "expired";
   required_approvals: number;
   completed_approvals: number;
   approval_policy_version: number;
@@ -617,10 +785,28 @@ export type FinanceStatementItem = {
   operation: string;
 };
 
+export type FinanceStatusQueryRequest = {
+  organization_id: string;
+};
+
+export type FinanceStatusQueryView = {
+  query_id: string;
+  request_id: string;
+  state: "queued" | "dispatching" | "processing" | "result_received" | "needs_reconciliation" | "failed";
+  created_at: string;
+};
+
+export type FinanceTransferAllocationInput = {
+  destination_wallet_id?: string | null;
+  destination_member_id?: string | null;
+  amount_minor?: number | null;
+  basis_points?: number | null;
+};
+
 export type FinanceTransferDestination = {
   wallet_id: string;
   organization_id: string;
-  organization_kind: "cbo" | "group";
+  organization_kind: "branch" | "cbo" | "group";
   organization_name: string;
   can_initiate: boolean;
   posted_minor: string;
@@ -634,7 +820,7 @@ export type FinanceTransferDestinations = {
 
 export type FinanceWalletView = {
   wallet_id: string;
-  owner_kind: "personal" | "cbo" | "group";
+  owner_kind: "personal" | "branch" | "cbo" | "group";
   organization_id: string | null;
   organization_name: string | null;
   currency: "KES";
@@ -642,6 +828,10 @@ export type FinanceWalletView = {
   held_minor: string;
   available_minor: string;
   version: number;
+};
+
+export type HTTPValidationError = {
+  detail?: Array<ValidationError>;
 };
 
 export type IdentityLinkAcknowledgement = {
@@ -1050,6 +1240,35 @@ export type ProfileWriteRequest = {
   expected_revision: number;
 };
 
+export type ProgramPage = {
+  items: Array<ProgramView>;
+};
+
+export type ProgramProposal = {
+  scope_organization_id: string;
+  program_type: "personal_goal" | "organization_goal" | "welfare";
+  funding_mode?: "fixed_total" | "matched_per_participant";
+  title: string;
+  description?: string;
+  category?: string;
+  target_minor: string;
+  due_at: string;
+};
+
+export type ProgramView = {
+  program_id: string;
+  scope_organization_id: string;
+  program_type: "personal_goal" | "organization_goal" | "welfare";
+  funding_mode: "fixed_total" | "matched_per_participant";
+  title: string;
+  target_minor: string;
+  due_at: string;
+  state: string;
+  version: number;
+  cycle_id?: string | null;
+  participation_id?: string | null;
+};
+
 export type ProofView = {
   verified: boolean;
 };
@@ -1121,6 +1340,14 @@ export type StateVersion = number;
 
 export type TotpRequest = {
   code: string;
+};
+
+export type ValidationError = {
+  loc: Array<string | number>;
+  msg: string;
+  type: string;
+  input?: unknown;
+  ctx?: Record<string, never>;
 };
 
 export type WorkspaceChoicesResponse = {
@@ -2247,12 +2474,92 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/branch-transfer-destinations": {
+    get: {
+  operationId: "list_branch_transfer_destinations_api_v1_admin_finance_branch_transfer_destinations_get";
+  requestBody: never;
+  responses: {
+    "200": BranchTransferDestinations;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branch-transfers": {
+    post: {
+  operationId: "create_branch_finance_transfer_api_v1_admin_finance_branch_transfers_post";
+  requestBody: BranchFinanceTransferCreate;
+  responses: {
+    "201": FinanceRequestView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/recipients": {
+    get: {
+  operationId: "list_client_finance_recipients_api_v1_client_finance_recipients_get";
+  requestBody: never;
+  responses: {
+    "200": FinanceRecipientPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/requests": {
     get: {
   operationId: "list_admin_finance_requests_api_v1_admin_finance_requests_get";
   requestBody: never;
   responses: {
     "200": FinanceRequestPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/reconciliation": {
+    get: {
+  operationId: "list_admin_finance_reconciliation_api_v1_admin_finance_reconciliation_get";
+  requestBody: never;
+  responses: {
+    "200": FinanceReconciliationPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/reconciliation/{request_id}/status-query": {
+    post: {
+  operationId: "request_admin_finance_status_query_api_v1_admin_finance_reconciliation__request_id__status_query_post";
+  requestBody: FinanceStatusQueryRequest;
+  responses: {
+    "202": FinanceStatusQueryView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -2291,6 +2598,313 @@ export interface OpenApiOperations {
     "409": ErrorResponse;
     "422": ErrorResponse;
     "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/deposits": {
+    post: {
+  operationId: "create_client_deposit_api_v1_client_finance_deposits_post";
+  requestBody: DepositCreate;
+  responses: {
+    "202": DepositView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/deposits/{deposit_id}": {
+    get: {
+  operationId: "get_client_deposit_api_v1_client_finance_deposits__deposit_id__get";
+  requestBody: never;
+  responses: {
+    "200": DepositView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/contributions/obligations": {
+    post: {
+  operationId: "create_contribution_obligation_api_v1_admin_finance_contributions_obligations_post";
+  requestBody: ContributionObligationCreate;
+  responses: {
+    "201": ContributionObligationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/contributions": {
+    get: {
+  operationId: "list_client_contributions_api_v1_client_finance_contributions_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionObligationPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/contributions": {
+    get: {
+  operationId: "list_admin_contributions_api_v1_admin_finance_contributions_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionObligationPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/contributions/{obligation_id}/subscriptions": {
+    post: {
+  operationId: "invite_contribution_member_api_v1_admin_finance_contributions__obligation_id__subscriptions_post";
+  requestBody: ContributionInviteCreate;
+  responses: {
+    "201": ContributionSubscriptionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_contribution_subscriptions_api_v1_admin_finance_contributions__obligation_id__subscriptions_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionSubscriptionAdminPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/contributions/{obligation_id}/join": {
+    post: {
+  operationId: "request_contribution_membership_api_v1_client_finance_contributions__obligation_id__join_post";
+  requestBody: never;
+  responses: {
+    "201": ContributionSubscriptionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/contributions/{obligation_id}/invitation": {
+    post: {
+  operationId: "decide_contribution_invitation_api_v1_client_finance_contributions__obligation_id__invitation_post";
+  requestBody: ContributionInvitationDecision;
+  responses: {
+    "200": ContributionSubscriptionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/contribution-subscriptions/{subscription_id}/decision": {
+    post: {
+  operationId: "decide_contribution_subscription_api_v1_admin_finance_contribution_subscriptions__subscription_id__decision_post";
+  requestBody: ContributionSubscriptionDecision;
+  responses: {
+    "200": ContributionSubscriptionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/contributions/{obligation_id}/cancel": {
+    post: {
+  operationId: "cancel_contribution_obligation_api_v1_admin_finance_contributions__obligation_id__cancel_post";
+  requestBody: never;
+  responses: {
+    "200": ContributionObligationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/contribution-programs": {
+    get: {
+  operationId: "list_client_programs_api_v1_client_grow_contribution_programs_get";
+  requestBody: never;
+  responses: {
+    "200": ProgramPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "propose_program_api_v1_client_grow_contribution_programs_post";
+  requestBody: ProgramProposal;
+  responses: {
+    "201": ProgramView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs": {
+    get: {
+  operationId: "list_admin_programs_api_v1_admin_grow_contribution_programs_get";
+  requestBody: never;
+  responses: {
+    "200": ProgramPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/approve": {
+    post: {
+  operationId: "approve_program_api_v1_admin_grow_contribution_programs__program_id__approve_post";
+  requestBody: never;
+  responses: {
+    "200": ProgramView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/payments": {
+    post: {
+  operationId: "pay_contribution_api_v1_client_grow_contribution_cycles__cycle_id__payments_post";
+  requestBody: ContributionPaymentRequest;
+  responses: {
+    "201": CycleCommandView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/payout": {
+    post: {
+  operationId: "request_payout_api_v1_admin_grow_contribution_cycles__cycle_id__payout_post";
+  requestBody: never;
+  responses: {
+    "200": ApprovalView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-payouts/{payout_id}/approve/{approval_side}": {
+    post: {
+  operationId: "approve_payout_api_v1_admin_grow_contribution_payouts__payout_id__approve__approval_side__post";
+  requestBody: never;
+  responses: {
+    "200": ApprovalView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/refunds": {
+    post: {
+  operationId: "request_refunds_api_v1_admin_grow_contribution_cycles__cycle_id__refunds_post";
+  requestBody: never;
+  responses: {
+    "200": Array<ApprovalView>;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-refunds/{refund_id}/approve/{approval_side}": {
+    post: {
+  operationId: "approve_refund_api_v1_admin_grow_contribution_refunds__refund_id__approve__approval_side__post";
+  requestBody: never;
+  responses: {
+    "200": ApprovalView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
     "503": ErrorResponse;
   };
 };
@@ -2931,6 +3545,26 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/integrations/payments/mpesa/callback/{callback_token}/{event_kind}": {
+    post: {
+  operationId: "mpesa_b2c_callback_api_v1_integrations_payments_mpesa_callback__callback_token___event_kind__post";
+  requestBody: never;
+  responses: {
+    "200": unknown;
+    "422": HTTPValidationError;
+  };
+};
+  };
+  "/api/v1/integrations/payments/mpesa/stk/callback/{callback_token}": {
+    post: {
+  operationId: "mpesa_stk_callback_api_v1_integrations_payments_mpesa_stk_callback__callback_token__post";
+  requestBody: never;
+  responses: {
+    "200": unknown;
+    "422": HTTPValidationError;
+  };
+};
+  };
   "/api/v1/integrations/notifications/resend/webhook": {
     post: {
   operationId: "resend_webhook_api_v1_integrations_notifications_resend_webhook_post";
@@ -3011,9 +3645,32 @@ export const openApiPaths = [
   "/api/v1/admin/finance",
   "/api/v1/client/finance/requests",
   "/api/v1/client/finance/transfer-destinations",
+  "/api/v1/admin/finance/branch-transfer-destinations",
+  "/api/v1/admin/finance/branch-transfers",
+  "/api/v1/client/finance/recipients",
   "/api/v1/admin/finance/requests",
+  "/api/v1/admin/finance/reconciliation",
+  "/api/v1/admin/finance/reconciliation/{request_id}/status-query",
   "/api/v1/admin/finance/requests/{request_id}/decision",
   "/api/v1/client/finance/requests/{request_id}/cancel",
+  "/api/v1/client/finance/deposits",
+  "/api/v1/client/finance/deposits/{deposit_id}",
+  "/api/v1/admin/finance/contributions/obligations",
+  "/api/v1/client/finance/contributions",
+  "/api/v1/admin/finance/contributions",
+  "/api/v1/admin/finance/contributions/{obligation_id}/subscriptions",
+  "/api/v1/client/finance/contributions/{obligation_id}/join",
+  "/api/v1/client/finance/contributions/{obligation_id}/invitation",
+  "/api/v1/admin/finance/contribution-subscriptions/{subscription_id}/decision",
+  "/api/v1/admin/finance/contributions/{obligation_id}/cancel",
+  "/api/v1/client/grow/contribution-programs",
+  "/api/v1/admin/grow/contribution-programs",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/approve",
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/payments",
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/payout",
+  "/api/v1/admin/grow/contribution-payouts/{payout_id}/approve/{approval_side}",
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/refunds",
+  "/api/v1/admin/grow/contribution-refunds/{refund_id}/approve/{approval_side}",
   "/api/v1/{audience}/identity-links",
   "/api/v1/{audience}/identity-links/pending",
   "/api/v1/{audience}/identity-links/linked",
@@ -3056,6 +3713,8 @@ export const openApiPaths = [
   "/api/v1/admin/notifications/{notification_id}/read",
   "/api/v1/client/notifications/{notification_id}/archive",
   "/api/v1/admin/notifications/{notification_id}/archive",
+  "/api/v1/integrations/payments/mpesa/callback/{callback_token}/{event_kind}",
+  "/api/v1/integrations/payments/mpesa/stk/callback/{callback_token}",
   "/api/v1/integrations/notifications/resend/webhook"
 ] as const;
 
@@ -3133,9 +3792,34 @@ export const openApiOperationIds = [
   "create_finance_request_api_v1_client_finance_requests_post",
   "list_client_finance_requests_api_v1_client_finance_requests_get",
   "list_client_transfer_destinations_api_v1_client_finance_transfer_destinations_get",
+  "list_branch_transfer_destinations_api_v1_admin_finance_branch_transfer_destinations_get",
+  "create_branch_finance_transfer_api_v1_admin_finance_branch_transfers_post",
+  "list_client_finance_recipients_api_v1_client_finance_recipients_get",
   "list_admin_finance_requests_api_v1_admin_finance_requests_get",
+  "list_admin_finance_reconciliation_api_v1_admin_finance_reconciliation_get",
+  "request_admin_finance_status_query_api_v1_admin_finance_reconciliation__request_id__status_query_post",
   "decide_finance_request_api_v1_admin_finance_requests__request_id__decision_post",
   "cancel_finance_request_api_v1_client_finance_requests__request_id__cancel_post",
+  "create_client_deposit_api_v1_client_finance_deposits_post",
+  "get_client_deposit_api_v1_client_finance_deposits__deposit_id__get",
+  "create_contribution_obligation_api_v1_admin_finance_contributions_obligations_post",
+  "list_client_contributions_api_v1_client_finance_contributions_get",
+  "list_admin_contributions_api_v1_admin_finance_contributions_get",
+  "invite_contribution_member_api_v1_admin_finance_contributions__obligation_id__subscriptions_post",
+  "list_contribution_subscriptions_api_v1_admin_finance_contributions__obligation_id__subscriptions_get",
+  "request_contribution_membership_api_v1_client_finance_contributions__obligation_id__join_post",
+  "decide_contribution_invitation_api_v1_client_finance_contributions__obligation_id__invitation_post",
+  "decide_contribution_subscription_api_v1_admin_finance_contribution_subscriptions__subscription_id__decision_post",
+  "cancel_contribution_obligation_api_v1_admin_finance_contributions__obligation_id__cancel_post",
+  "list_client_programs_api_v1_client_grow_contribution_programs_get",
+  "propose_program_api_v1_client_grow_contribution_programs_post",
+  "list_admin_programs_api_v1_admin_grow_contribution_programs_get",
+  "approve_program_api_v1_admin_grow_contribution_programs__program_id__approve_post",
+  "pay_contribution_api_v1_client_grow_contribution_cycles__cycle_id__payments_post",
+  "request_payout_api_v1_admin_grow_contribution_cycles__cycle_id__payout_post",
+  "approve_payout_api_v1_admin_grow_contribution_payouts__payout_id__approve__approval_side__post",
+  "request_refunds_api_v1_admin_grow_contribution_cycles__cycle_id__refunds_post",
+  "approve_refund_api_v1_admin_grow_contribution_refunds__refund_id__approve__approval_side__post",
   "request_identity_link_api_v1__audience__identity_links_post",
   "list_pending_identity_links_api_v1__audience__identity_links_pending_get",
   "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get",
@@ -3178,6 +3862,8 @@ export const openApiOperationIds = [
   "mark_admin_notification_read_api_v1_admin_notifications__notification_id__read_post",
   "archive_client_notification_api_v1_client_notifications__notification_id__archive_post",
   "archive_admin_notification_api_v1_admin_notifications__notification_id__archive_post",
+  "mpesa_b2c_callback_api_v1_integrations_payments_mpesa_callback__callback_token___event_kind__post",
+  "mpesa_stk_callback_api_v1_integrations_payments_mpesa_stk_callback__callback_token__post",
   "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
 ] as const;
 

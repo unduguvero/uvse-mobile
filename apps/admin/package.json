@@ -19,6 +19,7 @@
     "@undugu/ui-kit": "workspace:*",
     "expo": "catalog:native",
     "expo-crypto": "catalog:native",
+    "expo-dev-client": "~58.0.20",
     "expo-document-picker": "catalog:native",
     "expo-font": "catalog:native",
     "expo-linear-gradient": "catalog:native",

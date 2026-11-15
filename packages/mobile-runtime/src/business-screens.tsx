@@ -2,15 +2,19 @@ import { ApiError } from "@undugu/api";
 import type {
   AuditListResponse,
   ContextChoice,
+  DepositView,
   KycPendingResponse,
   KycView,
   NotificationInboxResponse,
   AdminCommunityResponse,
   FinanceOverviewResponse,
+  BranchTransferDestinations,
   FinanceQuoteResponse,
   FinanceRequestPage,
   FinanceRequestView,
+  FinanceReconciliationItem,
   FinanceTransferDestinations,
+  FinanceRecipientPage,
   FinancePolicyHistoryResponse,
   IdentityLinkPendingResponse,
   IdentityLinkedAccountsResponse,
@@ -46,6 +50,7 @@ import {
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
 import { MobileCommunityScreen } from "./community-screen";
+import { MobileGrowScreen } from "./grow-screen";
 import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
 
@@ -386,19 +391,45 @@ function FinanceContent() {
   const [direction, setDirection] = useState<"debit" | "credit" | undefined>();
   const [detailId, setDetailId] = useState<string | null>(null);
   const [transferDestinations, setTransferDestinations] = useState<FinanceTransferDestinations | null>(null);
+  const [financeRecipients, setFinanceRecipients] = useState<FinanceRecipientPage["items"]>([]);
   const [financeRequests, setFinanceRequests] = useState<FinanceRequestView[]>([]);
+  const [financeReconciliations, setFinanceReconciliations] = useState<FinanceReconciliationItem[]>([]);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [depositAmount, setDepositAmount] = useState("");
+  const [depositPhone, setDepositPhone] = useState("");
+  const [depositPhoneConfirmation, setDepositPhoneConfirmation] = useState("");
+  const [depositIntent, setDepositIntent] = useState<DepositView | null>(null);
   const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
   const [transferSourceWalletId, setTransferSourceWalletId] = useState("");
   const [transferDestinationWalletId, setTransferDestinationWalletId] = useState("");
+  const [transferDestinationMemberId, setTransferDestinationMemberId] = useState("");
+  const [transferSplitMode, setTransferSplitMode] = useState(false);
+  const [transferAllocationMode, setTransferAllocationMode] = useState<"amount" | "percentage">("amount");
+  const [transferAllocationValues, setTransferAllocationValues] = useState<Record<string, string>>({});
+  const [transferSplitDestinations, setTransferSplitDestinations] = useState<Array<{ id: string; kind: "wallet" | "member"; label: string }>>([]);
   const [transferAmount, setTransferAmount] = useState("");
   const [transferPin, setTransferPin] = useState("");
   const [transferJustification, setTransferJustification] = useState("");
   const [transferQuote, setTransferQuote] = useState<FinanceQuoteResponse | null>(null);
+  const [branchTransferDestinations, setBranchTransferDestinations] = useState<BranchTransferDestinations | null>(null);
+  const [branchTransferDestination, setBranchTransferDestination] = useState<{ kind: "wallet" | "member"; id: string; name: string } | null>(null);
+  const [branchTransferAmount, setBranchTransferAmount] = useState("");
+  const [branchTransferJustification, setBranchTransferJustification] = useState("");
+  const [withdrawalQuote, setWithdrawalQuote] = useState<FinanceQuoteResponse | null>(null);
+  const [withdrawalPhone, setWithdrawalPhone] = useState("");
+  const [withdrawalPhoneConfirmation, setWithdrawalPhoneConfirmation] = useState("");
+  const [withdrawalSourceWalletId, setWithdrawalSourceWalletId] = useState("");
+  const [withdrawalAmount, setWithdrawalAmount] = useState("");
+  const [withdrawalPin, setWithdrawalPin] = useState("");
+  const [withdrawalTotp, setWithdrawalTotp] = useState("");
   const [financeActionBusy, setFinanceActionBusy] = useState(false);
   const [financeActionError, setFinanceActionError] = useState<string | null>(null);
   const [financeActionNotice, setFinanceActionNotice] = useState<string | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
+  const [decisionTotp, setDecisionTotp] = useState("");
+  const [reconciliationTotp, setReconciliationTotp] = useState("");
   const financeReader = useRef(session.readFinance);
   const communityReader = useRef(session.readCommunity);
   useEffect(() => {
@@ -557,11 +588,13 @@ function FinanceContent() {
     if (audience === "client" && sessionId) {
       void Promise.all([
         session.services.finance.readClientFinanceTransferDestinations(),
+        session.services.finance.readClientFinanceRecipients(),
         session.services.finance.readClientFinanceRequests(),
       ])
-        .then(([destinations, requests]) => {
+        .then(([destinations, recipients, requests]) => {
           if (!active) return;
           setTransferDestinations(destinations);
+          setFinanceRecipients(recipients.items);
           setFinanceRequests(requests.items);
         })
         .catch((failure: unknown) => {
@@ -577,10 +610,15 @@ function FinanceContent() {
       organizationChoiceId &&
       (role === "group_leader" || role === "cbo_admin")
     ) {
-      void session.services.finance
-        .readAdminFinanceRequests(organizationChoiceId)
-        .then((requests) => {
-          if (active) setFinanceRequests(requests.items);
+      void Promise.all([
+        session.services.finance.readAdminFinanceRequests(organizationChoiceId),
+        session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
+      ])
+        .then(([requests, reconciliations]) => {
+          if (active) {
+            setFinanceRequests(requests.items);
+            setFinanceReconciliations(reconciliations.items);
+          }
         })
         .catch((failure: unknown) => {
           if (active)
@@ -592,11 +630,37 @@ function FinanceContent() {
         });
     } else {
       setFinanceRequests([]);
+      setFinanceReconciliations([]);
     }
     return () => {
       active = false;
     };
   }, [audience, organizationChoiceId, role, session.services.finance, sessionId]);
+
+  useEffect(() => {
+    let active = true;
+    if (audience === "admin" && role === "branch_admin") {
+      void session.services.finance
+        .readAdminBranchTransferDestinations()
+        .then((result) => {
+          if (active) setBranchTransferDestinations(result);
+        })
+        .catch((failure: unknown) => {
+          if (active)
+            setFinanceActionError(
+              failure instanceof ApiError
+                ? failure.message
+                : "Branch transfer destinations could not be loaded.",
+            );
+        });
+    } else {
+      setBranchTransferDestinations(null);
+      setBranchTransferDestination(null);
+    }
+    return () => {
+      active = false;
+    };
+  }, [audience, role, session.services.finance, sessionId]);
 
   const canApproveFinance =
     audience === "admin" && (role === "group_leader" || role === "cbo_admin");
@@ -628,8 +692,12 @@ function FinanceContent() {
   }
 
   async function createTransferQuote() {
-    if (!transferSourceWalletId || !transferDestinationWalletId) {
+    if (!transferSourceWalletId || (!transferSplitMode && !transferDestinationWalletId && !transferDestinationMemberId)) {
       setFinanceActionError("Choose a source and destination wallet.");
+      return;
+    }
+    if (transferSplitMode && transferSplitDestinations.length < 2) {
+      setFinanceActionError("Choose at least two destinations for a split transfer.");
       return;
     }
     const amountMinor = parseFinanceMinorUnits(transferAmount);
@@ -641,20 +709,42 @@ function FinanceContent() {
     setFinanceActionError(null);
     setTransferQuote(null);
     try {
+      const allocations = transferSplitMode
+        ? transferSplitDestinations.map((destination) => {
+            const value = transferAllocationValues[`${destination.kind}:${destination.id}`] ?? "";
+            if (transferAllocationMode === "amount") {
+              const minor = parseFinanceMinorUnits(value);
+              if (!minor || minor < 1) throw new Error("Enter a positive amount for every destination.");
+              return destination.kind === "member"
+                ? { destination_member_id: destination.id, amount_minor: minor }
+                : { destination_wallet_id: destination.id, amount_minor: minor };
+            }
+            const percentage = Number(value);
+            if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
+              throw new Error("Enter a percentage greater than 0 and up to 100 for every destination.");
+            }
+            const basisPoints = Math.round(percentage * 100);
+            return destination.kind === "member"
+              ? { destination_member_id: destination.id, basis_points: basisPoints }
+              : { destination_wallet_id: destination.id, basis_points: basisPoints };
+          })
+        : undefined;
       const quote = await session.services.finance.createClientFinanceQuote(
         {
           operation: "internal_transfer",
           source_wallet_id: transferSourceWalletId,
-          destination_wallet_id: transferDestinationWalletId,
+          ...(transferSplitMode
+            ? { allocations }
+            : transferDestinationMemberId
+              ? { destination_member_id: transferDestinationMemberId }
+              : { destination_wallet_id: transferDestinationWalletId }),
           amount_minor: String(amountMinor),
         },
         createMobileIdempotencyKey(),
       );
       setTransferQuote(quote);
     } catch (failure) {
-      setFinanceActionError(
-        failure instanceof ApiError ? failure.message : "A transfer quote could not be created.",
-      );
+      setFinanceActionError(failure instanceof Error ? failure.message : failure instanceof ApiError ? failure.message : "A transfer quote could not be created.");
     } finally {
       setFinanceActionBusy(false);
     }
@@ -693,10 +783,144 @@ function FinanceContent() {
     }
   }
 
-  async function decideFinanceRequest(requestId: string, approve: boolean) {
+  async function submitBranchTransfer() {
+    if (!overview || overview.wallet.owner_kind !== "branch" || !branchTransferDestination) {
+      setFinanceActionError("Choose an eligible Branch transfer destination.");
+      return;
+    }
+    const amountMinor = parseFinanceMinorUnits(branchTransferAmount);
+    if (!amountMinor || amountMinor <= 0) {
+      setFinanceActionError("Enter a valid KES amount.");
+      return;
+    }
     setFinanceActionBusy(true);
     setFinanceActionError(null);
     try {
+      const result = await session.services.finance.createAdminBranchTransfer(
+        {
+          source_wallet_id: overview.wallet.wallet_id,
+          amount_minor: String(amountMinor),
+          justification: branchTransferJustification.trim() || null,
+          ...(branchTransferDestination.kind === "member"
+            ? { destination_member_id: branchTransferDestination.id }
+            : { destination_wallet_id: branchTransferDestination.id }),
+        },
+        createMobileIdempotencyKey(),
+      );
+      setFinanceRequests((current) => [result, ...current.filter((item) => item.request_id !== result.request_id)]);
+      setFinanceActionNotice(
+        result.state === "posted"
+          ? "Branch transfer posted. No approval was required."
+          : "Branch transfer was submitted.",
+      );
+      setBranchTransferAmount("");
+      setBranchTransferJustification("");
+      setBranchTransferDestination(null);
+      await loadFinanceOverview();
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "The Branch transfer could not be submitted.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function createWithdrawalQuote() {
+    if (!withdrawalSourceWalletId) {
+      setFinanceActionError("Choose an available source wallet.");
+      return;
+    }
+    const amountMinor = parseFinanceMinorUnits(withdrawalAmount);
+    if (!amountMinor || amountMinor <= 0) {
+      setFinanceActionError("Enter a valid KES amount.");
+      return;
+    }
+    if (!/^\+254[17][0-9]{8}$/.test(withdrawalPhone)) {
+      setFinanceActionError("Enter a valid Kenyan M-Pesa number in +254 format.");
+      return;
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    setWithdrawalQuote(null);
+    try {
+      const quote = await session.services.finance.createClientFinanceQuote(
+        {
+          operation: "withdrawal",
+          source_wallet_id: withdrawalSourceWalletId,
+          amount_minor: String(amountMinor),
+          recipient_phone: withdrawalPhone,
+        },
+        createMobileIdempotencyKey(),
+      );
+      setWithdrawalQuote(quote);
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "A withdrawal quote could not be created.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function submitWithdrawalRequest() {
+    if (!withdrawalQuote) return;
+    if (withdrawalPhone !== withdrawalPhoneConfirmation) {
+      setFinanceActionError("The M-Pesa number entries do not match.");
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(withdrawalTotp)) {
+      setFinanceActionError("Enter the current six-digit authenticator code.");
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(withdrawalPin)) {
+      setFinanceActionError("Enter your six-digit Wallet PIN.");
+      return;
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    try {
+      await session.proveBusinessTotp(withdrawalTotp);
+      const result = await session.services.finance.createClientFinanceRequest(
+        {
+          quote_id: withdrawalQuote.quote_id,
+          wallet_pin: withdrawalPin,
+          justification: null,
+        },
+        createMobileIdempotencyKey(),
+      );
+      setFinanceRequests((current) => [result, ...current.filter((item) => item.request_id !== result.request_id)]);
+      setFinanceActionNotice(
+        result.state === "pending_approval"
+          ? "Withdrawal requested. Funds are reserved while an authorized approver reviews it."
+          : "Withdrawal request submitted. Funds are reserved until M-Pesa confirms the payout.",
+      );
+      setWithdrawalQuote(null);
+      setWithdrawalPhone("");
+      setWithdrawalPhoneConfirmation("");
+      setWithdrawalSourceWalletId("");
+      setWithdrawalAmount("");
+      setWithdrawalPin("");
+      setWithdrawalTotp("");
+      await loadFinanceOverview();
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "The withdrawal request could not be submitted.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function decideFinanceRequest(requestId: string, approve: boolean) {
+    if (!/^[0-9]{6}$/.test(decisionTotp)) {
+      setFinanceActionError("Enter the current six-digit authenticator code.");
+      return;
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    try {
+      await session.proveBusinessTotp(decisionTotp);
       await session.services.finance.decideAdminFinanceRequest(
         requestId,
         { approve, reason: decisionReason.trim() || null },
@@ -707,11 +931,50 @@ function FinanceContent() {
         : { items: [], next_cursor: null };
       setFinanceRequests(requests.items);
       setDecisionReason("");
-      setFinanceActionNotice(approve ? "Transfer approved and posted." : "Transfer rejected; reserved funds were released.");
+      setDecisionTotp("");
+      setFinanceActionNotice(
+        approve
+          ? "Request approved. Any withdrawal payout will be processed separately."
+          : "Request rejected; reserved funds were released.",
+      );
       await loadFinanceOverview();
     } catch (failure) {
       setFinanceActionError(
         failure instanceof ApiError ? failure.message : "The approval decision could not be saved.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function queryWithdrawalStatus(requestId: string) {
+    if (!organizationChoiceId) return;
+    if (!/^[0-9]{6}$/.test(reconciliationTotp)) {
+      setFinanceActionError("Enter the current six-digit authenticator code.");
+      return;
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    try {
+      await session.proveBusinessTotp(reconciliationTotp);
+      await session.services.finance.requestAdminFinanceStatusQuery(
+        requestId,
+        organizationChoiceId,
+        createMobileIdempotencyKey(),
+      );
+      const page = await session.services.finance.readAdminFinanceReconciliation(
+        organizationChoiceId,
+      );
+      setFinanceReconciliations(page.items);
+      setReconciliationTotp("");
+      setFinanceActionNotice(
+        "M-Pesa status query queued. Reserved funds stay in place until a verified result arrives.",
+      );
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The M-Pesa status query could not be queued.",
       );
     } finally {
       setFinanceActionBusy(false);
@@ -727,7 +990,7 @@ function FinanceContent() {
         createMobileIdempotencyKey(),
       );
       setFinanceRequests((current) => current.map((item) => item.request_id === requestId ? result : item));
-      setFinanceActionNotice("Transfer request cancelled and reserved funds released.");
+      setFinanceActionNotice("Request cancelled and reserved funds released.");
       await loadFinanceOverview();
     } catch (failure) {
       setFinanceActionError(
@@ -737,6 +1000,88 @@ function FinanceContent() {
       setFinanceActionBusy(false);
     }
   }
+
+  async function submitClientDeposit() {
+    const amountMinor = parseFinanceMinorUnits(depositAmount);
+    const normalizePhone = (value: string) => {
+      const compact = value.replace(/[\s()-]/g, "");
+      if (compact.startsWith("+254")) return compact;
+      if (compact.startsWith("254")) return `+${compact}`;
+      if (compact.startsWith("0")) return `+254${compact.slice(1)}`;
+      return compact;
+    };
+    const phone = normalizePhone(depositPhone);
+    if (!amountMinor || amountMinor < 100) {
+      setFinanceActionError("Enter a deposit amount of at least KES 1.00.");
+      return;
+    }
+    if (!/^\+254[17][0-9]{8}$/.test(phone)) {
+      setFinanceActionError("Enter a valid Kenyan M-Pesa number.");
+      return;
+    }
+    if (phone !== normalizePhone(depositPhoneConfirmation)) {
+      setFinanceActionError("The M-Pesa number entries do not match.");
+      return;
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    setDepositIntent(null);
+    try {
+      const result = await session.services.finance.createClientFinanceDeposit(
+        { amount_minor: String(amountMinor), payer_phone: phone },
+        createMobileIdempotencyKey(),
+      );
+      setDepositIntent(result);
+      setFinanceActionNotice(
+        result.state === "settled"
+          ? "Deposit received and added to your wallet."
+          : "M-Pesa prompt sent. Approve it on your phone to finish the deposit.",
+      );
+      if (result.state === "settled") await loadFinanceOverview();
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError ? failure.message : "The M-Pesa deposit prompt could not be sent.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!depositIntent || !["ready", "dispatching", "processing"].includes(depositIntent.state))
+      return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const latest = await session.services.finance.readClientFinanceDeposit(
+          depositIntent.deposit_id,
+        );
+        if (!active) return;
+        setDepositIntent(latest);
+        if (["ready", "dispatching", "processing"].includes(latest.state)) {
+          timer = setTimeout(() => void poll(), 3_000);
+        } else if (latest.state === "settled") {
+          setFinanceActionNotice("Deposit received and added to your wallet.");
+          await loadFinanceOverview();
+        } else if (latest.state === "failed") {
+          setFinanceActionError("M-Pesa did not complete the deposit. No funds were added.");
+        } else if (latest.state === "needs_reconciliation") {
+          setFinanceActionNotice(
+            "We are checking the M-Pesa result. Do not retry this deposit until its status is resolved.",
+          );
+        }
+      } catch {
+        if (active) timer = setTimeout(() => void poll(), 5_000);
+      }
+    };
+    timer = setTimeout(() => void poll(), 2_000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [depositIntent?.deposit_id, session.services.finance]);
+
   const actions =
     audience === "client"
       ? ([
@@ -905,7 +1250,7 @@ function FinanceContent() {
           <View className="flex-row gap-3" key={offset}>
             {actions.slice(offset, offset + 2).map((action) => {
               const enabled = audience === "client"
-                ? action.label === "Send"
+                ? action.label === "Send" || action.label === "Deposit" || action.label === "Withdraw"
                 : action.label === "Approvals" && canApproveFinance;
               return (
                 <MobileActionTile
@@ -914,6 +1259,10 @@ function FinanceContent() {
                   description={
                     enabled && action.label === "Send"
                       ? "Transfer to your CBO or Group, or request organization approval."
+                      : enabled && action.label === "Deposit"
+                        ? "Top up your personal wallet with a secure M-Pesa prompt."
+                      : enabled && action.label === "Withdraw"
+                        ? "Send money to an M-Pesa number after fee, number and security checks."
                       : enabled
                         ? "Review transfers from your assigned organization wallet."
                         : "This action will be available when its payment flow is ready."
@@ -924,7 +1273,14 @@ function FinanceContent() {
                       ? () => {
                           setFinanceActionError(null);
                           setFinanceActionNotice(null);
-                          if (action.label === "Send") setTransferOpen((open) => !open);
+                          if (action.label === "Send") {
+                            setTransferOpen((open) => !open);
+                          }
+                          if (action.label === "Deposit") setDepositOpen((open) => !open);
+                          if (action.label === "Withdraw") {
+                            setWithdrawalSourceWalletId(overview?.wallet.wallet_id ?? transferSources[0]?.wallet_id ?? "");
+                            setWithdrawalOpen((open) => !open);
+                          }
                           if (action.label === "Approvals") setApprovalInboxOpen((open) => !open);
                         }
                       : undefined
@@ -935,8 +1291,142 @@ function FinanceContent() {
           </View>
         ))}
       </View>
+      {audience === "admin" && role === "branch_admin" && branchTransferDestinations ? (
+        <MobileSurface>
+          <MobileSectionTitle title="Branch wallet transfer" />
+          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+            Transfers from your assigned Branch wallet post without approval. Only descendants and active members in this Branch are listed.
+          </Text>
+          <MobileSectionTitle title="Organization wallets" />
+          {branchTransferDestinations.organizations.map((destination) => (
+            <MobileButton
+              key={destination.wallet_id}
+              label={`${destination.organization_name} · ${destination.organization_kind.toUpperCase()} · ${formatMinorKes(destination.available_minor)}`}
+              disabled={financeActionBusy}
+              onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name })}
+            />
+          ))}
+          <MobileSectionTitle title="Active members" />
+          {branchTransferDestinations.members.map((member) => (
+            <MobileButton
+              key={member.member_id}
+              label={member.display_name}
+              disabled={financeActionBusy}
+              onPress={() => setBranchTransferDestination({ kind: "member", id: member.member_id, name: member.display_name })}
+            />
+          ))}
+          {branchTransferDestination ? (
+            <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+              Destination: {branchTransferDestination.name}
+            </Text>
+          ) : null}
+          <MobileField
+            label="Amount (KES)"
+            value={branchTransferAmount}
+            onChangeText={setBranchTransferAmount}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            editable={!financeActionBusy}
+          />
+          <MobileField
+            label="Reason (optional)"
+            value={branchTransferJustification}
+            onChangeText={setBranchTransferJustification}
+            maxLength={240}
+            editable={!financeActionBusy}
+          />
+          <MobileButton
+            label="Confirm Branch transfer"
+            loading={financeActionBusy}
+            disabled={financeActionBusy || !branchTransferDestination || !branchTransferAmount.trim()}
+            onPress={() => void submitBranchTransfer()}
+          />
+        </MobileSurface>
+      ) : null}
       {financeActionError ? <MobileNotice tone="error" message={financeActionError} /> : null}
       {financeActionNotice ? <MobileNotice tone="success" message={financeActionNotice} /> : null}
+      {depositOpen && audience === "client" ? (
+        <MobileSurface>
+          <MobileSectionTitle title="Top up personal wallet" />
+          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+            We will send an M-Pesa prompt to your number. Confirm the amount and approve it on your phone. Your wallet is credited only after M-Pesa confirms payment.
+          </Text>
+          {!depositIntent || depositIntent.state === "failed" ? (
+            <>
+              <MobileField
+                label="Amount (KES)"
+                value={depositAmount}
+                onChangeText={setDepositAmount}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                editable={!financeActionBusy}
+              />
+              <MobileField
+                label="M-Pesa number"
+                value={depositPhone}
+                onChangeText={(value) => {
+                  setDepositPhone(value);
+                  setDepositPhoneConfirmation("");
+                }}
+                keyboardType="phone-pad"
+                placeholder="+254712345678"
+                editable={!financeActionBusy}
+              />
+              <MobileField
+                label="Confirm M-Pesa number"
+                value={depositPhoneConfirmation}
+                onChangeText={setDepositPhoneConfirmation}
+                keyboardType="phone-pad"
+                placeholder="Re-enter your number"
+                editable={!financeActionBusy}
+              />
+              <MobileButton
+                label="Request M-Pesa prompt"
+                loading={financeActionBusy}
+                disabled={financeActionBusy || !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation}
+                onPress={() => void submitClientDeposit()}
+              />
+            </>
+          ) : (
+            <View className="gap-2">
+              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                {depositIntent.state === "settled"
+                  ? `Deposit received · ${formatMinorKes(depositIntent.amount_minor)}`
+                  : depositIntent.state === "needs_reconciliation"
+                    ? "M-Pesa is checking this payment."
+                    : `Waiting for M-Pesa approval · ${formatMinorKes(depositIntent.amount_minor)}`}
+              </Text>
+              {depositIntent.state === "processing" || depositIntent.state === "ready" || depositIntent.state === "dispatching" ? (
+                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Approve the prompt on your phone. Keep this request open while we confirm the result.
+                </Text>
+              ) : null}
+              {depositIntent.state === "needs_reconciliation" ? (
+                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Do not submit another deposit until this one has a final result.
+                </Text>
+              ) : null}
+              {depositIntent.state === "settled" ? (
+                <MobileButton
+                  label="Start another deposit"
+                  variant="secondary"
+                  onPress={() => {
+                    setDepositIntent(null);
+                    setDepositAmount("");
+                    setDepositPhoneConfirmation("");
+                  }}
+                />
+              ) : null}
+            </View>
+          )}
+          <MobileButton
+            label="Close"
+            variant="secondary"
+            disabled={financeActionBusy}
+            onPress={() => setDepositOpen(false)}
+          />
+        </MobileSurface>
+      ) : null}
       {transferOpen && audience === "client" ? (
         <MobileSurface>
           <MobileSectionTitle title="Internal transfer" />
@@ -954,6 +1444,7 @@ function FinanceContent() {
               onPress={() => {
                 setTransferSourceWalletId(wallet.wallet_id);
                 setTransferDestinationWalletId("");
+                setTransferDestinationMemberId("");
                 setTransferQuote(null);
               }}
             />
@@ -964,17 +1455,95 @@ function FinanceContent() {
           <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
             To wallet
           </Text>
+          <MobileButton
+            label={transferSplitMode ? "Use one destination" : "Split or bulk transfer"}
+            variant="secondary"
+            onPress={() => {
+              setTransferSplitMode((enabled) => !enabled);
+              setTransferSplitDestinations([]);
+              setTransferAllocationValues({});
+              setTransferDestinationWalletId("");
+              setTransferDestinationMemberId("");
+              setTransferQuote(null);
+            }}
+          />
           {transferDestinationsForSource.map((wallet) => (
             <MobileButton
               key={wallet.wallet_id}
-              label={`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}
-              variant={transferDestinationWalletId === wallet.wallet_id ? "primary" : "secondary"}
+              label={`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferSplitMode ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? " · included" : "" : transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}
+              variant={transferSplitMode
+                ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? "primary" : "secondary"
+                : transferDestinationWalletId === wallet.wallet_id ? "primary" : "secondary"}
               onPress={() => {
-                setTransferDestinationWalletId(wallet.wallet_id);
+                if (transferSplitMode) {
+                  setTransferSplitDestinations((items) => {
+                    const exists = items.some((item) => item.id === wallet.wallet_id);
+                    return exists
+                      ? items.filter((item) => item.id !== wallet.wallet_id)
+                      : [...items, { id: wallet.wallet_id, kind: "wallet", label: wallet.organization_name }];
+                  });
+                } else {
+                  setTransferDestinationWalletId(wallet.wallet_id);
+                  setTransferDestinationMemberId("");
+                }
                 setTransferQuote(null);
               }}
             />
           ))}
+          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            To a CBO member
+          </Text>
+          {financeRecipients.map((recipient) => (
+            <MobileButton
+              key={recipient.member_id}
+              label={`${recipient.display_name}${recipient.group_id ? " · Group member" : " · CBO member"}${transferSplitMode ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? " · included" : "" : transferDestinationMemberId === recipient.member_id ? " · selected" : ""}`}
+              variant={transferSplitMode
+                ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? "primary" : "secondary"
+                : transferDestinationMemberId === recipient.member_id ? "primary" : "secondary"}
+              onPress={() => {
+                if (transferSplitMode) {
+                  setTransferSplitDestinations((items) => {
+                    const exists = items.some((item) => item.id === recipient.member_id);
+                    return exists
+                      ? items.filter((item) => item.id !== recipient.member_id)
+                      : [...items, { id: recipient.member_id, kind: "member", label: recipient.display_name }];
+                  });
+                } else {
+                  setTransferDestinationMemberId(recipient.member_id);
+                  setTransferDestinationWalletId("");
+                }
+                setTransferQuote(null);
+              }}
+            />
+          ))}
+          {transferSplitMode && transferSplitDestinations.length ? (
+            <View className="gap-2">
+              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                Allocation by {transferAllocationMode === "amount" ? "amount" : "percentage"}
+              </Text>
+              <View className="flex-row gap-2">
+                <MobileButton label="Amounts" variant={transferAllocationMode === "amount" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("amount"); setTransferAllocationValues({}); setTransferQuote(null); }} />
+                <MobileButton label="Percentages" variant={transferAllocationMode === "percentage" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("percentage"); setTransferAllocationValues({}); setTransferQuote(null); }} />
+              </View>
+              {transferSplitDestinations.map((destination) => {
+                const key = `${destination.kind}:${destination.id}`;
+                return (
+                  <MobileField
+                    key={key}
+                    label={`${destination.label} · ${transferAllocationMode === "amount" ? "KES amount" : "percent"}`}
+                    value={transferAllocationValues[key] ?? ""}
+                    onChangeText={(value) => {
+                      setTransferAllocationValues((previous) => ({ ...previous, [key]: value }));
+                      setTransferQuote(null);
+                    }}
+                    keyboardType="decimal-pad"
+                    placeholder={transferAllocationMode === "amount" ? "0.00" : "0.00"}
+                    editable={!financeActionBusy}
+                  />
+                );
+              })}
+            </View>
+          ) : null}
           <MobileField
             label="Amount (KES)"
             value={transferAmount}
@@ -998,6 +1567,11 @@ function FinanceContent() {
               <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
                 Transfer {formatMinorKes(transferQuote.amount_minor)} · Fee {formatMinorKes(transferQuote.platform_fee_minor)} · Total {formatMinorKes(transferQuote.total_debit_minor)}
               </Text>
+              {transferQuote.allocations && transferQuote.allocations.length > 1 ? transferQuote.allocations.map((leg, index) => (
+                <Text key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
+                </Text>
+              )) : null}
               <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
                 Quote valid until {new Date(transferQuote.expires_at).toLocaleTimeString()} · approval policy v{transferQuote.approval_policy_version}
               </Text>
@@ -1021,7 +1595,7 @@ function FinanceContent() {
             <MobileButton
               label="Review transfer"
               loading={financeActionBusy}
-              disabled={financeActionBusy || !transferSourceWalletId || !transferDestinationWalletId || !transferAmount.trim()}
+              disabled={financeActionBusy || !transferSourceWalletId || (transferSplitMode ? transferSplitDestinations.length < 2 : !transferDestinationWalletId && !transferDestinationMemberId) || !transferAmount.trim()}
               onPress={() => void createTransferQuote()}
             />
           )}
@@ -1037,34 +1611,212 @@ function FinanceContent() {
           />
         </MobileSurface>
       ) : null}
+      {withdrawalOpen && audience === "client" ? (
+        <MobileSurface>
+          <MobileSectionTitle title="M-Pesa withdrawal" />
+          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+            Enter any Kenyan M-Pesa number. The fee and masked recipient are shown before you confirm. A withdrawal reserves funds and settles only after a verified provider result.
+          </Text>
+          {!withdrawalQuote ? (
+            <>
+              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                From wallet
+              </Text>
+              {transferSources.map((wallet) => (
+                <MobileButton
+                  key={wallet.wallet_id}
+                  label={`${wallet.label}${withdrawalSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}
+                  variant={withdrawalSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
+                  onPress={() => {
+                    setWithdrawalSourceWalletId(wallet.wallet_id);
+                    setWithdrawalQuote(null);
+                  }}
+                />
+              ))}
+              {!transferSources.length ? (
+                <MobileFeatureState kind="unavailable" title="No source wallet available" description="A personal wallet or current executive appointment is required to request a withdrawal." />
+              ) : null}
+              <MobileField
+                label="M-Pesa phone number"
+                value={withdrawalPhone}
+                onChangeText={(value) => {
+                  setWithdrawalPhone(value.trim());
+                  setWithdrawalPhoneConfirmation("");
+                }}
+                keyboardType="phone-pad"
+                placeholder="+254712345678"
+                editable={!financeActionBusy}
+              />
+              <MobileField
+                label="Amount (KES)"
+                value={withdrawalAmount}
+                onChangeText={(value) => {
+                  setWithdrawalAmount(value);
+                  setWithdrawalQuote(null);
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                editable={!financeActionBusy}
+              />
+              <MobileButton
+                label="Review withdrawal"
+                loading={financeActionBusy}
+                disabled={financeActionBusy || !withdrawalSourceWalletId || !withdrawalPhone || !withdrawalAmount.trim()}
+                onPress={() => void createWithdrawalQuote()}
+              />
+            </>
+          ) : (
+            <View className="gap-2">
+              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                Payout {formatMinorKes(withdrawalQuote.amount_minor)} · Fee {formatMinorKes(withdrawalQuote.platform_fee_minor)} · Total {formatMinorKes(withdrawalQuote.total_debit_minor)}
+              </Text>
+              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                Recipient ending in {withdrawalQuote.recipient_preview?.slice(-2) ?? "••"} · Quote expires {new Date(withdrawalQuote.expires_at).toLocaleTimeString()}
+              </Text>
+              <MobileField
+                label="Confirm M-Pesa phone number"
+                value={withdrawalPhoneConfirmation}
+                onChangeText={setWithdrawalPhoneConfirmation}
+                keyboardType="phone-pad"
+                placeholder="Re-enter +254 number"
+                editable={!financeActionBusy}
+              />
+              <MobileField
+                label="Authenticator code"
+                value={withdrawalTotp}
+                onChangeText={setWithdrawalTotp}
+                keyboardType="number-pad"
+                maxLength={6}
+                editable={!financeActionBusy}
+              />
+              <MobileField
+                label="Wallet PIN"
+                value={withdrawalPin}
+                onChangeText={setWithdrawalPin}
+                keyboardType="number-pad"
+                secureTextEntry
+                maxLength={6}
+                editable={!financeActionBusy}
+              />
+              <MobileButton
+                label="Request withdrawal"
+                loading={financeActionBusy}
+                disabled={financeActionBusy || withdrawalPhone !== withdrawalPhoneConfirmation || withdrawalTotp.length !== 6 || withdrawalPin.length !== 6}
+                onPress={() => void submitWithdrawalRequest()}
+              />
+              <MobileButton
+                label="Edit withdrawal"
+                variant="secondary"
+                disabled={financeActionBusy}
+                onPress={() => {
+                  setWithdrawalQuote(null);
+                  setWithdrawalPhoneConfirmation("");
+                  setWithdrawalTotp("");
+                  setWithdrawalPin("");
+                }}
+              />
+            </View>
+          )}
+          <MobileButton
+            label="Close withdrawal"
+            variant="secondary"
+            disabled={financeActionBusy}
+            onPress={() => {
+              setWithdrawalOpen(false);
+              setWithdrawalQuote(null);
+              setWithdrawalPhone("");
+              setWithdrawalPhoneConfirmation("");
+              setWithdrawalSourceWalletId("");
+              setWithdrawalAmount("");
+              setWithdrawalTotp("");
+              setWithdrawalPin("");
+            }}
+          />
+        </MobileSurface>
+      ) : null}
       {approvalInboxOpen && audience === "admin" ? (
         <MobileSurface>
           <MobileSectionTitle title="Source wallet approvals" />
           {financeRequests.length ? financeRequests.map((item) => (
             <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request_id}>
               <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
-                {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
+                {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
               </Text>
               <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
-                Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
+                Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · Fee {formatMinorKes(item.platform_fee_minor)} · total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
               </Text>
+              {item.allocations && item.allocations.length > 1 ? item.allocations.map((leg, index) => (
+                <Text key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
+                </Text>
+              )) : null}
               {item.justification ? <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>{item.justification}</Text> : null}
               <View className="flex-row gap-2">
-                <MobileButton label="Approve" disabled={financeActionBusy} loading={financeActionBusy} onPress={() => void decideFinanceRequest(item.request_id, true)} />
-                <MobileButton label="Reject" variant="secondary" disabled={financeActionBusy || !decisionReason.trim()} onPress={() => void decideFinanceRequest(item.request_id, false)} />
+                <MobileButton label="Approve" disabled={financeActionBusy || decisionTotp.length !== 6} loading={financeActionBusy} onPress={() => void decideFinanceRequest(item.request_id, true)} />
+                <MobileButton label="Reject" variant="secondary" disabled={financeActionBusy || decisionTotp.length !== 6 || !decisionReason.trim()} onPress={() => void decideFinanceRequest(item.request_id, false)} />
               </View>
             </View>
           )) : (
             <MobileFeatureState kind="unavailable" title="No pending finance requests" description="Requests from this source wallet will appear here." />
           )}
           {financeRequests.length ? (
-            <MobileField label="Decision reason (required for rejection)" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} />
+            <>
+              <MobileField label="Decision reason (required for rejection)" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} />
+              <MobileField label="Authenticator code" value={decisionTotp} onChangeText={setDecisionTotp} keyboardType="number-pad" maxLength={6} editable={!financeActionBusy} />
+            </>
+          ) : null}
+          <MobileSectionTitle title="Payout reconciliation" />
+          {financeReconciliations.length ? (
+            financeReconciliations.map((item) => (
+              <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request.request_id}>
+                <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                  Withdrawal · {formatMinorKes(item.request.amount_minor)} · {item.provider_state.replaceAll("_", " ")}
+                </Text>
+                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Fee {formatMinorKes(item.request.platform_fee_minor)} · total {formatMinorKes(item.request.total_debit_minor)} · latest query {item.latest_query_state?.replaceAll("_", " ") ?? "not queried"}
+                </Text>
+                {item.latest_query_at ? (
+                  <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                    Checked {new Date(item.latest_query_at).toLocaleString()}
+                  </Text>
+                ) : null}
+                <MobileButton
+                  label={item.query_pending ? "Status query in progress" : "Query M-Pesa status"}
+                  variant="secondary"
+                  loading={financeActionBusy}
+                  disabled={financeActionBusy || item.query_pending || !reconciliationTotp}
+                  onPress={() => void queryWithdrawalStatus(item.request.request_id)}
+                />
+              </View>
+            ))
+          ) : (
+            <MobileFeatureState
+              kind="empty"
+              title="No payouts need reconciliation"
+              description="Timed out or ambiguous withdrawals for this assigned scope will appear here."
+            />
+          )}
+          {financeReconciliations.length ? (
+            <MobileField
+              label="Authenticator code for status query"
+              value={reconciliationTotp}
+              onChangeText={setReconciliationTotp}
+              keyboardType="number-pad"
+              maxLength={6}
+              editable={!financeActionBusy}
+            />
           ) : null}
           <MobileButton label="Refresh approvals" variant="secondary" loading={financeActionBusy} disabled={financeActionBusy || !organizationChoiceId} onPress={() => {
             if (!organizationChoiceId) return;
             setFinanceActionBusy(true);
-            void session.services.finance.readAdminFinanceRequests(organizationChoiceId)
-              .then((page) => setFinanceRequests(page.items))
+            void Promise.all([
+              session.services.finance.readAdminFinanceRequests(organizationChoiceId),
+              session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
+            ])
+              .then(([requests, reconciliations]) => {
+                setFinanceRequests(requests.items);
+                setFinanceReconciliations(reconciliations.items);
+              })
               .catch((failure: unknown) => setFinanceActionError(failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed."))
               .finally(() => setFinanceActionBusy(false));
           }} />
@@ -1073,19 +1825,24 @@ function FinanceContent() {
       ) : null}
       {audience === "client" ? (
         <MobileSurface>
-          <MobileSectionTitle title="Transfer requests" />
+          <MobileSectionTitle title="Finance requests" />
           {financeRequests.length ? financeRequests.map((item) => (
             <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request_id}>
               <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
-                {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
+                {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
               </Text>
               <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
-                Fee {formatMinorKes(item.platform_fee_minor ?? "0")} · {item.completed_approvals}/{item.required_approvals} approvals
+              Fee {formatMinorKes(item.platform_fee_minor ?? "0")} · Total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals
               </Text>
-              {item.state === "pending_approval" ? <MobileButton label="Cancel request" variant="secondary" disabled={financeActionBusy} onPress={() => void cancelFinanceRequest(item.request_id)} /> : null}
+              {item.allocations && item.allocations.length > 1 ? item.allocations.map((leg, index) => (
+                <Text key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
+                </Text>
+              )) : null}
+              {item.state === "pending_approval" && item.operation === "internal_transfer" ? <MobileButton label="Cancel request" variant="secondary" disabled={financeActionBusy} onPress={() => void cancelFinanceRequest(item.request_id)} /> : null}
             </View>
           )) : (
-            <MobileFeatureState kind="unavailable" title="No transfer requests" description="Your transfer receipts and approval progress will appear here." />
+            <MobileFeatureState kind="unavailable" title="No finance requests" description="Your transfer receipts, withdrawals and approval progress will appear here." />
           )}
         </MobileSurface>
       ) : null}
@@ -2498,11 +3255,7 @@ function BusinessPage({
         <SettingsContent onNavigate={onNavigate} />
       ) : null}
       {screen === "grow" ? (
-        <MobileFeatureState
-          kind="coming-soon"
-          title="Grow is coming soon"
-          description="Savings, loans, investments and merry-go-round programs will appear here when their services are available."
-        />
+        <MobileGrowScreen />
       ) : null}
       {screen === "community" ? (
         <MobileCommunityScreen onNavigate={onNavigate} />

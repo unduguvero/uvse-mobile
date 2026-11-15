@@ -5,6 +5,8 @@ import { businessPair, createMemorySessionStorage } from "@undugu/auth";
 import type {
   BusinessSessionResponse,
   FinanceOverviewResponse,
+  FinanceReconciliationItem,
+  ContributionObligationView,
   NotificationInboxResponse,
   WorkspaceView,
 } from "@undugu/contracts";
@@ -46,6 +48,8 @@ export function businessNavigation(
     adminRoleOverride = "foundation_admin",
     clientExecutiveOffice: "chairperson" | null = null,
     financePolicyPermission = false,
+    financeUnavailable = false,
+    clientContributionSeed: ContributionObligationView[] = [],
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -78,6 +82,9 @@ export function businessNavigation(
               "kyc.review",
               "audit.read",
               "invitations.create",
+              ...(adminRoleOverride === "cbo_admin" || adminRoleOverride === "group_leader"
+                ? ["finance.contribution.manage"]
+                : []),
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
             ]
           : ["organizations.read"],
@@ -128,6 +135,7 @@ export function businessNavigation(
     };
     const requests: string[] = [];
     const queryStrings: string[] = [];
+    let clientContributionItems = clientContributionSeed;
     let remoteRevoked = false;
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
@@ -164,7 +172,7 @@ export function businessNavigation(
     const financeOverview: FinanceOverviewResponse = {
       wallet: {
         wallet_id: "00000000-0000-4000-8000-000000000090",
-        owner_kind: providerAudience === "client" ? "personal" : "cbo",
+        owner_kind: providerAudience === "client" ? "personal" : adminRoleOverride === "branch_admin" ? "branch" : "cbo",
         organization_id: providerAudience === "client" ? null : business.organization_id,
         organization_name: providerAudience === "client" ? null : business.organization_name,
         currency: "KES",
@@ -208,6 +216,53 @@ export function businessNavigation(
     let membershipEnded = false;
     let membershipApproved = false;
     let executiveOffice: "chairperson" | null = null;
+    let createdFinanceRequest: Record<string, unknown> | null = null;
+    let adminFinanceRequest: Record<string, unknown> | null = null;
+    const adminReconciliation: FinanceReconciliationItem = {
+      request: {
+        request_id: "00000000-0000-4000-8000-000000000098",
+        operation: "withdrawal",
+        source_wallet_id: "00000000-0000-4000-8000-000000000099",
+        destination_wallet_id: null,
+        source_organization_id: business.organization_id,
+        amount_minor: "25000",
+        platform_fee_minor: "500",
+        total_debit_minor: "25500",
+        state: "needs_reconciliation",
+        required_approvals: 1,
+        completed_approvals: 1,
+        approval_policy_version: 1,
+        justification: "Provider timeout",
+        journal_batch_id: null,
+        created_at: "2026-11-02T00:00:00Z",
+        expires_at: "2026-11-03T00:00:00Z",
+        settled_at: null,
+      },
+      provider_state: "needs_reconciliation",
+      provider_code: "provider_ambiguous",
+      latest_query_state: null,
+      latest_query_at: null,
+      query_pending: false,
+    };
+    const withdrawalQuote = {
+      quote_id: "00000000-0000-4000-8000-000000000096",
+      operation: "withdrawal",
+      currency: "KES",
+      source_wallet_id: "00000000-0000-4000-8000-000000000095",
+      destination_wallet_id: null,
+      recipient_preview: "••••••••••12",
+      amount_minor: "25000",
+      platform_fee_minor: "500",
+      provider_charge_minor: "0",
+      total_debit_minor: "25500",
+      fee_policy_version: 1,
+      approval_policy_version: 1,
+      required_source_approvals: 1,
+      snapshot_digest: "d".repeat(64),
+      state: "issued",
+      created_at: "2026-11-02T00:00:00Z",
+      expires_at: "2026-11-02T00:05:00Z",
+    };
     const appointmentId = "00000000-0000-4000-8000-000000000080";
     const services = createMobileServices(providerAudience, {
       baseUrl: "https://api.example",
@@ -478,8 +533,269 @@ export function businessNavigation(
           path === "/api/v1/admin/workspace"
         )
           return Response.json(workspace);
+        if (path === `/api/v1/${providerAudience}/finance` && financeUnavailable)
+          return Response.json({ detail: "temporarily unavailable" }, { status: 503 });
         if (path === `/api/v1/${providerAudience}/finance`)
           return Response.json(financeOverview);
+        if (path === "/api/v1/client/grow/contribution-programs") {
+          if (init?.method === "POST") {
+            expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+            expect(JSON.parse(String(init.body))).toMatchObject({
+              scope_organization_id: business.organization_id,
+              program_type: "personal_goal",
+              funding_mode: "fixed_total",
+              title: "School fees",
+              description: "Term fees",
+              target_minor: "10000",
+              due_at: "2026-12-31T20:59:59.000Z",
+            });
+            return Response.json({
+              program_id: "00000000-0000-4000-8000-000000000180",
+              scope_organization_id: business.organization_id,
+              program_type: "personal_goal",
+              funding_mode: "fixed_total",
+              title: "School fees",
+              target_minor: "10000",
+              due_at: "2026-12-31T20:59:59.000Z",
+              state: "proposed",
+              version: 1,
+              cycle_id: null,
+              participation_id: null,
+            }, { status: 201 });
+          }
+          return Response.json({ items: [] });
+        }
+        if (path === "/api/v1/admin/grow/contribution-programs")
+          return Response.json({ items: [{
+            program_id: "00000000-0000-4000-8000-000000000181",
+            scope_organization_id: business.organization_id,
+            program_type: "organization_goal",
+            funding_mode: "fixed_total",
+            title: "Community roof",
+            target_minor: "100000",
+            due_at: "2026-12-31T20:59:59Z",
+            state: "proposed",
+            version: 1,
+            cycle_id: null,
+            participation_id: null,
+          }] });
+        if (path === "/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/approve" && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            program_id: "00000000-0000-4000-8000-000000000181",
+            scope_organization_id: business.organization_id,
+            program_type: "organization_goal",
+            funding_mode: "fixed_total",
+            title: "Community roof",
+            target_minor: "100000",
+            due_at: "2026-12-31T20:59:59Z",
+            state: "active",
+            version: 2,
+            cycle_id: "00000000-0000-4000-8000-000000000182",
+            participation_id: null,
+          });
+        }
+        if (path === "/api/v1/admin/grow/contribution-programs" && providerAudience === "admin")
+          return Response.json({ items: [] });
+        if (path === "/api/v1/client/finance/transfer-destinations")
+          return Response.json({ items: clientExecutiveOffice ? [
+            {
+              wallet_id: "00000000-0000-4000-8000-000000000095",
+              organization_id: groupId,
+              organization_kind: "group",
+              organization_name: "QA Group",
+              can_initiate: true,
+              posted_minor: "10000",
+              held_minor: "0",
+              available_minor: "10000",
+            },
+          ] : [] });
+        if (path === "/api/v1/client/finance/recipients")
+          return Response.json({
+            items: [
+              {
+                member_id: "00000000-0000-4000-8000-000000000096",
+                display_name: "Athena Member",
+                group_id: groupId,
+              },
+              {
+                member_id: "00000000-0000-4000-8000-000000000098",
+                display_name: "Zeus Member",
+                group_id: null,
+              },
+            ],
+            next_cursor: null,
+          });
+        if (/^\/api\/v1\/client\/finance\/contributions\/[0-9a-f-]+\/(join|invitation)$/.test(path) && init?.method === "POST") {
+          const obligationId = path.split("/")[6];
+          const joining = path.endsWith("/join");
+          const answer = joining ? true : JSON.parse(String(init.body)).accept;
+          const state = joining || answer ? "requested" : "declined";
+          clientContributionItems = clientContributionItems.map((item) => item.obligation_id === obligationId ? { ...item, subscription_state: state, can_pay: false } : item);
+          return Response.json({ subscription_id: "00000000-0000-4000-8000-000000000160", obligation_id: obligationId, state, assigned_amount_minor: null, member_paid_minor: "0", member_remaining_minor: null }, { status: joining ? 201 : 200 });
+        }
+        if (path === "/api/v1/client/finance/contributions")
+          return Response.json({ items: clientContributionItems });
+        if (path === "/api/v1/admin/finance/branch-transfer-destinations")
+          return Response.json({
+            organizations: [{ wallet_id: "00000000-0000-4000-8000-000000000145", organization_id: groupId, organization_kind: "cbo", organization_name: "Athena CBO", available_minor: "50000" }],
+            members: [{ member_id: "00000000-0000-4000-8000-000000000146", display_name: "Artemis Member", group_id: groupId }],
+            next_member_cursor: null,
+          });
+        if (path === "/api/v1/admin/finance/branch-transfers" && init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toMatchObject({
+            source_wallet_id: "00000000-0000-4000-8000-000000000090",
+            destination_wallet_id: "00000000-0000-4000-8000-000000000145",
+            amount_minor: "10000",
+          });
+          return Response.json({ request_id: "00000000-0000-4000-8000-000000000147", state: "posted" }, { status: 201 });
+        }
+        if (path === "/api/v1/admin/finance/contributions/obligations" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          expect(body).toMatchObject({
+            organization_id: business.organization_id,
+            title: "Monthly contribution",
+            target_minor: "10000",
+            due_at: "2026-11-25T20:59:59.000Z",
+          });
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            obligation_id: "00000000-0000-4000-8000-000000000140",
+            organization_id: business.organization_id,
+            organization_kind: "group",
+            title: "Monthly contribution",
+            description: null,
+            currency: "KES",
+            target_minor: "10000",
+            paid_minor: "0",
+            remaining_minor: "10000",
+            due_at: "2026-11-25T20:59:59.000Z",
+            state: "open",
+            version: 1,
+            created_at: "2026-11-13T10:00:00Z",
+          }, { status: 201 });
+        }
+        if (/^\/api\/v1\/admin\/finance\/contributions\/[0-9a-f-]+\/subscriptions$/.test(path)) {
+          if (init?.method === "POST") {
+            expect(JSON.parse(String(init.body))).toEqual({ membership_id: "00000000-0000-4000-8000-000000000070" });
+            return Response.json({ subscription_id: "00000000-0000-4000-8000-000000000150", obligation_id: "00000000-0000-4000-8000-000000000140", state: "invited", assigned_amount_minor: null, member_paid_minor: "0", member_remaining_minor: null }, { status: 201 });
+          }
+          return Response.json({ items: [{ subscription_id: "00000000-0000-4000-8000-000000000150", obligation_id: "00000000-0000-4000-8000-000000000140", state: "requested", assigned_amount_minor: null, member_paid_minor: "0", member_remaining_minor: null, member_id: "00000000-0000-4000-8000-000000000071", display_name: "Nia Member" }] });
+        }
+        if (path === "/api/v1/admin/finance/contribution-subscriptions/00000000-0000-4000-8000-000000000150/decision" && init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({ action: "approve", assigned_amount_minor: "5000" });
+          return Response.json({ subscription_id: "00000000-0000-4000-8000-000000000150", obligation_id: "00000000-0000-4000-8000-000000000140", state: "active", assigned_amount_minor: "5000", member_paid_minor: "0", member_remaining_minor: "5000" });
+        }
+        if (path === "/api/v1/admin/finance/contributions")
+          return Response.json({ items: [] });
+        if (path === "/api/v1/client/finance/requests" && (!init?.method || init.method === "GET"))
+          return Response.json({ items: createdFinanceRequest ? [createdFinanceRequest] : [], next_cursor: null });
+        if (path === "/api/v1/client/finance/quotes" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          if (body.operation === "internal_transfer") {
+            expect(body).toMatchObject({
+              source_wallet_id: "00000000-0000-4000-8000-000000000090",
+              amount_minor: "1000",
+            });
+            expect(body.allocations).toEqual(
+              body.allocations?.[0]?.basis_points !== undefined
+                ? [
+                    { destination_member_id: "00000000-0000-4000-8000-000000000096", basis_points: 5000 },
+                    { destination_member_id: "00000000-0000-4000-8000-000000000098", basis_points: 5000 },
+                  ]
+                : [
+                    { destination_member_id: "00000000-0000-4000-8000-000000000096", amount_minor: 500 },
+                    { destination_member_id: "00000000-0000-4000-8000-000000000098", amount_minor: 500 },
+                  ],
+            );
+            return Response.json({
+              ...withdrawalQuote,
+              operation: "internal_transfer",
+              destination_wallet_id: "00000000-0000-4000-8000-000000000096",
+              amount_minor: "1000",
+              platform_fee_minor: "0",
+              provider_charge_minor: "0",
+              total_debit_minor: "1000",
+              allocations: [
+                { destination_wallet_id: "00000000-0000-4000-8000-000000000096", amount_minor: "500" },
+                { destination_wallet_id: "00000000-0000-4000-8000-000000000098", amount_minor: "500" },
+              ],
+            }, { status: 201 });
+          }
+          expect(body).toMatchObject({
+            operation: "withdrawal",
+            source_wallet_id: "00000000-0000-4000-8000-000000000095",
+            recipient_phone: "+254712345612",
+          });
+          return Response.json(withdrawalQuote, { status: 201 });
+        }
+        if (path === "/api/v1/client/finance/requests" && init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({
+            quote_id: withdrawalQuote.quote_id,
+            wallet_pin: "123456",
+            justification: null,
+          });
+          createdFinanceRequest = {
+            request_id: "00000000-0000-4000-8000-000000000097",
+            operation: "withdrawal",
+            source_wallet_id: "00000000-0000-4000-8000-000000000095",
+            destination_wallet_id: null,
+            source_organization_id: business.organization_id,
+            amount_minor: "25000",
+            platform_fee_minor: "500",
+            total_debit_minor: "25500",
+            state: "pending_approval",
+            required_approvals: 1,
+            completed_approvals: 0,
+            approval_policy_version: 1,
+            justification: null,
+            journal_batch_id: null,
+            created_at: "2026-11-02T00:00:00Z",
+            expires_at: "2026-11-02T01:00:00Z",
+            settled_at: null,
+          };
+          return Response.json(createdFinanceRequest, { status: 201 });
+        }
+        if (path === "/api/v1/admin/finance/requests" && (!init?.method || init.method === "GET")) {
+          adminFinanceRequest = adminFinanceRequest ?? {
+            request_id: "00000000-0000-4000-8000-000000000098",
+            operation: "withdrawal",
+            source_wallet_id: "00000000-0000-4000-8000-000000000099",
+            destination_wallet_id: null,
+            source_organization_id: business.organization_id,
+            amount_minor: "25000",
+            platform_fee_minor: "500",
+            total_debit_minor: "25500",
+            state: "pending_approval",
+            required_approvals: 1,
+            completed_approvals: 0,
+            approval_policy_version: 1,
+            justification: "Approved in meeting",
+            journal_batch_id: null,
+            created_at: "2026-11-02T00:00:00Z",
+            expires_at: "2026-11-02T01:00:00Z",
+            settled_at: null,
+          };
+          return Response.json({ items: adminFinanceRequest ? [adminFinanceRequest] : [], next_cursor: null });
+        }
+        if (path === "/api/v1/admin/finance/reconciliation" && (!init?.method || init.method === "GET"))
+          return Response.json({ items: [adminReconciliation] });
+        if (path === `/api/v1/admin/finance/reconciliation/${adminReconciliation.request.request_id}/status-query` && init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({ organization_id: business.organization_id });
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            query_id: "00000000-0000-4000-8000-000000000120",
+            request_id: adminReconciliation.request.request_id,
+            state: "queued",
+            created_at: "2026-11-12T10:00:00Z",
+          }, { status: 202 });
+        }
+        if (path === "/api/v1/admin/finance/requests/00000000-0000-4000-8000-000000000098/decision" && init?.method === "POST") {
+          adminFinanceRequest = { ...adminFinanceRequest!, state: "approved", completed_approvals: 1 };
+          return Response.json({ request: adminFinanceRequest, completed_approvals: 1 });
+        }
+        if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
+          return Response.json({ valid_until: "2026-11-02T00:05:00Z" });
         if (path === "/api/v1/admin/finance/policies" && init?.method === "GET")
           return Response.json({
             items: [
@@ -754,8 +1070,12 @@ export function businessNavigation(
             : "/api/v1/admin/workspace",
           `/api/v1/${audience}/finance`,
           ...(audience === "client"
+            ? ["/api/v1/client/grow/contribution-programs"]
+            : ["/api/v1/admin/grow/contribution-programs"]),
+          ...(audience === "client"
             ? [
                 "/api/v1/client/finance/transfer-destinations",
+                "/api/v1/client/finance/recipients",
                 "/api/v1/client/finance/requests",
               ]
             : []),
@@ -767,6 +1087,89 @@ export function businessNavigation(
       ),
     ).toBe(true);
   });
+
+  if (audience === "client") {
+    it("shows API-backed personal finance on Home and routes Send and Withdraw to Finance", async () => {
+      const { screen } = await mount();
+      await waitFor(() =>
+        expect(screen.getAllByText("KES 200.00")).toHaveLength(1),
+      );
+      expect(screen.getByText(/Past 30 days/)).toBeTruthy();
+      expect(screen.getByText(/internal transfer settled/)).toBeTruthy();
+      expect(screen.getAllByText(/KES 23.00/)).toHaveLength(2);
+      expect(screen.getByRole("button", { name: /Send/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /Withdraw/ })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: /Top up/ })).toBeNull();
+
+      await fireEvent.press(screen.getByRole("button", { name: /Send/ }));
+      expect(replace).toHaveBeenLastCalledWith("/finance");
+    });
+
+    it("does not invent a zero balance when the Client finance summary is unavailable", async () => {
+      const { screen } = await mount("home", "client", false, "foundation_admin", null, false, true);
+      await waitFor(() =>
+        expect(screen.getByText("Finance summary unavailable")).toBeTruthy(),
+      );
+      expect(screen.queryByText("KES 0.00")).toBeNull();
+    });
+
+    it("keeps contribution programs out of Finance and exposes them in Grow", async () => {
+      const finance = await mount("finance");
+      await waitFor(() => expect(finance.screen.getByText("Available balance")).toBeTruthy());
+      expect(finance.screen.queryByText("Contribution obligations")).toBeNull();
+      expect(finance.screen.queryByText("Create contribution obligation")).toBeNull();
+
+      const grow = await mount("grow");
+      await waitFor(() => expect(grow.screen.getByText("Start a personal goal")).toBeTruthy());
+      expect(grow.requests).toContain("/api/v1/client/grow/contribution-programs");
+      expect(grow.screen.getByText("No community goals are active yet.")).toBeTruthy();
+    });
+
+    it("submits a guided personal goal from Grow for scoped Admin review", async () => {
+      const { screen, requests } = await mount("grow");
+      await waitFor(() => expect(screen.getByText("Start a personal goal")).toBeTruthy());
+      await fireEvent.changeText(screen.getByLabelText("Goal name"), "School fees");
+      await fireEvent.changeText(screen.getByLabelText("What are you saving toward?"), "Term fees");
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+      await fireEvent.changeText(screen.getByLabelText("Target amount (KES)"), "100.00");
+      await fireEvent.changeText(screen.getByLabelText("Deadline (YYYY-MM-DD)"), "2026-12-31");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByText("Target: KES 100.00")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Submit goal" }));
+      await waitFor(() => expect(screen.getByText("Your goal was submitted for Admin review.")).toBeTruthy());
+      expect(requests).toContain("/api/v1/client/grow/contribution-programs");
+    });
+  }
+
+  if (audience === "admin") {
+    it("shows a scoped wallet summary and approval shortcut for CBO Admin", async () => {
+      const { screen, queryStrings } = await mount("home", "admin", false, "cbo_admin");
+      await waitFor(() =>
+        expect(screen.getAllByText("KES 200.00")).toHaveLength(1),
+      );
+      expect(
+        screen.getByRole("button", { name: /Finance approvals/ }),
+      ).toBeEnabled();
+      expect(queryStrings).toContain(
+        "?organization_id=00000000-0000-4000-8000-000000000003&limit=3",
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: /Finance approvals/ }),
+      );
+      expect(replace).toHaveBeenLastCalledWith("/finance");
+    });
+
+    it("does not request a wallet for an Admin role without a CBO or Group wallet scope", async () => {
+      const { screen, requests } = await mount("home", "admin", false, "foundation_admin");
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Home screen" })).toBeTruthy(),
+      );
+      expect(requests).not.toContain("/api/v1/admin/finance");
+      expect(
+        screen.queryByRole("button", { name: /Finance approvals/ }),
+      ).toBeNull();
+    });
+  }
 
   it("shows finance policy controls only to a platform-granted Admin session", async () => {
     if (audience !== "admin") return;
@@ -889,6 +1292,7 @@ export function businessNavigation(
       expect(screen.getByRole("tab", { name: "Finance screen" })).toBeTruthy(),
     );
     await waitFor(() => expect(screen.getByText("KES 200.00")).toBeTruthy());
+    expect(screen.queryByText("Contribution obligations")).toBeNull();
     expect(screen.getByText("Past 30 days · In KES 23.00 · Out KES 12.00")).toBeTruthy();
     expect(screen.getByLabelText("Search transactions")).toBeTruthy();
     expect(screen.getByText("internal transfer settled")).toBeTruthy();
@@ -925,11 +1329,28 @@ export function businessNavigation(
           name: "Send. Transfer to your CBO or Group, or request organization approval.",
         }),
       ).toBeEnabled();
-      for (const label of ["Request", "Deposit", "Withdraw"]) {
-        expect(
-          screen.getByRole("button", { name: `${label}. This action will be available when its payment flow is ready.` }),
-        ).toBeDisabled();
-      }
+      expect(
+        screen.getByRole("button", {
+          name: "Request. This action will be available when its payment flow is ready.",
+        }),
+      ).toBeDisabled();
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Deposit. Top up your personal wallet with a secure M-Pesa prompt.",
+        }),
+      );
+      expect(screen.getByText("Top up personal wallet")).toBeTruthy();
+      expect(screen.getByLabelText("Amount (KES)")).toBeTruthy();
+      expect(screen.getByLabelText("M-Pesa number")).toBeTruthy();
+      expect(screen.getByLabelText("Confirm M-Pesa number")).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Request M-Pesa prompt" }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole("button", {
+          name: "Withdraw. Send money to an M-Pesa number after fee, number and security checks.",
+        }),
+      ).toBeEnabled();
     } else {
       for (const label of ["Transfer", "Deposit", "Withdraw", "Approvals"]) {
         expect(
@@ -940,6 +1361,123 @@ export function businessNavigation(
       }
     }
     expect(requests).toContain(`/api/v1/${audience}/finance`);
+  });
+
+  it("quotes and submits an explicitly confirmed client withdrawal", async () => {
+    if (audience !== "client") return;
+    const { screen, requests } = await mount("finance", "client", false, "foundation_admin", "chairperson");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Withdraw\./ }));
+    await fireEvent.press(screen.getByRole("button", { name: /QA Group · executive wallet/ }));
+    await fireEvent.changeText(screen.getByLabelText("M-Pesa phone number"), "+254712345612");
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "250.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal" }));
+    await waitFor(() => expect(screen.getByText(/Payout KES 250.00/)).toBeTruthy());
+    expect(screen.getByText(/Recipient ending in 12/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Confirm M-Pesa phone number"), "+254712345612");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Request withdrawal" }));
+    await waitFor(() => expect(screen.getByText("Withdrawal requested. Funds are reserved while an authorized approver reviews it.")).toBeTruthy());
+    expect(requests).toContain("/api/v1/client/finance/quotes");
+    expect(requests).toContain("/api/v1/client/finance/requests");
+    expect(requests).toContain("/api/v1/security/client/totp/prove");
+  });
+
+  it("composes an amount-based bulk member transfer with exact legs", async () => {
+    if (audience !== "client") return;
+    const { screen } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
+    await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Zeus Member/ }));
+    await fireEvent.changeText(screen.getByLabelText("Athena Member · KES amount"), "5.00");
+    await fireEvent.changeText(screen.getByLabelText("Zeus Member · KES amount"), "5.00");
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "10.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
+    await waitFor(() => expect(screen.getByText(/Transfer KES 10.00/)).toBeTruthy());
+    expect(screen.getByText("Destination 1 · KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Destination 2 · KES 5.00")).toBeTruthy();
+  });
+
+  it("quotes a percentage-based bulk member transfer in basis points", async () => {
+    if (audience !== "client") return;
+    const { screen } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
+    await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Zeus Member/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Percentages" }));
+    await fireEvent.changeText(screen.getByLabelText("Athena Member · percent"), "50");
+    await fireEvent.changeText(screen.getByLabelText("Zeus Member · percent"), "50");
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "10.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
+    await waitFor(() => expect(screen.getByText(/Transfer KES 10.00/)).toBeTruthy());
+    expect(screen.getByText("Destination 1 · KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Destination 2 · KES 5.00")).toBeTruthy();
+  });
+
+  it("shows scoped Admin withdrawal approvals and requires fresh authenticator proof", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Approvals\./ }));
+    await waitFor(() => expect(screen.getByText(/Withdrawal · KES 250.00 · pending approval/)).toBeTruthy());
+    expect(screen.getAllByText(/Fee KES 5.00 · total KES 255.00/)).toHaveLength(2);
+    expect(screen.queryByText(/254712345612/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(screen.getByText("Request approved. Any withdrawal payout will be processed separately.")).toBeTruthy());
+    expect(requests).toContain("/api/v1/security/admin/totp/prove");
+    expect(requests).toContain("/api/v1/admin/finance/requests/00000000-0000-4000-8000-000000000098/decision");
+  });
+
+  it("reviews only scoped Grow proposals in the Admin workspace", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("grow", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByText("Scoped goal review")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/grow/contribution-programs");
+    expect(screen.queryByText("Create contribution obligation")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Approve and start cycle" }));
+    await waitFor(() => expect(screen.getByText("The goal was approved and its first cycle is active.")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/approve");
+  });
+
+  it("submits a Branch transfer without a client PIN or approval prompt", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
+    await waitFor(() => expect(screen.getByText("Branch wallet transfer")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Athena CBO/ }));
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "100.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm Branch transfer" }));
+    await waitFor(() => expect(screen.getByText("Branch transfer posted. No approval was required.")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/finance/branch-transfer-destinations");
+    expect(requests).toContain("/api/v1/admin/finance/branch-transfers");
+    expect(screen.queryByLabelText("Wallet PIN")).toBeNull();
+  });
+
+  it("queues an audited scoped M-Pesa status query from Admin reconciliation", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Approvals\./ }));
+    await waitFor(() =>
+      expect(screen.getByText(/Withdrawal · KES 250.00 · needs reconciliation/)).toBeTruthy(),
+    );
+    expect(screen.queryByText(/254712345612/)).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code for status query"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status" }));
+    await waitFor(() =>
+      expect(screen.getByText("M-Pesa status query queued. Reserved funds stay in place until a verified result arrives.")).toBeTruthy(),
+    );
+    expect(requests).toContain("/api/v1/security/admin/totp/prove");
+    expect(requests).toContain("/api/v1/admin/finance/reconciliation");
+    expect(requests).toContain("/api/v1/admin/finance/reconciliation/00000000-0000-4000-8000-000000000098/status-query");
   });
 
   it("connects grouped settings to real account and PIN destinations", async () => {

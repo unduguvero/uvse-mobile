@@ -5,6 +5,147 @@ import { createFinanceApi } from "./finance";
 const id = "00000000-0000-4000-8000-000000000001";
 
 describe("FastAPI finance overview transport", () => {
+  it("uses Grow contribution program routes with scoped queries and idempotency keys", async () => {
+    const programId = "00000000-0000-4000-8000-000000000020";
+    const cycleId = "00000000-0000-4000-8000-000000000021";
+    const participationId = "00000000-0000-4000-8000-000000000022";
+    const organizationId = "00000000-0000-4000-8000-000000000023";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname === "/api/v1/client/grow/contribution-programs" && init?.method === "POST") {
+        expect(headers.get("Idempotency-Key")).toBe("grow-proposal-request-key");
+        expect(JSON.parse(String(init.body))).toMatchObject({ scope_organization_id: organizationId, title: "School fees", target_minor: "10000" });
+        return Response.json({ program_id: programId, scope_organization_id: organizationId, program_type: "personal_goal", funding_mode: "fixed_total", title: "School fees", target_minor: "10000", due_at: "2026-12-31T20:59:59Z", state: "proposed", version: 1 }, { status: 201 });
+      }
+      if (url.pathname === "/api/v1/client/grow/contribution-programs")
+        return Response.json({ items: [] });
+      if (url.pathname === "/api/v1/admin/grow/contribution-programs") {
+        expect(url.searchParams.get("organization_id")).toBe(organizationId);
+        return Response.json({ items: [] });
+      }
+      if (url.pathname === `/api/v1/admin/grow/contribution-programs/${programId}/approve`) {
+        expect(headers.get("Idempotency-Key")).toBe("grow-approval-request-key");
+        return Response.json({ program_id: programId, scope_organization_id: organizationId, program_type: "personal_goal", funding_mode: "fixed_total", title: "School fees", target_minor: "10000", due_at: "2026-12-31T20:59:59Z", state: "active", version: 2, cycle_id: cycleId });
+      }
+      if (url.pathname === `/api/v1/client/grow/contribution-cycles/${cycleId}/payments`) {
+        expect(headers.get("Idempotency-Key")).toBe("grow-payment-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({ participation_id: participationId, amount_minor: "500" });
+        return Response.json({ cycle_id: cycleId, state: "active", collected_minor: "500", target_minor: "10000" }, { status: 201 });
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    const client = createApiClient({ baseUrl: "https://api.example", fetchImpl, accessTokenProvider: async () => "a".repeat(43) });
+    const api = createFinanceApi(client);
+    await expect(api.readClientGrowPrograms()).resolves.toEqual({ items: [] });
+    await expect(api.createClientGrowProgram({ scope_organization_id: organizationId, program_type: "personal_goal", funding_mode: "fixed_total", title: "School fees", description: "Term fees", target_minor: "10000", due_at: "2026-12-31T20:59:59Z" }, "grow-proposal-request-key")).resolves.toMatchObject({ state: "proposed" });
+    await expect(api.readAdminGrowPrograms(organizationId)).resolves.toEqual({ items: [] });
+    await expect(api.approveAdminGrowProgram(programId, "grow-approval-request-key")).resolves.toMatchObject({ state: "active", cycle_id: cycleId });
+    await expect(api.payClientGrowCycle(cycleId, { participation_id: participationId, amount_minor: "500" }, "grow-payment-request-key")).resolves.toMatchObject({ collected_minor: "500" });
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
+  });
+
+  it("uses scoped Branch transfer and contribution enrollment contracts", async () => {
+    const obligationId = "00000000-0000-4000-8000-000000000040";
+    const membershipId = "00000000-0000-4000-8000-000000000041";
+    const subscriptionId = "00000000-0000-4000-8000-000000000042";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname.endsWith("branch-transfer-destinations"))
+        return Response.json({ organizations: [], members: [], next_member_cursor: null });
+      if (url.pathname === "/api/v1/admin/finance/branch-transfers") {
+        expect(headers.get("Idempotency-Key")).toBe("branch-transfer-request-key");
+        expect(JSON.parse(String(init?.body))).toMatchObject({ source_wallet_id: id, destination_member_id: membershipId, amount_minor: "500" });
+        return Response.json({ request_id: subscriptionId, state: "posted" }, { status: 201 });
+      }
+      if (url.pathname.endsWith("/join"))
+        return Response.json({ subscription_id: subscriptionId, obligation_id: obligationId, state: "requested", assigned_amount_minor: null, member_paid_minor: "0", member_remaining_minor: null }, { status: 201 });
+      if (url.pathname.endsWith("/invitation")) {
+        expect(JSON.parse(String(init?.body))).toEqual({ accept: true });
+        return Response.json({ subscription_id: subscriptionId, obligation_id: obligationId, state: "requested", assigned_amount_minor: null, member_paid_minor: "0", member_remaining_minor: null });
+      }
+      if (url.pathname.endsWith("/subscriptions") && init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toEqual({ membership_id: membershipId });
+        return Response.json({ subscription_id: subscriptionId, obligation_id: obligationId, state: "invited", assigned_amount_minor: null, member_paid_minor: "0", member_remaining_minor: null }, { status: 201 });
+      }
+      if (url.pathname.endsWith("/subscriptions")) return Response.json({ items: [] });
+      expect(headers.get("Idempotency-Key")).toBe("contribution-assignment-key");
+      expect(JSON.parse(String(init?.body))).toEqual({ action: "approve", assigned_amount_minor: "500" });
+      return Response.json({ subscription_id: subscriptionId, obligation_id: obligationId, state: "active", assigned_amount_minor: "500", member_paid_minor: "0", member_remaining_minor: "500" });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createFinanceApi(client);
+    await expect(api.readAdminBranchTransferDestinations()).resolves.toMatchObject({ organizations: [], members: [] });
+    await expect(api.createAdminBranchTransfer({ source_wallet_id: id, destination_member_id: membershipId, amount_minor: "500" }, "branch-transfer-request-key")).resolves.toMatchObject({ request_id: subscriptionId });
+    await expect(api.requestClientContributionJoin(obligationId, "contribution-join-request-key")).resolves.toMatchObject({ state: "requested" });
+    await expect(api.decideClientContributionInvitation(obligationId, { accept: true }, "contribution-invite-answer-key")).resolves.toMatchObject({ state: "requested" });
+    await expect(api.inviteAdminContributionMember(obligationId, { membership_id: membershipId }, "contribution-member-invite-key")).resolves.toMatchObject({ state: "invited" });
+    await expect(api.readAdminContributionSubscriptions(obligationId)).resolves.toEqual({ items: [] });
+    await expect(api.decideAdminContributionSubscription(subscriptionId, { action: "approve", assigned_amount_minor: "500" }, "contribution-assignment-key")).resolves.toMatchObject({ state: "active" });
+    expect(fetchImpl).toHaveBeenCalledTimes(7);
+  });
+
+  it("creates and reads an idempotent Client STK deposit without caching", async () => {
+    const depositId = "00000000-0000-4000-8000-000000000030";
+    const payload = {
+      deposit_id: depositId,
+      wallet_id: id,
+      amount_minor: "1000",
+      currency: "KES",
+      state: "processing",
+      provider_receipt_id: null,
+      created_at: "2026-11-12T10:00:00Z",
+      settled_at: null,
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname === "/api/v1/client/finance/deposits") {
+        expect(init?.method).toBe("POST");
+        expect(headers.get("Idempotency-Key")).toBe("finance-stk-deposit-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          amount_minor: "1000",
+          payer_phone: "+254712345678",
+        });
+        return Response.json(payload, { status: 202 });
+      }
+      expect(url.pathname).toBe(`/api/v1/client/finance/deposits/${depositId}`);
+      return Response.json({ ...payload, state: "settled", provider_receipt_id: "QAB123XYZ" });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createFinanceApi(client);
+    await expect(
+      api.createClientFinanceDeposit(
+        { amount_minor: "1000", payer_phone: "+254712345678" },
+        "finance-stk-deposit-key",
+      ),
+    ).resolves.toMatchObject({ deposit_id: depositId, state: "processing" });
+    await expect(api.readClientFinanceDeposit(depositId)).resolves.toMatchObject({
+      deposit_id: depositId,
+      state: "settled",
+      provider_receipt_id: "QAB123XYZ",
+    });
+    expect(() =>
+      api.createClientFinanceDeposit(
+        { amount_minor: "1000", payer_phone: "0712345678" },
+        "finance-stk-deposit-key",
+      ),
+    ).toThrow("Enter a valid Kenyan M-Pesa number in +254 format.");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("sends idempotency keys for Admin policy draft and publish mutations", async () => {
     const policyId = "00000000-0000-4000-8000-000000000010";
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
@@ -297,5 +438,187 @@ describe("FastAPI finance overview transport", () => {
     await expect(api.decideAdminFinanceRequest(requestId, { approve: true }, "finance-request-decision-key")).resolves.toMatchObject({ request: { state: "posted" }, completed_approvals: 1 });
     expect(() => api.createClientFinanceRequest({ quote_id: id, wallet_pin: "bad", justification: null }, "finance-request-create-key")).toThrow("Enter your six-digit Wallet PIN.");
     expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("quotes exact split allocations and reads privacy-filtered recipients", async () => {
+    const recipientId = "00000000-0000-4000-8000-000000000030";
+    const destinationWalletId = "00000000-0000-4000-8000-000000000031";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/v1/client/finance/recipients") {
+        expect(url.searchParams.get("limit")).toBe("25");
+        expect(init?.cache).toBe("no-store");
+        return Response.json({
+          items: [{ member_id: recipientId, display_name: "Athena Member", group_id: id }],
+          next_cursor: null,
+        });
+      }
+      expect(url.pathname).toBe("/api/v1/client/finance/quotes");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        operation: "internal_transfer",
+        amount_minor: "10001",
+        allocations: [
+          { destination_member_id: recipientId, basis_points: 5000 },
+          { destination_wallet_id: destinationWalletId, basis_points: 5000 },
+        ],
+      });
+      return Response.json({
+        quote_id: id,
+        operation: "internal_transfer",
+        source_wallet_id: id,
+        destination_wallet_id: recipientId,
+        allocations: [
+          { destination_wallet_id: recipientId, amount_minor: "5001" },
+          { destination_wallet_id: destinationWalletId, amount_minor: "5000" },
+        ],
+        amount_minor: "10001",
+        platform_fee_minor: "0",
+        provider_charge_minor: "0",
+        total_debit_minor: "10001",
+        fee_policy_version: 1,
+        approval_policy_version: 1,
+        required_source_approvals: 0,
+        snapshot_digest: "a".repeat(64),
+        state: "issued",
+        created_at: "2026-11-12T10:00:00Z",
+        expires_at: "2026-11-12T10:05:00Z",
+      }, { status: 201 });
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+    await expect(api.readClientFinanceRecipients()).resolves.toMatchObject({
+      items: [{ member_id: recipientId, display_name: "Athena Member" }],
+    });
+    await expect(api.createClientFinanceQuote({
+      operation: "internal_transfer",
+      source_wallet_id: id,
+      amount_minor: "10001",
+      allocations: [
+        { destination_member_id: recipientId, basis_points: 5000 },
+        { destination_wallet_id: destinationWalletId, basis_points: 5000 },
+      ],
+    }, "finance-split-quote-key")).resolves.toMatchObject({
+      allocations: [
+        { destination_wallet_id: recipientId, amount_minor: "5001" },
+        { destination_wallet_id: destinationWalletId, amount_minor: "5000" },
+      ],
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads scoped withdrawal reconciliation and queues a status query", async () => {
+    const requestId = "00000000-0000-4000-8000-000000000020";
+    const queryId = "00000000-0000-4000-8000-000000000021";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      if (url.pathname === "/api/v1/admin/finance/reconciliation") {
+        expect(url.searchParams.get("organization_id")).toBe(id);
+        expect(init?.cache).toBe("no-store");
+        return Response.json({ items: [] });
+      }
+      expect(url.pathname).toBe(
+        `/api/v1/admin/finance/reconciliation/${requestId}/status-query`,
+      );
+      expect(init?.method).toBe("POST");
+      expect(headers.get("Idempotency-Key")).toBe("finance-status-query-key");
+      expect(JSON.parse(String(init?.body))).toEqual({ organization_id: id });
+      return Response.json(
+        {
+          query_id: queryId,
+          request_id: requestId,
+          state: "queued",
+          created_at: "2026-11-12T10:00:00Z",
+        },
+        { status: 202 },
+      );
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createFinanceApi(client);
+    await expect(api.readAdminFinanceReconciliation(id)).resolves.toEqual({
+      items: [],
+    });
+    await expect(
+      api.requestAdminFinanceStatusQuery(
+        requestId,
+        id,
+        "finance-status-query-key",
+      ),
+    ).resolves.toMatchObject({ query_id: queryId, state: "queued" });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(() =>
+      api.requestAdminFinanceStatusQuery(requestId, "invalid", "short"),
+    ).toThrow("Invalid finance organization scope.");
+  });
+});
+
+describe("FastAPI contribution contracts", () => {
+  it("lists scoped obligations and creates an idempotent Admin obligation", async () => {
+    const obligationId = "00000000-0000-4000-8000-000000000031";
+    const organizationId = "00000000-0000-4000-8000-000000000032";
+    const payload = {
+      obligation_id: obligationId,
+      organization_id: organizationId,
+      organization_kind: "group" as const,
+      title: "Monthly group contribution",
+      description: null,
+      currency: "KES" as const,
+      target_minor: "10000",
+      paid_minor: "2500",
+      remaining_minor: "7500",
+      due_at: null,
+      state: "open" as const,
+      version: 1,
+      created_at: "2026-11-13T10:00:00Z",
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname.endsWith("/obligations")) {
+        expect(init?.method).toBe("POST");
+        expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("contribution-create-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          organization_id: organizationId,
+          title: "Monthly group contribution",
+          description: null,
+          target_minor: "10000",
+          due_at: "2026-11-25T20:59:59.000Z",
+        });
+        return Response.json(payload, { status: 201 });
+      }
+      expect(url.pathname).toBe("/api/v1/admin/finance/contributions");
+      expect(url.searchParams.get("organization_id")).toBe(organizationId);
+      return Response.json({ items: [payload] });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    });
+    const api = createFinanceApi(client);
+    await expect(
+      api.createAdminContributionObligation(
+        {
+          organization_id: organizationId,
+          title: "Monthly group contribution",
+          description: null,
+          target_minor: "10000",
+          due_at: "2026-11-25T20:59:59.000Z",
+        },
+        "contribution-create-key",
+      ),
+    ).resolves.toMatchObject({ obligation_id: obligationId, remaining_minor: "7500" });
+    await expect(api.readAdminContributions(organizationId)).resolves.toMatchObject({
+      items: [{ obligation_id: obligationId }],
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });

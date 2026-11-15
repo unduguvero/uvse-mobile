@@ -1,5 +1,9 @@
 import { ApiError } from "@undugu/api";
-import type { OrganizationKind, WorkspaceView } from "@undugu/contracts";
+import type {
+  FinanceOverviewResponse,
+  OrganizationKind,
+  WorkspaceView,
+} from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Text, View } from "react-native";
 import { typography } from "@undugu/design-tokens";
@@ -265,6 +269,11 @@ function BusinessHomeContent({
   const session = useMobileSession();
   const theme = useMobileTheme();
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
+  const [financeOverview, setFinanceOverview] =
+    useState<FinanceOverviewResponse | null>(null);
+  const [financeLoading, setFinanceLoading] = useState(false);
+  const [financeUnavailable, setFinanceUnavailable] = useState(false);
+  const [financeRetry, setFinanceRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showKyc, setShowKyc] = useState(false);
@@ -274,12 +283,21 @@ function BusinessHomeContent({
   const [parent, setParent] = useState<string | null>(null);
   const mounted = useRef(false);
   const operation = useRef(0);
+  const financeOperation = useRef(0);
+  const financeReader = useRef(session.readFinance);
   const creationIntent = useRef<{ payload: string; key: string } | null>(null);
   const currentWorkspace = useRef<WorkspaceView | null>(null);
   const user =
     session.state.kind === "business"
       ? session.state.session?.user_id
       : undefined;
+  const sessionId =
+    session.state.kind === "business"
+      ? session.state.session?.session_id
+      : undefined;
+  useEffect(() => {
+    financeReader.current = session.readFinance;
+  }, [session.readFinance]);
   async function load() {
     const ticket = ++operation.current;
     setError(null);
@@ -317,6 +335,60 @@ function BusinessHomeContent({
       operation.current++;
     };
   }, [user, session.services]);
+  const financeRole = workspace?.session.role;
+  const financeOrganizationId =
+    session.audience === "admin" &&
+    (financeRole === "cbo_admin" || financeRole === "group_leader")
+      ? workspace?.session.organization_id ?? undefined
+      : undefined;
+  const canReadHomeFinance =
+    session.audience === "client" || Boolean(financeOrganizationId);
+  useEffect(() => {
+    const ticket = ++financeOperation.current;
+    if (!workspace || !sessionId || !canReadHomeFinance) {
+      setFinanceOverview(null);
+      setFinanceUnavailable(false);
+      setFinanceLoading(false);
+      return () => {
+        financeOperation.current++;
+      };
+    }
+    let active = true;
+    setFinanceLoading(true);
+    setFinanceUnavailable(false);
+    void financeReader.current(
+      session.audience === "admin" ? financeOrganizationId : undefined,
+      undefined,
+      3,
+    )
+      .then((result) => {
+        if (active && ticket === financeOperation.current && result) {
+          setFinanceOverview(result);
+        }
+      })
+      .catch(() => {
+        if (active && ticket === financeOperation.current) {
+          setFinanceOverview(null);
+          setFinanceUnavailable(true);
+        }
+      })
+      .finally(() => {
+        if (active && ticket === financeOperation.current)
+          setFinanceLoading(false);
+      });
+    return () => {
+      active = false;
+      financeOperation.current++;
+    };
+  }, [
+    canReadHomeFinance,
+    financeOrganizationId,
+    financeRetry,
+    session.audience,
+    session.services,
+    sessionId,
+    workspace,
+  ]);
   const parentKind: Record<OrganizationKind, OrganizationKind | null> = {
     foundation: null,
     branch: "foundation",
@@ -480,11 +552,116 @@ function BusinessHomeContent({
                     fontSize: 20,
                   }}
                 >
-                  Balance unavailable
+                  {financeOverview
+                    ? formatHomeKes(financeOverview.wallet.available_minor)
+                    : financeLoading
+                      ? "Loading balance"
+                      : "Balance unavailable"}
                 </Text>
               </View>
             ) : null}
           </MobileGradientCard>
+          {canReadHomeFinance ? (
+            <>
+              <MobileSectionTitle
+                title={
+                  session.audience === "client"
+                    ? "Your money"
+                    : "Organization finances"
+                }
+              />
+              {financeOverview ? (
+                <MobileSurface>
+                  {session.audience === "admin" ? (
+                    <Text
+                      accessibilityRole="header"
+                      style={{
+                        color: theme.colors.text,
+                        fontFamily: typography.fonts.heading,
+                        fontSize: 24,
+                      }}
+                    >
+                      {formatHomeKes(financeOverview.wallet.available_minor)}
+                    </Text>
+                  ) : null}
+                  <Text
+                    style={{
+                      color: theme.colors.muted,
+                      fontFamily: typography.fonts.body,
+                    }}
+                  >
+                    {formatHomeKes(financeOverview.wallet.posted_minor)} posted · {formatHomeKes(financeOverview.wallet.held_minor)} reserved
+                  </Text>
+                  <Text
+                    style={{
+                      color: theme.colors.muted,
+                      fontFamily: typography.fonts.body,
+                    }}
+                  >
+                    Past {financeOverview.metrics.period_days} days · In {formatHomeKes(financeOverview.metrics.inflow_minor)} · Out {formatHomeKes(financeOverview.metrics.outflow_minor)}
+                  </Text>
+                  {financeOverview.items.length ? (
+                    <View style={{ gap: 8, marginTop: 8 }}>
+                      <Text
+                        style={{
+                          color: theme.colors.text,
+                          fontFamily: typography.fonts.body,
+                          fontWeight: "700",
+                        }}
+                      >
+                        Recent activity
+                      </Text>
+                      {financeOverview.items.slice(0, 3).map((item) => (
+                        <View key={item.entry_id} style={{ gap: 2 }}>
+                          <Text
+                            style={{
+                              color: theme.colors.text,
+                              fontFamily: typography.fonts.body,
+                            }}
+                          >
+                            {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
+                          </Text>
+                          <Text
+                            style={{
+                              color: theme.colors.muted,
+                              fontFamily: typography.fonts.body,
+                            }}
+                          >
+                            {item.direction === "credit" ? "+" : "−"}{formatHomeKes(item.amount_minor)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  <MobileButton
+                    label="View all finance activity"
+                    variant="secondary"
+                    onPress={() => onNavigate?.("finance")}
+                  />
+                </MobileSurface>
+              ) : financeUnavailable ? (
+                <MobileSurface>
+                  <MobileNotice
+                    tone="error"
+                    message="Finance summary unavailable"
+                  />
+                  <MobileButton
+                    label="Retry finance summary"
+                    variant="secondary"
+                    onPress={() => setFinanceRetry((current) => current + 1)}
+                  />
+                </MobileSurface>
+              ) : financeLoading ? (
+                <MobileLoading label="Loading finance summary" />
+              ) : (
+                <MobileFeatureState
+                  kind="empty"
+                  title="No wallet available"
+                  description="Your authorized wallet summary will appear here when available."
+                />
+              )}
+            </>
+          ) : null}
           <MobileSectionTitle
             title={
               session.audience === "client"
@@ -495,22 +672,26 @@ function BusinessHomeContent({
           {session.audience === "client" ? (
             <View className="flex-row gap-2">
               <MobileActionTile
-                description="Not available yet"
-                disabled
+                description="Open the secure transfer flow in Finance."
                 icon="arrow-up-outline"
                 label="Send"
+                onPress={() => onNavigate?.("finance")}
               />
               <MobileActionTile
-                description="Not available yet"
-                disabled
-                icon="arrow-down-outline"
-                label="Request"
+                description="Open the M-Pesa withdrawal flow in Finance."
+                icon="remove-outline"
+                label="Withdraw"
+                onPress={() => onNavigate?.("finance")}
               />
+            </View>
+          ) : session.audience === "admin" &&
+            (financeRole === "cbo_admin" || financeRole === "group_leader") ? (
+            <View className="flex-row gap-2">
               <MobileActionTile
-                description="Not available yet"
-                disabled
-                icon="add-outline"
-                label="Top up"
+                description="Review requests from your assigned organization wallet."
+                icon="checkmark-circle-outline"
+                label="Finance approvals"
+                onPress={() => onNavigate?.("finance")}
               />
             </View>
           ) : !canCreate ? (
@@ -636,4 +817,11 @@ function BusinessHomeContent({
       />
     </MobileDashboardLayout>
   );
+}
+
+function formatHomeKes(value: string): string {
+  const amount = BigInt(value);
+  const whole = (amount / 100n).toLocaleString("en-KE");
+  const fraction = String(amount % 100n).padStart(2, "0");
+  return `KES ${whole}.${fraction}`;
 }
