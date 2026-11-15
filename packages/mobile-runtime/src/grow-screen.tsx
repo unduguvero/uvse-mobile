@@ -2,13 +2,15 @@ import { ApiError } from "@undugu/api";
 import type {
   AdminPeopleResponse,
   ClientCommunityResponse,
+  OrganizationKind,
   ParticipationPage,
   ProgramPage,
   ProgramProposal,
   ProgramView,
+  ReleaseQueuePage,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 import {
   MobileButton,
   MobileFeatureState,
@@ -40,6 +42,8 @@ export function MobileGrowScreen() {
   const [clientDirectory, setClientDirectory] = useState<ClientCommunityResponse["members"]>([]);
   const [adminPeople, setAdminPeople] = useState<AdminPeopleResponse["memberships"]>([]);
   const [participants, setParticipants] = useState<Record<string, ParticipationPage["items"]>>({});
+  const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
+  const [workspaceKind, setWorkspaceKind] = useState<OrganizationKind | null>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -76,6 +80,9 @@ export function MobileGrowScreen() {
       if (!workspace || generation !== loadGeneration.current) return;
       const organizationId = workspace.session.organization_id;
       setScopeId(organizationId);
+      setWorkspaceKind(
+        workspace.organizations.find((item) => item.id === organizationId)?.kind ?? null,
+      );
       if (session.audience === "client") {
         const [page, invitePage, community] = await Promise.all([
           session.services.finance.readClientGrowPrograms(),
@@ -86,18 +93,25 @@ export function MobileGrowScreen() {
           setItems(page.items);
           setInvitations(invitePage.items);
           setClientDirectory(community.members);
+          setReleaseQueue(null);
         }
       } else if (adminCanManage && organizationId) {
-        const [page, people] = await Promise.all([
-          session.services.finance.readAdminGrowPrograms(organizationId),
-          session.services.community.readAdminPeople(organizationId, undefined, 50),
-        ]);
+        const workspaceKind = workspace.organizations.find((item) => item.id === organizationId)?.kind;
+        const releases = await session.services.finance.readAdminGrowReleases(organizationId);
+        const [page, people] = workspaceKind === "branch"
+          ? [{ items: [] as ProgramPage["items"] }, { memberships: [] as AdminPeopleResponse["memberships"] }]
+          : await Promise.all([
+              session.services.finance.readAdminGrowPrograms(organizationId),
+              session.services.community.readAdminPeople(organizationId, undefined, 50),
+            ]);
         if (generation === loadGeneration.current) {
           setItems(page.items);
           setAdminPeople(people.memberships);
+          setReleaseQueue(releases);
         }
       } else {
         setItems([]);
+        setReleaseQueue(null);
       }
     } catch (failure) {
       if (generation === loadGeneration.current)
@@ -300,6 +314,107 @@ export function MobileGrowScreen() {
     }
   }
 
+  async function approveRelease(releaseId: string, releaseType: "payout" | "refund") {
+    if (!releaseQueue) return;
+    setBusyId(releaseId);
+    setError(null);
+    setNotice(null);
+    try {
+      if (releaseType === "payout") {
+        await session.services.finance.approveAdminGrowPayout(
+          releaseId,
+          releaseQueue.approval_side,
+          createMobileIdempotencyKey(),
+        );
+      } else {
+        await session.services.finance.approveAdminGrowRefund(
+          releaseId,
+          releaseQueue.approval_side,
+          createMobileIdempotencyKey(),
+        );
+      }
+      setNotice(releaseType === "payout" ? "Payout approval was recorded." : "Refund approval was recorded.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The release approval could not be recorded.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function reconcileCycle(program: ProgramView) {
+    if (!scopeId || !program.cycle_id) return;
+    setBusyId(`reconcile:${program.cycle_id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await session.services.finance.reconcileAdminGrowCycle(
+        program.cycle_id,
+        scopeId,
+        createMobileIdempotencyKey(),
+      );
+      setNotice(`Escrow balanced at ${formatGrowKes(result.ledger_balance_minor)}.`);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Escrow reconciliation could not be completed.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function requestPayout(program: ProgramView) {
+    if (!program.cycle_id) return;
+    setBusyId(program.program_id);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.requestAdminGrowPayout(
+        program.cycle_id,
+        createMobileIdempotencyKey(),
+      );
+      setNotice("Payout sent to the Branch and goal-owner approval queue.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The payout request could not be created.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function confirmRefundRequest(program: ProgramView) {
+    if (!program.cycle_id) return;
+    Alert.alert(
+      "Request member refunds?",
+      "The cycle will stop accepting contributions. Each payer’s funds return only after Branch and goal-owner approval.",
+      [
+        { text: "Keep cycle open", style: "cancel" },
+        {
+          text: "Request refunds",
+          style: "destructive",
+          onPress: () => void requestRefunds(program),
+        },
+      ],
+    );
+  }
+
+  async function requestRefunds(program: ProgramView) {
+    if (!program.cycle_id) return;
+    setBusyId(program.program_id);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.requestAdminGrowRefunds(
+        program.cycle_id,
+        createMobileIdempotencyKey(),
+      );
+      setNotice("Payer refunds were sent to the Branch and goal-owner approval queue.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The refund request could not be created.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function inviteParticipant(program: ProgramView, membershipId: string) {
     setBusyId(`invite:${membershipId}`);
     setError(null);
@@ -481,8 +596,12 @@ export function MobileGrowScreen() {
         </>
       ) : adminCanManage ? (
         <>
-          <MobileSectionTitle title="Scoped goal review" />
-          <MobileNotice message="Review applies only to your active CBO or Group assignment. Branch custody approvals are separate." />
+          <MobileSectionTitle title={workspaceKind === "branch" ? "Branch release workspace" : "Scoped goal review"} />
+          <MobileNotice
+            message={workspaceKind === "branch"
+              ? "Review payout and refund custody for CBOs and Groups in this Branch. Goal proposals remain with their owner Admins."
+              : "Goal review follows your active CBO or Group assignment. Branch Admins review release custody in their Branch workspace."}
+          />
         </>
       ) : (
         <MobileFeatureState
@@ -491,6 +610,35 @@ export function MobileGrowScreen() {
           description="Select a CBO Admin or Group Leader workspace to review scoped goals."
         />
       )}
+
+      {session.audience === "admin" && releaseQueue ? (
+        <>
+          <MobileSectionTitle
+            title={releaseQueue.approval_side === "branch_custodian" ? "Branch release approvals" : "Goal-owner release approvals"}
+            action={`${releaseQueue.items.length} pending`}
+          />
+          {releaseQueue.items.length === 0 ? (
+            <MobileNotice message="No payout or refund approvals are waiting in this workspace." />
+          ) : null}
+          {releaseQueue.items.map((release) => (
+            <MobileSurface key={`${release.release_type}:${release.release_id}`}>
+              <Text className="text-base font-semibold text-basaltBlack dark:text-ivory">{release.title}</Text>
+              <Text className="text-sm text-seaGrey dark:text-radiantDawn">
+                {release.release_type === "payout" ? "Goal payout" : "Payer refunds"} · {formatGrowKes(release.amount_minor)} · {release.state.replaceAll("_", " ")}
+              </Text>
+              <Text className="text-sm text-seaGrey dark:text-radiantDawn">
+                Branch {release.branch_approved ? "approved" : "waiting"} · Goal owner {release.owner_approved ? "approved" : "waiting"}
+              </Text>
+              <MobileButton
+                label={releaseQueue.approval_side === "branch_custodian" ? "Approve Branch release" : "Approve goal-owner release"}
+                loading={busyId === release.release_id}
+                disabled={busyId !== null}
+                onPress={() => void approveRelease(release.release_id, release.release_type)}
+              />
+            </MobileSurface>
+          ))}
+        </>
+      ) : null}
 
       {items.length ? (
         <>
@@ -501,6 +649,7 @@ export function MobileGrowScreen() {
                 <View className="flex-1 gap-1">
                   <Text className="text-base font-semibold text-basaltBlack dark:text-ivory">{program.title}</Text>
                   <Text className="text-sm text-seaGrey dark:text-radiantDawn">{formatGrowKes(program.target_minor)} · due {program.due_at.slice(0, 10)}</Text>
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">Collected {formatGrowKes(program.collected_minor)}</Text>
                   <Text className="text-sm text-seaGrey dark:text-radiantDawn">{program.state.replaceAll("_", " ")}</Text>
                 </View>
               </View>
@@ -514,6 +663,32 @@ export function MobileGrowScreen() {
               ) : null}
               {session.audience === "admin" && program.state === "active" ? (
                 <>
+                  {program.cycle_id ? (
+                    <MobileButton
+                      label="Reconcile escrow"
+                      variant="secondary"
+                      loading={busyId === `reconcile:${program.cycle_id}`}
+                      disabled={busyId !== null}
+                      onPress={() => void reconcileCycle(program)}
+                    />
+                  ) : null}
+                  {program.cycle_id && BigInt(program.collected_minor) >= BigInt(program.target_minor) ? (
+                    <MobileButton
+                      label="Request goal payout"
+                      loading={busyId === program.program_id}
+                      disabled={busyId !== null}
+                      onPress={() => void requestPayout(program)}
+                    />
+                  ) : null}
+                  {program.cycle_id && BigInt(program.collected_minor) > 0n && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
+                    <MobileButton
+                      label="Request payer refunds"
+                      variant="secondary"
+                      loading={busyId === program.program_id}
+                      disabled={busyId !== null}
+                      onPress={() => confirmRefundRequest(program)}
+                    />
+                  ) : null}
                   <MobileButton
                     label={participants[program.program_id] ? "Refresh participation" : "Manage participation"}
                     loading={busyId === `participants:${program.program_id}`}
@@ -624,7 +799,7 @@ export function MobileGrowScreen() {
           ))}
         </>
       ) : null}
-      {items.length === 0 && (session.audience === "client" || adminCanManage) ? (
+      {items.length === 0 && (session.audience === "client" || (adminCanManage && workspaceKind !== "branch")) ? (
         <MobileNotice
           message={
             session.audience === "admin"

@@ -11418,6 +11418,225 @@
         }
       }
     },
+    "/api/v1/admin/grow/contribution-releases": {
+      "get": {
+        "tags": [
+          "Grow contribution programs"
+        ],
+        "summary": "List Admin Contribution Releases",
+        "operationId": "list_admin_contribution_releases_api_v1_admin_grow_contribution_releases_get",
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseQueuePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile": {
+      "post": {
+        "tags": [
+          "Grow contribution programs"
+        ],
+        "summary": "Reconcile Admin Contribution Cycle",
+        "operationId": "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post",
+        "parameters": [
+          {
+            "name": "cycle_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cycle Id"
+            }
+          },
+          {
+            "name": "organization_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/{audience}/identity-links": {
       "post": {
         "tags": [
@@ -22992,6 +23211,10 @@
             "type": "string",
             "title": "Target Minor"
           },
+          "collected_minor": {
+            "type": "string",
+            "title": "Collected Minor"
+          },
           "due_at": {
             "type": "string",
             "format": "date-time",
@@ -23061,6 +23284,7 @@
           "funding_mode",
           "title",
           "target_minor",
+          "collected_minor",
           "due_at",
           "state",
           "version"
@@ -23125,6 +23349,65 @@
           "phone"
         ],
         "title": "PublishedCommunityContact"
+      },
+      "ReconciliationView": {
+        "properties": {
+          "cycle_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cycle Id"
+          },
+          "program_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Program Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency"
+          },
+          "cycle_state": {
+            "type": "string",
+            "title": "Cycle State"
+          },
+          "collected_minor": {
+            "type": "string",
+            "title": "Collected Minor"
+          },
+          "ledger_balance_minor": {
+            "type": "string",
+            "title": "Ledger Balance Minor"
+          },
+          "status": {
+            "type": "string",
+            "const": "balanced",
+            "title": "Status"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cycle_id",
+          "program_id",
+          "title",
+          "currency",
+          "cycle_state",
+          "collected_minor",
+          "ledger_balance_minor",
+          "status",
+          "checked_at"
+        ],
+        "title": "ReconciliationView"
       },
       "RecoveryAckRequest": {
         "properties": {
@@ -23247,6 +23530,111 @@
           "password"
         ],
         "title": "RegisterRequest"
+      },
+      "ReleaseItemView": {
+        "properties": {
+          "release_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Release Id"
+          },
+          "release_type": {
+            "type": "string",
+            "enum": [
+              "payout",
+              "refund"
+            ],
+            "title": "Release Type"
+          },
+          "program_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Program Id"
+          },
+          "cycle_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cycle Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "amount_minor": {
+            "type": "string",
+            "title": "Amount Minor"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "branch_approved": {
+            "type": "boolean",
+            "title": "Branch Approved"
+          },
+          "owner_approved": {
+            "type": "boolean",
+            "title": "Owner Approved"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "release_id",
+          "release_type",
+          "program_id",
+          "cycle_id",
+          "title",
+          "amount_minor",
+          "currency",
+          "state",
+          "branch_approved",
+          "owner_approved",
+          "created_at"
+        ],
+        "title": "ReleaseItemView"
+      },
+      "ReleaseQueuePage": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "approval_side": {
+            "type": "string",
+            "enum": [
+              "branch_custodian",
+              "owner_admin"
+            ],
+            "title": "Approval Side"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseItemView"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "organization_id",
+          "approval_side",
+          "items"
+        ],
+        "title": "ReleaseQueuePage"
       },
       "ResolveInvitationRequest": {
         "properties": {

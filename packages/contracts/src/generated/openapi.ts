@@ -1290,6 +1290,7 @@ export type ProgramView = {
   funding_mode: "fixed_total" | "matched_per_participant";
   title: string;
   target_minor: string;
+  collected_minor: string;
   due_at: string;
   state: string;
   version: number;
@@ -1307,6 +1308,18 @@ export type PublishedCommunityContact = {
   name: string | null;
   email: string | null;
   phone: string | null;
+};
+
+export type ReconciliationView = {
+  cycle_id: string;
+  program_id: string;
+  title: string;
+  currency: "KES";
+  cycle_state: string;
+  collected_minor: string;
+  ledger_balance_minor: string;
+  status: "balanced";
+  checked_at: string;
 };
 
 export type RecoveryAckRequest = {
@@ -1333,6 +1346,26 @@ export type RegisterRequest = {
   invitation_proof: string;
   audience: Audience;
   password: string;
+};
+
+export type ReleaseItemView = {
+  release_id: string;
+  release_type: "payout" | "refund";
+  program_id: string;
+  cycle_id: string;
+  title: string;
+  amount_minor: string;
+  currency: "KES";
+  state: string;
+  branch_approved: boolean;
+  owner_approved: boolean;
+  created_at: string;
+};
+
+export type ReleaseQueuePage = {
+  organization_id: string;
+  approval_side: "branch_custodian" | "owner_admin";
+  items: Array<ReleaseItemView>;
 };
 
 export type ResolveInvitationRequest = {
@@ -3044,6 +3077,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/grow/contribution-releases": {
+    get: {
+  operationId: "list_admin_contribution_releases_api_v1_admin_grow_contribution_releases_get";
+  requestBody: never;
+  responses: {
+    "200": ReleaseQueuePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile": {
+    post: {
+  operationId: "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post";
+  requestBody: never;
+  responses: {
+    "200": ReconciliationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/{audience}/identity-links": {
     post: {
   operationId: "request_identity_link_api_v1__audience__identity_links_post";
@@ -3813,6 +3876,8 @@ export const openApiPaths = [
   "/api/v1/admin/grow/contribution-payouts/{payout_id}/approve/{approval_side}",
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/refunds",
   "/api/v1/admin/grow/contribution-refunds/{refund_id}/approve/{approval_side}",
+  "/api/v1/admin/grow/contribution-releases",
+  "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile",
   "/api/v1/{audience}/identity-links",
   "/api/v1/{audience}/identity-links/pending",
   "/api/v1/{audience}/identity-links/linked",
@@ -3969,6 +4034,8 @@ export const openApiOperationIds = [
   "approve_payout_api_v1_admin_grow_contribution_payouts__payout_id__approve__approval_side__post",
   "request_refunds_api_v1_admin_grow_contribution_cycles__cycle_id__refunds_post",
   "approve_refund_api_v1_admin_grow_contribution_refunds__refund_id__approve__approval_side__post",
+  "list_admin_contribution_releases_api_v1_admin_grow_contribution_releases_get",
+  "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post",
   "request_identity_link_api_v1__audience__identity_links_post",
   "list_pending_identity_links_api_v1__audience__identity_links_pending_get",
   "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get",

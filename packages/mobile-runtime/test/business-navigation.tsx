@@ -84,7 +84,7 @@ export function businessNavigation(
               "kyc.review",
               "audit.read",
               "invitations.create",
-              ...(adminRoleOverride === "cbo_admin" || adminRoleOverride === "group_leader"
+              ...(adminRoleOverride === "branch_admin" || adminRoleOverride === "cbo_admin" || adminRoleOverride === "group_leader"
                 ? ["finance.contribution.manage"]
                 : []),
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
@@ -559,6 +559,7 @@ export function businessNavigation(
               funding_mode: "fixed_total",
               title: "School fees",
               target_minor: "10000",
+              collected_minor: "0",
               due_at: "2026-12-31T20:59:59.000Z",
               state: "proposed",
               version: 1,
@@ -577,6 +578,24 @@ export function businessNavigation(
           growInvitations = [];
           return Response.json({ ...invitation, state: body.decision === "accept" ? "accepted" : "declined" });
         }
+        if (path === "/api/v1/admin/grow/contribution-releases")
+          return Response.json({
+            organization_id: business.organization_id,
+            approval_side: adminRoleOverride === "branch_admin" ? "branch_custodian" : "owner_admin",
+            items: adminRoleOverride === "branch_admin" ? [{
+              release_id: "00000000-0000-4000-8000-000000000183",
+              release_type: "payout",
+              program_id: "00000000-0000-4000-8000-000000000181",
+              cycle_id: "00000000-0000-4000-8000-000000000182",
+              title: "Community roof",
+              amount_minor: "100000",
+              currency: "KES",
+              state: "pending_approval",
+              branch_approved: false,
+              owner_approved: false,
+              created_at: "2026-11-15T20:00:00Z",
+            }] : [],
+          });
         if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/participants$/.test(path))
           return Response.json({ items: [] });
         if (path === "/api/v1/admin/grow/contribution-programs")
@@ -587,6 +606,7 @@ export function businessNavigation(
             funding_mode: "fixed_total",
             title: "Community roof",
             target_minor: "100000",
+            collected_minor: "0",
             due_at: "2026-12-31T20:59:59Z",
             state: "proposed",
             version: 1,
@@ -604,6 +624,7 @@ export function businessNavigation(
             target_minor: "100000",
             due_at: "2026-12-31T20:59:59Z",
             state: "active",
+            collected_minor: "0",
             version: 2,
             cycle_id: "00000000-0000-4000-8000-000000000182",
             participation_id: null,
@@ -1478,6 +1499,17 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Approve and start cycle" }));
     await waitFor(() => expect(screen.getByText("The goal was approved and its first cycle is active.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/approve");
+  });
+
+  it("shows Branch custody approvals without loading CBO goal administration", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("grow", "admin", false, "branch_admin");
+    await waitFor(() => expect(screen.getByText("Branch release workspace")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/grow/contribution-releases");
+    expect(requests).not.toContain("/api/v1/admin/grow/contribution-programs");
+    expect(screen.getByText("Community roof")).toBeTruthy();
+    expect(screen.getByText(/Goal payout · KES 1,000.00 · pending approval/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve Branch release" })).toBeTruthy();
   });
 
   it("submits a Branch transfer without a client PIN or approval prompt", async () => {

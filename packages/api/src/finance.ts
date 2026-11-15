@@ -38,6 +38,8 @@ import type {
   ParticipationPage,
   ParticipationSuggestion,
   ParticipationView,
+  ReleaseQueuePage,
+  ReconciliationView,
   ContributionPaymentRequest,
   CycleCommandView,
   ApprovalView,
@@ -250,6 +252,60 @@ export function createFinanceApi(protectedClient: ApiClient) {
       validateIdempotencyKey(idempotencyKey);
       return protectedClient.request<ApprovalView>(
         `/api/v1/admin/grow/contribution-payouts/${payoutId}/approve/${side}`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    approveAdminGrowRefund(
+      refundId: string,
+      side: "branch_custodian" | "owner_admin",
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(refundId)) throw new Error("Invalid contribution refund.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ApprovalView>(
+        `/api/v1/admin/grow/contribution-refunds/${refundId}/approve/${side}`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminGrowReleases(organizationId: string, limit = 50) {
+      if (!isUuid(organizationId)) throw new Error("Invalid release workspace.");
+      validatePage(undefined, limit);
+      return protectedClient.request<ReleaseQueuePage>(
+        "/api/v1/admin/grow/contribution-releases",
+        { query: { organization_id: organizationId, limit }, cache: "no-store" },
+      );
+    },
+    reconcileAdminGrowCycle(
+      cycleId: string,
+      organizationId: string,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(cycleId) || !isUuid(organizationId))
+        throw new Error("Invalid cycle or release workspace.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ReconciliationView>(
+        `/api/v1/admin/grow/contribution-cycles/${cycleId}/reconcile`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          query: { organization_id: organizationId },
+          cache: "no-store",
+        },
+      );
+    },
+    requestAdminGrowRefunds(cycleId: string, idempotencyKey: string) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<Array<ApprovalView>>(
+        `/api/v1/admin/grow/contribution-cycles/${cycleId}/refunds`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
