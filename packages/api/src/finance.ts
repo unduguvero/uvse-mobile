@@ -33,6 +33,11 @@ import type {
   ProgramProposal,
   ProgramPage,
   ProgramView,
+  ParticipationAssignment,
+  ParticipationDecision,
+  ParticipationPage,
+  ParticipationSuggestion,
+  ParticipationView,
   ContributionPaymentRequest,
   CycleCommandView,
   ApprovalView,
@@ -68,6 +73,13 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { query: { limit }, cache: "no-store" },
       );
     },
+    readClientGrowInvitations(limit = 50) {
+      validatePage(undefined, limit);
+      return protectedClient.request<ParticipationPage>(
+        "/api/v1/client/grow/contribution-invitations",
+        { query: { limit }, cache: "no-store" },
+      );
+    },
     createClientGrowProgram(body: ProgramProposal, idempotencyKey: string) {
       if (!/^[1-9][0-9]{0,14}$/.test(body.target_minor))
         throw new Error("Enter a valid contribution target.");
@@ -98,6 +110,101 @@ export function createFinanceApi(protectedClient: ApiClient) {
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    requestClientGrowParticipation(programId: string, idempotencyKey: string) {
+      if (!isUuid(programId)) throw new Error("Invalid contribution program.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ParticipationView>(
+        `/api/v1/client/grow/contribution-programs/${programId}/participation/request`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    suggestClientGrowParticipant(
+      programId: string,
+      body: ParticipationSuggestion,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(programId) || !isUuid(body.membership_id))
+        throw new Error("Invalid contribution program or member.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ParticipationView>(
+        `/api/v1/client/grow/contribution-programs/${programId}/participation/suggestions`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    respondClientGrowInvitation(
+      programId: string,
+      body: ParticipationDecision,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(programId)) throw new Error("Invalid contribution program.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ParticipationView>(
+        `/api/v1/client/grow/contribution-programs/${programId}/participation/respond`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminGrowParticipants(programId: string, limit = 100) {
+      if (!isUuid(programId)) throw new Error("Invalid contribution program.");
+      validatePage(undefined, limit);
+      return protectedClient.request<ParticipationPage>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/participants`,
+        { query: { limit }, cache: "no-store" },
+      );
+    },
+    inviteAdminGrowParticipant(
+      programId: string,
+      membershipId: string,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(programId) || !isUuid(membershipId))
+        throw new Error("Invalid contribution program or member.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ParticipationView>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/participants/${membershipId}/invite`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    approveAdminGrowParticipant(
+      programId: string,
+      membershipId: string,
+      body: ParticipationAssignment,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(programId) || !isUuid(membershipId))
+        throw new Error("Invalid contribution program or member.");
+      if (!/^[1-9][0-9]{0,14}$/.test(body.assigned_minor))
+        throw new Error("Enter a valid assigned contribution amount.");
+      if (!Number.isInteger(body.expected_program_version) || body.expected_program_version < 1)
+        throw new Error("Refresh this program before assigning amounts.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ParticipationView>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/participants/${membershipId}/approve`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
           cache: "no-store",
         },
       );

@@ -5,6 +5,67 @@ import { createFinanceApi } from "./finance";
 const id = "00000000-0000-4000-8000-000000000001";
 
 describe("FastAPI finance overview transport", () => {
+  it("uses the Grow participation invitation and assignment contracts", async () => {
+    const programId = "00000000-0000-4000-8000-000000000020";
+    const inviteeId = "00000000-0000-4000-8000-000000000021";
+    const participationId = "00000000-0000-4000-8000-000000000022";
+    const participation = {
+      program_id: programId,
+      participation_id: participationId,
+      membership_id: inviteeId,
+      title: "School fees",
+      state: "accepted",
+      assigned_minor: null,
+      program_version: 3,
+      participation_version: 2,
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname === "/api/v1/client/grow/contribution-invitations")
+        return Response.json({ items: [participation] });
+      if (url.pathname.endsWith("/participation/request"))
+        return Response.json({ ...participation, state: "requested" }, { status: 201 });
+      if (url.pathname.endsWith("/participation/suggestions")) {
+        expect(headers.get("Idempotency-Key")).toBe("grow-suggestion-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({ membership_id: inviteeId });
+        return Response.json({ ...participation, state: "suggested" }, { status: 201 });
+      }
+      if (url.pathname.endsWith("/participation/respond")) {
+        expect(JSON.parse(String(init?.body))).toEqual({ decision: "accept" });
+        return Response.json({ ...participation, state: "accepted" });
+      }
+      if (url.pathname === `/api/v1/admin/grow/contribution-programs/${programId}/participants`)
+        return Response.json({ items: [participation] });
+      if (url.pathname.endsWith(`/participants/${inviteeId}/invite`))
+        return Response.json({ ...participation, state: "invited" }, { status: 201 });
+      if (url.pathname.endsWith(`/participants/${inviteeId}/approve`)) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          assigned_minor: "5000",
+          expected_program_version: 3,
+        });
+        return Response.json({ ...participation, state: "approved", assigned_minor: "5000" });
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    const api = createFinanceApi(
+      createApiClient({
+        baseUrl: "https://api.example",
+        fetchImpl,
+        accessTokenProvider: async () => "a".repeat(43),
+      }),
+    );
+    await expect(api.readClientGrowInvitations()).resolves.toMatchObject({ items: [{ state: "accepted" }] });
+    await expect(api.requestClientGrowParticipation(programId, "grow-participation-key")).resolves.toMatchObject({ state: "requested" });
+    await expect(api.suggestClientGrowParticipant(programId, { membership_id: inviteeId }, "grow-suggestion-request-key")).resolves.toMatchObject({ state: "suggested" });
+    await expect(api.respondClientGrowInvitation(programId, { decision: "accept" }, "grow-invitation-answer-key")).resolves.toMatchObject({ state: "accepted" });
+    await expect(api.readAdminGrowParticipants(programId)).resolves.toMatchObject({ items: [{ membership_id: inviteeId }] });
+    await expect(api.inviteAdminGrowParticipant(programId, inviteeId, "grow-admin-invite-key")).resolves.toMatchObject({ state: "invited" });
+    await expect(api.approveAdminGrowParticipant(programId, inviteeId, { assigned_minor: "5000", expected_program_version: 3 }, "grow-assignment-key")).resolves.toMatchObject({ state: "approved" });
+    expect(fetchImpl).toHaveBeenCalledTimes(7);
+  });
+
   it("uses Grow contribution program routes with scoped queries and idempotency keys", async () => {
     const programId = "00000000-0000-4000-8000-000000000020";
     const cycleId = "00000000-0000-4000-8000-000000000021";

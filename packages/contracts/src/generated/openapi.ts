@@ -1188,6 +1188,34 @@ export type OwnSessionResponse = {
   status: "active" | "expired" | "revoked";
 };
 
+export type ParticipationAssignment = {
+  assigned_minor: string;
+  expected_program_version: number;
+};
+
+export type ParticipationDecision = {
+  decision: "accept" | "decline";
+};
+
+export type ParticipationPage = {
+  items: Array<ParticipationView>;
+};
+
+export type ParticipationSuggestion = {
+  membership_id: string;
+};
+
+export type ParticipationView = {
+  program_id: string;
+  participation_id: string;
+  membership_id?: string | null;
+  title: string;
+  state: string;
+  assigned_minor?: string | null;
+  program_version: number;
+  participation_version: number;
+};
+
 export type PersonalSummary = {
   full_name: string;
   email: string;
@@ -1267,6 +1295,8 @@ export type ProgramView = {
   version: number;
   cycle_id?: string | null;
   participation_id?: string | null;
+  participation_state?: string | null;
+  assigned_minor?: string | null;
 };
 
 export type ProofView = {
@@ -2776,6 +2806,111 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/contribution-invitations": {
+    get: {
+  operationId: "list_client_contribution_invitations_api_v1_client_grow_contribution_invitations_get";
+  requestBody: never;
+  responses: {
+    "200": ParticipationPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/contribution-programs/{program_id}/participation/request": {
+    post: {
+  operationId: "request_client_participation_api_v1_client_grow_contribution_programs__program_id__participation_request_post";
+  requestBody: never;
+  responses: {
+    "201": ParticipationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/contribution-programs/{program_id}/participation/suggestions": {
+    post: {
+  operationId: "suggest_client_participant_api_v1_client_grow_contribution_programs__program_id__participation_suggestions_post";
+  requestBody: ParticipationSuggestion;
+  responses: {
+    "201": ParticipationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/contribution-programs/{program_id}/participation/respond": {
+    post: {
+  operationId: "respond_to_participation_invitation_api_v1_client_grow_contribution_programs__program_id__participation_respond_post";
+  requestBody: ParticipationDecision;
+  responses: {
+    "200": ParticipationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/participants": {
+    get: {
+  operationId: "list_admin_contribution_participants_api_v1_admin_grow_contribution_programs__program_id__participants_get";
+  requestBody: never;
+  responses: {
+    "200": ParticipationPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/invite": {
+    post: {
+  operationId: "invite_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__invite_post";
+  requestBody: never;
+  responses: {
+    "201": ParticipationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/approve": {
+    post: {
+  operationId: "approve_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__approve_post";
+  requestBody: ParticipationAssignment;
+  responses: {
+    "200": ParticipationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/contribution-programs": {
     get: {
   operationId: "list_client_programs_api_v1_client_grow_contribution_programs_get";
@@ -3663,6 +3798,13 @@ export const openApiPaths = [
   "/api/v1/client/finance/contributions/{obligation_id}/invitation",
   "/api/v1/admin/finance/contribution-subscriptions/{subscription_id}/decision",
   "/api/v1/admin/finance/contributions/{obligation_id}/cancel",
+  "/api/v1/client/grow/contribution-invitations",
+  "/api/v1/client/grow/contribution-programs/{program_id}/participation/request",
+  "/api/v1/client/grow/contribution-programs/{program_id}/participation/suggestions",
+  "/api/v1/client/grow/contribution-programs/{program_id}/participation/respond",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/participants",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/invite",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/approve",
   "/api/v1/client/grow/contribution-programs",
   "/api/v1/admin/grow/contribution-programs",
   "/api/v1/admin/grow/contribution-programs/{program_id}/approve",
@@ -3811,6 +3953,13 @@ export const openApiOperationIds = [
   "decide_contribution_invitation_api_v1_client_finance_contributions__obligation_id__invitation_post",
   "decide_contribution_subscription_api_v1_admin_finance_contribution_subscriptions__subscription_id__decision_post",
   "cancel_contribution_obligation_api_v1_admin_finance_contributions__obligation_id__cancel_post",
+  "list_client_contribution_invitations_api_v1_client_grow_contribution_invitations_get",
+  "request_client_participation_api_v1_client_grow_contribution_programs__program_id__participation_request_post",
+  "suggest_client_participant_api_v1_client_grow_contribution_programs__program_id__participation_suggestions_post",
+  "respond_to_participation_invitation_api_v1_client_grow_contribution_programs__program_id__participation_respond_post",
+  "list_admin_contribution_participants_api_v1_admin_grow_contribution_programs__program_id__participants_get",
+  "invite_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__invite_post",
+  "approve_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__approve_post",
   "list_client_programs_api_v1_client_grow_contribution_programs_get",
   "propose_program_api_v1_client_grow_contribution_programs_post",
   "list_admin_programs_api_v1_admin_grow_contribution_programs_get",

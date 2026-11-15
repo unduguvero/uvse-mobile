@@ -1,5 +1,12 @@
 import { ApiError } from "@undugu/api";
-import type { ProgramPage, ProgramProposal, ProgramView } from "@undugu/contracts";
+import type {
+  AdminPeopleResponse,
+  ClientCommunityResponse,
+  ParticipationPage,
+  ProgramPage,
+  ProgramProposal,
+  ProgramView,
+} from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -29,6 +36,10 @@ function deadlineForDate(value: string): string | null {
 export function MobileGrowScreen() {
   const session = useMobileSession();
   const [items, setItems] = useState<ProgramPage["items"]>([]);
+  const [invitations, setInvitations] = useState<ParticipationPage["items"]>([]);
+  const [clientDirectory, setClientDirectory] = useState<ClientCommunityResponse["members"]>([]);
+  const [adminPeople, setAdminPeople] = useState<AdminPeopleResponse["memberships"]>([]);
+  const [participants, setParticipants] = useState<Record<string, ParticipationPage["items"]>>({});
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -40,10 +51,12 @@ export function MobileGrowScreen() {
   const [targetAmount, setTargetAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
+  const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
   const loadGeneration = useRef(0);
   const intent = useRef<{ body: string; key: string } | null>(null);
   const paymentIntents = useRef<Record<string, { body: string; key: string }>>({});
   const approvalIntents = useRef<Record<string, string>>({});
+  const participationIntents = useRef<Record<string, string>>({});
 
   const authorized =
     session.state.kind === "business" &&
@@ -64,11 +77,25 @@ export function MobileGrowScreen() {
       const organizationId = workspace.session.organization_id;
       setScopeId(organizationId);
       if (session.audience === "client") {
-        const page = await session.services.finance.readClientGrowPrograms();
-        if (generation === loadGeneration.current) setItems(page.items);
+        const [page, invitePage, community] = await Promise.all([
+          session.services.finance.readClientGrowPrograms(),
+          session.services.finance.readClientGrowInvitations(),
+          session.services.community.readClientCommunity(undefined, 100),
+        ]);
+        if (generation === loadGeneration.current) {
+          setItems(page.items);
+          setInvitations(invitePage.items);
+          setClientDirectory(community.members);
+        }
       } else if (adminCanManage && organizationId) {
-        const page = await session.services.finance.readAdminGrowPrograms(organizationId);
-        if (generation === loadGeneration.current) setItems(page.items);
+        const [page, people] = await Promise.all([
+          session.services.finance.readAdminGrowPrograms(organizationId),
+          session.services.community.readAdminPeople(organizationId, undefined, 50),
+        ]);
+        if (generation === loadGeneration.current) {
+          setItems(page.items);
+          setAdminPeople(people.memberships);
+        }
       } else {
         setItems([]);
       }
@@ -204,6 +231,124 @@ export function MobileGrowScreen() {
     }
   }
 
+  async function requestParticipation(program: ProgramView) {
+    setBusyId(program.program_id);
+    setError(null);
+    setNotice(null);
+    try {
+      const key = participationIntents.current[program.program_id] ?? createMobileIdempotencyKey();
+      participationIntents.current[program.program_id] = key;
+      await session.services.finance.requestClientGrowParticipation(program.program_id, key);
+      delete participationIntents.current[program.program_id];
+      setNotice("Your request to join is waiting for Admin review.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Your join request could not be sent.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function respondInvitation(programId: string, decision: "accept" | "decline") {
+    setBusyId(programId);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.respondClientGrowInvitation(
+        programId,
+        { decision },
+        createMobileIdempotencyKey(),
+      );
+      setNotice(decision === "accept" ? "Invitation accepted. An Admin will assign your amount." : "Invitation declined.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Your invitation response could not be saved.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function suggestParticipant(program: ProgramView, membershipId: string) {
+    setBusyId(program.program_id);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.suggestClientGrowParticipant(
+        program.program_id,
+        { membership_id: membershipId },
+        createMobileIdempotencyKey(),
+      );
+      setNotice("Your invitation suggestion was sent for Admin review.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Your invitation suggestion could not be sent.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function loadParticipants(programId: string) {
+    setBusyId(`participants:${programId}`);
+    setError(null);
+    try {
+      const page = await session.services.finance.readAdminGrowParticipants(programId);
+      setParticipants((current) => ({ ...current, [programId]: page.items }));
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Participants could not be loaded.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function inviteParticipant(program: ProgramView, membershipId: string) {
+    setBusyId(`invite:${membershipId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.inviteAdminGrowParticipant(
+        program.program_id,
+        membershipId,
+        createMobileIdempotencyKey(),
+      );
+      setNotice("Invitation sent. The member must accept before an amount is assigned.");
+      await loadParticipants(program.program_id);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The invitation could not be sent.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function approveParticipant(
+    program: ProgramView,
+    participant: ParticipationPage["items"][number],
+  ) {
+    if (!participant.membership_id) return;
+    const amount = parseGrowKesMinor(assignmentAmounts[participant.participation_id] ?? "");
+    if (!amount) {
+      setError("Enter a valid assigned amount in KES.");
+      return;
+    }
+    setBusyId(participant.participation_id);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.approveAdminGrowParticipant(
+        program.program_id,
+        participant.membership_id,
+        { assigned_minor: amount, expected_program_version: participant.program_version },
+        createMobileIdempotencyKey(),
+      );
+      setNotice("Member amount approved and saved.");
+      await load();
+      await loadParticipants(program.program_id);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The member amount could not be approved.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   if (!authorized)
     return (
       <MobileFeatureState
@@ -302,7 +447,37 @@ export function MobileGrowScreen() {
               </>
             ) : null}
           </MobileSurface>
-          <MobileNotice message="Organization goals require an Executive appointment. Invitations, matched contributions, recurring cycles and merry-go-round are not available yet." />
+          <MobileNotice message="Organization goal proposals require an Executive appointment. Recurring cycles and merry-go-round are not available yet." />
+          {invitations.length ? (
+            <>
+              <MobileSectionTitle title="Contribution invitations" />
+              {invitations.map((invitation) => (
+                <MobileSurface key={invitation.participation_id}>
+                  <Text className="text-base font-semibold text-basaltBlack dark:text-ivory">{invitation.title}</Text>
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">Accept to join. An Admin assigns your contribution amount after acceptance.</Text>
+                  <View className="flex-row gap-3">
+                    <View className="flex-1">
+                      <MobileButton
+                        label="Accept"
+                        loading={busyId === invitation.program_id}
+                        disabled={busyId !== null}
+                        onPress={() => void respondInvitation(invitation.program_id, "accept")}
+                      />
+                    </View>
+                    <View className="flex-1">
+                      <MobileButton
+                        label="Decline"
+                        variant="secondary"
+                        loading={busyId === invitation.program_id}
+                        disabled={busyId !== null}
+                        onPress={() => void respondInvitation(invitation.program_id, "decline")}
+                      />
+                    </View>
+                  </View>
+                </MobileSurface>
+              ))}
+            </>
+          ) : null}
         </>
       ) : adminCanManage ? (
         <>
@@ -337,8 +512,85 @@ export function MobileGrowScreen() {
                   onPress={() => void approveProgram(program.program_id)}
                 />
               ) : null}
-              {session.audience === "client" && program.state === "active" && program.participation_id ? (
+              {session.audience === "admin" && program.state === "active" ? (
                 <>
+                  <MobileButton
+                    label={participants[program.program_id] ? "Refresh participation" : "Manage participation"}
+                    loading={busyId === `participants:${program.program_id}`}
+                    disabled={busyId !== null}
+                    variant="secondary"
+                    onPress={() => void loadParticipants(program.program_id)}
+                  />
+                  {(participants[program.program_id] ?? []).map((participant) => {
+                    const member = adminPeople.find((item) => item.membership_id === participant.membership_id);
+                    return (
+                      <View className="gap-2 border-t border-seaGrey/20 pt-3" key={participant.participation_id}>
+                        <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">
+                          {member?.display_name ?? "Member"} · {participant.state.replaceAll("_", " ")}
+                        </Text>
+                        {participant.state === "invited" ? (
+                          <Text className="text-sm text-seaGrey dark:text-radiantDawn">Waiting for the member to accept.</Text>
+                        ) : null}
+                        {participant.state === "accepted" || participant.state === "requested" ? (
+                          <>
+                            <MobileField
+                              label={`Assign amount to ${member?.display_name ?? "member"} (KES)`}
+                              value={assignmentAmounts[participant.participation_id] ?? ""}
+                              onChangeText={(value) => setAssignmentAmounts((current) => ({ ...current, [participant.participation_id]: value }))}
+                              keyboardType="decimal-pad"
+                              placeholder="0.00"
+                            />
+                            <MobileButton
+                              label="Approve amount"
+                              loading={busyId === participant.participation_id}
+                              disabled={busyId !== null || !member}
+                              onPress={() => void approveParticipant(program, participant)}
+                            />
+                          </>
+                        ) : null}
+                        {participant.state === "approved" && participant.assigned_minor ? (
+                          <Text className="text-sm text-seaGrey dark:text-radiantDawn">Assigned {formatGrowKes(participant.assigned_minor)}</Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                  {participants[program.program_id]
+                    ? adminPeople
+                        .filter((member) =>
+                          (program.scope_organization_id === member.cbo_id || program.scope_organization_id === member.group_id) &&
+                          !(participants[program.program_id] ?? []).some((participant) => participant.membership_id === member.membership_id),
+                        )
+                        .slice(0, 10)
+                        .map((member) => (
+                          <MobileButton
+                            key={member.membership_id}
+                            label={`Invite ${member.display_name}`}
+                            variant="secondary"
+                            loading={busyId === `invite:${member.membership_id}`}
+                            disabled={busyId !== null || !participants[program.program_id]}
+                            onPress={() => void inviteParticipant(program, member.membership_id)}
+                          />
+                        ))
+                    : null}
+                </>
+              ) : null}
+              {session.audience === "client" && program.state === "active" && !program.participation_id ? (
+                <MobileButton
+                  label="Request to join"
+                  loading={busyId === program.program_id}
+                  disabled={busyId !== null}
+                  onPress={() => void requestParticipation(program)}
+                />
+              ) : null}
+              {session.audience === "client" && program.state === "active" && program.participation_state === "requested" ? (
+                <MobileNotice message="Your request to join is waiting for Admin review." />
+              ) : null}
+              {session.audience === "client" && program.state === "active" && program.participation_state === "accepted" ? (
+                <MobileNotice message="You accepted this invitation. An Admin must assign your amount before you contribute." />
+              ) : null}
+              {session.audience === "client" && program.state === "active" && program.participation_id && program.participation_state === "approved" ? (
+                <>
+                  {program.assigned_minor ? <Text className="text-sm text-seaGrey dark:text-radiantDawn">Assigned amount: {formatGrowKes(program.assigned_minor)}</Text> : null}
                   <MobileField
                     label="Contribute (KES)"
                     value={paymentAmounts[program.program_id] ?? ""}
@@ -353,6 +605,20 @@ export function MobileGrowScreen() {
                     onPress={() => void payProgram(program)}
                   />
                 </>
+              ) : null}
+              {session.audience === "client" && program.state === "active" && clientDirectory.length > 0 ? (
+                <View className="gap-2 border-t border-seaGrey/20 pt-3">
+                  <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Suggest a member to invite</Text>
+                  {clientDirectory.slice(0, 10).map((member) => (
+                    <MobileButton
+                      key={member.membership_id}
+                      label={`Suggest ${member.display_name}`}
+                      variant="secondary"
+                      disabled={busyId !== null || program.participation_state === "suggested"}
+                      onPress={() => void suggestParticipant(program, member.membership_id)}
+                    />
+                  ))}
+                </View>
               ) : null}
             </MobileSurface>
           ))}

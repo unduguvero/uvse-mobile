@@ -7,6 +7,7 @@ import type {
   FinanceOverviewResponse,
   FinanceReconciliationItem,
   ContributionObligationView,
+  ParticipationPage,
   NotificationInboxResponse,
   WorkspaceView,
 } from "@undugu/contracts";
@@ -50,6 +51,7 @@ export function businessNavigation(
     financePolicyPermission = false,
     financeUnavailable = false,
     clientContributionSeed: ContributionObligationView[] = [],
+    growInvitationSeed: ParticipationPage["items"] = [],
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -136,6 +138,7 @@ export function businessNavigation(
     const requests: string[] = [];
     const queryStrings: string[] = [];
     let clientContributionItems = clientContributionSeed;
+    let growInvitations = growInvitationSeed;
     let remoteRevoked = false;
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
@@ -565,6 +568,17 @@ export function businessNavigation(
           }
           return Response.json({ items: [] });
         }
+        if (path === "/api/v1/client/grow/contribution-invitations")
+          return Response.json({ items: growInvitations });
+        if (/^\/api\/v1\/client\/grow\/contribution-programs\/[0-9a-f-]+\/participation\/respond$/.test(path) && init?.method === "POST") {
+          const body = JSON.parse(String(init.body)) as { decision: "accept" | "decline" };
+          const invitation = growInvitations[0];
+          if (!invitation) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+          growInvitations = [];
+          return Response.json({ ...invitation, state: body.decision === "accept" ? "accepted" : "declined" });
+        }
+        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/participants$/.test(path))
+          return Response.json({ items: [] });
         if (path === "/api/v1/admin/grow/contribution-programs")
           return Response.json({ items: [{
             program_id: "00000000-0000-4000-8000-000000000181",
@@ -1070,7 +1084,7 @@ export function businessNavigation(
             : "/api/v1/admin/workspace",
           `/api/v1/${audience}/finance`,
           ...(audience === "client"
-            ? ["/api/v1/client/grow/contribution-programs"]
+            ? ["/api/v1/client/grow/contribution-programs", "/api/v1/client/grow/contribution-invitations"]
             : ["/api/v1/admin/grow/contribution-programs"]),
           ...(audience === "client"
             ? [
@@ -1080,6 +1094,7 @@ export function businessNavigation(
               ]
             : []),
           `/api/v1/${audience}/community`,
+          ...(audience === "admin" ? ["/api/v1/admin/community/people"] : []),
           `/api/v1/${audience}/identity-links/pending`,
           `/api/v1/${audience}/identity-links/linked`,
           `/api/v1/${audience}/notifications`,
@@ -1138,6 +1153,23 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Submit goal" }));
       await waitFor(() => expect(screen.getByText("Your goal was submitted for Admin review.")).toBeTruthy());
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
+    });
+
+    it("lets a Client accept or decline a Grow invitation before amount assignment", async () => {
+      const invitation = {
+        program_id: "00000000-0000-4000-8000-000000000250",
+        participation_id: "00000000-0000-4000-8000-000000000251",
+        title: "Group school fees",
+        state: "invited",
+        program_version: 2,
+        participation_version: 1,
+      };
+      const { screen, requests } = await mount("grow", "client", false, "foundation_admin", null, false, false, [], [invitation]);
+      await waitFor(() => expect(screen.getByText("Contribution invitations")).toBeTruthy());
+      expect(screen.getByText("Group school fees")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Accept" }));
+      await waitFor(() => expect(screen.getByText("Invitation accepted. An Admin will assign your amount.")).toBeTruthy());
+      expect(requests).toContain("/api/v1/client/grow/contribution-programs/00000000-0000-4000-8000-000000000250/participation/respond");
     });
   }
 
