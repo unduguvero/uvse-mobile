@@ -71,6 +71,7 @@ describe("FastAPI finance overview transport", () => {
     const cycleId = "00000000-0000-4000-8000-000000000021";
     const participationId = "00000000-0000-4000-8000-000000000022";
     const organizationId = "00000000-0000-4000-8000-000000000023";
+    const extensionId = "00000000-0000-4000-8000-000000000025";
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));
       const headers = new Headers(init?.headers);
@@ -112,6 +113,19 @@ describe("FastAPI finance overview transport", () => {
         expect(JSON.parse(String(init?.body))).toEqual({ participation_id: participationId, amount_minor: "500" });
         return Response.json({ cycle_id: cycleId, state: "active", collected_minor: "500", target_minor: "10000" }, { status: 201 });
       }
+      if (url.pathname === `/api/v1/client/grow/contribution-cycles/${cycleId}/extensions`) {
+        expect(headers.get("Idempotency-Key")).toBe("grow-extension-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          requested_due_at: "2027-01-14T20:59:59Z",
+          reason: "The payment date changed.",
+        });
+        return Response.json({ extension_id: extensionId, cycle_id: cycleId, state: "pending" }, { status: 201 });
+      }
+      if (url.pathname === `/api/v1/admin/grow/contribution-extensions/${extensionId}/decision`) {
+        expect(headers.get("Idempotency-Key")).toBe("grow-extension-decision-key");
+        expect(JSON.parse(String(init?.body))).toEqual({ decision: "approve" });
+        return Response.json({ extension_id: extensionId, cycle_id: cycleId, state: "approved" });
+      }
       throw new Error(`Unexpected request: ${url.pathname}`);
     });
     const client = createApiClient({ baseUrl: "https://api.example", fetchImpl, accessTokenProvider: async () => "a".repeat(43) });
@@ -125,7 +139,9 @@ describe("FastAPI finance overview transport", () => {
     await expect(api.requestAdminGrowRefunds(cycleId, "grow-refund-request-key")).resolves.toEqual([]);
     await expect(api.approveAdminGrowRefund("00000000-0000-4000-8000-000000000024", "owner_admin", "grow-refund-approve-key")).resolves.toMatchObject({ state: "approved" });
     await expect(api.payClientGrowCycle(cycleId, { participation_id: participationId, amount_minor: "500" }, "grow-payment-request-key")).resolves.toMatchObject({ collected_minor: "500" });
-    expect(fetchImpl).toHaveBeenCalledTimes(9);
+    await expect(api.requestClientGrowExtension(cycleId, { requested_due_at: "2027-01-14T20:59:59Z", reason: "The payment date changed." }, "grow-extension-request-key")).resolves.toMatchObject({ state: "pending" });
+    await expect(api.decideAdminGrowExtension(extensionId, { decision: "approve" }, "grow-extension-decision-key")).resolves.toMatchObject({ state: "approved" });
+    expect(fetchImpl).toHaveBeenCalledTimes(11);
   });
 
   it("uses scoped Branch transfer and contribution enrollment contracts", async () => {

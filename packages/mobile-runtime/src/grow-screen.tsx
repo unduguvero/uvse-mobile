@@ -56,11 +56,14 @@ export function MobileGrowScreen() {
   const [dueDate, setDueDate] = useState("");
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
   const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
+  const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
+  const [extensionReasons, setExtensionReasons] = useState<Record<string, string>>({});
   const loadGeneration = useRef(0);
   const intent = useRef<{ body: string; key: string } | null>(null);
   const paymentIntents = useRef<Record<string, { body: string; key: string }>>({});
   const approvalIntents = useRef<Record<string, string>>({});
   const participationIntents = useRef<Record<string, string>>({});
+  const extensionIntents = useRef<Record<string, { body: string; key: string }>>({});
 
   const authorized =
     session.state.kind === "business" &&
@@ -240,6 +243,59 @@ export function MobileGrowScreen() {
           ? failure.message
           : "The payment could not be posted. Check your wallet and retry.",
       );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function requestExtension(program: ProgramView) {
+    if (!program.cycle_id) return;
+    const dueAt = deadlineForDate(extensionDates[program.cycle_id] ?? "");
+    const reason = (extensionReasons[program.cycle_id] ?? "").trim();
+    if (!dueAt || new Date(dueAt) <= new Date(program.due_at)) {
+      setError("Choose a new deadline after the current deadline.");
+      return;
+    }
+    if (reason.length < 10 || reason.length > 500) {
+      setError("Explain why the goal needs more time (10 to 500 characters).");
+      return;
+    }
+    const body = { requested_due_at: dueAt, reason };
+    const bodyKey = JSON.stringify(body);
+    const prior = extensionIntents.current[program.cycle_id];
+    const key = prior?.body === bodyKey ? prior.key : createMobileIdempotencyKey();
+    extensionIntents.current[program.cycle_id] = { body: bodyKey, key };
+    setBusyId(`extension:${program.cycle_id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.requestClientGrowExtension(program.cycle_id, body, key);
+      delete extensionIntents.current[program.cycle_id];
+      setNotice("Your extension request was sent to the Admin for review.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The extension request could not be sent.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function decideExtension(program: ProgramView, decision: "approve" | "decline") {
+    const extensionId = program.extension_request_id;
+    if (!extensionId) return;
+    const intentId = `${extensionId}:${decision}`;
+    setBusyId(intentId);
+    setError(null);
+    setNotice(null);
+    try {
+      const key = approvalIntents.current[intentId] ?? createMobileIdempotencyKey();
+      approvalIntents.current[intentId] = key;
+      await session.services.finance.decideAdminGrowExtension(extensionId, { decision }, key);
+      delete approvalIntents.current[intentId];
+      setNotice(decision === "approve" ? "The new contribution deadline was approved." : "The extension request was declined.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The extension decision could not be saved.");
     } finally {
       setBusyId(null);
     }
@@ -661,6 +717,32 @@ export function MobileGrowScreen() {
                   onPress={() => void approveProgram(program.program_id)}
                 />
               ) : null}
+              {session.audience === "admin" && program.extension_request_id ? (
+                <View className="gap-3 rounded-2xl border border-seaGrey/20 p-4">
+                  <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Deadline extension request</Text>
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">New deadline: {program.extension_requested_due_at?.slice(0, 10)}</Text>
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">{program.extension_reason}</Text>
+                  <View className="flex-row gap-3">
+                    <View className="flex-1">
+                      <MobileButton
+                        label="Decline"
+                        variant="secondary"
+                        loading={busyId === `${program.extension_request_id}:decline`}
+                        disabled={busyId !== null}
+                        onPress={() => void decideExtension(program, "decline")}
+                      />
+                    </View>
+                    <View className="flex-1">
+                      <MobileButton
+                        label="Approve deadline"
+                        loading={busyId === `${program.extension_request_id}:approve`}
+                        disabled={busyId !== null}
+                        onPress={() => void decideExtension(program, "approve")}
+                      />
+                    </View>
+                  </View>
+                </View>
+              ) : null}
               {session.audience === "admin" && program.state === "active" ? (
                 <>
                   {program.cycle_id ? (
@@ -763,7 +845,39 @@ export function MobileGrowScreen() {
               {session.audience === "client" && program.state === "active" && program.participation_state === "accepted" ? (
                 <MobileNotice message="You accepted this invitation. An Admin must assign your amount before you contribute." />
               ) : null}
-              {session.audience === "client" && program.state === "active" && program.participation_id && program.participation_state === "approved" ? (
+              {session.audience === "client" && program.extension_request_id ? (
+                <MobileNotice message="Your deadline extension request is waiting for Admin review. Contributions are paused until it is decided." />
+              ) : null}
+              {session.audience === "client" && program.can_request_extension && program.cycle_id && !program.extension_request_id && (program.cycle_state === "active" || program.cycle_state === "expired") && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
+                <View className="gap-3 rounded-2xl border border-seaGrey/20 p-4">
+                  <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Need more time?</Text>
+                  <MobileField
+                    label="New deadline (YYYY-MM-DD)"
+                    value={extensionDates[program.cycle_id] ?? ""}
+                    onChangeText={(value) => setExtensionDates((current) => ({ ...current, [program.cycle_id!]: value }))}
+                    placeholder="2027-01-31"
+                  />
+                  <MobileField
+                    label="Why is an extension needed?"
+                    value={extensionReasons[program.cycle_id] ?? ""}
+                    onChangeText={(value) => setExtensionReasons((current) => ({ ...current, [program.cycle_id!]: value }))}
+                    maxLength={500}
+                    multiline
+                    placeholder="Briefly explain the change in circumstances"
+                  />
+                  <MobileButton
+                    label="Request more time"
+                    loading={busyId === `extension:${program.cycle_id}`}
+                    disabled={busyId !== null}
+                    variant="secondary"
+                    onPress={() => void requestExtension(program)}
+                  />
+                </View>
+              ) : null}
+              {session.audience === "client" && program.state === "active" && program.cycle_state === "extension_requested" ? (
+                <MobileNotice message={program.can_request_extension ? "Your deadline extension request is waiting for Admin review. Contributions are paused until it is decided." : "Contributions are temporarily paused while an Admin reviews a deadline request."} />
+              ) : null}
+              {session.audience === "client" && program.state === "active" && program.cycle_state === "active" && program.participation_id && program.participation_state === "approved" ? (
                 <>
                   {program.assigned_minor ? <Text className="text-sm text-seaGrey dark:text-radiantDawn">Assigned amount: {formatGrowKes(program.assigned_minor)}</Text> : null}
                   <MobileField

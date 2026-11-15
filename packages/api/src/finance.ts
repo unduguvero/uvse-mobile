@@ -38,6 +38,9 @@ import type {
   ParticipationPage,
   ParticipationSuggestion,
   ParticipationView,
+  ExtensionRequestBody,
+  ExtensionDecisionBody,
+  ExtensionView,
   ReleaseQueuePage,
   ReconciliationView,
   ContributionPaymentRequest,
@@ -223,6 +226,42 @@ export function createFinanceApi(protectedClient: ApiClient) {
       validateIdempotencyKey(idempotencyKey);
       return protectedClient.request<CycleCommandView>(
         `/api/v1/client/grow/contribution-cycles/${cycleId}/payments`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    requestClientGrowExtension(
+      cycleId: string,
+      body: ExtensionRequestBody,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      if (!body.requested_due_at || body.reason.trim().length < 10 || body.reason.length > 500)
+        throw new Error("Enter a new deadline and explain why it is needed.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ExtensionView>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/extensions`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    decideAdminGrowExtension(
+      extensionId: string,
+      body: ExtensionDecisionBody,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(extensionId)) throw new Error("Invalid contribution extension request.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ExtensionView>(
+        `/api/v1/admin/grow/contribution-extensions/${extensionId}/decision`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },

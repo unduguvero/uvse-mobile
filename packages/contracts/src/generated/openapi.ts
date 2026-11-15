@@ -524,6 +524,25 @@ export type ExecutiveDemotionRequest = {
 
 export type ExecutiveOffice = "chairperson" | "secretary" | "treasurer";
 
+export type ExtensionDecisionBody = {
+  decision: "approve" | "decline";
+};
+
+export type ExtensionRequestBody = {
+  requested_due_at: string;
+  reason: string;
+};
+
+export type ExtensionView = {
+  extension_id: string;
+  cycle_id: string;
+  state: string;
+  previous_due_at: string;
+  requested_due_at: string;
+  reason: string;
+  reviewed_at?: string | null;
+};
+
 export type FactorRecoveryEmailRequest = {
   request_token: string;
   code: string;
@@ -1298,6 +1317,11 @@ export type ProgramView = {
   participation_id?: string | null;
   participation_state?: string | null;
   assigned_minor?: string | null;
+  cycle_state?: string | null;
+  extension_request_id?: string | null;
+  extension_requested_due_at?: string | null;
+  extension_reason?: string | null;
+  can_request_extension?: boolean;
 };
 
 export type ProofView = {
@@ -3107,6 +3131,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/extensions": {
+    post: {
+  operationId: "request_client_contribution_extension_api_v1_client_grow_contribution_cycles__cycle_id__extensions_post";
+  requestBody: ExtensionRequestBody;
+  responses: {
+    "201": ExtensionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-extensions/{extension_id}/decision": {
+    post: {
+  operationId: "decide_admin_contribution_extension_api_v1_admin_grow_contribution_extensions__extension_id__decision_post";
+  requestBody: ExtensionDecisionBody;
+  responses: {
+    "200": ExtensionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/{audience}/identity-links": {
     post: {
   operationId: "request_identity_link_api_v1__audience__identity_links_post";
@@ -3878,6 +3932,8 @@ export const openApiPaths = [
   "/api/v1/admin/grow/contribution-refunds/{refund_id}/approve/{approval_side}",
   "/api/v1/admin/grow/contribution-releases",
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile",
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/extensions",
+  "/api/v1/admin/grow/contribution-extensions/{extension_id}/decision",
   "/api/v1/{audience}/identity-links",
   "/api/v1/{audience}/identity-links/pending",
   "/api/v1/{audience}/identity-links/linked",
@@ -4036,6 +4092,8 @@ export const openApiOperationIds = [
   "approve_refund_api_v1_admin_grow_contribution_refunds__refund_id__approve__approval_side__post",
   "list_admin_contribution_releases_api_v1_admin_grow_contribution_releases_get",
   "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post",
+  "request_client_contribution_extension_api_v1_client_grow_contribution_cycles__cycle_id__extensions_post",
+  "decide_admin_contribution_extension_api_v1_admin_grow_contribution_extensions__extension_id__decision_post",
   "request_identity_link_api_v1__audience__identity_links_post",
   "list_pending_identity_links_api_v1__audience__identity_links_pending_get",
   "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get",
