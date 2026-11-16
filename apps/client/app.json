@@ -6,7 +6,7 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "../../packages/ui-kit/assets/client-app-icon.png",
+    "icon": "../../packages/ui-kit/assets/logos/uvse-light.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nanelabs.undugu.member"
@@ -15,7 +15,7 @@
       "package": "com.nanelabs.undugu.member",
       "adaptiveIcon": {
         "foregroundImage": "../../packages/ui-kit/assets/client-adaptive-foreground.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#E8EBE4"
       }
     },
     "plugins": [

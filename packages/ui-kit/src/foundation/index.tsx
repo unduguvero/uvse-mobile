@@ -277,158 +277,242 @@ export function MobileWelcome({
   onResumeSetup: () => void;
 }) {
   const theme = useMobileTheme();
-  const appName =
-    audience === "admin" ? "Undugu Vero Admin" : "Undugu Vero Client";
-  const audienceCopy =
-    audience === "admin"
-      ? "Manage your assigned workspace with clarity and confidence."
-      : "Grow your personal finances with your community.";
 
   return (
     <MobileScreen
       style={{
         flexGrow: 1,
-        justifyContent: "space-between",
-        paddingBottom: 30,
+        justifyContent: "center",
+        paddingBottom: 24,
+        paddingTop: 24,
       }}
     >
-      <LinearGradient
-        colors={[palette.tobikoOrange, palette.tangerine, palette.sneezeweeds]}
-        end={{ x: 1, y: 1 }}
-        start={{ x: 0, y: 0 }}
-        style={{
-          borderRadius: 24,
-          justifyContent: "flex-end",
-          minHeight: 280,
-          overflow: "hidden",
-          padding: 22,
-          position: "relative",
-        }}
+      <View
+        style={{ alignSelf: "center", gap: 20, maxWidth: 520, width: "100%" }}
       >
-        <TaieriPattern
-          accentColor={palette.lemonPulp}
-          opacity={0.18}
-          primaryColor={palette.white}
-          size={260}
-          style={{ right: -48, top: -58 }}
-        />
-        <View
-          className="absolute -right-7 -top-7 h-32 w-32 rounded-full"
-          style={{ backgroundColor: palette.lemonPulp, opacity: 0.35 }}
-        />
-        <View
-          className="absolute right-20 top-12 h-16 w-16 rounded-full"
-          style={{ backgroundColor: palette.leafGreen, opacity: 0.28 }}
-        />
-        <View className="relative z-10 gap-2">
-          <View className="mb-1 h-12 w-12 items-center justify-center rounded-2xl bg-white p-1">
-            <MobileBrandMark audience={audience} size={40} />
-          </View>
-          <Text
-            className="text-xs uppercase tracking-widest text-white"
-            style={{ fontFamily: typography.fonts.body, fontWeight: "700" }}
-          >
-            {appName}
-          </Text>
-          <Text
-            accessibilityRole="header"
-            className="text-3xl leading-9 text-white"
-            style={{ fontFamily: typography.fonts.heading }}
-          >
-            Welcome to a clearer way to grow
-          </Text>
-          <Text
-            className="text-sm leading-5 text-white"
-            style={{ fontFamily: typography.fonts.body }}
-          >
-            {audienceCopy}
-          </Text>
-        </View>
-      </LinearGradient>
+        <MobileBrand audience={audience} />
 
-      <View className="gap-4 rounded-card border border-radiantDawn bg-white p-4 dark:border-norfolkGreen dark:bg-norfolkGreen">
-        <View className="flex-row items-center gap-3">
-          <View className="h-10 w-10 items-center justify-center rounded-full bg-emeraldGreen">
+        <LinearGradient
+          colors={[theme.colors.primary, palette.leafGreen, theme.colors.primary]}
+          end={{ x: 1, y: 1 }}
+          start={{ x: 0, y: 0 }}
+          style={{
+            alignItems: "center",
+            borderRadius: 26,
+            height: 178,
+            justifyContent: "center",
+            overflow: "hidden",
+            position: "relative",
+          }}
+        >
+          <TaieriPattern
+            accentColor={palette.sneezeweeds}
+            opacity={0.16}
+            primaryColor={palette.white}
+            size={250}
+            style={{ position: "absolute", right: -54, top: -42 }}
+          />
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={{
+              alignItems: "center",
+              backgroundColor: palette.sneezeweeds,
+              borderRadius: 28,
+              height: 96,
+              justifyContent: "center",
+              transform: [{ rotate: "-7deg" }],
+              width: 96,
+            }}
+          >
             <Ionicons
-              color={palette.ivory}
-              name="shield-checkmark-outline"
-              size={20}
+              color={theme.colors.primary}
+              name="people-outline"
+              size={48}
             />
           </View>
-          <View className="flex-1 gap-0.5">
-            <Text
-              className="text-sm text-blindForest dark:text-ivory"
-              style={{ fontFamily: typography.fonts.body, fontWeight: "700" }}
-            >
-              Security built around you
-            </Text>
-            <Text
-              className="text-xs leading-4 text-seaGrey dark:text-radiantDawn"
-              style={{ fontFamily: typography.fonts.body }}
-            >
-              Individual accounts, strong verification and protected sessions.
-            </Text>
-          </View>
-        </View>
-        <Text
-          className="text-center text-sm leading-5 text-seaGrey dark:text-radiantDawn"
-          style={{ fontFamily: typography.fonts.body }}
-        >
-          {audience === "admin"
-            ? "Use your staff invitation to join or resume your account setup."
-            : "Join with an invitation or resume your personal account setup."}
-        </Text>
-      </View>
+          <Ionicons
+            accessibilityElementsHidden
+            color={palette.white}
+            importantForAccessibility="no"
+            name="sparkles-outline"
+            size={25}
+            style={{ position: "absolute", right: 78, top: 22 }}
+          />
+        </LinearGradient>
 
-      <View className="gap-3">
-        <View className="flex-row gap-3">
+        <View style={{ gap: 8 }}>
+          <Text
+            style={{
+              color: theme.colors.primary,
+              fontFamily: typography.fonts.body,
+              fontSize: 11,
+              fontWeight: "800",
+              letterSpacing: 1.4,
+            }}
+          >
+            BELONG · BUILD · FLOURISH
+          </Text>
+          <Text
+            accessibilityLabel="We grow better, together."
+            accessibilityRole="header"
+            style={{
+              color: theme.colors.text,
+              fontFamily: typography.fonts.heading,
+              fontSize: 32,
+              lineHeight: 36,
+            }}
+          >
+            We grow better,{"\n"}
+            <Text style={{ color: theme.colors.primary, fontWeight: "700" }}>
+              together.
+            </Text>
+          </Text>
+          <Text
+            style={{
+              color: theme.colors.muted,
+              fontFamily: typography.fonts.body,
+              fontSize: 15,
+              lineHeight: 22,
+            }}
+          >
+            {audience === "admin"
+              ? "Your people, your organization — one trusted place to lead."
+              : "Your money, your people, your goals — one trusted place for your community."}
+          </Text>
+        </View>
+
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {[
+            { icon: "shield-checkmark-outline", label: "Protected access" },
+            { icon: "people-outline", label: "Connected community" },
+            { icon: "radio-button-on-outline", label: "Shared growth" },
+          ].map(({ icon, label }) => (
+            <View
+              key={label}
+              style={{
+                alignItems: "center",
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                borderRadius: 18,
+                borderWidth: 1,
+                flexDirection: "row",
+                gap: 6,
+                minHeight: 34,
+                paddingHorizontal: 10,
+              }}
+            >
+              <Ionicons
+                color={theme.colors.primary}
+                name={icon as keyof typeof Ionicons.glyphMap}
+                size={14}
+              />
+              <Text
+                style={{
+                  color: theme.colors.text,
+                  fontFamily: typography.fonts.body,
+                  fontSize: 11,
+                  fontWeight: "600",
+                }}
+              >
+                {label}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={{ gap: 10 }}>
           <Pressable
+            accessibilityLabel="Join your community"
             accessibilityRole="button"
-            className="min-h-12 flex-1 items-center justify-center rounded-control bg-emeraldGreen px-4 py-3"
+            android_ripple={{ color: theme.colors.primaryMuted }}
             onPress={onJoin}
+            style={{
+              alignItems: "center",
+              backgroundColor: theme.colors.primary,
+              borderRadius: theme.radii.control,
+              flexDirection: "row",
+              justifyContent: "center",
+              minHeight: 56,
+              paddingHorizontal: 16,
+            }}
             testID={`${audience}-welcome-join`}
           >
             <Text
-              className="text-sm text-white"
-              style={{ fontFamily: typography.fonts.body, fontWeight: "700" }}
+              style={{
+                color: theme.colors.onPrimary,
+                fontFamily: typography.fonts.body,
+                fontSize: 14,
+                fontWeight: "700",
+              }}
             >
-              Join
+              Join your community
+            </Text>
+            <Ionicons
+              color={theme.colors.onPrimary}
+              name="chevron-forward"
+              size={17}
+              style={{ marginLeft: 7 }}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="I already have an account"
+            accessibilityRole="button"
+            android_ripple={{ color: theme.colors.border }}
+            onPress={onSignIn}
+            style={{
+              alignItems: "center",
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.control,
+              borderWidth: 1,
+              justifyContent: "center",
+              minHeight: 48,
+              paddingHorizontal: 16,
+            }}
+            testID={`${audience}-welcome-sign-in`}
+          >
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontFamily: typography.fonts.body,
+                fontSize: 13,
+                fontWeight: "700",
+              }}
+            >
+              I already have an account
             </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            className="min-h-12 flex-1 items-center justify-center rounded-control bg-sneezeweeds px-4 py-3"
-            onPress={onSignIn}
-            testID={`${audience}-welcome-sign-in`}
+            className="min-h-11 items-center justify-center px-4 py-2"
+            onPress={onResumeSetup}
+            testID={`${audience}-welcome-resume-setup`}
           >
             <Text
-              className="text-sm text-basaltBlack"
-              style={{ fontFamily: typography.fonts.body, fontWeight: "700" }}
+              style={{
+                color: theme.colors.muted,
+                fontFamily: typography.fonts.body,
+                fontSize: 13,
+                fontWeight: "600",
+                textDecorationLine: "underline",
+              }}
             >
-              Sign in
+              Resume setup
             </Text>
           </Pressable>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          className="min-h-10 items-center justify-center px-4 py-2"
-          onPress={onResumeSetup}
-          testID={`${audience}-welcome-resume-setup`}
-        >
           <Text
-            className="text-sm text-seaGrey underline dark:text-radiantDawn"
-            style={{ fontFamily: typography.fonts.body, fontWeight: "600" }}
+            style={{
+              color: theme.colors.muted,
+              fontFamily: typography.fonts.body,
+              fontSize: 11,
+              lineHeight: 16,
+              textAlign: "center",
+            }}
           >
-            Resume setup
+            You’ll review the Terms and Privacy Policy during signup.
           </Text>
-        </Pressable>
-        <Text
-          className="text-center text-xs leading-4 text-seaGrey dark:text-radiantDawn"
-          style={{ fontFamily: typography.fonts.body }}
-        >
-          You will review and explicitly accept the current Terms of Service and
-          Privacy Policy during invitation signup.
-        </Text>
+        </View>
       </View>
     </MobileScreen>
   );
