@@ -348,6 +348,96 @@ describe("FastAPI finance overview transport", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it("checks and requests a full Client withdrawal reversal with idempotency", async () => {
+    const requestId = "00000000-0000-4000-8000-000000000031";
+    const reversal = {
+      reversal_id: "00000000-0000-4000-8000-000000000032",
+      withdrawal_request_id: requestId,
+      state: "ready",
+      amount_minor: "20100",
+      platform_fee_minor: "402",
+      total_debit_minor: "20502",
+      provider_receipt_id: null,
+      created_at: "2026-11-16T10:00:00Z",
+      settled_at: null,
+    };
+    const paths: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      paths.push(url.pathname);
+      expect(init?.cache).toBe("no-store");
+      if (init?.method === "POST") {
+        expect(new Headers(init.headers).get("Idempotency-Key")).toBe("withdrawal-reversal-request-key");
+        expect(init.body).toBeUndefined();
+        return Response.json(reversal, { status: 201 });
+      }
+      return Response.json({ eligible: true, reason: "ready", reversal: null });
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+
+    await expect(api.readClientFinanceReversalEligibility(requestId)).resolves.toEqual({
+      eligible: true,
+      reason: "ready",
+      reversal: null,
+    });
+    await expect(
+      api.createClientFinanceReversal(requestId, "withdrawal-reversal-request-key"),
+    ).resolves.toMatchObject({ reversal_id: reversal.reversal_id, state: "ready" });
+    expect(paths).toEqual([
+      `/api/v1/client/finance/withdrawals/${requestId}/reversal`,
+      `/api/v1/client/finance/withdrawals/${requestId}/reversal`,
+    ]);
+    expect(() => api.createClientFinanceReversal(requestId, "short-key")).toThrow(
+      "Invalid finance request key.",
+    );
+  });
+
+  it("queues an owner-only delayed withdrawal status query with an idempotency key", async () => {
+    const requestId = "00000000-0000-4000-8000-000000000041";
+    const queryId = "00000000-0000-4000-8000-000000000042";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe(
+        `/api/v1/client/finance/withdrawals/${requestId}/status-query`,
+      );
+      expect(init?.method).toBe("POST");
+      expect(init?.cache).toBe("no-store");
+      expect(init?.body).toBeUndefined();
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(
+        "client-withdrawal-status-query-key",
+      );
+      return Response.json(
+        {
+          query_id: queryId,
+          request_id: requestId,
+          state: "queued",
+          created_at: "2026-11-16T10:00:00Z",
+        },
+        { status: 202 },
+      );
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+
+    await expect(
+      api.requestClientFinanceStatusQuery(
+        requestId,
+        "client-withdrawal-status-query-key",
+      ),
+    ).resolves.toMatchObject({ query_id: queryId, request_id: requestId, state: "queued" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(() => api.requestClientFinanceStatusQuery(requestId, "short-key")).toThrow(
+      "Invalid finance request key.",
+    );
+  });
+
   it("sends idempotency keys for Admin policy draft and publish mutations", async () => {
     const policyId = "00000000-0000-4000-8000-000000000010";
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {

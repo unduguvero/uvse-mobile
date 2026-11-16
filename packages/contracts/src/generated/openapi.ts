@@ -1486,6 +1486,24 @@ export type ResumeRequest = {
   audience: Audience;
 };
 
+export type ReversalEligibilityView = {
+  eligible: boolean;
+  reason: "ready" | "already_requested" | "not_eligible";
+  reversal: ReversalView | null;
+};
+
+export type ReversalView = {
+  reversal_id: string;
+  withdrawal_request_id: string;
+  state: "ready" | "dispatching" | "processing" | "needs_reconciliation" | "settled" | "failed";
+  amount_minor: string;
+  platform_fee_minor: string;
+  total_debit_minor: string;
+  provider_receipt_id: string | null;
+  created_at: string;
+  settled_at: string | null;
+};
+
 export type ScheduleCycleRequest = {
   due_at?: string | null;
 };
@@ -2728,6 +2746,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/withdrawals/{request_id}/status-query": {
+    post: {
+  operationId: "request_client_finance_status_query_api_v1_client_finance_withdrawals__request_id__status_query_post";
+  requestBody: never;
+  responses: {
+    "202": FinanceStatusQueryView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/reconciliation/{request_id}/status-query": {
     post: {
   operationId: "request_admin_finance_status_query_api_v1_admin_finance_reconciliation__request_id__status_query_post";
@@ -2766,6 +2800,36 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": FinanceRequestView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/withdrawals/{withdrawal_request_id}/reversal": {
+    get: {
+  operationId: "read_reversal_eligibility_api_v1_client_finance_withdrawals__withdrawal_request_id__reversal_get";
+  requestBody: never;
+  responses: {
+    "200": ReversalEligibilityView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "create_reversal_api_v1_client_finance_withdrawals__withdrawal_request_id__reversal_post";
+  requestBody: never;
+  responses: {
+    "201": ReversalView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -4034,6 +4098,16 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/integrations/payments/mpesa/reversal/callback/{callback_token}/{event_kind}": {
+    post: {
+  operationId: "mpesa_reversal_callback_api_v1_integrations_payments_mpesa_reversal_callback__callback_token___event_kind__post";
+  requestBody: never;
+  responses: {
+    "200": unknown;
+    "422": HTTPValidationError;
+  };
+};
+  };
   "/api/v1/integrations/payments/mpesa/callback/{callback_token}/{event_kind}": {
     post: {
   operationId: "mpesa_b2c_callback_api_v1_integrations_payments_mpesa_callback__callback_token___event_kind__post";
@@ -4139,9 +4213,11 @@ export const openApiPaths = [
   "/api/v1/client/finance/recipients",
   "/api/v1/admin/finance/requests",
   "/api/v1/admin/finance/reconciliation",
+  "/api/v1/client/finance/withdrawals/{request_id}/status-query",
   "/api/v1/admin/finance/reconciliation/{request_id}/status-query",
   "/api/v1/admin/finance/requests/{request_id}/decision",
   "/api/v1/client/finance/requests/{request_id}/cancel",
+  "/api/v1/client/finance/withdrawals/{withdrawal_request_id}/reversal",
   "/api/v1/client/finance/deposits",
   "/api/v1/client/finance/deposits/{deposit_id}",
   "/api/v1/admin/finance/contributions/obligations",
@@ -4223,6 +4299,7 @@ export const openApiPaths = [
   "/api/v1/admin/notifications/{notification_id}/read",
   "/api/v1/client/notifications/{notification_id}/archive",
   "/api/v1/admin/notifications/{notification_id}/archive",
+  "/api/v1/integrations/payments/mpesa/reversal/callback/{callback_token}/{event_kind}",
   "/api/v1/integrations/payments/mpesa/callback/{callback_token}/{event_kind}",
   "/api/v1/integrations/payments/mpesa/stk/callback/{callback_token}",
   "/api/v1/integrations/notifications/resend/webhook"
@@ -4307,9 +4384,12 @@ export const openApiOperationIds = [
   "list_client_finance_recipients_api_v1_client_finance_recipients_get",
   "list_admin_finance_requests_api_v1_admin_finance_requests_get",
   "list_admin_finance_reconciliation_api_v1_admin_finance_reconciliation_get",
+  "request_client_finance_status_query_api_v1_client_finance_withdrawals__request_id__status_query_post",
   "request_admin_finance_status_query_api_v1_admin_finance_reconciliation__request_id__status_query_post",
   "decide_finance_request_api_v1_admin_finance_requests__request_id__decision_post",
   "cancel_finance_request_api_v1_client_finance_requests__request_id__cancel_post",
+  "read_reversal_eligibility_api_v1_client_finance_withdrawals__withdrawal_request_id__reversal_get",
+  "create_reversal_api_v1_client_finance_withdrawals__withdrawal_request_id__reversal_post",
   "create_client_deposit_api_v1_client_finance_deposits_post",
   "get_client_deposit_api_v1_client_finance_deposits__deposit_id__get",
   "create_contribution_obligation_api_v1_admin_finance_contributions_obligations_post",
@@ -4393,6 +4473,7 @@ export const openApiOperationIds = [
   "mark_admin_notification_read_api_v1_admin_notifications__notification_id__read_post",
   "archive_client_notification_api_v1_client_notifications__notification_id__archive_post",
   "archive_admin_notification_api_v1_admin_notifications__notification_id__archive_post",
+  "mpesa_reversal_callback_api_v1_integrations_payments_mpesa_reversal_callback__callback_token___event_kind__post",
   "mpesa_b2c_callback_api_v1_integrations_payments_mpesa_callback__callback_token___event_kind__post",
   "mpesa_stk_callback_api_v1_integrations_payments_mpesa_stk_callback__callback_token__post",
   "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"

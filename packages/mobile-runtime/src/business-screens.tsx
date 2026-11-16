@@ -12,6 +12,8 @@ import type {
   FinanceQuoteResponse,
   FinanceRequestPage,
   FinanceRequestView,
+  FinanceStatusQueryView,
+  ReversalEligibilityView,
   FinanceReconciliationItem,
   FinanceTransferDestinations,
   FinanceRecipientPage,
@@ -97,7 +99,10 @@ function SettingsContent({
 }: {
   onNavigate: (screen: MobileBusinessDestination) => void;
 }) {
-  const { audience, state } = useMobileSession();
+  const session = useMobileSession();
+  const { audience, state } = session;
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const canReviewKyc =
     audience === "admin" &&
     state.kind === "business" &&
@@ -201,6 +206,34 @@ function SettingsContent({
         title="In-app support is not available yet"
         description="Help and support tools will appear here when available."
       />
+      <MobileSectionTitle title="Current session" />
+      <MobileSurface>
+        <View className="gap-3">
+          <Text className="text-sm text-muted">
+            Sign out of this {audience === "client" ? "Client" : "Admin"} app on this device. Other active sessions stay signed in.
+          </Text>
+          {signOutError ? <MobileNotice message={signOutError} tone="error" /> : null}
+          <MobileButton
+            label="Sign out"
+            variant="secondary"
+            loading={signingOut}
+            onPress={() => {
+              setSigningOut(true);
+              setSignOutError(null);
+              void session
+                .logout()
+                .catch((failure: unknown) => {
+                  setSignOutError(
+                    failure instanceof ApiError
+                      ? failure.message
+                      : "Unable to sign out. Check your connection and try again.",
+                  );
+                  setSigningOut(false);
+                });
+            }}
+          />
+        </View>
+      </MobileSurface>
     </>
   );
 }
@@ -393,6 +426,15 @@ function FinanceContent() {
   const [transferDestinations, setTransferDestinations] = useState<FinanceTransferDestinations | null>(null);
   const [financeRecipients, setFinanceRecipients] = useState<FinanceRecipientPage["items"]>([]);
   const [financeRequests, setFinanceRequests] = useState<FinanceRequestView[]>([]);
+  const [reversalEligibility, setReversalEligibility] = useState<
+    Record<string, ReversalEligibilityView>
+  >({});
+  const [clientStatusQueries, setClientStatusQueries] = useState<
+    Record<string, FinanceStatusQueryView>
+  >({});
+  const [reversalPromptId, setReversalPromptId] = useState<string | null>(null);
+  const [reversalIdempotencyKeys, setReversalIdempotencyKeys] = useState<Record<string, string>>({});
+  const [requestDetailId, setRequestDetailId] = useState<string | null>(null);
   const [financeReconciliations, setFinanceReconciliations] = useState<FinanceReconciliationItem[]>([]);
   const [transferOpen, setTransferOpen] = useState(false);
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
@@ -430,6 +472,7 @@ function FinanceContent() {
   const [decisionReason, setDecisionReason] = useState("");
   const [decisionTotp, setDecisionTotp] = useState("");
   const [reconciliationTotp, setReconciliationTotp] = useState("");
+  const [clientStatusQueryTotp, setClientStatusQueryTotp] = useState("");
   const financeReader = useRef(session.readFinance);
   const communityReader = useRef(session.readCommunity);
   useEffect(() => {
@@ -636,6 +679,68 @@ function FinanceContent() {
       active = false;
     };
   }, [audience, organizationChoiceId, role, session.services.finance, sessionId]);
+
+  useEffect(() => {
+    let active = true;
+    if (audience !== "client") {
+      setReversalEligibility({});
+      setReversalPromptId(null);
+      return;
+    }
+    const eligibleRequests = financeRequests.filter(
+      (item) => item.operation === "withdrawal" && item.state === "posted",
+    );
+    if (eligibleRequests.length === 0) {
+      setReversalEligibility({});
+      return;
+    }
+    void Promise.all(
+      eligibleRequests.map(async (item) => [
+        item.request_id,
+        await session.services.finance.readClientFinanceReversalEligibility(item.request_id),
+      ] as const),
+    )
+      .then((entries) => {
+        if (active) setReversalEligibility(Object.fromEntries(entries));
+      })
+      .catch(() => {
+        // The action stays hidden until the authoritative eligibility response loads.
+      });
+    return () => {
+      active = false;
+    };
+  }, [audience, financeRequests, session.services.finance, sessionId]);
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const pendingIds = Object.entries(reversalEligibility)
+      .filter(([, item]) =>
+        item.reversal && ["ready", "dispatching", "processing"].includes(item.reversal.state),
+      )
+      .map(([requestId]) => requestId);
+    if (audience !== "client" || pendingIds.length === 0) return;
+    const poll = async () => {
+      try {
+        const entries = await Promise.all(
+          pendingIds.map(async (requestId) => [
+            requestId,
+            await session.services.finance.readClientFinanceReversalEligibility(requestId),
+          ] as const),
+        );
+        if (!active) return;
+        setReversalEligibility((current) => ({ ...current, ...Object.fromEntries(entries) }));
+      } catch {
+        // A temporary read error leaves the last known provider state visible.
+      }
+      if (active) timer = setTimeout(() => void poll(), 5_000);
+    };
+    timer = setTimeout(() => void poll(), 3_000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [audience, reversalEligibility, session.services.finance]);
 
   useEffect(() => {
     let active = true;
@@ -981,6 +1086,36 @@ function FinanceContent() {
     }
   }
 
+  async function requestClientWithdrawalStatusQuery(requestId: string) {
+    if (!/^[0-9]{6}$/.test(clientStatusQueryTotp)) {
+      setFinanceActionError("Enter the current six-digit authenticator code.");
+      return;
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    setFinanceActionNotice(null);
+    try {
+      await session.proveBusinessTotp(clientStatusQueryTotp);
+      const query = await session.services.finance.requestClientFinanceStatusQuery(
+        requestId,
+        createMobileIdempotencyKey(),
+      );
+      setClientStatusQueries((current) => ({ ...current, [requestId]: query }));
+      setClientStatusQueryTotp("");
+      setFinanceActionNotice(
+        "M-Pesa status check queued. Your balance stays reserved until a verified provider result arrives; check this transaction again for the updated result.",
+      );
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The M-Pesa status check could not be queued.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
   async function cancelFinanceRequest(requestId: string) {
     setFinanceActionBusy(true);
     setFinanceActionError(null);
@@ -995,6 +1130,45 @@ function FinanceContent() {
     } catch (failure) {
       setFinanceActionError(
         failure instanceof ApiError ? failure.message : "The transfer request could not be cancelled.",
+      );
+    } finally {
+      setFinanceActionBusy(false);
+    }
+  }
+
+  async function submitClientWithdrawalReversal(requestId: string) {
+    let idempotencyKey = reversalIdempotencyKeys[requestId];
+    if (!idempotencyKey) {
+      const newIdempotencyKey = createMobileIdempotencyKey();
+      idempotencyKey = newIdempotencyKey;
+      setReversalIdempotencyKeys((current) => ({ ...current, [requestId]: newIdempotencyKey }));
+    }
+    setFinanceActionBusy(true);
+    setFinanceActionError(null);
+    setFinanceActionNotice(null);
+    try {
+      const reversal = await session.services.finance.createClientFinanceReversal(
+        requestId,
+        idempotencyKey,
+      );
+      setReversalEligibility((current) => ({
+        ...current,
+        [requestId]: { eligible: false, reason: "already_requested", reversal },
+      }));
+      setReversalIdempotencyKeys((current) => {
+        const next = { ...current };
+        delete next[requestId];
+        return next;
+      });
+      setReversalPromptId(null);
+      setFinanceActionNotice(
+        "Full reversal requested. Your wallet and withdrawal fee update only after Daraja confirms completion.",
+      );
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The withdrawal reversal could not be requested.",
       );
     } finally {
       setFinanceActionBusy(false);
@@ -1839,6 +2013,94 @@ function FinanceContent() {
                   Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
                 </Text>
               )) : null}
+              <MobileButton
+                label={requestDetailId === item.request_id ? "Hide details" : "Transaction details"}
+                variant="secondary"
+                onPress={() => setRequestDetailId(requestDetailId === item.request_id ? null : item.request_id)}
+              />
+              {requestDetailId === item.request_id ? (
+                <View accessibilityRole="summary" className="gap-2">
+                  <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                    Reference {item.request_id} · created {new Date(item.created_at).toLocaleString()}
+                  </Text>
+                  {item.operation === "withdrawal" && item.state === "posted" ? (() => {
+                    const eligibility = reversalEligibility[item.request_id];
+                    if (eligibility?.reversal) {
+                      return (
+                        <View className="gap-2">
+                          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                            Reversal {eligibility.reversal.state.replaceAll("_", " ")}
+                          </Text>
+                          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                            Full amount {formatMinorKes(eligibility.reversal.amount_minor)} · fee {formatMinorKes(eligibility.reversal.platform_fee_minor)} · total {formatMinorKes(eligibility.reversal.total_debit_minor)}
+                          </Text>
+                        </View>
+                      );
+                    }
+                    if (!eligibility?.eligible) return null;
+                    const isReviewing = reversalPromptId === item.request_id;
+                    return (
+                      <View className="gap-2 rounded-lg bg-radiantDawn p-3 dark:bg-norfolkGreen">
+                        <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+                          A full reversal restores {formatMinorKes(item.total_debit_minor)} (withdrawal plus fee) only after Daraja confirms it. The request cannot be cancelled after it is sent.
+                        </Text>
+                        {isReviewing ? (
+                          <>
+                            <MobileButton
+                              label="Request full reversal"
+                              loading={financeActionBusy}
+                              disabled={financeActionBusy}
+                              onPress={() => void submitClientWithdrawalReversal(item.request_id)}
+                            />
+                            <MobileButton
+                              label="Dismiss"
+                              variant="secondary"
+                              disabled={financeActionBusy}
+                              onPress={() => setReversalPromptId(null)}
+                            />
+                          </>
+                        ) : (
+                          <MobileButton
+                            label="Review full reversal"
+                            variant="secondary"
+                            disabled={financeActionBusy}
+                            onPress={() => setReversalPromptId(item.request_id)}
+                          />
+                        )}
+                      </View>
+                    );
+                  })() : null}
+                  {audience === "client" &&
+                  item.operation === "withdrawal" &&
+                  (item.state === "processing" || item.state === "needs_reconciliation") ? (
+                    <View className="gap-2 rounded-lg bg-radiantDawn p-3 dark:bg-norfolkGreen">
+                      <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+                        The withdrawal is awaiting confirmation. Reserved funds stay in your wallet until M-Pesa confirms the result.
+                      </Text>
+                      {clientStatusQueries[item.request_id] ? (
+                        <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                          Status check {clientStatusQueries[item.request_id]?.state.replaceAll("_", " ")} · request {clientStatusQueries[item.request_id]?.query_id}
+                        </Text>
+                      ) : null}
+                      <MobileField
+                        label="Authenticator code"
+                        value={clientStatusQueryTotp}
+                        onChangeText={setClientStatusQueryTotp}
+                        keyboardType="number-pad"
+                        maxLength={6}
+                        autoComplete="one-time-code"
+                      />
+                      <MobileButton
+                        label="Check M-Pesa status"
+                        variant="secondary"
+                        disabled={financeActionBusy || clientStatusQueryTotp.length !== 6}
+                        loading={financeActionBusy}
+                        onPress={() => void requestClientWithdrawalStatusQuery(item.request_id)}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
               {item.state === "pending_approval" && item.operation === "internal_transfer" ? <MobileButton label="Cancel request" variant="secondary" disabled={financeActionBusy} onPress={() => void cancelFinanceRequest(item.request_id)} /> : null}
             </View>
           )) : (

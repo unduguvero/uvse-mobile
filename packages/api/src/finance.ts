@@ -26,6 +26,8 @@ import type {
   FinanceReconciliationPage,
   FinanceStatusQueryRequest,
   FinanceStatusQueryView,
+  ReversalEligibilityView,
+  ReversalView,
   FinanceTransferDestinations,
   FinanceRecipientPage,
   BranchTransferDestinations,
@@ -782,6 +784,37 @@ export function createFinanceApi(protectedClient: ApiClient) {
         "/api/v1/client/finance/requests",
         {
           query: { ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
+      );
+    },
+    readClientFinanceReversalEligibility(withdrawalRequestId: string) {
+      if (!isUuid(withdrawalRequestId)) throw new Error("Invalid withdrawal request.");
+      return protectedClient.request<ReversalEligibilityView>(
+        `/api/v1/client/finance/withdrawals/${withdrawalRequestId}/reversal`,
+        { cache: "no-store" },
+      );
+    },
+    createClientFinanceReversal(withdrawalRequestId: string, idempotencyKey: string) {
+      if (!isUuid(withdrawalRequestId)) throw new Error("Invalid withdrawal request.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ReversalView>(
+        `/api/v1/client/finance/withdrawals/${withdrawalRequestId}/reversal`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    requestClientFinanceStatusQuery(withdrawalRequestId: string, idempotencyKey: string) {
+      if (!isUuid(withdrawalRequestId)) throw new Error("Invalid finance request.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<FinanceStatusQueryView>(
+        `/api/v1/client/finance/withdrawals/${withdrawalRequestId}/status-query`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
           cache: "no-store",
         },
       );

@@ -146,6 +146,7 @@ export function businessNavigation(
     let growOrganizationParticipations: ParticipationPage["items"] = [];
     const growPrograms = growProgramSeed;
     let remoteRevoked = false;
+    let logoutFailure = false;
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
     let kycStatus = "pending_verification";
@@ -290,6 +291,13 @@ export function businessNavigation(
         requests.push(path);
         queryStrings.push(url.search);
         if (path === "/api/v1/auth/session") return Response.json(business);
+        if (path === "/api/v1/auth/logout") {
+          expect(init?.method).toBe("POST");
+          expect(JSON.parse(String(init?.body))).toEqual({ audience: providerAudience });
+          if (logoutFailure)
+            return Response.json({ error: { code: "temporarily_unavailable", message: "Sign out is temporarily unavailable." } }, { status: 503 });
+          return new Response(null, { status: 204 });
+        }
         if (path === "/api/v1/auth/sessions")
           return Response.json({
             items: [
@@ -1090,6 +1098,9 @@ export function businessNavigation(
       screen,
       requests,
       queryStrings,
+      setLogoutFailure: (failure: boolean) => {
+        logoutFailure = failure;
+      },
       navigate: (name: keyof Routes) => screen.rerender(content(name)),
     };
   }
@@ -1770,6 +1781,28 @@ export function businessNavigation(
         screen.getByLabelText("Authenticator code for PIN security"),
       ).toBeTruthy(),
     );
+  });
+
+  it("signs out only this app session from settings", async () => {
+    const { screen, requests } = await mount("settings");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(requests).toContain("/api/v1/auth/logout"));
+    expect(requests).not.toContain("/api/v1/auth/logout-all");
+  });
+
+  it("keeps the session active when sign out fails", async () => {
+    const { screen, setLogoutFailure } = await mount("settings");
+    setLogoutFailure(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Sign out is temporarily unavailable."),
+      ).toBeTruthy(),
+    );
+    expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy();
   });
 
   if (audience === "admin") {

@@ -8068,6 +8068,121 @@
         }
       }
     },
+    "/api/v1/client/finance/withdrawals/{request_id}/status-query": {
+      "post": {
+        "tags": [
+          "Finance requests"
+        ],
+        "summary": "Request Client Finance Status Query",
+        "description": "Let a member reconcile only their own delayed personal-wallet withdrawal.",
+        "operationId": "request_client_finance_status_query_api_v1_client_finance_withdrawals__request_id__status_query_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceStatusQueryView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/admin/finance/reconciliation/{request_id}/status-query": {
       "post": {
         "tags": [
@@ -8353,6 +8468,221 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FinanceRequestView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/client/finance/withdrawals/{withdrawal_request_id}/reversal": {
+      "get": {
+        "tags": [
+          "Finance reversals"
+        ],
+        "summary": "Read Reversal Eligibility",
+        "operationId": "read_reversal_eligibility_api_v1_client_finance_withdrawals__withdrawal_request_id__reversal_get",
+        "parameters": [
+          {
+            "name": "withdrawal_request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Withdrawal Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReversalEligibilityView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Finance reversals"
+        ],
+        "summary": "Create Reversal",
+        "operationId": "create_reversal_api_v1_client_finance_withdrawals__withdrawal_request_id__reversal_post",
+        "parameters": [
+          {
+            "name": "withdrawal_request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Withdrawal Request Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReversalView"
                 }
               }
             }
@@ -17298,6 +17628,62 @@
         }
       }
     },
+    "/api/v1/integrations/payments/mpesa/reversal/callback/{callback_token}/{event_kind}": {
+      "post": {
+        "tags": [
+          "Payment Integrations"
+        ],
+        "summary": "Mpesa Reversal Callback",
+        "description": "Record a capability-protected reversal callback without storing its raw body.",
+        "operationId": "mpesa_reversal_callback_api_v1_integrations_payments_mpesa_reversal_callback__callback_token___event_kind__post",
+        "parameters": [
+          {
+            "name": "callback_token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 128,
+              "title": "Callback Token"
+            }
+          },
+          {
+            "name": "event_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "result",
+                "timeout"
+              ],
+              "type": "string",
+              "title": "Event Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations/payments/mpesa/callback/{callback_token}/{event_kind}": {
       "post": {
         "tags": [
@@ -25735,6 +26121,124 @@
           "audience"
         ],
         "title": "ResumeRequest"
+      },
+      "ReversalEligibilityView": {
+        "properties": {
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "already_requested",
+              "not_eligible"
+            ],
+            "title": "Reason"
+          },
+          "reversal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReversalView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "eligible",
+          "reason",
+          "reversal"
+        ],
+        "title": "ReversalEligibilityView"
+      },
+      "ReversalView": {
+        "properties": {
+          "reversal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reversal Id"
+          },
+          "withdrawal_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Withdrawal Request Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "dispatching",
+              "processing",
+              "needs_reconciliation",
+              "settled",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "amount_minor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "title": "Amount Minor"
+          },
+          "platform_fee_minor": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Platform Fee Minor"
+          },
+          "total_debit_minor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "title": "Total Debit Minor"
+          },
+          "provider_receipt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Receipt Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reversal_id",
+          "withdrawal_request_id",
+          "state",
+          "amount_minor",
+          "platform_fee_minor",
+          "total_debit_minor",
+          "provider_receipt_id",
+          "created_at",
+          "settled_at"
+        ],
+        "title": "ReversalView"
       },
       "ScheduleCycleRequest": {
         "properties": {
