@@ -277,6 +277,8 @@ export function MobileWelcome({
   onResumeSetup: () => void;
 }) {
   const theme = useMobileTheme();
+  const joinLabel =
+    audience === "admin" ? "Use a staff invitation" : "Join your community";
 
   return (
     <MobileScreen
@@ -423,7 +425,7 @@ export function MobileWelcome({
 
         <View style={{ gap: 10 }}>
           <Pressable
-            accessibilityLabel="Join your community"
+            accessibilityLabel={joinLabel}
             accessibilityRole="button"
             android_ripple={{ color: theme.colors.primaryMuted }}
             onPress={onJoin}
@@ -446,7 +448,7 @@ export function MobileWelcome({
                 fontWeight: "700",
               }}
             >
-              Join your community
+              {joinLabel}
             </Text>
             <Ionicons
               color={theme.colors.onPrimary}

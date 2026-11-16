@@ -56,4 +56,22 @@ describe("shared mobile welcome", () => {
     expect(onSignIn).toHaveBeenCalledTimes(1);
     expect(onResumeSetup).toHaveBeenCalledTimes(1);
   });
+
+  it("labels the Admin invitation route as staff onboarding", async () => {
+    const screen = await render(
+      <MobileWelcome
+        audience="admin"
+        onJoin={jest.fn()}
+        onResumeSetup={jest.fn()}
+        onSignIn={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Use a staff invitation" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Join your community" }),
+    ).toBeNull();
+  });
 });
