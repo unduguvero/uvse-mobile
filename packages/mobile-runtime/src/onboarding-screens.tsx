@@ -120,6 +120,7 @@ export function MobileResumeScreen() {
 }
 function ProfileEditor() {
   const session = useMobileSession();
+  const theme = useMobileTheme();
   const profile =
     session.state.kind === "continuation"
       ? session.state.status?.profile
@@ -182,39 +183,62 @@ function ProfileEditor() {
       {profile ? (
         <MobileNotice message={`Verified email: ${profile.email}`} />
       ) : null}
-      <MobileField
-        editable={!busy}
-        label="First name"
-        value={firstName}
-        onChangeText={setFirstName}
-        maxLength={80}
-        autoComplete="given-name"
-      />
-      <MobileField
-        editable={!busy}
-        label="Middle name (optional)"
-        value={middleName}
-        onChangeText={setMiddleName}
-        maxLength={80}
-      />
-      <MobileField
-        editable={!busy}
-        label="Last name"
-        value={lastName}
-        onChangeText={setLastName}
-        maxLength={80}
-        autoComplete="family-name"
-      />
-      <MobileField
-        editable={!busy}
-        label="Phone number"
-        value={phone}
-        onChangeText={setPhone}
-        maxLength={16}
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        placeholder="+254712345678"
-      />
+      <View
+        testID="profile-details-card"
+        style={{
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
+          borderRadius: 20,
+          borderWidth: 1,
+          gap: 16,
+          padding: 16,
+        }}
+      >
+        <Text
+          style={{
+            color: theme.colors.primary,
+            fontFamily: typography.fonts.body,
+            fontSize: 10,
+            fontWeight: "800",
+            letterSpacing: 1,
+          }}
+        >
+          PERSONAL DETAILS
+        </Text>
+        <MobileField
+          editable={!busy}
+          label="First name"
+          value={firstName}
+          onChangeText={setFirstName}
+          maxLength={80}
+          autoComplete="given-name"
+        />
+        <MobileField
+          editable={!busy}
+          label="Middle name (optional)"
+          value={middleName}
+          onChangeText={setMiddleName}
+          maxLength={80}
+        />
+        <MobileField
+          editable={!busy}
+          label="Last name"
+          value={lastName}
+          onChangeText={setLastName}
+          maxLength={80}
+          autoComplete="family-name"
+        />
+        <MobileField
+          editable={!busy}
+          label="Phone number"
+          value={phone}
+          onChangeText={setPhone}
+          maxLength={16}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          placeholder="+254712345678"
+        />
+      </View>
       <MobileNotice message="Use an international phone number beginning with + and the country code." />
       {error ? <MobileNotice message={error} tone="error" /> : null}
       <MobileButton

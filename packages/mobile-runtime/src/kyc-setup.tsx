@@ -2,7 +2,12 @@ import { ApiError } from "@undugu/api";
 import type { KycDocumentType, KycView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { MobileButton, MobileHeading, MobileNotice } from "@undugu/ui-kit";
+import {
+  MobileButton,
+  MobileHeading,
+  MobileNotice,
+  useMobileTheme,
+} from "@undugu/ui-kit";
 import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { useMobileSession } from "./session";
 
@@ -25,6 +30,7 @@ export function MobileKycSetup({
   onContinue,
 }: { onContinue?: () => void } = {}) {
   const session = useMobileSession();
+  const theme = useMobileTheme();
   const owner =
     session.state.kind === "continuation"
       ? session.state.status?.user_id
@@ -83,7 +89,17 @@ export function MobileKycSetup({
     }
   }
   return (
-    <View style={{ gap: 16 }}>
+    <View
+      testID="identity-document-card"
+      style={{
+        backgroundColor: theme.colors.surface,
+        borderColor: theme.colors.border,
+        borderRadius: 20,
+        borderWidth: 1,
+        gap: 16,
+        padding: 16,
+      }}
+    >
       <MobileHeading
         title="Identity documents (optional)"
         subtitle="You can skip this step and add documents later. Document review does not block account setup or change your permissions."

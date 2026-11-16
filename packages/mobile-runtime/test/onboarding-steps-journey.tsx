@@ -118,6 +118,7 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
     );
     await waitFor(() => expect(screen.getByText("Step 1 of 4")).toBeTruthy());
     expect(screen.getByTestId("onboarding-progress-card")).toBeTruthy();
+    expect(screen.getByTestId("profile-details-card")).toBeTruthy();
     expect(
       screen.getByLabelText("Account setup progress").props.accessibilityValue,
     ).toMatchObject({ min: 1, max: 4, now: 1 });

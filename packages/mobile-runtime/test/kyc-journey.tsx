@@ -150,6 +150,7 @@ export function kycJourney(audience: "client" | "admin") {
       await waitFor(() =>
         expect(screen.getByText("Identity documents (optional)")).toBeTruthy(),
       );
+      expect(screen.getByTestId("identity-document-card")).toBeTruthy();
       return { ...env, screen };
     }
     it("can skip and later privately upload without opening business access", async () => {

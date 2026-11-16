@@ -278,6 +278,9 @@ export function completionJourney(audience: "client" | "admin") {
         expect(screen.getByText("Review your account")).toBeTruthy(),
       );
       expect(screen.getByText("Step 4 of 4")).toBeTruthy();
+      expect(screen.getByTestId("summary-card-personal")).toBeTruthy();
+      expect(screen.getByTestId("summary-card-membership")).toBeTruthy();
+      expect(screen.getByTestId("summary-card-security")).toBeTruthy();
       expect(screen.queryByText("Complete your profile")).toBeNull();
       expect(screen.queryByText("Identity documents (optional)")).toBeNull();
       expect(screen.queryByText("Secure your account")).toBeNull();
