@@ -54,6 +54,7 @@ export function businessNavigation(
     clientContributionSeed: ContributionObligationView[] = [],
     growInvitationSeed: ParticipationPage["items"] = [],
     growProgramSeed: ProgramView[] = [],
+    growOrganizationInvitationSeed: ParticipationPage["items"] = [],
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -141,6 +142,8 @@ export function businessNavigation(
     const queryStrings: string[] = [];
     let clientContributionItems = clientContributionSeed;
     let growInvitations = growInvitationSeed;
+    let growOrganizationInvitations = growOrganizationInvitationSeed;
+    let growOrganizationParticipations: ParticipationPage["items"] = [];
     const growPrograms = growProgramSeed;
     let remoteRevoked = false;
     const subjectId = "00000000-0000-4000-8000-000000000010";
@@ -577,6 +580,15 @@ export function businessNavigation(
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
         if (path === "/api/v1/client/grow/contribution-invitations")
           return Response.json({ items: growInvitations });
+        if (path === "/api/v1/admin/grow/contribution-organization-invitations" && init?.method !== "POST")
+          return Response.json({ items: growOrganizationInvitations });
+        if (path === "/api/v1/admin/grow/contribution-organization-invitations/00000000-0000-4000-8000-000000000252/respond" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body)) as { decision: "accept" | "decline" };
+          const invitation = growOrganizationInvitations[0];
+          if (!invitation) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+          growOrganizationInvitations = [];
+          return Response.json({ ...invitation, state: body.decision === "accept" ? "accepted" : "declined" });
+        }
         if (/^\/api\/v1\/client\/grow\/contribution-programs\/[0-9a-f-]+\/participation\/respond$/.test(path) && init?.method === "POST") {
           const body = JSON.parse(String(init.body)) as { decision: "accept" | "decline" };
           const invitation = growInvitations[0];
@@ -607,7 +619,13 @@ export function businessNavigation(
             { program_id: "00000000-0000-4000-8000-000000000281", participation_id: "00000000-0000-4000-8000-000000000282", membership_id: "00000000-0000-4000-8000-000000000070", title: "Group rotation", state: "requested", program_version: 1, participation_version: 1 },
             { program_id: "00000000-0000-4000-8000-000000000281", participation_id: "00000000-0000-4000-8000-000000000283", membership_id: "00000000-0000-4000-8000-000000000071", title: "Group rotation", state: "accepted", program_version: 1, participation_version: 1 },
           ] });
-          return Response.json({ items: [] });
+          return Response.json({ items: growOrganizationParticipations });
+        }
+        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/organizations\/[0-9a-f-]+\/invite$/.test(path) && init?.method === "POST") {
+          const [, , , , , , programId, , groupId] = path.split("/");
+          const participation = { program_id: programId!, participation_id: "00000000-0000-4000-8000-000000000253", target_organization_id: groupId!, title: "Community roof", state: "invited", program_version: 1, participation_version: 1 };
+          growOrganizationParticipations = [...growOrganizationParticipations, participation];
+          return Response.json(participation, { status: 201 });
         }
         if (/^\/api\/v1\/admin\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
           return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "proposed", program_version: 1, participants: [] });
@@ -1241,7 +1259,9 @@ export function businessNavigation(
         participation_version: 1,
       };
       const { screen, requests } = await mount("grow", "client", false, "foundation_admin", null, false, false, [], [invitation]);
-      await waitFor(() => expect(screen.getByText("Contribution invitations")).toBeTruthy());
+      await waitFor(() => expect(screen.getByRole("button", { name: /Invitations/ })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: /Invitations/ }));
+      expect(screen.getByText("Contribution invitations")).toBeTruthy();
       expect(screen.getByText("Group school fees")).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Accept" }));
       await waitFor(() => expect(screen.getByText("Invitation accepted. An Admin will assign your amount.")).toBeTruthy());
@@ -1278,6 +1298,48 @@ export function businessNavigation(
   }
 
   if (audience === "admin") {
+    it("lets a CBO Admin invite a direct child Group to an organization goal", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000181",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "organization_goal",
+        funding_mode: "fixed_total",
+        title: "Community roof",
+        target_minor: "100000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000182",
+      };
+      const { screen, requests } = await mount("grow", "admin", false, "cbo_admin", null, false, false, [], [], [program]);
+      await waitFor(() => expect(screen.getByText("Child Group participation")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Load Group participation" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Invite" }));
+      await waitFor(() => expect(screen.getByText("Group invitation sent. Its Group Leader must accept before members can join.")).toBeTruthy());
+      expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/organizations/00000000-0000-4000-8000-000000000020/invite");
+    });
+
+    it("lets a Group Leader accept a CBO goal invitation from the Invitations tab", async () => {
+      const invitation = {
+        program_id: "00000000-0000-4000-8000-000000000250",
+        participation_id: "00000000-0000-4000-8000-000000000252",
+        target_organization_id: "00000000-0000-4000-8000-000000000003",
+        title: "Ithaca community project",
+        state: "invited",
+        program_version: 2,
+        participation_version: 1,
+      };
+      const { screen, requests } = await mount("grow", "admin", false, "group_leader", null, false, false, [], [], [], [invitation]);
+      await waitFor(() => expect(screen.getByRole("button", { name: /Invitations/ })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: /Invitations/ }));
+      expect(screen.getByText("Ithaca community project")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Accept Group invite" }));
+      await waitFor(() => expect(screen.getByText("Group invitation accepted.")).toBeTruthy());
+      expect(requests).toContain("/api/v1/admin/grow/contribution-organization-invitations/00000000-0000-4000-8000-000000000252/respond");
+    });
+
     it("lets a Group Leader approve a merry-go-round roster and equal round amount", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000281",

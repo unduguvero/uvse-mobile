@@ -3189,8 +3189,8 @@ function BusinessPage({
         : "View and manage organizations inside your assigned scope.",
     grow:
       session.audience === "client"
-        ? "Explore savings, investment and lending opportunities."
-        : "Scoped growth and investment programs.",
+        ? "Set goals, contribute together, and manage group rotations."
+        : "Review scoped goals, invitations, escrow and releases.",
     settings:
       session.audience === "client"
         ? "Manage your personal account and app preferences."

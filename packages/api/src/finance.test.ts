@@ -119,6 +119,46 @@ describe("FastAPI finance overview transport", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(7);
   });
 
+  it("uses scoped organization invitation, response, and idempotency contracts", async () => {
+    const programId = "00000000-0000-4000-8000-000000000020";
+    const groupId = "00000000-0000-4000-8000-000000000021";
+    const participationId = "00000000-0000-4000-8000-000000000022";
+    const paths: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      paths.push(url.pathname);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname === "/api/v1/admin/grow/contribution-organization-invitations") {
+        expect(url.searchParams.get("organization_id")).toBe(groupId);
+        return Response.json({ items: [{ program_id: programId, participation_id: participationId, target_organization_id: groupId, title: "Ithaca project", state: "invited", program_version: 2, participation_version: 1 }] });
+      }
+      const headers = new Headers(init?.headers);
+      if (url.pathname.endsWith(`/organizations/${groupId}/invite`)) {
+        expect(headers.get("Idempotency-Key")).toBe("org-grow-invite-request-key");
+        return Response.json({ program_id: programId, participation_id: participationId, target_organization_id: groupId, title: "Ithaca project", state: "invited", program_version: 2, participation_version: 1 }, { status: 201 });
+      }
+      if (url.pathname.endsWith(`/contribution-organization-invitations/${participationId}/respond`)) {
+        expect(headers.get("Idempotency-Key")).toBe("org-grow-response-key");
+        expect(JSON.parse(String(init?.body))).toEqual({ decision: "accept" });
+        return Response.json({ program_id: programId, participation_id: participationId, target_organization_id: groupId, title: "Ithaca project", state: "accepted", program_version: 2, participation_version: 2 });
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+    await expect(api.readAdminGrowOrganizationInvitations(groupId)).resolves.toMatchObject({ items: [{ target_organization_id: groupId }] });
+    await expect(api.inviteAdminGrowOrganization(programId, groupId, "org-grow-invite-request-key")).resolves.toMatchObject({ state: "invited" });
+    await expect(api.respondAdminGrowOrganizationInvitation(participationId, { decision: "accept" }, "org-grow-response-key")).resolves.toMatchObject({ state: "accepted" });
+    expect(paths).toEqual([
+      "/api/v1/admin/grow/contribution-organization-invitations",
+      `/api/v1/admin/grow/contribution-programs/${programId}/organizations/${groupId}/invite`,
+      `/api/v1/admin/grow/contribution-organization-invitations/${participationId}/respond`,
+    ]);
+  });
+
   it("uses Grow contribution program routes with scoped queries and idempotency keys", async () => {
     const programId = "00000000-0000-4000-8000-000000000020";
     const cycleId = "00000000-0000-4000-8000-000000000021";

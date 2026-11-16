@@ -142,6 +142,44 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { query: { organization_id: organizationId, limit }, cache: "no-store" },
       );
     },
+    readAdminGrowOrganizationInvitations(organizationId: string, limit = 50) {
+      if (!isUuid(organizationId)) throw new Error("Invalid Grow organization.");
+      validatePage(undefined, limit);
+      return protectedClient.request<ParticipationPage>(
+        "/api/v1/admin/grow/contribution-organization-invitations",
+        { query: { organization_id: organizationId, limit }, cache: "no-store" },
+      );
+    },
+    inviteAdminGrowOrganization(
+      programId: string,
+      organizationId: string,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(programId) || !isUuid(organizationId))
+        throw new Error("Invalid Grow program or organization.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ParticipationView>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/organizations/${organizationId}/invite`,
+        { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, cache: "no-store" },
+      );
+    },
+    respondAdminGrowOrganizationInvitation(
+      participationId: string,
+      decision: ParticipationDecision,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(participationId)) throw new Error("Invalid organization invitation.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ParticipationView>(
+        `/api/v1/admin/grow/contribution-organization-invitations/${participationId}/respond`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: decision,
+          cache: "no-store",
+        },
+      );
+    },
     readAdminMerryGoRound(programId: string) {
       if (!isUuid(programId)) throw new Error("Invalid merry-go-round program.");
       return protectedClient.request<MerryGoRoundAdminStatus>(

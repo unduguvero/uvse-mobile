@@ -1054,6 +1054,82 @@ export type MembershipEndRequest = {
   expected_version: number;
 };
 
+export type MerryGoRoundAdminParticipant = {
+  membership_id: string;
+  position: number;
+  participation_state: string;
+  assigned_minor?: string | null;
+  paid_minor: string;
+  remaining_minor?: string | null;
+};
+
+export type MerryGoRoundAdminStatus = {
+  program_id: string;
+  title: string;
+  recurrence: "weekly" | "monthly";
+  program_state: string;
+  program_version: number;
+  cycle_number?: number | null;
+  cycle_state?: string | null;
+  round_number?: number | null;
+  round_state?: string | null;
+  recipient_membership_id?: string | null;
+  target_minor?: string | null;
+  collected_minor?: string | null;
+  due_at?: string | null;
+  participants: Array<MerryGoRoundAdminParticipant>;
+};
+
+export type MerryGoRoundApproval = {
+  expected_program_version: number;
+  per_member_minor: string;
+  participant_membership_ids: Array<string>;
+};
+
+export type MerryGoRoundClientStatus = {
+  program_id: string;
+  title: string;
+  recurrence: "weekly" | "monthly";
+  program_state: string;
+  program_version: number;
+  participation_state?: string | null;
+  cycle_number?: number | null;
+  cycle_state?: string | null;
+  round_number?: number | null;
+  round_state?: string | null;
+  recipient_membership_id?: string | null;
+  target_minor?: string | null;
+  collected_minor?: string | null;
+  assigned_minor?: string | null;
+  paid_minor?: string | null;
+  remaining_minor?: string | null;
+  due_at?: string | null;
+};
+
+export type MerryGoRoundLifecycleRequest = {
+  expected_program_version: number;
+};
+
+export type MerryGoRoundLifecycleView = {
+  program_id: string;
+  state: string;
+  version: number;
+};
+
+export type MerryGoRoundView = {
+  program_id: string;
+  cycle_id: string;
+  round_id: string;
+  round_number: number;
+  scope_organization_id: string;
+  participant_membership_ids: Array<string>;
+  recipient_membership_id: string;
+  per_member_minor: string;
+  cycle_target_minor: string;
+  state: string;
+  due_at: string;
+};
+
 export type NextAction = "accept_legal" | "verify_email" | "complete_profile" | "verify_totp" | "acknowledge_recovery_codes" | "set_wallet_pin" | "review_summary";
 
 export type NotificationArchiveResponse = {
@@ -1228,6 +1304,7 @@ export type ParticipationView = {
   program_id: string;
   participation_id: string;
   membership_id?: string | null;
+  target_organization_id?: string | null;
   title: string;
   state: string;
   assigned_minor?: string | null;
@@ -1467,82 +1544,6 @@ export type WorkspaceView = {
 export type uvse_api__domains__compliance__kyc__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
 export type uvse_api__domains__iam__onboarding__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
-
-export type MerryGoRoundAdminParticipant = {
-  assigned_minor?: string | null;
-  membership_id: string;
-  paid_minor: string;
-  participation_state: string;
-  position: number;
-  remaining_minor?: string | null;
-};
-
-export type MerryGoRoundAdminStatus = {
-  collected_minor?: string | null;
-  cycle_number?: number | null;
-  cycle_state?: string | null;
-  due_at?: string | null;
-  participants: Array<MerryGoRoundAdminParticipant>;
-  program_id: string;
-  program_state: string;
-  program_version: number;
-  recipient_membership_id?: string | null;
-  recurrence: "weekly" | "monthly";
-  round_number?: number | null;
-  round_state?: string | null;
-  target_minor?: string | null;
-  title: string;
-};
-
-export type MerryGoRoundApproval = {
-  expected_program_version: number;
-  participant_membership_ids: Array<string>;
-  per_member_minor: string;
-};
-
-export type MerryGoRoundClientStatus = {
-  assigned_minor?: string | null;
-  collected_minor?: string | null;
-  cycle_number?: number | null;
-  cycle_state?: string | null;
-  due_at?: string | null;
-  paid_minor?: string | null;
-  participation_state?: string | null;
-  program_id: string;
-  program_state: string;
-  program_version: number;
-  recipient_membership_id?: string | null;
-  recurrence: "weekly" | "monthly";
-  remaining_minor?: string | null;
-  round_number?: number | null;
-  round_state?: string | null;
-  target_minor?: string | null;
-  title: string;
-};
-
-export type MerryGoRoundLifecycleRequest = {
-  expected_program_version: number;
-};
-
-export type MerryGoRoundLifecycleView = {
-  program_id: string;
-  state: string;
-  version: number;
-};
-
-export type MerryGoRoundView = {
-  cycle_id: string;
-  cycle_target_minor: string;
-  due_at: string;
-  participant_membership_ids: Array<string>;
-  per_member_minor: string;
-  program_id: string;
-  recipient_membership_id: string;
-  round_id: string;
-  round_number: number;
-  scope_organization_id: string;
-  state: string;
-};
 
 export interface OpenApiOperations {
   "/health/live": {
@@ -2964,6 +2965,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/grow/contribution-organization-invitations": {
+    get: {
+  operationId: "list_admin_contribution_organization_invitations_api_v1_admin_grow_contribution_organization_invitations_get";
+  requestBody: never;
+  responses: {
+    "200": ParticipationPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-organization-invitations/{participation_id}/respond": {
+    post: {
+  operationId: "respond_to_contribution_organization_invitation_api_v1_admin_grow_contribution_organization_invitations__participation_id__respond_post";
+  requestBody: ParticipationDecision;
+  responses: {
+    "200": ParticipationView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/contribution-programs/{program_id}/participation/request": {
     post: {
   operationId: "request_client_participation_api_v1_client_grow_contribution_programs__program_id__participation_request_post";
@@ -3015,6 +3046,21 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": ParticipationPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/organizations/{organization_id}/invite": {
+    post: {
+  operationId: "invite_admin_contribution_organization_api_v1_admin_grow_contribution_programs__program_id__organizations__organization_id__invite_post";
+  requestBody: never;
+  responses: {
+    "201": ParticipationView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -3268,6 +3314,81 @@ export interface OpenApiOperations {
   requestBody: ScheduleCycleRequest;
   responses: {
     "200": CycleCommandView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/approve": {
+    post: {
+  operationId: "approve_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__approve_post";
+  requestBody: MerryGoRoundApproval;
+  responses: {
+    "200": MerryGoRoundView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/merry-go-rounds/{program_id}": {
+    get: {
+  operationId: "get_client_merry_go_round_api_v1_client_grow_merry_go_rounds__program_id__get";
+  requestBody: never;
+  responses: {
+    "200": MerryGoRoundClientStatus;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}": {
+    get: {
+  operationId: "get_admin_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__get";
+  requestBody: never;
+  responses: {
+    "200": MerryGoRoundAdminStatus;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/restart": {
+    post: {
+  operationId: "restart_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__restart_post";
+  requestBody: MerryGoRoundLifecycleRequest;
+  responses: {
+    "200": MerryGoRoundLifecycleView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/stop": {
+    post: {
+  operationId: "stop_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__stop_post";
+  requestBody: MerryGoRoundLifecycleRequest;
+  responses: {
+    "200": MerryGoRoundLifecycleView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -3942,81 +4063,6 @@ export interface OpenApiOperations {
   };
 };
   };
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}": {
-    get: {
-  operationId: "get_admin_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__get";
-  requestBody: never;
-  responses: {
-    "200": MerryGoRoundAdminStatus;
-    "401": ErrorResponse;
-    "403": ErrorResponse;
-    "404": ErrorResponse;
-    "409": ErrorResponse;
-    "422": ErrorResponse;
-    "503": ErrorResponse;
-  };
-};
-  };
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}/approve": {
-    post: {
-  operationId: "approve_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__approve_post";
-  requestBody: MerryGoRoundApproval;
-  responses: {
-    "200": MerryGoRoundView;
-    "401": ErrorResponse;
-    "403": ErrorResponse;
-    "404": ErrorResponse;
-    "409": ErrorResponse;
-    "422": ErrorResponse;
-    "503": ErrorResponse;
-  };
-};
-  };
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}/restart": {
-    post: {
-  operationId: "restart_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__restart_post";
-  requestBody: MerryGoRoundLifecycleRequest;
-  responses: {
-    "200": MerryGoRoundLifecycleView;
-    "401": ErrorResponse;
-    "403": ErrorResponse;
-    "404": ErrorResponse;
-    "409": ErrorResponse;
-    "422": ErrorResponse;
-    "503": ErrorResponse;
-  };
-};
-  };
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}/stop": {
-    post: {
-  operationId: "stop_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__stop_post";
-  requestBody: MerryGoRoundLifecycleRequest;
-  responses: {
-    "200": MerryGoRoundLifecycleView;
-    "401": ErrorResponse;
-    "403": ErrorResponse;
-    "404": ErrorResponse;
-    "409": ErrorResponse;
-    "422": ErrorResponse;
-    "503": ErrorResponse;
-  };
-};
-  };
-  "/api/v1/client/grow/merry-go-rounds/{program_id}": {
-    get: {
-  operationId: "get_client_merry_go_round_api_v1_client_grow_merry_go_rounds__program_id__get";
-  requestBody: never;
-  responses: {
-    "200": MerryGoRoundClientStatus;
-    "401": ErrorResponse;
-    "403": ErrorResponse;
-    "404": ErrorResponse;
-    "409": ErrorResponse;
-    "422": ErrorResponse;
-    "503": ErrorResponse;
-  };
-};
-  };
 }
 
 export const openApiPaths = [
@@ -4107,10 +4153,13 @@ export const openApiPaths = [
   "/api/v1/admin/finance/contribution-subscriptions/{subscription_id}/decision",
   "/api/v1/admin/finance/contributions/{obligation_id}/cancel",
   "/api/v1/client/grow/contribution-invitations",
+  "/api/v1/admin/grow/contribution-organization-invitations",
+  "/api/v1/admin/grow/contribution-organization-invitations/{participation_id}/respond",
   "/api/v1/client/grow/contribution-programs/{program_id}/participation/request",
   "/api/v1/client/grow/contribution-programs/{program_id}/participation/suggestions",
   "/api/v1/client/grow/contribution-programs/{program_id}/participation/respond",
   "/api/v1/admin/grow/contribution-programs/{program_id}/participants",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/organizations/{organization_id}/invite",
   "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/invite",
   "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/approve",
   "/api/v1/client/grow/contribution-programs",
@@ -4127,6 +4176,11 @@ export const openApiPaths = [
   "/api/v1/admin/grow/contribution-extensions/{extension_id}/decision",
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/opt-out",
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/schedule",
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/approve",
+  "/api/v1/client/grow/merry-go-rounds/{program_id}",
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}",
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/restart",
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/stop",
   "/api/v1/{audience}/identity-links",
   "/api/v1/{audience}/identity-links/pending",
   "/api/v1/{audience}/identity-links/linked",
@@ -4171,12 +4225,7 @@ export const openApiPaths = [
   "/api/v1/admin/notifications/{notification_id}/archive",
   "/api/v1/integrations/payments/mpesa/callback/{callback_token}/{event_kind}",
   "/api/v1/integrations/payments/mpesa/stk/callback/{callback_token}",
-  "/api/v1/integrations/notifications/resend/webhook",
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}",
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}/approve",
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}/restart",
-  "/api/v1/admin/grow/merry-go-rounds/{program_id}/stop",
-  "/api/v1/client/grow/merry-go-rounds/{program_id}"
+  "/api/v1/integrations/notifications/resend/webhook"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -4273,10 +4322,13 @@ export const openApiOperationIds = [
   "decide_contribution_subscription_api_v1_admin_finance_contribution_subscriptions__subscription_id__decision_post",
   "cancel_contribution_obligation_api_v1_admin_finance_contributions__obligation_id__cancel_post",
   "list_client_contribution_invitations_api_v1_client_grow_contribution_invitations_get",
+  "list_admin_contribution_organization_invitations_api_v1_admin_grow_contribution_organization_invitations_get",
+  "respond_to_contribution_organization_invitation_api_v1_admin_grow_contribution_organization_invitations__participation_id__respond_post",
   "request_client_participation_api_v1_client_grow_contribution_programs__program_id__participation_request_post",
   "suggest_client_participant_api_v1_client_grow_contribution_programs__program_id__participation_suggestions_post",
   "respond_to_participation_invitation_api_v1_client_grow_contribution_programs__program_id__participation_respond_post",
   "list_admin_contribution_participants_api_v1_admin_grow_contribution_programs__program_id__participants_get",
+  "invite_admin_contribution_organization_api_v1_admin_grow_contribution_programs__program_id__organizations__organization_id__invite_post",
   "invite_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__invite_post",
   "approve_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__approve_post",
   "list_client_programs_api_v1_client_grow_contribution_programs_get",
@@ -4294,6 +4346,11 @@ export const openApiOperationIds = [
   "decide_admin_contribution_extension_api_v1_admin_grow_contribution_extensions__extension_id__decision_post",
   "opt_out_client_contribution_cycle_api_v1_client_grow_contribution_cycles__cycle_id__opt_out_post",
   "schedule_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__schedule_post",
+  "approve_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__approve_post",
+  "get_client_merry_go_round_api_v1_client_grow_merry_go_rounds__program_id__get",
+  "get_admin_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__get",
+  "restart_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__restart_post",
+  "stop_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__stop_post",
   "request_identity_link_api_v1__audience__identity_links_post",
   "list_pending_identity_links_api_v1__audience__identity_links_pending_get",
   "list_linked_identity_accounts_api_v1__audience__identity_links_linked_get",
@@ -4338,12 +4395,7 @@ export const openApiOperationIds = [
   "archive_admin_notification_api_v1_admin_notifications__notification_id__archive_post",
   "mpesa_b2c_callback_api_v1_integrations_payments_mpesa_callback__callback_token___event_kind__post",
   "mpesa_stk_callback_api_v1_integrations_payments_mpesa_stk_callback__callback_token__post",
-  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post",
-  "get_admin_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__get",
-  "approve_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__approve_post",
-  "restart_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__restart_post",
-  "stop_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__stop_post",
-  "get_client_merry_go_round_api_v1_client_grow_merry_go_rounds__program_id__get"
+  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];
