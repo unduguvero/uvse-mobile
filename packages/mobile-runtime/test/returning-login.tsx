@@ -110,6 +110,11 @@ export function returningLogin(audience: "client" | "admin") {
     await waitFor(() =>
       expect(screen.getByLabelText("Email address")).toBeTruthy(),
     );
+    expect(screen.getByText("SECURE ACCESS")).toBeTruthy();
+    expect(
+      screen.getByRole("header", { name: "Welcome back." }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show Password" })).toBeTruthy();
     await fireEvent.changeText(
       screen.getByLabelText("Email address"),
       "member@example.test",
@@ -122,6 +127,7 @@ export function returningLogin(audience: "client" | "admin") {
     await waitFor(() =>
       expect(screen.getByText("Verify it’s you")).toBeTruthy(),
     );
+    expect(screen.getByText("AUTHENTICATOR CHECK")).toBeTruthy();
     expect(await storage.get()).toBeNull();
 
     await fireEvent.changeText(

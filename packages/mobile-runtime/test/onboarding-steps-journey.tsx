@@ -117,6 +117,10 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
       </MobileSessionProvider>,
     );
     await waitFor(() => expect(screen.getByText("Step 1 of 4")).toBeTruthy());
+    expect(screen.getByTestId("onboarding-progress-card")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Account setup progress").props.accessibilityValue,
+    ).toMatchObject({ min: 1, max: 4, now: 1 });
     expect(screen.queryByText("Identity documents (optional)")).toBeNull();
     expect(screen.queryByText("Secure your account")).toBeNull();
     await fireEvent.changeText(
@@ -134,6 +138,9 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
       screen.getByRole("button", { name: "Continue to KYC" }),
     );
     await waitFor(() => expect(screen.getByText("Step 2 of 4")).toBeTruthy());
+    expect(
+      screen.getByLabelText("Account setup progress").props.accessibilityValue,
+    ).toMatchObject({ min: 1, max: 4, now: 2 });
     expect(screen.queryByText("Complete your profile")).toBeNull();
     expect(screen.queryByText("Secure your account")).toBeNull();
     await waitFor(() =>

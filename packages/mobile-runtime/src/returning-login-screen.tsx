@@ -6,20 +6,130 @@ import type {
   LoginPreviewResponse,
   SelectedContext,
 } from "@undugu/contracts";
+import { palette, typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, Text, View } from "react-native";
 import {
+  MobileBrand,
   MobileButton,
   MobileField,
-  MobileHeading,
   MobileLegalConsent,
   MobileNotice,
   MobileScreen,
+  TaieriPattern,
   useMobileTheme,
 } from "@undugu/ui-kit";
 import { useMobileSession } from "./session";
 
 type Stage = "credentials" | "authenticator" | "workspace";
+
+function ReturningLoginHero({
+  audience,
+  stage,
+}: {
+  audience: "admin" | "client";
+  stage: Stage;
+}) {
+  const theme = useMobileTheme();
+  const copy =
+    stage === "credentials"
+      ? {
+          eyebrow: "SECURE ACCESS",
+          icon: "shield-checkmark-outline" as const,
+          subtitle:
+            audience === "admin"
+              ? "Access your organization workspace securely."
+              : "Access your community securely.",
+          title: "Welcome back.",
+        }
+      : stage === "authenticator"
+        ? {
+            eyebrow: "AUTHENTICATOR CHECK",
+            icon: "key-outline" as const,
+            subtitle: "Enter your six-digit code to continue.",
+            title: "Verify it’s you",
+          }
+        : {
+            eyebrow: "YOUR ACCESS",
+            icon: "people-outline" as const,
+            subtitle: "Continue with a role and scope assigned to you.",
+            title: "Choose your workspace",
+          };
+  return (
+    <View style={{ gap: 16 }}>
+      <MobileBrand audience={audience} />
+      <LinearGradient
+        colors={[theme.colors.cardGradientStart, theme.colors.cardGradientEnd]}
+        end={{ x: 1, y: 1 }}
+        start={{ x: 0, y: 0 }}
+        style={{
+          borderRadius: 24,
+          gap: 15,
+          minHeight: 164,
+          overflow: "hidden",
+          padding: 20,
+          position: "relative",
+        }}
+      >
+        <TaieriPattern
+          accentColor={palette.sneezeweeds}
+          opacity={0.12}
+          primaryColor={palette.white}
+          size={220}
+          style={{ right: -74, top: -52 }}
+        />
+        <View
+          style={{
+            alignItems: "center",
+            backgroundColor: palette.sneezeweeds,
+            borderRadius: 15,
+            height: 44,
+            justifyContent: "center",
+            width: 44,
+          }}
+        >
+          <Ionicons color={palette.fenceGreen} name={copy.icon} size={24} />
+        </View>
+        <View style={{ gap: 5 }}>
+          <Text
+            style={{
+              color: palette.sneezeweeds,
+              fontFamily: typography.fonts.body,
+              fontSize: 10,
+              fontWeight: "800",
+              letterSpacing: 1.2,
+            }}
+          >
+            {copy.eyebrow}
+          </Text>
+          <Text
+            accessibilityRole="header"
+            style={{
+              color: palette.white,
+              fontFamily: typography.fonts.heading,
+              fontSize: 26,
+              lineHeight: 31,
+            }}
+          >
+            {copy.title}
+          </Text>
+          <Text
+            style={{
+              color: palette.radiantDawn,
+              fontFamily: typography.fonts.body,
+              fontSize: 13,
+              lineHeight: 19,
+            }}
+          >
+            {copy.subtitle}
+          </Text>
+        </View>
+      </LinearGradient>
+    </View>
+  );
+}
 
 function sameContext(
   left: SelectedContext | null,
@@ -169,23 +279,8 @@ export function MobileReturningLogin({
   );
 
   return (
-    <MobileScreen>
-      <MobileHeading
-        title={
-          stage === "credentials"
-            ? "Sign in"
-            : stage === "authenticator"
-              ? "Verify it’s you"
-              : "Choose your workspace"
-        }
-        subtitle={
-          stage === "credentials"
-            ? "Use your account email and password."
-            : stage === "authenticator"
-              ? "Enter the six-digit code from your authenticator app."
-              : "Continue with one of your current assigned roles and scopes."
-        }
-      />
+    <MobileScreen style={{ gap: 16, paddingBottom: 28, paddingTop: 24 }}>
+      <ReturningLoginHero audience={audience} stage={stage} />
       {error ? <MobileNotice message={error} tone="error" /> : null}
 
       {stage === "credentials" ? (

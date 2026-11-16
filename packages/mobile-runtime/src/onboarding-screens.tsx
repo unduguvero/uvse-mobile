@@ -650,20 +650,69 @@ export function MobileOnboardingStepScreen({
   return (
     <MobileScreen key={current}>
       <MobileBrand audience={session.audience} />
-      <View style={{ gap: 8 }}>
+      <View
+        testID="onboarding-progress-card"
+        style={{
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
+          borderRadius: 20,
+          borderWidth: 1,
+          gap: 12,
+          padding: 16,
+        }}
+      >
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <View style={{ gap: 4 }}>
+            <Text
+              style={{
+                color: theme.colors.primary,
+                fontFamily: typography.fonts.body,
+                fontSize: 10,
+                fontWeight: "800",
+                letterSpacing: 1.1,
+              }}
+            >
+              ACCOUNT SETUP
+            </Text>
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontFamily: typography.fonts.body,
+                fontSize: 14,
+                fontWeight: "700",
+              }}
+            >
+              Step {ordinal} of 4
+            </Text>
+          </View>
+          <View
+            style={{
+              alignItems: "center",
+              backgroundColor: theme.colors.primary,
+              borderRadius: 18,
+              height: 36,
+              justifyContent: "center",
+              width: 48,
+            }}
+          >
+            <Text
+              style={{
+                color: theme.colors.onPrimary,
+                fontFamily: typography.fonts.body,
+                fontSize: 12,
+                fontWeight: "800",
+              }}
+            >
+              {ordinal}/4
+            </Text>
+          </View>
+        </View>
         <Text
           style={{
             color: theme.colors.text,
-            fontFamily: typography.fonts.body,
-            fontWeight: "700",
-          }}
-        >
-          Step {ordinal} of 4
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.muted,
-            fontFamily: typography.fonts.body,
+            fontFamily: typography.fonts.heading,
+            fontSize: 23,
+            lineHeight: 28,
           }}
         >
           {stepNames[current]}
@@ -687,11 +736,21 @@ export function MobileOnboardingStepScreen({
                 flex: 1,
                 borderRadius: 2,
                 backgroundColor:
-                  index < ordinal ? theme.colors.text : theme.colors.border,
+                  index < ordinal ? theme.colors.primary : theme.colors.border,
               }}
             />
           ))}
         </View>
+        <Text
+          style={{
+            color: theme.colors.muted,
+            fontFamily: typography.fonts.body,
+            fontSize: 12,
+            lineHeight: 18,
+          }}
+        >
+          Your progress updates as each step is saved.
+        </Text>
       </View>
       {current === "profile" ? (
         <>
