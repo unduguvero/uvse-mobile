@@ -546,16 +546,14 @@ export function businessNavigation(
         if (path === "/api/v1/client/grow/contribution-programs") {
           if (init?.method === "POST") {
             expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
-            expect(JSON.parse(String(init.body))).toMatchObject({
+            const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+            expect(body).toMatchObject({
               scope_organization_id: business.organization_id,
-              program_type: "personal_goal",
-              funding_mode: "fixed_total",
-              title: "School fees",
-              description: "Term fees",
-              target_minor: "10000",
               due_at: "2026-12-31T20:59:59.000Z",
               recurrence: "monthly",
             });
+            if (body.program_type === "merry_go_round") expect(body).toMatchObject({ target_minor: "5000", title: "Monthly group rotation", description: "Take turns supporting each member", funding_mode: "rotation" });
+            else expect(body).toMatchObject({ target_minor: "10000", title: "School fees", description: "Term fees", program_type: "personal_goal", funding_mode: "fixed_total" });
             return Response.json({
               program_id: "00000000-0000-4000-8000-000000000180",
               scope_organization_id: business.organization_id,
@@ -573,6 +571,8 @@ export function businessNavigation(
           }
           return Response.json({ items: growPrograms });
         }
+        if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
+          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000" });
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
         if (path === "/api/v1/client/grow/contribution-invitations")
@@ -602,8 +602,19 @@ export function businessNavigation(
               created_at: "2026-11-15T20:00:00Z",
             }] : [],
           });
-        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/participants$/.test(path))
+        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/participants$/.test(path)) {
+          if (path.includes("00000000-0000-4000-8000-000000000281")) return Response.json({ items: [
+            { program_id: "00000000-0000-4000-8000-000000000281", participation_id: "00000000-0000-4000-8000-000000000282", membership_id: "00000000-0000-4000-8000-000000000070", title: "Group rotation", state: "requested", program_version: 1, participation_version: 1 },
+            { program_id: "00000000-0000-4000-8000-000000000281", participation_id: "00000000-0000-4000-8000-000000000283", membership_id: "00000000-0000-4000-8000-000000000071", title: "Group rotation", state: "accepted", program_version: 1, participation_version: 1 },
+          ] });
           return Response.json({ items: [] });
+        }
+        if (/^\/api\/v1\/admin\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
+          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "proposed", program_version: 1, participants: [] });
+        if (path === "/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281/approve" && init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({ expected_program_version: 1, participant_membership_ids: ["00000000-0000-4000-8000-000000000070", "00000000-0000-4000-8000-000000000071"], per_member_minor: "5000" });
+          return Response.json({ program_id: "00000000-0000-4000-8000-000000000281", cycle_id: "00000000-0000-4000-8000-000000000284", round_id: "00000000-0000-4000-8000-000000000285", round_number: 1, recipient_membership_id: "00000000-0000-4000-8000-000000000070", per_member_minor: "5000", cycle_target_minor: "10000", due_at: "2026-12-31T20:59:59Z", state: "active", scope_organization_id: business.organization_id, participant_membership_ids: ["00000000-0000-4000-8000-000000000070", "00000000-0000-4000-8000-000000000071"] });
+        }
         if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/schedule$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "scheduled" });
         if (path === "/api/v1/admin/grow/contribution-programs" && growPrograms.length > 0)
@@ -867,11 +878,11 @@ export function businessNavigation(
         if (path === "/api/v1/client/community")
           return Response.json({
             cbo: { id: groupId, kind: "cbo", name: "Test CBO", parent_id: null },
-            group: null,
+            group: adminRoleOverride === "group_leader" ? { id: business.organization_id, kind: "group", name: "Test Group", parent_id: groupId } : null,
             membership_state: "active",
             cbo_executive_office: clientExecutiveOffice,
-            group_executive_office: null,
-            member_directory_state: "not_in_group",
+            group_executive_office: adminRoleOverride === "group_leader" ? clientExecutiveOffice : null,
+            member_directory_state: adminRoleOverride === "group_leader" ? "available" : "not_in_group",
             members: [],
             next_cursor: null,
           });
@@ -980,6 +991,20 @@ export function businessNavigation(
                 executive_office: executiveOffice,
                 executive_version: executiveOffice ? 1 : null,
               },
+              ...(adminRoleOverride === "group_leader" ? [{
+                membership_id: "00000000-0000-4000-8000-000000000071",
+                display_name: "Zeus Member",
+                cbo_id: business.organization_id,
+                group_id: business.organization_id,
+                organization_name: "Owned organization",
+                state: "active",
+                version: 1,
+                starts_at: "2026-11-01T00:00:00Z",
+                expires_at: null,
+                executive_appointment_id: null,
+                executive_office: null,
+                executive_version: null,
+              }] : []),
             ],
             next_cursor: null,
           });
@@ -1190,6 +1215,22 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
     });
 
+    it("lets an appointed Group Executive propose a recurring merry-go-round", async () => {
+      const { screen, requests } = await mount("grow", "client", false, "group_leader", "chairperson");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Merry-go-round" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Merry-go-round" }));
+      await fireEvent.changeText(screen.getByLabelText("Rotation name"), "Monthly group rotation");
+      await fireEvent.changeText(screen.getByLabelText("What are you saving toward?"), "Take turns supporting each member");
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+      await fireEvent.changeText(screen.getByLabelText("Proposed amount per member (KES)"), "50.00");
+      await fireEvent.changeText(screen.getByLabelText("Deadline (YYYY-MM-DD)"), "2026-12-31");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByText("Proposed amount per member: KES 50.00")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Submit goal" }));
+      await waitFor(() => expect(screen.getByText("Your goal was submitted for Admin review.")).toBeTruthy());
+      expect(requests).toContain("/api/v1/client/grow/contribution-programs");
+    });
+
     it("lets a Client accept or decline a Grow invitation before amount assignment", async () => {
       const invitation = {
         program_id: "00000000-0000-4000-8000-000000000250",
@@ -1237,6 +1278,33 @@ export function businessNavigation(
   }
 
   if (audience === "admin") {
+    it("lets a Group Leader approve a merry-go-round roster and equal round amount", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "proposed",
+        version: 1,
+      };
+      const { screen, requests } = await mount("grow", "admin", false, "group_leader", null, false, false, [], [], [program]);
+      await waitFor(() => expect(screen.getByText("Review rotation roster")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Load member requests" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "1. Proposal starter · Nia Member · requested" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "＋ Zeus Member · accepted" }));
+      await fireEvent.changeText(screen.getByLabelText("Amount per member each round (KES)"), "50.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Approve rotation and lock roster" }));
+      await waitFor(() => expect(screen.getByText("The rotation roster and round amount are approved. The first recipient is set.")).toBeTruthy());
+      expect(requests).toContain("/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281");
+      expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000281/participants");
+      expect(requests).toContain("/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281/approve");
+    });
+
     it("shows a scoped wallet summary and approval shortcut for CBO Admin", async () => {
       const { screen, queryStrings } = await mount("home", "admin", false, "cbo_admin");
       await waitFor(() =>

@@ -8,6 +8,8 @@ import type {
   ProgramProposal,
   ProgramView,
   ReleaseQueuePage,
+  MerryGoRoundAdminStatus,
+  MerryGoRoundClientStatus,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Text, View } from "react-native";
@@ -42,8 +44,12 @@ export function MobileGrowScreen() {
   const [clientDirectory, setClientDirectory] = useState<ClientCommunityResponse["members"]>([]);
   const [adminPeople, setAdminPeople] = useState<AdminPeopleResponse["memberships"]>([]);
   const [participants, setParticipants] = useState<Record<string, ParticipationPage["items"]>>({});
+  const [clientRounds, setClientRounds] = useState<Record<string, MerryGoRoundClientStatus>>({});
+  const [adminRounds, setAdminRounds] = useState<Record<string, MerryGoRoundAdminStatus>>({});
+  const [selectedRoundMembers, setSelectedRoundMembers] = useState<Record<string, string[]>>({});
   const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
   const [workspaceKind, setWorkspaceKind] = useState<OrganizationKind | null>(null);
+  const [clientExecutiveOffice, setClientExecutiveOffice] = useState<ClientCommunityResponse["group_executive_office"]>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -55,6 +61,7 @@ export function MobileGrowScreen() {
   const [targetAmount, setTargetAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [recurrence, setRecurrence] = useState<ProgramProposal["recurrence"]>(null);
+  const [proposalType, setProposalType] = useState<"personal_goal" | "merry_go_round">("personal_goal");
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
   const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
   const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
@@ -63,6 +70,8 @@ export function MobileGrowScreen() {
   const intent = useRef<{ body: string; key: string } | null>(null);
   const paymentIntents = useRef<Record<string, { body: string; key: string }>>({});
   const approvalIntents = useRef<Record<string, string>>({});
+  const merryApprovalIntents = useRef<Record<string, { body: string; key: string }>>({});
+  const merryLifecycleIntents = useRef<Record<string, { version: number; key: string }>>({});
   const participationIntents = useRef<Record<string, string>>({});
   const extensionIntents = useRef<Record<string, { body: string; key: string }>>({});
   const cycleScheduleIntents = useRef<Record<string, string>>({});
@@ -99,8 +108,16 @@ export function MobileGrowScreen() {
           setItems(page.items);
           setInvitations(invitePage.items);
           setClientDirectory(community.members);
+          setClientExecutiveOffice(community.group_executive_office);
           setReleaseQueue(null);
         }
+        const roundStatuses = await Promise.all(
+          page.items
+            .filter((item) => item.program_type === "merry_go_round")
+            .map(async (item) => [item.program_id, await session.services.finance.readClientMerryGoRound(item.program_id)] as const),
+        );
+        if (generation === loadGeneration.current)
+          setClientRounds(Object.fromEntries(roundStatuses));
       } else if (adminCanManage && organizationId) {
         const workspaceKind = workspace.organizations.find((item) => item.id === organizationId)?.kind;
         const releases = await session.services.finance.readAdminGrowReleases(organizationId);
@@ -115,6 +132,13 @@ export function MobileGrowScreen() {
           setAdminPeople(people.memberships);
           setReleaseQueue(releases);
         }
+        const roundStatuses = await Promise.all(
+          page.items
+            .filter((item) => item.program_type === "merry_go_round")
+            .map(async (item) => [item.program_id, await session.services.finance.readAdminMerryGoRound(item.program_id)] as const),
+        );
+        if (generation === loadGeneration.current)
+          setAdminRounds(Object.fromEntries(roundStatuses));
       } else {
         setItems([]);
         setReleaseQueue(null);
@@ -154,13 +178,20 @@ export function MobileGrowScreen() {
     const body: ProgramProposal = {
       scope_organization_id: scopeId,
       program_type: "personal_goal",
-      funding_mode: "fixed_total",
+      funding_mode: proposalType === "merry_go_round" ? "rotation" : "fixed_total",
       title: title.trim(),
       description: description.trim(),
       target_minor: targetMinor,
       due_at: dueAt,
       recurrence: recurrence ?? null,
     };
+    if (proposalType === "merry_go_round") {
+      body.program_type = "merry_go_round";
+      if (!recurrence) {
+        setError("Choose weekly or monthly rounds for a merry-go-round.");
+        return;
+      }
+    }
     const bodyKey = JSON.stringify(body);
     if (!intent.current || intent.current.body !== bodyKey)
       intent.current = { body: bodyKey, key: createMobileIdempotencyKey() };
@@ -175,6 +206,7 @@ export function MobileGrowScreen() {
       setTargetAmount("");
       setDueDate("");
       setRecurrence(null);
+      setProposalType("personal_goal");
       setStep(1);
       setNotice("Your goal was submitted for Admin review.");
       await load();
@@ -184,6 +216,76 @@ export function MobileGrowScreen() {
           ? failure.message
           : "The goal could not be submitted. Your details are still saved on this screen.",
       );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function approveMerryGoRound(program: ProgramView) {
+    const rows = participants[program.program_id] ?? [];
+    const selected = selectedRoundMembers[program.program_id] ?? [];
+    const ready = selected
+      .map((membershipId) => rows.find((row) => row.membership_id === membershipId))
+      .filter((row): row is ParticipationPage["items"][number] => Boolean(row?.membership_id && (row.state === "requested" || row.state === "accepted")));
+    const amount = parseGrowKesMinor(assignmentAmounts[program.program_id] ?? "");
+    if (ready.length < 2 || ready.length !== selected.length) {
+      setError("Select at least two members who requested or accepted this round.");
+      return;
+    }
+    if (!amount) {
+      setError("Enter the contribution amount each member will pay per round.");
+      return;
+    }
+    const body = {
+      expected_program_version: program.version,
+      participant_membership_ids: ready.map((row) => row.membership_id!),
+      per_member_minor: amount,
+    };
+    const bodyKey = JSON.stringify(body);
+    const intent = merryApprovalIntents.current[program.program_id];
+    const key = intent?.body === bodyKey
+      ? intent.key
+      : createMobileIdempotencyKey();
+    merryApprovalIntents.current[program.program_id] = { body: bodyKey, key };
+    setBusyId(program.program_id);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.approveAdminMerryGoRound(
+        program.program_id,
+        body,
+        key,
+      );
+      delete merryApprovalIntents.current[program.program_id];
+      setNotice("The rotation roster and round amount are approved. The first recipient is set.");
+      await load();
+      await loadParticipants(program.program_id);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The rotation could not be approved. Refresh and review the member requests.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function changeMerryGoRoundState(program: ProgramView, action: "restart" | "stop") {
+    const intentId = `${action}:${program.program_id}`;
+    const priorIntent = merryLifecycleIntents.current[intentId];
+    const key = priorIntent?.version === program.version
+      ? priorIntent.key
+      : createMobileIdempotencyKey();
+    merryLifecycleIntents.current[intentId] = { version: program.version, key };
+    setBusyId(intentId);
+    setError(null);
+    setNotice(null);
+    try {
+      const body = { expected_program_version: program.version };
+      if (action === "restart") await session.services.finance.restartAdminMerryGoRound(program.program_id, body, key);
+      else await session.services.finance.stopAdminMerryGoRound(program.program_id, body, key);
+      delete merryLifecycleIntents.current[intentId];
+      setNotice(action === "restart" ? "The next rotation round is prepared for scheduling." : "The merry-go-round was stopped.");
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The merry-go-round state could not be changed.");
     } finally {
       setBusyId(null);
     }
@@ -402,12 +504,17 @@ export function MobileGrowScreen() {
     }
   }
 
-  async function loadParticipants(programId: string) {
+  async function loadParticipants(programId: string, selectProposalStarter = false) {
     setBusyId(`participants:${programId}`);
     setError(null);
     try {
       const page = await session.services.finance.readAdminGrowParticipants(programId);
       setParticipants((current) => ({ ...current, [programId]: page.items }));
+      if (selectProposalStarter && page.items[0]?.membership_id) {
+        setSelectedRoundMembers((current) => current[programId]?.length
+          ? current
+          : { ...current, [programId]: [page.items[0]!.membership_id!] });
+      }
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "Participants could not be loaded.");
     } finally {
@@ -527,7 +634,7 @@ export function MobileGrowScreen() {
         createMobileIdempotencyKey(),
       );
       setNotice("Invitation sent. The member must accept before an amount is assigned.");
-      await loadParticipants(program.program_id);
+      await loadParticipants(program.program_id, true);
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "The invitation could not be sent.");
     } finally {
@@ -590,12 +697,20 @@ export function MobileGrowScreen() {
       {notice ? <MobileNotice message={notice} tone="success" /> : null}
       {session.audience === "client" ? (
         <>
-          <MobileSectionTitle title="Start a personal goal" action={`Step ${step} of 3`} />
+          <MobileSectionTitle title={proposalType === "merry_go_round" ? "Propose a merry-go-round" : "Start a personal goal"} action={`Step ${step} of 3`} />
           <MobileSurface>
             {step === 1 ? (
               <>
+                <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">What would you like to start?</Text>
+                <View className="flex-row gap-2">
+                  <View className="flex-1">
+                    <MobileButton label="Personal goal" variant={proposalType === "personal_goal" ? "primary" : "secondary"} onPress={() => { setProposalType("personal_goal"); setRecurrence(null); }} />
+                  </View>
+                  {clientExecutiveOffice ? <View className="flex-1"><MobileButton label="Merry-go-round" variant={proposalType === "merry_go_round" ? "primary" : "secondary"} disabled={workspaceKind !== "group"} onPress={() => { setProposalType("merry_go_round"); setRecurrence("monthly"); }} /></View> : null}
+                </View>
+                {proposalType === "merry_go_round" ? <MobileNotice message="A Group Executive can propose a recurring rotation. Members request or accept invitations first; the Group Leader approves the roster and equal per-round amount." /> : null}
                 <MobileField
-                  label="Goal name"
+                  label={proposalType === "merry_go_round" ? "Rotation name" : "Goal name"}
                   value={title}
                   onChangeText={setTitle}
                   maxLength={160}
@@ -619,7 +734,7 @@ export function MobileGrowScreen() {
             {step === 2 ? (
               <>
                 <MobileField
-                  label="Target amount (KES)"
+                  label={proposalType === "merry_go_round" ? "Proposed amount per member (KES)" : "Target amount (KES)"}
                   value={targetAmount}
                   onChangeText={setTargetAmount}
                   keyboardType="decimal-pad"
@@ -634,9 +749,7 @@ export function MobileGrowScreen() {
                 <View className="gap-2">
                   <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Repeat this goal</Text>
                   <View className="flex-row gap-2">
-                    <View className="flex-1">
-                      <MobileButton label="No repeat" variant={recurrence === null ? "primary" : "secondary"} onPress={() => setRecurrence(null)} />
-                    </View>
+                    {proposalType === "personal_goal" ? <View className="flex-1"><MobileButton label="No repeat" variant={recurrence === null ? "primary" : "secondary"} onPress={() => setRecurrence(null)} /></View> : null}
                     <View className="flex-1">
                       <MobileButton label="Weekly" variant={recurrence === "weekly" ? "primary" : "secondary"} onPress={() => setRecurrence("weekly")} />
                     </View>
@@ -644,7 +757,7 @@ export function MobileGrowScreen() {
                       <MobileButton label="Monthly" variant={recurrence === "monthly" ? "primary" : "secondary"} onPress={() => setRecurrence("monthly")} />
                     </View>
                   </View>
-                  {recurrence ? <MobileNotice message={`A new cycle is prepared ${recurrence}. An Admin confirms it before it opens.`} /> : null}
+                  {recurrence ? <MobileNotice message={proposalType === "merry_go_round" ? `The recipient rotation repeats ${recurrence}. The Group Leader schedules each round after review.` : `A new cycle is prepared ${recurrence}. An Admin confirms it before it opens.`} /> : null}
                 </View>
                 <View className="flex-row gap-3">
                   <View className="flex-1">
@@ -663,11 +776,11 @@ export function MobileGrowScreen() {
             {step === 3 ? (
               <>
                 <Text className="text-base font-semibold text-basaltBlack dark:text-ivory">{title}</Text>
-                <Text className="text-sm text-seaGrey dark:text-radiantDawn">{description || "Personal goal"}</Text>
-                <Text className="text-sm text-basaltBlack dark:text-ivory">Target: {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</Text>
+                <Text className="text-sm text-seaGrey dark:text-radiantDawn">{description || (proposalType === "merry_go_round" ? "Member rotation" : "Personal goal")}</Text>
+                <Text className="text-sm text-basaltBlack dark:text-ivory">{proposalType === "merry_go_round" ? "Proposed amount per member:" : "Target:"} {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</Text>
                 <Text className="text-sm text-basaltBlack dark:text-ivory">Deadline: {dueDate}</Text>
                 {recurrence ? <Text className="text-sm text-basaltBlack dark:text-ivory">Repeats: {recurrence}</Text> : null}
-                <MobileNotice message="An Admin must approve your goal before its first contribution cycle begins." />
+                <MobileNotice message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
                 <View className="flex-row gap-3">
                   <View className="flex-1">
                     <MobileButton label="Back" variant="secondary" disabled={busyId !== null} onPress={() => setStep(2)} />
@@ -679,7 +792,7 @@ export function MobileGrowScreen() {
               </>
             ) : null}
           </MobileSurface>
-          <MobileNotice message="Organization goal proposals require an Executive appointment. Merry-go-round is still unavailable." />
+          {!clientExecutiveOffice ? <MobileNotice message="Merry-go-round proposals are available to the appointed Group Executives. Ask your Group Admin to assign an Executive office if you should have this responsibility." /> : null}
           {invitations.length ? (
             <>
               <MobileSectionTitle title="Contribution invitations" />
@@ -771,13 +884,66 @@ export function MobileGrowScreen() {
                   {program.recurrence ? <Text className="text-sm text-seaGrey dark:text-radiantDawn">Cycle {program.cycle_number ?? 1} · repeats {program.recurrence}</Text> : null}
                 </View>
               </View>
-              {session.audience === "admin" && program.state === "proposed" ? (
+              {session.audience === "admin" && program.state === "proposed" && program.program_type !== "merry_go_round" ? (
                 <MobileButton
                   label="Approve and start cycle"
                   loading={busyId === program.program_id}
                   disabled={busyId !== null}
                   onPress={() => void approveProgram(program.program_id)}
                 />
+              ) : null}
+              {session.audience === "admin" && program.state === "proposed" && program.program_type === "merry_go_round" ? (
+                <View className="gap-3 rounded-2xl border border-seaGrey/20 p-4">
+                  <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Review rotation roster</Text>
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">Only members who requested to join or accepted an invitation can be selected. The proposal starter is included first by default; arrange the remaining recipient order before approval. At least two members are required.</Text>
+                  <MobileButton
+                    label={participants[program.program_id] ? "Refresh member requests" : "Load member requests"}
+                    variant="secondary"
+                    loading={busyId === `participants:${program.program_id}`}
+                    disabled={busyId !== null}
+                    onPress={() => void loadParticipants(program.program_id, true)}
+                  />
+                  {participants[program.program_id]?.filter((row) => row.state === "requested" || row.state === "accepted").map((participant) => {
+                    const member = adminPeople.find((item) => item.membership_id === participant.membership_id);
+                    const selected = (selectedRoundMembers[program.program_id] ?? []).includes(participant.membership_id ?? "");
+                    const isStarter = participant.membership_id === participants[program.program_id]?.[0]?.membership_id;
+                    const position = (selectedRoundMembers[program.program_id] ?? []).indexOf(participant.membership_id ?? "");
+                    return participant.membership_id ? <MobileButton
+                      key={participant.participation_id}
+                      label={`${selected ? `${position + 1}. ` : "＋ "}${isStarter ? "Proposal starter · " : ""}${member?.display_name ?? "Member"} · ${participant.state}`}
+                      variant={selected ? "primary" : "secondary"}
+                      disabled={busyId !== null || (isStarter && selected)}
+                      onPress={() => setSelectedRoundMembers((current) => {
+                        const existing = current[program.program_id] ?? [];
+                        return { ...current, [program.program_id]: selected ? existing.filter((id) => id !== participant.membership_id) : [...existing, participant.membership_id!] };
+                      })}
+                    /> : null;
+                  })}
+                  {participants[program.program_id] ? <>
+                    <MobileField
+                      label="Amount per member each round (KES)"
+                      value={assignmentAmounts[program.program_id] ?? ""}
+                      onChangeText={(value) => setAssignmentAmounts((current) => ({ ...current, [program.program_id]: value }))}
+                      keyboardType="decimal-pad"
+                      placeholder="0.00"
+                    />
+                    <Text className="text-sm text-seaGrey dark:text-radiantDawn">Invite eligible Group members</Text>
+                    {adminPeople.filter((member) => member.group_id === program.scope_organization_id && !(participants[program.program_id] ?? []).some((participant) => participant.membership_id === member.membership_id)).slice(0, 10).map((member) => <MobileButton
+                      key={member.membership_id}
+                      label={`Invite ${member.display_name}`}
+                      variant="secondary"
+                      loading={busyId === `invite:${member.membership_id}`}
+                      disabled={busyId !== null}
+                      onPress={() => void inviteParticipant(program, member.membership_id)}
+                    />)}
+                    <MobileButton
+                      label="Approve rotation and lock roster"
+                      loading={busyId === program.program_id}
+                      disabled={busyId !== null || (selectedRoundMembers[program.program_id] ?? []).length < 2 || !parseGrowKesMinor(assignmentAmounts[program.program_id] ?? "")}
+                      onPress={() => void approveMerryGoRound(program)}
+                    />
+                  </> : null}
+                </View>
               ) : null}
               {session.audience === "admin" && program.state === "active" && program.recurrence && program.cycle_state === "enrolling" ? (
                 <View className="gap-2 rounded-2xl border border-seaGrey/20 p-4">
@@ -820,6 +986,14 @@ export function MobileGrowScreen() {
               ) : null}
               {session.audience === "admin" && program.state === "active" ? (
                 <>
+                  {program.program_type === "merry_go_round" && adminRounds[program.program_id] ? (
+                    <View className="gap-2 rounded-2xl border border-seaGrey/20 p-4">
+                      <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Round {adminRounds[program.program_id]!.round_number ?? 1} · {adminRounds[program.program_id]!.round_state ?? adminRounds[program.program_id]!.cycle_state ?? "preparing"}</Text>
+                      <Text className="text-sm text-seaGrey dark:text-radiantDawn">Recipient: {adminPeople.find((member) => member.membership_id === adminRounds[program.program_id]!.recipient_membership_id)?.display_name ?? "Not selected"}</Text>
+                      <Text className="text-sm text-seaGrey dark:text-radiantDawn">Escrow target {formatGrowKes(adminRounds[program.program_id]!.target_minor ?? "0")} · collected {formatGrowKes(adminRounds[program.program_id]!.collected_minor ?? "0")}</Text>
+                      {adminRounds[program.program_id]!.participants.map((participant) => <Text key={participant.membership_id} className="text-sm text-seaGrey dark:text-radiantDawn">{participant.position}. {adminPeople.find((member) => member.membership_id === participant.membership_id)?.display_name ?? "Member"}: paid {formatGrowKes(participant.paid_minor)}{participant.remaining_minor ? ` · remaining ${formatGrowKes(participant.remaining_minor)}` : ""}</Text>)}
+                    </View>
+                  ) : null}
                   {program.cycle_id ? (
                     <MobileButton
                       label="Reconcile escrow"
@@ -846,14 +1020,14 @@ export function MobileGrowScreen() {
                       onPress={() => confirmRefundRequest(program)}
                     />
                   ) : null}
-                  <MobileButton
+                  {program.program_type !== "merry_go_round" ? <MobileButton
                     label={participants[program.program_id] ? "Refresh participation" : "Manage participation"}
                     loading={busyId === `participants:${program.program_id}`}
                     disabled={busyId !== null}
                     variant="secondary"
                     onPress={() => void loadParticipants(program.program_id)}
-                  />
-                  {(participants[program.program_id] ?? []).map((participant) => {
+                  /> : null}
+                  {program.program_type !== "merry_go_round" ? (participants[program.program_id] ?? []).map((participant) => {
                     const member = adminPeople.find((item) => item.membership_id === participant.membership_id);
                     return (
                       <View className="gap-2 border-t border-seaGrey/20 pt-3" key={participant.participation_id}>
@@ -885,8 +1059,9 @@ export function MobileGrowScreen() {
                         ) : null}
                       </View>
                     );
-                  })}
-                  {participants[program.program_id]
+                  }) : null}
+                  {(selectedRoundMembers[program.program_id] ?? []).length ? <View className="gap-2 border-t border-seaGrey/20 pt-3"><Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Recipient order</Text>{(selectedRoundMembers[program.program_id] ?? []).map((membershipId, index, ordered) => <View key={membershipId} className="flex-row items-center justify-between gap-2"><Text className="flex-1 text-sm text-seaGrey dark:text-radiantDawn">{index + 1}. {adminPeople.find((member) => member.membership_id === membershipId)?.display_name ?? "Member"}</Text>{index > 0 ? <MobileButton label="Move earlier" variant="secondary" onPress={() => setSelectedRoundMembers((current) => { const members = [...(current[program.program_id] ?? [])]; [members[index - 1], members[index]] = [members[index]!, members[index - 1]!]; return { ...current, [program.program_id]: members }; })} /> : null}{index < ordered.length - 1 ? <MobileButton label="Move later" variant="secondary" onPress={() => setSelectedRoundMembers((current) => { const members = [...(current[program.program_id] ?? [])]; [members[index], members[index + 1]] = [members[index + 1]!, members[index]!]; return { ...current, [program.program_id]: members }; })} /> : null}</View>)}</View> : null}
+                  {program.program_type !== "merry_go_round" && participants[program.program_id]
                     ? adminPeople
                         .filter((member) =>
                           (program.scope_organization_id === member.cbo_id || program.scope_organization_id === member.group_id) &&
@@ -904,9 +1079,10 @@ export function MobileGrowScreen() {
                           />
                         ))
                     : null}
+                  {program.program_type === "merry_go_round" && adminRounds[program.program_id]?.program_state === "paused" ? <View className="flex-row gap-3"><View className="flex-1"><MobileButton label="Restart rotation" loading={busyId === `restart:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "restart")} /></View><View className="flex-1"><MobileButton label="Stop rotation" variant="secondary" loading={busyId === `stop:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "stop")} /></View></View> : null}
                 </>
               ) : null}
-              {session.audience === "client" && program.state === "active" && !program.participation_id ? (
+              {session.audience === "client" && (program.program_type === "merry_go_round" ? program.state === "proposed" : program.state === "active") && !program.participation_id ? (
                 <MobileButton
                   label="Request to join"
                   loading={busyId === program.program_id}
@@ -914,7 +1090,15 @@ export function MobileGrowScreen() {
                   onPress={() => void requestParticipation(program)}
                 />
               ) : null}
-              {session.audience === "client" && program.state === "active" && program.participation_state === "requested" ? (
+              {session.audience === "admin" && program.program_type === "merry_go_round" && program.state === "paused" && adminRounds[program.program_id] ? (
+                <View className="gap-3 rounded-2xl border border-seaGrey/20 p-4">
+                  <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Rotation paused · round {adminRounds[program.program_id]!.round_number ?? "complete"}</Text>
+                  <Text className="text-sm text-seaGrey dark:text-radiantDawn">The prior round is terminal. Restart prepares the next scheduled turn; stop completes this program.</Text>
+                  <View className="flex-row gap-3"><View className="flex-1"><MobileButton label="Restart rotation" loading={busyId === `restart:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "restart")} /></View><View className="flex-1"><MobileButton label="Stop rotation" variant="secondary" loading={busyId === `stop:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "stop")} /></View></View>
+                </View>
+              ) : null}
+              {session.audience === "client" && program.program_type === "merry_go_round" && clientRounds[program.program_id] ? <View className="gap-1 rounded-2xl border border-seaGrey/20 p-4"><Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">{clientRounds[program.program_id]!.round_number ? `Round ${clientRounds[program.program_id]!.round_number}` : "Rotation proposal"} · {clientRounds[program.program_id]!.program_state.replaceAll("_", " ")}</Text><Text className="text-sm text-seaGrey dark:text-radiantDawn">{clientRounds[program.program_id]!.recipient_membership_id ? `Current recipient: ${clientDirectory.find((member) => member.membership_id === clientRounds[program.program_id]!.recipient_membership_id)?.display_name ?? "Group member"}` : "Recipient order is confirmed when the Group Leader approves the roster."}</Text>{clientRounds[program.program_id]!.assigned_minor ? <Text className="text-sm text-seaGrey dark:text-radiantDawn">Your round amount {formatGrowKes(clientRounds[program.program_id]!.assigned_minor!)} · paid {formatGrowKes(clientRounds[program.program_id]!.paid_minor ?? "0")} · remaining {formatGrowKes(clientRounds[program.program_id]!.remaining_minor ?? "0")}</Text> : null}<Text className="text-sm text-seaGrey dark:text-radiantDawn">Group escrow {formatGrowKes(clientRounds[program.program_id]!.collected_minor ?? "0")} / {formatGrowKes(clientRounds[program.program_id]!.target_minor ?? "0")}</Text></View> : null}
+              {session.audience === "client" && (program.state === "active" || program.program_type === "merry_go_round") && program.participation_state === "requested" ? (
                 <MobileNotice message="Your request to join is waiting for Admin review." />
               ) : null}
               {session.audience === "client" && program.state === "active" && program.participation_state === "accepted" ? (
@@ -987,7 +1171,7 @@ export function MobileGrowScreen() {
                   />
                 </>
               ) : null}
-              {session.audience === "client" && program.state === "active" && clientDirectory.length > 0 ? (
+              {session.audience === "client" && program.program_type !== "merry_go_round" && program.state === "active" && clientDirectory.length > 0 ? (
                 <View className="gap-2 border-t border-seaGrey/20 pt-3">
                   <Text className="text-sm font-semibold text-basaltBlack dark:text-ivory">Suggest a member to invite</Text>
                   {clientDirectory.slice(0, 10).map((member) => (

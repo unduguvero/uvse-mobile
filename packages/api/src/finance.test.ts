@@ -5,6 +5,59 @@ import { createFinanceApi } from "./finance";
 const id = "00000000-0000-4000-8000-000000000001";
 
 describe("FastAPI finance overview transport", () => {
+  it("uses scoped merry-go-round status, approval and lifecycle contracts", async () => {
+    const programId = "00000000-0000-4000-8000-000000000020";
+    const memberA = "00000000-0000-4000-8000-000000000021";
+    const memberB = "00000000-0000-4000-8000-000000000022";
+    const paths: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      paths.push(url.pathname);
+      const headers = new Headers(init?.headers);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname.endsWith(`/client/grow/merry-go-rounds/${programId}`))
+        return Response.json({ program_id: programId, title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3 });
+      if (url.pathname.endsWith(`/admin/grow/merry-go-rounds/${programId}`))
+        return Response.json({ program_id: programId, title: "Group rotation", recurrence: "monthly", program_state: "proposed", program_version: 2, participants: [] });
+      if (url.pathname.endsWith(`/admin/grow/merry-go-rounds/${programId}/approve`)) {
+        expect(headers.get("Idempotency-Key")).toBe("mgr-approval-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          expected_program_version: 2,
+          participant_membership_ids: [memberA, memberB],
+          per_member_minor: "5000",
+        });
+        return Response.json({ program_id: programId, cycle_id: memberA, round_id: memberB, round_number: 1, recipient_membership_id: memberA, per_member_minor: "5000", cycle_target_minor: "10000", due_at: "2026-12-31T20:59:59Z", state: "active", scope_organization_id: memberB, participant_membership_ids: [memberA, memberB] });
+      }
+      if (url.pathname.endsWith(`/admin/grow/merry-go-rounds/${programId}/restart`) || url.pathname.endsWith(`/admin/grow/merry-go-rounds/${programId}/stop`)) {
+        expect(headers.get("Idempotency-Key")).toMatch(/^mgr-state-request-key/);
+        expect(JSON.parse(String(init?.body))).toEqual({ expected_program_version: 3 });
+        return Response.json({ program_id: programId, state: url.pathname.endsWith("/restart") ? "active" : "stopped", version: 4 });
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+    await expect(api.readClientMerryGoRound(programId)).resolves.toMatchObject({ program_state: "active" });
+    await expect(api.readAdminMerryGoRound(programId)).resolves.toMatchObject({ program_state: "proposed" });
+    await expect(api.approveAdminMerryGoRound(programId, {
+      expected_program_version: 2,
+      participant_membership_ids: [memberA, memberB],
+      per_member_minor: "5000",
+    }, "mgr-approval-request-key")).resolves.toMatchObject({ round_number: 1 });
+    await expect(api.restartAdminMerryGoRound(programId, { expected_program_version: 3 }, "mgr-state-request-key1")).resolves.toMatchObject({ state: "active" });
+    await expect(api.stopAdminMerryGoRound(programId, { expected_program_version: 3 }, "mgr-state-request-key2")).resolves.toMatchObject({ state: "stopped" });
+    expect(paths).toEqual([
+      `/api/v1/client/grow/merry-go-rounds/${programId}`,
+      `/api/v1/admin/grow/merry-go-rounds/${programId}`,
+      `/api/v1/admin/grow/merry-go-rounds/${programId}/approve`,
+      `/api/v1/admin/grow/merry-go-rounds/${programId}/restart`,
+      `/api/v1/admin/grow/merry-go-rounds/${programId}/stop`,
+    ]);
+  });
+
   it("uses the Grow participation invitation and assignment contracts", async () => {
     const programId = "00000000-0000-4000-8000-000000000020";
     const inviteeId = "00000000-0000-4000-8000-000000000021";

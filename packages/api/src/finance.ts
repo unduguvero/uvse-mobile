@@ -47,6 +47,12 @@ import type {
   ContributionPaymentRequest,
   CycleCommandView,
   ApprovalView,
+  MerryGoRoundAdminStatus,
+  MerryGoRoundApproval,
+  MerryGoRoundClientStatus,
+  MerryGoRoundLifecycleRequest,
+  MerryGoRoundLifecycleView,
+  MerryGoRoundView,
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 
@@ -71,12 +77,40 @@ function validateIdempotencyKey(key: string) {
 }
 
 export function createFinanceApi(protectedClient: ApiClient) {
+  function merryGoRoundLifecycle(
+    programId: string,
+    action: "restart" | "stop",
+    body: MerryGoRoundLifecycleRequest,
+    idempotencyKey: string,
+  ) {
+    if (!isUuid(programId)) throw new Error("Invalid merry-go-round program.");
+    if (!Number.isInteger(body.expected_program_version) || body.expected_program_version < 1)
+      throw new Error("Refresh this merry-go-round before changing its state.");
+    validateIdempotencyKey(idempotencyKey);
+    return protectedClient.request<MerryGoRoundLifecycleView>(
+      `/api/v1/admin/grow/merry-go-rounds/${programId}/${action}`,
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body,
+        cache: "no-store",
+      },
+    );
+  }
+
   return {
     readClientGrowPrograms(limit = 50) {
       validatePage(undefined, limit);
       return protectedClient.request<ProgramPage>(
         "/api/v1/client/grow/contribution-programs",
         { query: { limit }, cache: "no-store" },
+      );
+    },
+    readClientMerryGoRound(programId: string) {
+      if (!isUuid(programId)) throw new Error("Invalid merry-go-round program.");
+      return protectedClient.request<MerryGoRoundClientStatus>(
+        `/api/v1/client/grow/merry-go-rounds/${programId}`,
+        { cache: "no-store" },
       );
     },
     readClientGrowInvitations(limit = 50) {
@@ -107,6 +141,41 @@ export function createFinanceApi(protectedClient: ApiClient) {
         "/api/v1/admin/grow/contribution-programs",
         { query: { organization_id: organizationId, limit }, cache: "no-store" },
       );
+    },
+    readAdminMerryGoRound(programId: string) {
+      if (!isUuid(programId)) throw new Error("Invalid merry-go-round program.");
+      return protectedClient.request<MerryGoRoundAdminStatus>(
+        `/api/v1/admin/grow/merry-go-rounds/${programId}`,
+        { cache: "no-store" },
+      );
+    },
+    approveAdminMerryGoRound(
+      programId: string,
+      body: MerryGoRoundApproval,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(programId) || body.participant_membership_ids.length < 2 || body.participant_membership_ids.length > 100 || body.participant_membership_ids.some((id) => !isUuid(id)) || new Set(body.participant_membership_ids).size !== body.participant_membership_ids.length)
+        throw new Error("Choose at least two unique, valid merry-go-round members.");
+      if (!/^[1-9][0-9]{0,14}$/.test(body.per_member_minor))
+        throw new Error("Enter a valid per-member contribution amount.");
+      if (!Number.isInteger(body.expected_program_version) || body.expected_program_version < 1)
+        throw new Error("Refresh this merry-go-round before approving it.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<MerryGoRoundView>(
+        `/api/v1/admin/grow/merry-go-rounds/${programId}/approve`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    restartAdminMerryGoRound(programId: string, body: MerryGoRoundLifecycleRequest, idempotencyKey: string) {
+      return merryGoRoundLifecycle(programId, "restart", body, idempotencyKey);
+    },
+    stopAdminMerryGoRound(programId: string, body: MerryGoRoundLifecycleRequest, idempotencyKey: string) {
+      return merryGoRoundLifecycle(programId, "stop", body, idempotencyKey);
     },
     approveAdminGrowProgram(programId: string, idempotencyKey: string) {
       if (!isUuid(programId)) throw new Error("Invalid contribution program.");
