@@ -106,11 +106,12 @@ On first Admin startup, warm Metro resolved Expo Router `58.0.31` and showed a
 `get NativeModules` stack overflow. Restarting Metro with `--clear` resolved
 `58.0.32` and the Admin Welcome screen rendered; the error did not recur in
 final logs. A stale Metro cache/version mismatch is the likely cause, not a
-confirmed root cause. Both latest Welcome captures are light visual renders,
-but the app preference was not inspected while system night mode was on.
-Earlier product-route evidence remains scoped to the earlier APK set. Light
-product-route, accessibility, tablet/iOS and production-signing checks remain
-open; production remains **NO-GO**.
+confirmed root cause. Both latest Welcome captures were light visual renders
+while system night mode was on; the app preference was not inspected at that
+checkpoint. The later read-only inspection recorded below confirmed both
+saved preferences are `light`. Earlier product-route evidence remains scoped
+to the earlier APK set. Aligned-build dark-route, accessibility, tablet/iOS
+and production-signing checks remain open; production remains **NO-GO**.
 
 ## Latest SDK-patch device route follow-up — 2026-11-17
 
@@ -121,7 +122,8 @@ both seeded accounts completed password/TOTP authentication; Admin selected
 its Foundation workspace. Client Home, Finance, Grow, Community and Settings
 and Admin Workspace, Finance, Grow, Community and Settings were opened. Their
 screenshots show a light visual surface while system night mode was enabled;
-the app appearance preference was not inspected. The observed post-auth requests were scoped GET reads; no
+read-only inspection confirmed both saved app appearance preferences are
+`light`. The observed post-auth requests were scoped GET reads; no
 app finance/provider mutation was submitted. Foundation Admin Grow showed the
 unsupported-scope state without requesting Branch/CBO/Group releases.
 
@@ -132,6 +134,6 @@ fixture was not supplied to pytest. The Admin process log contains no fatal
 exception, `AssetRegistry.getAssetByID` or `get NativeModules`; Metro continues
 to emit third-party Expo LogBox CSS declaration warnings. Current screenshots,
 hashes and route-level limits are in `QA_EVIDENCE.md` and the shared manifest.
-Confirming theme selection and intended dark behavior, TalkBack/dynamic type,
-tablet/iOS, release signing and production operations/provider/legal/security
-gates remain open.
+The saved `light` preferences explain the current appearance; dark behavior
+on the aligned SDK-patch builds, TalkBack/dynamic type, tablet/iOS, release
+signing and production operations/provider/legal/security gates remain open.

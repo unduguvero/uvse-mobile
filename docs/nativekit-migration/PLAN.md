@@ -72,9 +72,9 @@ The local E2E setup script funded one synthetic test wallet during this run;
 this is fixture-seed state, not an app-submitted payment or provider operation.
 The README verifier remained separate from pytest, and
 `UVSE_TEST_DATABASE_URL` stayed unset. The aligned-route screenshots show a
-light visual surface while system night mode was enabled; the saved app
-appearance preference was not inspected, so dark visual behavior remains
-open. TalkBack, dynamic type, tablet/iOS, production signing and the P0
+light visual surface while system night mode was enabled; read-only inspection
+confirmed the saved app appearance preference is `light` in both apps. Dark
+visual behavior on the aligned SDK-patch builds remains open. TalkBack, dynamic type, tablet/iOS, production signing and the P0
 legal/operations/provider/security gates also remain open. The
 NativeKit and legacy package removals are committed in `cebc9d4` and pushed.
 Production remains **NO-GO**.
