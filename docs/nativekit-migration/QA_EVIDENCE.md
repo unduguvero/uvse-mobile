@@ -54,6 +54,12 @@ image evidence and SHA-256 values are recorded in
 next visual alignment work should use prototype hierarchy only where current
 API data and role capabilities support it. Overall UI parity remains open.
 
+Post-change automated verification passed on 2026-11-17: `pnpm test` (21
+NativeKit boundary checks; Client 15 suites / 112 tests; Admin 13 suites / 102
+tests; mobile-runtime 10 suites / 67 tests; API client 71 tests; auth 64 tests;
+contracts 4 tests), `pnpm lint`, `pnpm typecheck` and `pnpm build` (Client and
+Admin Expo web exports). `git diff --check` passed.
+
 ## Baseline checks
 
 | Check | Environment | Result | Evidence boundary |
