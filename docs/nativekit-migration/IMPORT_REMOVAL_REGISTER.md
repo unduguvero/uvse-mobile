@@ -80,8 +80,9 @@ These imports can affect multiple routes. Remove each only after all callers hav
 
 | Source | Legacy visual imports | NativeKit public imports |
 | --- | --- | --- |
-| `packages/mobile-runtime/src/business-home.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
+| `packages/mobile-runtime/src/business-home.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/data-display, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/navigation, @uvse/nativekit/providers |
 | `packages/mobile-runtime/src/business-screens.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
+| `packages/mobile-runtime/src/business-shell.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/layouts, @uvse/nativekit/components/navigation, @uvse/nativekit/components/people, @uvse/nativekit/providers |
 | `packages/mobile-runtime/src/community-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/navigation |
 | `packages/mobile-runtime/src/completion-recovery-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
 | `packages/mobile-runtime/src/factor-recovery-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
@@ -89,7 +90,7 @@ These imports can affect multiple routes. Remove each only after all callers hav
 | `packages/mobile-runtime/src/invitation-management.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts |
 | `packages/mobile-runtime/src/kyc-setup.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/layouts |
 | `packages/mobile-runtime/src/nativekit-integration-probe.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts |
-| `packages/mobile-runtime/src/nativekit-provider.tsx` | — | @uvse/nativekit/theme, @uvse/nativekit/ui-provider |
+| `packages/mobile-runtime/src/nativekit-provider.tsx` | — | @uvse/nativekit/components/people, @uvse/nativekit/theme, @uvse/nativekit/ui-provider |
 | `packages/mobile-runtime/src/onboarding-screens.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/data-display, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
 | `packages/mobile-runtime/src/returning-login-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
 | `packages/mobile-runtime/src/security-setup.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts |

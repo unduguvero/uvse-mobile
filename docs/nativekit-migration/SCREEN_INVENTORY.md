@@ -15,7 +15,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Client | `/password-reset` | Recovery | Security | NOT_STARTED |
 | Client | `/account` | Profile/account | Settings | NOT_STARTED |
 | Client | `/workspace-switcher` | Context switch | Not shown | NOT_STARTED |
-| Client | `/member` | Member home | Home | NOT_STARTED |
+| Client | `/member` | Member home | Home | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/finance` | Wallet and activity | Finance | NOT_STARTED |
 | Client | `/grow` | Grow products | Grow | NOT_STARTED |
 | Client | `/community` | People/community | Community, invitations | CODE_COMPLETE; device NOT_VERIFIED |
@@ -25,7 +25,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Client | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/security-reentry` | Step-up/reentry | Not shown | NOT_STARTED |
 | Client | `/factor-recovery` | Lost-factor recovery | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
-| Client | `/wallet-pin` | Wallet PIN setup/verification | Full onboarding, Security | NOT_STARTED |
+| Client | `/wallet-pin` | Wallet PIN setup/verification | Full onboarding, Security | IN_PROGRESS; PIN controls migrated, route shell pending |
 | Client | `/kyc-setup` | Optional private KYC during onboarding | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/push-approval` | Push/step-up approval | Not shown | NOT_STARTED |
 | Client | `/account-deletion/cancel` | Deletion cancellation | Not shown | NOT_STARTED |
@@ -40,7 +40,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/resume-setup` | Resume setup | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/password-reset` | Recovery | Security | NOT_STARTED |
 | Admin | `/account` | Profile/account | Settings | NOT_STARTED |
-| Admin | `/workspace` | Staff workspace | Dashboard | NOT_STARTED |
+| Admin | `/workspace` | Staff workspace | Dashboard | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/workspace-switcher` | Context switch | Not shown | NOT_STARTED |
 | Admin | `/finance` | Organization finance | Organization Finance | NOT_STARTED |
 | Admin | `/approvals` | Approvals and escrow | Escrow Approvals | NOT_STARTED |
@@ -55,7 +55,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/security-reentry` | Step-up/reentry | Not shown | NOT_STARTED |
 | Admin | `/factor-recovery` | Lost-factor recovery | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
-| Admin | `/wallet-pin` | Wallet PIN | Not shown | NOT_STARTED |
+| Admin | `/wallet-pin` | Wallet PIN | Not shown | IN_PROGRESS; PIN controls migrated, route shell pending |
 | Admin | `/kyc-setup` | Optional private KYC during onboarding | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/push-approval` | Push/step-up approval | Not shown | NOT_STARTED |
 | Admin | `/account-deletion/cancel` | Deletion cancellation | Not shown | NOT_STARTED |

@@ -22,6 +22,16 @@ import { FiraCode_400Regular, FiraCode_500Medium } from "@expo-google-fonts/fira
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, Platform, Text, View, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import clientBrandLogo from "../assets/brand-light.png";
+import clientBrandLogoDark from "../assets/brand-dark.png";
+
+const clientBrand = {
+  accessibilityLabel: "Undugu Vero Client logo",
+  logo: clientBrandLogo,
+  logoDark: clientBrandLogoDark,
+  name: "Undugu Vero Client",
+  shortName: "UV Client",
+};
 
 const fontAssets = {
   ...mobileFontAssets,
@@ -69,7 +79,7 @@ export default function ClientRootLayout() {
   return (
     <SafeAreaProvider>
       <MobileAppearanceProvider>
-        <MobileNativeKitProvider>
+        <MobileNativeKitProvider brand={clientBrand}>
           <MobileSessionProvider audience="client">
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Stack screenOptions={{ headerShown: false }}>

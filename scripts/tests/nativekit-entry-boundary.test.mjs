@@ -135,6 +135,35 @@ test("community screen uses only public NativeKit presentation components", () =
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
 
+test("business home uses only public NativeKit presentation components", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/business-home.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/buttons/);
+  assert.match(source, /@uvse\/nativekit\/components\/data-display/);
+  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /@uvse\/nativekit\/components\/navigation/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
+test("business shell uses public NativeKit layout, navigation and branding", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/business-shell.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/buttons/);
+  assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /@uvse\/nativekit\/components\/navigation/);
+  assert.match(source, /@uvse\/nativekit\/components\/people/);
+  assert.match(source, /@uvse\/nativekit\/providers/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
 test("onboarding and invitation screens use only public NativeKit presentation components", () => {
   const source = readFileSync(
     new URL("../../packages/mobile-runtime/src/onboarding-screens.tsx", import.meta.url),
@@ -214,10 +243,26 @@ test("NativeKit runtime typography no longer inherits the legacy token package",
   assert.match(provider, /FiraCode_500Medium/);
 });
 
+test("Client and Admin supply their app-owned logos to NativeKit branding", () => {
+  const provider = readFileSync(
+    new URL("../../packages/mobile-runtime/src/nativekit-provider.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(provider, /BrandProvider identity=\{brand\}/);
+  for (const [app, variable] of [
+    ["client", "clientBrand"],
+    ["admin", "adminBrand"],
+  ]) {
+    const root = readFileSync(new URL(`../../apps/${app}/app/_layout.tsx`, import.meta.url), "utf8");
+    assert.match(root, /MobileNativeKitProvider brand=\{/);
+    assert.match(root, new RegExp(`import ${variable === "clientBrand" ? "clientBrandLogo" : "adminBrandLogo"}`));
+    assert.match(root, new RegExp(`const ${variable} =`));
+  }
+});
+
 test("app/runtime legacy visual imports stay within the reviewed migration allowlist", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const expected = new Map([
-    ["packages/mobile-runtime/src/business-home.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/business-screens.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/grow-screen.tsx", ["@undugu/ui-kit"]],
   ]);

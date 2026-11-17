@@ -1134,17 +1134,18 @@ export function businessNavigation(
   it("navigates all five tabs with the correct selected destination and opens notifications", async () => {
     const { screen, navigate, requests } = await mount();
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Home screen" })).toBeTruthy(),
+      expect(screen.getByRole("tab", { name: "Home" })).toBeTruthy(),
     );
     expect(
       screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel),
     ).toEqual([
-      "Home screen",
-      "Finance screen",
-      "Grow screen",
-      "Community screen",
-      "Settings screen",
+      "Home",
+      "Finance",
+      "Grow",
+      "Community",
+      "Settings",
     ]);
+    let homeShell = true;
     for (const [tab, label, path] of [
       ["finance", "Finance", "/finance"],
       ["community", "Community", "/community"],
@@ -1153,13 +1154,18 @@ export function businessNavigation(
       ["home", "Home", audience === "client" ? "/member" : "/workspace"],
     ] as const) {
       await fireEvent.press(
-        screen.getByRole("tab", { name: `${label} screen` }),
+        screen.getByRole("tab", {
+          name: homeShell ? label : `${label} screen`,
+        }),
       );
       expect(replace).toHaveBeenLastCalledWith(path);
       await navigate(tab);
+      homeShell = tab === "home";
       await waitFor(() =>
         expect(
-          screen.getByRole("tab", { name: `${label} screen` }).props
+          screen.getByRole("tab", {
+            name: tab === "home" ? "Home" : `${label} screen`,
+          }).props
             .accessibilityState.selected,
         ).toBe(true),
       );
@@ -1424,7 +1430,7 @@ export function businessNavigation(
     it("does not request a wallet for an Admin role without a CBO or Group wallet scope", async () => {
       const { screen, requests } = await mount("home", "admin", false, "foundation_admin");
       await waitFor(() =>
-        expect(screen.getByRole("tab", { name: "Home screen" })).toBeTruthy(),
+        expect(screen.getByRole("tab", { name: "Home" })).toBeTruthy(),
       );
       expect(requests).not.toContain("/api/v1/admin/finance");
       expect(

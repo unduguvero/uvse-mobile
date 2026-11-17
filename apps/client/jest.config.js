@@ -5,6 +5,8 @@ module.exports = {
   moduleNameMapper: {
     "^@uvse/nativekit/components/(buttons|data-display|feedback|inputs|layouts|navigation|people)$":
       "<rootDir>/tests/mocks/nativekit-components.tsx",
+    "^@uvse/nativekit/providers$":
+      "<rootDir>/tests/mocks/nativekit-components.tsx",
     "\\.svg$": "<rootDir>/../../packages/mobile-runtime/test/mocks/svg.js",
     "\\.ttf$":
       "<rootDir>/../../packages/mobile-runtime/test/mocks/font-asset.js",

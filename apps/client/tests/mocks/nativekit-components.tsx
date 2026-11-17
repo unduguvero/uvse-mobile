@@ -9,6 +9,16 @@ import {
   type ViewProps,
 } from "react-native";
 
+export function useNativeKitTheme() {
+  return {
+    colors: {
+      canvas: "#ffffff",
+      muted: "#666666",
+      primary: "#087f5b",
+    },
+  };
+}
+
 export function Button({
   accessibilityLabel,
   children,
@@ -33,6 +43,108 @@ export function Button({
     >
       <Text>{children}</Text>
     </Pressable>
+  );
+}
+
+export function IconButton({
+  accessibilityLabel,
+  disabled,
+  icon,
+  onPress,
+}: {
+  accessibilityLabel: string;
+  disabled?: boolean;
+  icon: ReactNode;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+    >
+      {icon}
+    </Pressable>
+  );
+}
+
+export function AdaptiveShell({
+  children,
+  header,
+  navigation,
+}: {
+  children: ReactNode;
+  header?: ReactNode;
+  navigation: ReactNode;
+  navigationRail?: ReactNode;
+}) {
+  return (
+    <View>
+      {header}
+      {children}
+      {navigation}
+    </View>
+  );
+}
+
+export function NavigationBar({
+  items,
+  onChange,
+  value,
+}: {
+  items: readonly { key: string; label: string }[];
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <View accessibilityRole="tablist">
+      {items.map((item) => (
+        <Pressable
+          accessibilityLabel={item.label}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: item.key === value }}
+          key={item.key}
+          onPress={() => onChange(item.key)}
+        >
+          <Text>{item.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function MetricCard({
+  helper,
+  label,
+  value,
+}: {
+  helper?: string;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View>
+      <Text>{label}</Text>
+      <Text>{value}</Text>
+      {helper ? <Text>{helper}</Text> : null}
+    </View>
+  );
+}
+
+export function SectionHeader({
+  description,
+  title,
+}: {
+  description?: string;
+  title: string;
+}) {
+  return (
+    <View>
+      <Text accessibilityRole="header">{title}</Text>
+      {description ? <Text>{description}</Text> : null}
+    </View>
   );
 }
 
@@ -366,12 +478,12 @@ export function NKText({
 export function BrandHeader({
   identity,
 }: {
-  identity: { name: string; tagline?: string };
+  identity?: { name: string; tagline?: string };
 }) {
   return (
     <View>
-      <Text>{identity.name}</Text>
-      {identity.tagline ? <Text>{identity.tagline}</Text> : null}
+      <Text>{identity?.name ?? "Undugu Vero"}</Text>
+      {identity?.tagline ? <Text>{identity.tagline}</Text> : null}
     </View>
   );
 }

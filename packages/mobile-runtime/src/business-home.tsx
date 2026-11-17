@@ -5,24 +5,24 @@ import type {
   WorkspaceView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Text, View } from "react-native";
-import { typography } from "@undugu/design-tokens";
+import { AppState, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Button, IconButton } from "@uvse/nativekit/components/buttons";
+import { MetricCard } from "@uvse/nativekit/components/data-display";
 import {
-  MobileActionTile,
-  MobileButton,
-  MobileDashboardLayout,
-  MobileField,
-  MobileFeatureState,
-  MobileGradientCard,
-  MobileHeading,
-  MobileIconButton,
-  MobileLoading,
-  MobileNotice,
-  MobileSectionTitle,
-  MobileSurface,
-  useMobileTheme,
-  type MobileTab,
-} from "@undugu/ui-kit";
+  InlineAlert,
+  LoadingScreen,
+  StateCard,
+} from "@uvse/nativekit/components/feedback";
+import {
+  OTPInput,
+  PasswordField,
+  TextField,
+} from "@uvse/nativekit/components/inputs";
+import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { Tabs } from "@uvse/nativekit/components/navigation";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
+import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { MobileKycSetup } from "./kyc-setup";
 import { useMobileSession } from "./session";
@@ -50,7 +50,10 @@ export function MobileWalletPinSecurity() {
   const [reset, setReset] = useState(false);
   const [proved, setProved] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    tone: "danger" | "success";
+  } | null>(null);
   const mounted = useRef(false);
   const generation = useRef(0);
   function erase() {
@@ -83,14 +86,16 @@ export function MobileWalletPinSecurity() {
     try {
       const result = await command();
       if (result && mounted.current && generation.current === ticket)
-        setMessage(success);
+        setMessage({ text: success, tone: "success" });
     } catch (error) {
       if (mounted.current && generation.current === ticket)
-        setMessage(
-          error instanceof ApiError
-            ? error.message
-            : "Unable to update security. Please retry.",
-        );
+        setMessage({
+          text:
+            error instanceof ApiError
+              ? error.message
+              : "Unable to update security. Please retry.",
+          tone: "danger",
+        });
     } finally {
       if (mounted.current && generation.current === ticket) {
         erase();
@@ -100,25 +105,21 @@ export function MobileWalletPinSecurity() {
   }
   return (
     <View style={{ gap: 16 }}>
-      <MobileHeading
+      <HomeSectionHeader
         title="Wallet PIN security"
-        subtitle="A new authenticator check is required for every PIN change or reset."
+        description="A new authenticator check is required for every PIN change or reset."
       />
       {!proved ? (
         <>
-          <MobileField
+          <OTPInput
             label="Authenticator code for PIN security"
             value={code}
-            onChangeText={(value) =>
+            onChange={(value) =>
               setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
             }
-            keyboardType="number-pad"
-            maxLength={6}
-            autoComplete="off"
-            editable={!busy}
+            disabled={busy}
           />
-          <MobileButton
-            label="Verify authenticator for PIN security"
+          <Button
             disabled={busy || !/^\d{6}$/.test(code)}
             loading={busy}
             onPress={() => {
@@ -137,11 +138,13 @@ export function MobileWalletPinSecurity() {
                 })
                 .catch((error) => {
                   if (mounted.current && generation.current === ticket)
-                    setMessage(
-                      error instanceof ApiError
-                        ? error.message
-                        : "Unable to verify authenticator.",
-                    );
+                    setMessage({
+                      text:
+                        error instanceof ApiError
+                          ? error.message
+                          : "Unable to verify authenticator.",
+                      tone: "danger",
+                    });
                 })
                 .finally(() => {
                   if (mounted.current && generation.current === ticket) {
@@ -150,12 +153,13 @@ export function MobileWalletPinSecurity() {
                   }
                 });
             }}
-          />
+          >
+            Verify authenticator for PIN security
+          </Button>
         </>
       ) : (
         <>
-          <MobileButton
-            label={reset ? "Use current PIN instead" : "Forgot current PIN"}
+          <Button
             disabled={busy}
             variant="secondary"
             onPress={() => {
@@ -163,17 +167,18 @@ export function MobileWalletPinSecurity() {
               setOldPin("");
               setPassword("");
             }}
-          />
+          >
+            {reset ? "Use current PIN instead" : "Forgot current PIN"}
+          </Button>
           {reset ? (
-            <MobileField
+            <PasswordField
               label="Account password for PIN reset"
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
               editable={!busy}
             />
           ) : (
-            <MobileField
+            <TextField
               label="Current Wallet PIN"
               value={oldPin}
               onChangeText={(value) =>
@@ -183,9 +188,10 @@ export function MobileWalletPinSecurity() {
               maxLength={6}
               secureTextEntry
               editable={!busy}
+              autoComplete="off"
             />
           )}
-          <MobileField
+          <TextField
             label="New Wallet PIN"
             value={newPin}
             onChangeText={(value) =>
@@ -195,8 +201,9 @@ export function MobileWalletPinSecurity() {
             maxLength={6}
             secureTextEntry
             editable={!busy}
+            autoComplete="off"
           />
-          <MobileField
+          <TextField
             label="Confirm new Wallet PIN"
             value={confirmation}
             onChangeText={(value) =>
@@ -206,9 +213,9 @@ export function MobileWalletPinSecurity() {
             maxLength={6}
             secureTextEntry
             editable={!busy}
+            autoComplete="off"
           />
-          <MobileButton
-            label={reset ? "Reset Wallet PIN" : "Change Wallet PIN"}
+          <Button
             disabled={
               busy ||
               !/^\d{6}$/.test(newPin) ||
@@ -233,10 +240,17 @@ export function MobileWalletPinSecurity() {
                 "Wallet PIN updated. Other sessions were invalidated.",
               );
             }}
-          />
+          >
+            {reset ? "Reset Wallet PIN" : "Change Wallet PIN"}
+          </Button>
         </>
       )}
-      {message ? <MobileNotice message={message} /> : null}
+      {message ? (
+        <InlineAlert
+          tone={message.tone}
+          message={message.text}
+        />
+      ) : null}
     </View>
   );
 }
@@ -252,7 +266,7 @@ export function MobileBusinessHome({
     state.audience !== audience ||
     state.session?.audience !== audience
   )
-    return <MobileLoading label="Checking authorized session" />;
+    return <LoadingScreen title="Checking authorized session" />;
   return (
     <BusinessHomeContent
       key={`${audience}:${state.session.session_id}:${state.session.user_id}`}
@@ -267,7 +281,7 @@ function BusinessHomeContent({
   onNavigate?: (screen: MobileBusinessScreenName) => void;
 }) {
   const session = useMobileSession();
-  const theme = useMobileTheme();
+  const theme = useNativeKitTheme();
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [financeOverview, setFinanceOverview] =
     useState<FinanceOverviewResponse | null>(null);
@@ -467,23 +481,21 @@ function BusinessHomeContent({
     }
   }
   if (session.state.kind !== "business")
-    return <MobileLoading label="Checking authorized session" />;
+    return <LoadingScreen title="Checking authorized session" />;
   return (
-    <MobileDashboardLayout
+    <MobileBusinessShell
       activeTab="home"
       audience={session.audience}
       headerAccessory={
-        <MobileIconButton
+        <IconButton
           accessibilityLabel="Open notifications"
-          icon="notifications-outline"
+          icon={<Ionicons color={theme.colors.primary} name="notifications-outline" size={20} />}
           onPress={onNavigate ? () => onNavigate("notifications") : undefined}
-          variant="subtle"
+          variant="ghost"
         />
       }
-      onNavigate={(tab) => onNavigate?.(tab)}
-      title={
-        session.audience === "client" ? "Welcome back" : "Workspace overview"
-      }
+      onNavigate={onNavigate}
+      title={session.audience === "client" ? "Welcome back" : "Workspace overview"}
       subtitle={
         session.audience === "client"
           ? "Your personal account and community in one place."
@@ -492,330 +504,299 @@ function BusinessHomeContent({
     >
       {workspace ? (
         <>
-          <MobileGradientCard>
-            <Text
-              style={{
-                color: theme.colors.heroText,
-                fontFamily: typography.fonts.body,
-                fontSize: 12,
-                fontWeight: "700",
-                textTransform: "uppercase",
-                letterSpacing: 1,
-              }}
-            >
-              {session.audience === "client"
-                ? "Member home"
-                : "Admin workspace"}
-            </Text>
-            {workspace.profile ? (
-              <Text
-                style={{
-                  color: theme.colors.heroText,
-                  fontFamily: typography.fonts.heading,
-                  fontSize: 24,
-                }}
-              >
-                {[
-                  workspace.profile?.first_name,
-                  workspace.profile?.middle_name,
-                  workspace.profile?.last_name,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </Text>
-            ) : null}
-            <Text
-              style={{
-                color: theme.colors.heroMuted,
-                fontFamily: typography.fonts.body,
-                fontSize: 14,
-                lineHeight: 21,
-              }}
-            >
-              {`${workspace.session.role.replaceAll("_", " ")} · ${workspace.session.organization_name ?? "Platform administration"}`}
-            </Text>
-            {session.audience === "client" ? (
-              <View style={{ gap: 6 }}>
-                <Text
-                  style={{
-                    color: theme.colors.heroMuted,
-                    fontFamily: typography.fonts.body,
-                    fontSize: 12,
-                  }}
-                >
-                  PERSONAL WALLET
-                </Text>
-                <Text
-                  style={{
-                    color: theme.colors.heroText,
-                    fontFamily: typography.fonts.heading,
-                    fontSize: 20,
-                  }}
-                >
-                  {financeOverview
-                    ? formatHomeKes(financeOverview.wallet.available_minor)
-                    : financeLoading
-                      ? "Loading balance"
-                      : "Balance unavailable"}
-                </Text>
-              </View>
-            ) : null}
-          </MobileGradientCard>
+          <Card tone="success" padding="lg">
+            <View style={{ gap: 12 }}>
+              <NKText variant="label" tone="success">
+                {session.audience === "client" ? "Member home" : "Admin workspace"}
+              </NKText>
+              {workspace.profile ? (
+                <NKText variant="title">
+                  {[
+                    workspace.profile.first_name,
+                    workspace.profile.middle_name,
+                    workspace.profile.last_name,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                </NKText>
+              ) : null}
+              <NKText tone="muted">
+                {`${workspace.session.role.replaceAll("_", " ")} · ${workspace.session.organization_name ?? "Platform administration"}`}
+              </NKText>
+              {session.audience === "client" ? (
+                <MetricCard
+                  label="Personal wallet"
+                  value={
+                    financeOverview
+                      ? formatHomeKes(financeOverview.wallet.available_minor)
+                      : financeLoading
+                        ? "Loading balance"
+                        : "Balance unavailable"
+                  }
+                />
+              ) : null}
+            </View>
+          </Card>
+
           {canReadHomeFinance ? (
-            <>
-              <MobileSectionTitle
-                title={
-                  session.audience === "client"
-                    ? "Your money"
-                    : "Organization finances"
-                }
+            <View style={{ gap: 12 }}>
+              <HomeSectionTitle
+                title={session.audience === "client" ? "Your money" : "Organization finances"}
               />
               {financeOverview ? (
-                <MobileSurface>
+                <Surface padding="lg">
                   {session.audience === "admin" ? (
-                    <Text
-                      accessibilityRole="header"
-                      style={{
-                        color: theme.colors.text,
-                        fontFamily: typography.fonts.heading,
-                        fontSize: 24,
-                      }}
-                    >
-                      {formatHomeKes(financeOverview.wallet.available_minor)}
-                    </Text>
+                    <MetricCard
+                      label="Available balance"
+                      value={formatHomeKes(financeOverview.wallet.available_minor)}
+                    />
                   ) : null}
-                  <Text
-                    style={{
-                      color: theme.colors.muted,
-                      fontFamily: typography.fonts.body,
-                    }}
-                  >
-                    {formatHomeKes(financeOverview.wallet.posted_minor)} posted · {formatHomeKes(financeOverview.wallet.held_minor)} reserved
-                  </Text>
-                  <Text
-                    style={{
-                      color: theme.colors.muted,
-                      fontFamily: typography.fonts.body,
-                    }}
-                  >
+                  <View style={{ gap: 12, marginTop: 12 }}>
+                    <MetricCard
+                      label="Posted"
+                      value={formatHomeKes(financeOverview.wallet.posted_minor)}
+                      helper="Cleared funds"
+                    />
+                    <MetricCard
+                      label="Reserved"
+                      value={formatHomeKes(financeOverview.wallet.held_minor)}
+                      helper="Held for pending requests"
+                    />
+                  </View>
+                  <NKText variant="caption" tone="muted" style={{ marginTop: 12 }}>
                     Past {financeOverview.metrics.period_days} days · In {formatHomeKes(financeOverview.metrics.inflow_minor)} · Out {formatHomeKes(financeOverview.metrics.outflow_minor)}
-                  </Text>
+                  </NKText>
                   {financeOverview.items.length ? (
-                    <View style={{ gap: 8, marginTop: 8 }}>
-                      <Text
-                        style={{
-                          color: theme.colors.text,
-                          fontFamily: typography.fonts.body,
-                          fontWeight: "700",
-                        }}
-                      >
-                        Recent activity
-                      </Text>
+                    <View style={{ gap: 8, marginTop: 16 }}>
+                      <HomeSectionTitle title="Recent activity" />
                       {financeOverview.items.slice(0, 3).map((item) => (
-                        <View key={item.entry_id} style={{ gap: 2 }}>
-                          <Text
-                            style={{
-                              color: theme.colors.text,
-                              fontFamily: typography.fonts.body,
-                            }}
-                          >
-                            {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
-                          </Text>
-                          <Text
-                            style={{
-                              color: theme.colors.muted,
-                              fontFamily: typography.fonts.body,
-                            }}
-                          >
-                            {item.direction === "credit" ? "+" : "−"}{formatHomeKes(item.amount_minor)}
-                          </Text>
-                        </View>
+                        <Card key={item.entry_id} variant="flat" padding="md">
+                          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <NKText variant="label">
+                                {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
+                              </NKText>
+                              <NKText variant="caption" tone="muted">
+                                {item.direction === "credit" ? "Money in" : "Money out"}
+                              </NKText>
+                            </View>
+                            <NKText variant="label">
+                              {item.direction === "credit" ? "+" : "−"}{formatHomeKes(item.amount_minor)}
+                            </NKText>
+                          </View>
+                        </Card>
                       ))}
                     </View>
                   ) : null}
-                  <MobileButton
-                    label="View all finance activity"
+                  <Button
+                    fullWidth
                     variant="secondary"
                     onPress={() => onNavigate?.("finance")}
-                  />
-                </MobileSurface>
+                  >
+                    View all finance activity
+                  </Button>
+                </Surface>
               ) : financeUnavailable ? (
-                <MobileSurface>
-                  <MobileNotice
-                    tone="error"
-                    message="Finance summary unavailable"
-                  />
-                  <MobileButton
-                    label="Retry finance summary"
-                    variant="secondary"
-                    onPress={() => setFinanceRetry((current) => current + 1)}
-                  />
-                </MobileSurface>
+                <StateCard
+                  state="error"
+                  title="Finance summary unavailable"
+                  message="Your wallet summary could not be loaded. Try again."
+                  actionLabel="Retry finance summary"
+                  onAction={() => setFinanceRetry((current) => current + 1)}
+                />
               ) : financeLoading ? (
-                <MobileLoading label="Loading finance summary" />
+                <StateCard
+                  state="loading"
+                  title="Loading finance summary"
+                  message="Fetching your authorized wallet summary."
+                />
               ) : (
-                <MobileFeatureState
-                  kind="empty"
+                <StateCard
+                  state="empty"
                   title="No wallet available"
-                  description="Your authorized wallet summary will appear here when available."
+                  message="Your authorized wallet summary will appear here when available."
                 />
               )}
-            </>
+            </View>
           ) : null}
-          <MobileSectionTitle
-            title={
-              session.audience === "client"
-                ? "Quick actions"
-                : "Management actions"
-            }
-          />
-          {session.audience === "client" ? (
-            <View className="flex-row gap-2">
-              <MobileActionTile
-                description="Open the secure transfer flow in Finance."
-                icon="arrow-up-outline"
-                label="Send"
-                onPress={() => onNavigate?.("finance")}
-              />
-              <MobileActionTile
-                description="Open the M-Pesa withdrawal flow in Finance."
-                icon="remove-outline"
-                label="Withdraw"
-                onPress={() => onNavigate?.("finance")}
-              />
-            </View>
-          ) : session.audience === "admin" &&
-            (financeRole === "cbo_admin" || financeRole === "group_leader") ? (
-            <View className="flex-row gap-2">
-              <MobileActionTile
-                description="Review requests from your assigned organization wallet."
-                icon="checkmark-circle-outline"
-                label="Finance approvals"
-                onPress={() => onNavigate?.("finance")}
-              />
-            </View>
-          ) : !canCreate ? (
-            <MobileFeatureState
-              kind="empty"
-              title="No quick actions for this scope"
-              description="Available management actions depend on your assigned role and workspace."
+
+          <View style={{ gap: 12 }}>
+            <HomeSectionTitle
+              title={session.audience === "client" ? "Quick actions" : "Management actions"}
             />
-          ) : null}
-          <MobileSectionTitle
-            title={
-              session.audience === "client"
-                ? "Your community"
-                : "Organizations in your scope"
-            }
-          />
-          <MobileSurface>
-            {workspace.organizations.length ? (
-              workspace.organizations.map((org) => (
-                <Text
-                  key={org.id}
-                  style={{
-                    color: theme.colors.text,
-                    fontFamily: typography.fonts.body,
-                    fontSize: 14,
-                    lineHeight: 21,
-                  }}
-                >{`${org.name} · ${org.kind}`}</Text>
-              ))
-            ) : (
-              <Text
-                style={{
-                  color: theme.colors.muted,
-                  fontFamily: typography.fonts.body,
-                }}
+            {session.audience === "client" ? (
+              <View style={{ gap: 10 }}>
+                <Button
+                  fullWidth
+                  leading={<Ionicons color={theme.colors.primary} name="arrow-up-outline" size={20} />}
+                  variant="secondary"
+                  onPress={() => onNavigate?.("finance")}
+                >
+                  Send
+                </Button>
+                <Button
+                  fullWidth
+                  leading={<Ionicons color={theme.colors.primary} name="remove-outline" size={20} />}
+                  variant="secondary"
+                  onPress={() => onNavigate?.("finance")}
+                >
+                  Withdraw
+                </Button>
+              </View>
+            ) : session.audience === "admin" &&
+              (financeRole === "cbo_admin" || financeRole === "group_leader") ? (
+              <Button
+                fullWidth
+                leading={<Ionicons color={theme.colors.primary} name="checkmark-circle-outline" size={20} />}
+                variant="secondary"
+                onPress={() => onNavigate?.("finance")}
               >
-                No organizations are available in this workspace.
-              </Text>
-            )}
-          </MobileSurface>
-          <MobileSectionTitle title="Account security" />
-          <MobileNotice
-            message={`Identity documents: ${workspace.kyc.status.replaceAll("_", " ")} (optional)`}
-          />
-          <MobileButton
-            label={
-              showKyc ? "Hide identity documents" : "Manage identity documents"
-            }
-            variant="secondary"
-            onPress={() => setShowKyc(!showKyc)}
-          />
-          {showKyc ? <MobileKycSetup key={user} /> : null}
-          <MobileButton
-            label={showSecurity ? "Hide PIN security" : "Wallet PIN security"}
-            variant="secondary"
-            onPress={() => setShowSecurity(!showSecurity)}
-          />
-          {showSecurity ? <MobileWalletPinSecurity key={user} /> : null}
+                Finance approvals
+              </Button>
+            ) : !canCreate ? (
+              <StateCard
+                state="empty"
+                title="No quick actions for this scope"
+                message="Available management actions depend on your assigned role and workspace."
+              />
+            ) : null}
+          </View>
+
+          <View style={{ gap: 12 }}>
+            <HomeSectionTitle
+              title={session.audience === "client" ? "Your community" : "Organizations in your scope"}
+            />
+            <Surface padding="md">
+              {workspace.organizations.length ? (
+                workspace.organizations.map((org) => (
+                  <View key={org.id} style={{ paddingVertical: 6 }}>
+                    <NKText variant="label">{org.name}</NKText>
+                    <NKText variant="caption" tone="muted">{org.kind}</NKText>
+                  </View>
+                ))
+              ) : (
+                <NKText tone="muted">No organizations are available in this workspace.</NKText>
+              )}
+            </Surface>
+          </View>
+
+          <View style={{ gap: 12 }}>
+            <HomeSectionTitle title="Account security" />
+            <InlineAlert
+              tone="info"
+              message={`Identity documents: ${workspace.kyc.status.replaceAll("_", " ")} (optional)`}
+            />
+            <Button fullWidth variant="secondary" onPress={() => setShowKyc(!showKyc)}>
+              {showKyc ? "Hide identity documents" : "Manage identity documents"}
+            </Button>
+            {showKyc ? <MobileKycSetup key={user} /> : null}
+            <Button fullWidth variant="secondary" onPress={() => setShowSecurity(!showSecurity)}>
+              {showSecurity ? "Hide PIN security" : "Wallet PIN security"}
+            </Button>
+            {showSecurity ? <MobileWalletPinSecurity key={user} /> : null}
+          </View>
+
           {canCreate ? (
             availableKinds.length ? (
               <View style={{ gap: 12 }}>
-                <MobileHeading
+                <HomeSectionHeader
                   title="Create organization"
-                  subtitle="Create the next level in your authorized hierarchy."
+                  description="Create the next level in your authorized hierarchy."
                 />
-                {availableKinds.map((value) => (
-                  <MobileButton
-                    key={value}
-                    label={`${value === kind ? "Selected: " : ""}${value}`}
-                    disabled={busy}
-                    variant="secondary"
-                    onPress={() => {
-                      setKind(value);
+                <Tabs
+                  items={availableKinds.map((value) => ({
+                    key: value,
+                    label: value,
+                  }))}
+                  value={kind}
+                  variant="segmented"
+                  onChange={(value) => {
+                    const selectedKind = availableKinds.find((entry) => entry === value);
+                    if (selectedKind) {
+                      setKind(selectedKind);
                       setParent(null);
-                    }}
-                  />
-                ))}
-                <MobileField
+                    }
+                  }}
+                />
+                <TextField
                   label="Organization name"
                   value={name}
                   onChangeText={setName}
                   editable={!busy}
                   maxLength={160}
                 />
-                {parentKind[kind] !== null
-                  ? workspace.organizations
+                {parentKind[kind] !== null ? (
+                  <View style={{ gap: 8 }}>
+                    <NKText variant="label">Parent organization</NKText>
+                    {workspace.organizations
                       .filter((org) => org.kind === parentKind[kind])
                       .map((org) => (
-                        <MobileButton
+                        <Button
                           key={org.id}
-                          label={`${parent === org.id ? "Selected parent: " : "Parent: "}${org.name}`}
+                          fullWidth
                           disabled={busy}
-                          variant="secondary"
+                          variant={parent === org.id ? "primary" : "secondary"}
                           onPress={() => setParent(org.id)}
-                        />
-                      ))
-                  : null}
-                <MobileButton
-                  label="Create organization"
+                        >
+                          {org.name}
+                        </Button>
+                      ))}
+                  </View>
+                ) : null}
+                <Button
                   disabled={busy || !name.trim() || !validSelection}
                   loading={busy}
                   onPress={() => {
                     void create();
                   }}
-                />
+                >
+                  Create organization
+                </Button>
               </View>
             ) : (
-              <MobileNotice message="No organization types are available in this workspace. Reload to check your current scope." />
+              <InlineAlert
+                tone="info"
+                message="No organization types are available in this workspace. Reload to check your current scope."
+              />
             )
           ) : null}
         </>
       ) : null}
       {(error ?? session.error) ? (
-        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
+        <InlineAlert tone="danger" message={error ?? session.error ?? ""} />
       ) : null}
-      <MobileButton
-        label="Reload workspace"
+      <Button
+        fullWidth
         disabled={busy}
         variant="secondary"
         onPress={() => {
           void load();
         }}
-      />
-    </MobileDashboardLayout>
+      >
+        Reload workspace
+      </Button>
+    </MobileBusinessShell>
+  );
+}
+
+function HomeSectionTitle({ title }: { title: string }) {
+  return <HomeSectionHeader title={title} />;
+}
+
+function HomeSectionHeader({
+  description,
+  title,
+}: {
+  description?: string;
+  title: string;
+}) {
+  return (
+    <View style={{ gap: 4 }}>
+      <NKText accessibilityRole="header" variant="heading">
+        {title}
+      </NKText>
+      {description ? <NKText tone="muted">{description}</NKText> : null}
+    </View>
   );
 }
 

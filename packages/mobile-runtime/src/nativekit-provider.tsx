@@ -1,4 +1,5 @@
 import { NativeKitUIProvider } from "@uvse/nativekit/ui-provider";
+import { BrandProvider, type BrandIdentity } from "@uvse/nativekit/components/people";
 import type { ThemeOverride } from "@uvse/nativekit/theme";
 import type { ReactNode } from "react";
 import { Platform } from "react-native";
@@ -17,7 +18,13 @@ const webNativeKitOverrides: ThemeOverride = {
   },
 };
 
-export function MobileNativeKitProvider({ children }: { children: ReactNode }) {
+export function MobileNativeKitProvider({
+  brand,
+  children,
+}: {
+  brand: BrandIdentity;
+  children: ReactNode;
+}) {
   const { mode } = useMobileAppearance();
 
   return (
@@ -26,7 +33,7 @@ export function MobileNativeKitProvider({ children }: { children: ReactNode }) {
       palette="uvse"
       overrides={Platform.OS === "web" ? webNativeKitOverrides : undefined}
     >
-      {children}
+      <BrandProvider identity={brand}>{children}</BrandProvider>
     </NativeKitUIProvider>
   );
 }

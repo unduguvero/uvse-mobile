@@ -22,6 +22,15 @@ import { FiraCode_400Regular, FiraCode_500Medium } from "@expo-google-fonts/fira
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, Platform, Text, View, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import adminBrandLogo from "../assets/brand.png";
+
+const adminBrand = {
+  accessibilityLabel: "Undugu Vero Admin logo",
+  logo: adminBrandLogo,
+  logoDark: adminBrandLogo,
+  name: "Undugu Vero Admin",
+  shortName: "UV Admin",
+};
 
 const fontAssets = {
   ...mobileFontAssets,
@@ -69,7 +78,7 @@ export default function AdminRootLayout() {
   return (
     <SafeAreaProvider>
       <MobileAppearanceProvider>
-        <MobileNativeKitProvider>
+        <MobileNativeKitProvider brand={adminBrand}>
           <MobileSessionProvider audience="admin">
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Stack screenOptions={{ headerShown: false }}>
