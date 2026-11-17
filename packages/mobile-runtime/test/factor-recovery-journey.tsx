@@ -176,6 +176,7 @@ export function factorRecoveryJourney(audience: "client" | "admin") {
         screen.getByRole("button", { name: "Continue recovery" }),
       );
       await waitFor(() => expect(screen.getByText(secret)).toBeTruthy());
+      expect(screen.getByText(secret).props.selectable).not.toBe(true);
 
       await fireEvent.changeText(
         screen.getByLabelText("New authenticator code"),

@@ -377,7 +377,7 @@ export function MobileFactorRecoveryScreen({
             <Card padding="md" variant="outlined">
               <View style={{ gap: 12 }}>
                 <NKText variant="heading">Authenticator setup key</NKText>
-                <NKText selectable variant="mono">
+                <NKText variant="mono">
                   {enrollmentSecret ??
                     "The setup key is no longer shown. Restart recovery to continue."}
                 </NKText>
