@@ -220,6 +220,14 @@ export function Divider() {
   return <View />;
 }
 
+export function ProgressBar({ value, max = 100 }: { value: number; max?: number }) {
+  return (
+    <View accessibilityValue={{ min: 0, max: 100, now: (value / max) * 100 }}>
+      <View />
+    </View>
+  );
+}
+
 export function Surface({
   children,
   level,

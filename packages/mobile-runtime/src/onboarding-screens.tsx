@@ -4,27 +4,28 @@ import type {
   LegalAcceptance,
   LegalDocumentView,
 } from "@undugu/contracts";
-import { useEffect, useRef, useState } from "react";
-import { Linking, Text, View } from "react-native";
-import { typography } from "@undugu/design-tokens";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Linking, ScrollView, View } from "react-native";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert, LoadingScreen } from "@uvse/nativekit/components/feedback";
+import {
+  CheckboxField,
+  OTPInput,
+  PasswordField,
+  TextField,
+} from "@uvse/nativekit/components/inputs";
+import {
+  Card,
+  NKText,
+  Surface,
+} from "@uvse/nativekit/components/layouts";
+import { ProgressBar } from "@uvse/nativekit/components/data-display";
+import { Accordion, BrandHeader } from "@uvse/nativekit/components/people";
 import {
   getOnboardingStep,
   getAllowedOnboardingStep,
   type OnboardingStep,
 } from "./navigation";
-import {
-  MobileBrand,
-  MobileButton,
-  MobileCodeField,
-  MobileField,
-  MobileHeading,
-  MobileLegalConsentSection,
-  MobileLoading,
-  MobileNotice,
-  MobileScreen,
-  MobileSetupHelp,
-  useMobileTheme,
-} from "@undugu/ui-kit";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { parseInvitationProof } from "./invitation";
 import { useMobileSession } from "./session";
@@ -34,6 +35,187 @@ import { MobileCompletionRecoveryScreen } from "./completion-recovery-screen";
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileSecuritySetup } from "./security-setup";
 
+function OnboardingScreen({
+  children,
+  screenKey,
+}: {
+  children: ReactNode;
+  screenKey?: string;
+}) {
+  return (
+    <Surface level="canvas" style={{ flex: 1 }}>
+      <ScrollView
+        key={screenKey}
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: 20,
+          padding: 24,
+          paddingBottom: 48,
+          paddingTop: 36,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+    </Surface>
+  );
+}
+
+function OnboardingBrand({ audience }: { audience: "admin" | "client" }) {
+  return (
+    <BrandHeader
+      compact
+      identity={{
+        name: audience === "admin" ? "Undugu Vero Admin" : "Undugu Vero Client",
+        tagline:
+          audience === "admin"
+            ? "Secure setup for invited staff."
+            : "Secure setup for community members.",
+      }}
+    />
+  );
+}
+
+function ScreenHeading({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <NKText accessibilityRole="header" variant="title">
+        {title}
+      </NKText>
+      {subtitle ? <NKText tone="muted">{subtitle}</NKText> : null}
+    </View>
+  );
+}
+
+function SetupHelp({
+  busy,
+  onCancel,
+  onExit,
+}: {
+  busy: boolean;
+  onCancel: () => void;
+  onExit: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Accordion
+      open={expanded}
+      onOpenChange={setExpanded}
+      title={expanded ? "Hide help" : "Need help?"}
+    >
+      <View style={{ gap: 12 }}>
+        <InlineAlert message="Your saved account details remain available when you resume. Cancel removes this device’s saved session." />
+        <Button disabled={busy} fullWidth loading={busy} onPress={onExit} variant="outline">
+          Exit setup
+        </Button>
+        <Button disabled={busy} fullWidth onPress={onCancel} variant="outline">
+          Cancel setup on this device
+        </Button>
+      </View>
+    </Accordion>
+  );
+}
+
+function LegalConsentSection({
+  documents,
+  error,
+  isLoading,
+  onChange,
+  onRetry,
+  value,
+}: {
+  documents: LegalDocumentView[];
+  error: string | null;
+  isLoading: boolean;
+  onChange: (nextValue: LegalAcceptance[]) => void;
+  onRetry: () => void;
+  value: LegalAcceptance[];
+}) {
+  const [expandedDocument, setExpandedDocument] = useState<string | null>(null);
+  if (error) {
+    return (
+      <View style={{ gap: 12 }}>
+        <InlineAlert message={error} tone="danger" />
+        <Button fullWidth onPress={onRetry} variant="outline">
+          Retry loading legal documents
+        </Button>
+      </View>
+    );
+  }
+  if (isLoading || documents.length === 0) {
+    return <InlineAlert message="Loading current legal documents…" />;
+  }
+  return (
+    <View style={{ gap: 16 }}>
+      <ScreenHeading
+        title="Your consent"
+        subtitle="Read and accept each document to continue."
+      />
+      {documents.map((document) => {
+        const key = `${document.id}:${document.document_type}:${document.version}:${document.content_hash}`;
+        const accepted = value.some(
+          (item) =>
+            item.accepted &&
+            item.document_id === document.id &&
+            item.document_type === document.document_type &&
+            item.version === document.version &&
+            item.content_hash === document.content_hash,
+        );
+        const expanded = expandedDocument === key;
+        const effectiveDate = new Date(document.published_at);
+        const effectiveDateLabel = Number.isNaN(effectiveDate.getTime())
+          ? document.published_at
+          : effectiveDate.toLocaleDateString();
+        return (
+          <Card key={key} padding="md" variant="outlined">
+            <View style={{ gap: 12 }}>
+              <NKText accessibilityRole="header" variant="heading">
+                {document.title}
+              </NKText>
+              <NKText tone="muted" variant="caption">
+                Version {document.version}
+                {expanded ? ` · Published ${effectiveDateLabel}` : ""}
+              </NKText>
+              <Accordion
+                open={expanded}
+                onOpenChange={(open) =>
+                  setExpandedDocument(open ? key : null)
+                }
+                title={`${expanded ? "Close" : "Read"} ${document.title}`}
+              >
+                <NKText>{document.content}</NKText>
+              </Accordion>
+              <CheckboxField
+                checked={accepted}
+                label={`Accept ${document.title}, version ${document.version}`}
+                onChange={(nextAccepted) => {
+                  const withoutDocument = value.filter(
+                    (item) => item.document_type !== document.document_type,
+                  );
+                  onChange(
+                    nextAccepted
+                      ? [
+                          ...withoutDocument,
+                          {
+                            accepted: true,
+                            content_hash: document.content_hash,
+                            document_id: document.id,
+                            document_type: document.document_type,
+                            version: document.version,
+                          },
+                        ]
+                      : withoutDocument,
+                  );
+                }}
+              />
+            </View>
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
 function failureMessage(error: unknown) {
   return error instanceof ApiError
     ? error.message
@@ -42,14 +224,14 @@ function failureMessage(error: unknown) {
 export function MobileFeatureUnavailable({ title }: { title: string }) {
   const { audience } = useMobileSession();
   return (
-    <MobileScreen>
-      <MobileBrand audience={audience} />
-      <MobileHeading
+    <OnboardingScreen>
+      <OnboardingBrand audience={audience} />
+      <ScreenHeading
         title={title}
         subtitle="This feature is not available in this release."
       />
-      <MobileNotice message="Invitation signup and email verification are available. This feature is still being prepared." />
-    </MobileScreen>
+      <InlineAlert message="Invitation signup and email verification are available. This feature is still being prepared." />
+    </OnboardingScreen>
   );
 }
 export function MobileResumeScreen() {
@@ -62,7 +244,7 @@ export function MobileResumeScreen() {
     if (session.state.kind === "continuation") setPassword("");
   }, [session.state.kind]);
   if (session.state.kind === "restoring")
-    return <MobileLoading label="Restoring setup" />;
+    return <LoadingScreen fullScreen title="Restoring setup" />;
   if (session.state.kind === "business") return <MobileBusinessHome />;
   if (session.state.kind === "completion_recovery")
     return <MobileCompletionRecoveryScreen />;
@@ -84,43 +266,43 @@ export function MobileResumeScreen() {
     }
   }
   return (
-    <MobileScreen>
-      <MobileBrand audience={session.audience} />
-      <MobileHeading
+    <OnboardingScreen>
+      <OnboardingBrand audience={session.audience} />
+      <ScreenHeading
         title="Resume setup"
         subtitle="Use the credentials you created with your invitation to finish setting up your account."
       />
-      <MobileField
+      <TextField
         autoComplete="email"
         keyboardType="email-address"
         label="Email address"
         onChangeText={setEmail}
         value={email}
       />
-      <MobileField
+      <PasswordField
         autoComplete="current-password"
         label="Password"
         onChangeText={setPassword}
-        secureTextEntry
         value={password}
       />
       {(error ?? session.error) ? (
-        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
+        <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
       ) : null}
-      <MobileButton
+      <Button
         disabled={!email.trim() || !password}
-        label="Resume setup"
+        fullWidth
         loading={busy}
         onPress={() => {
           void submit();
         }}
-      />
-    </MobileScreen>
+      >
+        Resume setup
+      </Button>
+    </OnboardingScreen>
   );
 }
 function ProfileEditor() {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const profile =
     session.state.kind === "continuation"
       ? session.state.status?.profile
@@ -175,86 +357,76 @@ function ProfileEditor() {
   }
   return (
     <>
-      <MobileHeading
+      <ScreenHeading
         title="Complete your profile"
         subtitle="Save your name and contact number. You can return to update them."
       />
-      {profile && unchanged ? <MobileNotice message="Profile saved" /> : null}
+      {profile && unchanged ? <InlineAlert message="Profile saved" tone="success" /> : null}
       {profile ? (
-        <MobileNotice message={`Verified email: ${profile.email}`} />
+        <InlineAlert message={`Verified email: ${profile.email}`} />
       ) : null}
-      <View
+      <Card
         testID="profile-details-card"
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          borderRadius: 20,
-          borderWidth: 1,
-          gap: 16,
-          padding: 16,
-        }}
+        padding="md"
+        variant="outlined"
       >
-        <Text
-          style={{
-            color: theme.colors.primary,
-            fontFamily: typography.fonts.body,
-            fontSize: 10,
-            fontWeight: "800",
-            letterSpacing: 1,
-          }}
-        >
-          PERSONAL DETAILS
-        </Text>
-        <MobileField
-          editable={!busy}
-          label="First name"
-          value={firstName}
-          onChangeText={setFirstName}
-          maxLength={80}
-          autoComplete="given-name"
-        />
-        <MobileField
-          editable={!busy}
-          label="Middle name (optional)"
-          value={middleName}
-          onChangeText={setMiddleName}
-          maxLength={80}
-        />
-        <MobileField
-          editable={!busy}
-          label="Last name"
-          value={lastName}
-          onChangeText={setLastName}
-          maxLength={80}
-          autoComplete="family-name"
-        />
-        <MobileField
-          editable={!busy}
-          label="Phone number"
-          value={phone}
-          onChangeText={setPhone}
-          maxLength={16}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          placeholder="+254712345678"
-        />
-      </View>
-      <MobileNotice message="Use an international phone number beginning with + and the country code." />
-      {error ? <MobileNotice message={error} tone="error" /> : null}
-      <MobileButton
-        label="Save"
+        <View style={{ gap: 16 }}>
+          <NKText variant="label" tone="success">
+            PERSONAL DETAILS
+          </NKText>
+          <TextField
+            editable={!busy}
+            label="First name"
+            value={firstName}
+            onChangeText={setFirstName}
+            maxLength={80}
+            autoComplete="given-name"
+          />
+          <TextField
+            editable={!busy}
+            label="Middle name (optional)"
+            value={middleName}
+            onChangeText={setMiddleName}
+            maxLength={80}
+          />
+          <TextField
+            editable={!busy}
+            label="Last name"
+            value={lastName}
+            onChangeText={setLastName}
+            maxLength={80}
+            autoComplete="family-name"
+          />
+          <TextField
+            editable={!busy}
+            label="Phone number"
+            value={phone}
+            onChangeText={setPhone}
+            maxLength={16}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            placeholder="+254712345678"
+          />
+        </View>
+      </Card>
+      <InlineAlert message="Use an international phone number beginning with + and the country code." />
+      {error ? <InlineAlert message={error} tone="danger" /> : null}
+      <Button
         accessibilityLabel="Save profile"
         disabled={!valid || unchanged}
+        fullWidth
         loading={busy}
         onPress={() => {
           void save();
         }}
-      />
+      >
+        Save
+      </Button>
       {error ? (
-        <MobileButton
-          label="Reload saved profile"
-          variant="secondary"
+        <Button
+          fullWidth
           loading={busy}
+          variant="outline"
           onPress={() => {
             setBusy(true);
             setError(null);
@@ -263,14 +435,16 @@ function ProfileEditor() {
               .catch((failure) => setError(failureMessage(failure)))
               .finally(() => setBusy(false));
           }}
-        />
+        >
+          Reload saved profile
+        </Button>
       ) : null}
       {profile &&
       !(
         session.state.kind === "continuation" &&
         session.state.status?.capabilities?.totp
       ) ? (
-        <MobileNotice message="Security enrollment is still being prepared. Your account remains pending." />
+        <InlineAlert message="Security enrollment is still being prepared. Your account remains pending." />
       ) : null}
     </>
   );
@@ -375,7 +549,7 @@ export function MobileInvitationScreen() {
     }
   }
   const legal = (
-    <MobileLegalConsentSection
+    <LegalConsentSection
       documents={documents}
       error={legalError}
       isLoading={legalLoading}
@@ -389,65 +563,73 @@ export function MobileInvitationScreen() {
   if (getOnboardingStep(status))
     return <MobileOnboardingStepScreen key={status?.user_id} />;
   if (session.state.kind === "restoring")
-    return <MobileLoading label="Restoring setup" />;
+    return <LoadingScreen fullScreen title="Restoring setup" />;
   if (session.state.kind === "business") return <MobileBusinessHome />;
   if (session.state.kind === "completion_recovery")
     return <MobileCompletionRecoveryScreen />;
   return (
-    <MobileScreen>
-      <MobileBrand audience={session.audience} />
+    <OnboardingScreen>
+      <OnboardingBrand audience={session.audience} />
       {session.state.kind === "continuation" ? (
         <>
           {!status ? (
             <>
-              <MobileHeading
+              <ScreenHeading
                 title="Reconnect to setup"
                 subtitle="Your setup session is saved, but its current state could not be loaded."
               />
-              <MobileButton
-                label="Retry setup"
+              <Button
+                fullWidth
                 loading={busy}
                 onPress={() => {
                   void run(session.refresh);
                 }}
-              />
+              >
+                Retry setup
+              </Button>
             </>
           ) : !status.legal_current ? (
             <>
-              <MobileHeading
+              <ScreenHeading
                 title="Review updated documents"
                 subtitle="Accept the current documents before continuing your account setup."
               />
               {legal}
-              <MobileButton
+              <Button
                 disabled={!accepted}
-                label="Accept and continue"
+                fullWidth
                 loading={busy}
                 onPress={() => {
                   void run(() =>
                     session.acceptConsent({ legal_acceptances: acceptances }),
                   );
                 }}
-              />
+              >
+                Accept and continue
+              </Button>
             </>
           ) : !status.email_verified ? (
             <>
-              <MobileHeading
+              <ScreenHeading
                 title="Verify your email"
                 subtitle="Request a six-digit code at the email address on your invitation. This verifies your email; it is not authenticator login."
               />
               {challenge ? (
                 <>
-                  <MobileNotice
+                  <InlineAlert
                     message={`Code expires at ${new Date(challenge.expires_at).toLocaleTimeString()}.`}
                   />
-                  <MobileCodeField onChangeText={setCode} value={code} />
-                  <MobileButton
+                  <OTPInput
+                    label="Six-digit verification code"
+                    onChange={setCode}
+                    value={code}
+                  />
+                  <Button
                     disabled={
                       !/^\d{6}$/.test(code) ||
                       Date.parse(challenge.expires_at) <= now
                     }
-                    label="Verify email"
+                    fullWidth
                     loading={busy}
                     onPress={() => {
                       void run(async () => {
@@ -458,35 +640,37 @@ export function MobileInvitationScreen() {
                         setCode("");
                       });
                     }}
-                  />
+                  >
+                    Verify email
+                  </Button>
                 </>
               ) : null}
-              <MobileButton
+              <Button
                 disabled={now < retryAt}
-                label={
-                  now < retryAt
-                    ? `Request another code in ${Math.ceil((retryAt - now) / 1000)}s`
-                    : challenge
-                      ? "Request another code"
-                      : "Send verification code"
-                }
+                fullWidth
                 loading={busy}
                 onPress={() => {
                   void run(session.sendVerification);
                 }}
-                variant="secondary"
-              />
+                variant="outline"
+              >
+                {now < retryAt
+                  ? `Request another code in ${Math.ceil((retryAt - now) / 1000)}s`
+                  : challenge
+                    ? "Request another code"
+                    : "Send verification code"}
+              </Button>
             </>
           ) : (
             <>
-              <MobileHeading
+              <ScreenHeading
                 title="Email verified"
                 subtitle="Your email verification is complete."
               />
-              <MobileNotice message="Profile, KYC and security enrollment will be available in a future release. Your setup remains pending; member home and admin workspaces are not open yet." />
+              <InlineAlert message="Profile, KYC and security enrollment will be available in a future release. Your setup remains pending; member home and admin workspaces are not open yet." />
             </>
           )}
-          <MobileSetupHelp
+          <SetupHelp
             busy={busy}
             onExit={() => {
               void run(session.logout);
@@ -498,7 +682,7 @@ export function MobileInvitationScreen() {
         </>
       ) : (
         <>
-          <MobileHeading
+          <ScreenHeading
             title={
               invitation ? "Create your credentials" : "Join with an invitation"
             }
@@ -510,15 +694,15 @@ export function MobileInvitationScreen() {
           />
           {!invitation ? (
             <>
-              <MobileField
+              <TextField
                 autoCorrect={false}
                 label="Invitation link or proof"
                 onChangeText={setInput}
                 value={input}
               />
-              <MobileButton
+              <Button
                 disabled={!parseInvitationProof(input, session.audience)}
-                label="Check invitation"
+                fullWidth
                 loading={busy}
                 onPress={() => {
                   void run(async () => {
@@ -540,28 +724,28 @@ export function MobileInvitationScreen() {
                     setInput("");
                   });
                 }}
-              />
+              >
+                Check invitation
+              </Button>
             </>
           ) : (
             <>
-              <MobileField
+              <PasswordField
                 autoComplete="new-password"
                 label="Password (15–128 characters)"
                 maxLength={128}
                 onChangeText={setPassword}
-                secureTextEntry
                 value={password}
               />
-              <MobileField
+              <PasswordField
                 autoComplete="new-password"
                 label="Confirm password"
                 maxLength={128}
                 onChangeText={setConfirm}
-                secureTextEntry
                 value={confirm}
               />
               {legal}
-              <MobileButton
+              <Button
                 disabled={
                   !proof ||
                   password.length < 15 ||
@@ -569,7 +753,7 @@ export function MobileInvitationScreen() {
                   password !== confirm ||
                   !accepted
                 }
-                label="Create account"
+                fullWidth
                 loading={busy}
                 onPress={() => {
                   void run(async () => {
@@ -593,10 +777,12 @@ export function MobileInvitationScreen() {
                     requestRef.current = null;
                   });
                 }}
-              />
-              <MobileButton
-                label="Use a different invitation"
+              >
+                Create account
+              </Button>
+              <Button
                 disabled={busy}
+                fullWidth
                 onPress={() => {
                   setInvitation(null);
                   setProof(null);
@@ -605,16 +791,18 @@ export function MobileInvitationScreen() {
                   setAcceptances([]);
                   requestRef.current = null;
                 }}
-                variant="secondary"
-              />
+                variant="outline"
+              >
+                Use a different invitation
+              </Button>
             </>
           )}
         </>
       )}
       {(error ?? session.error) ? (
-        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
+        <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
       ) : null}
-    </MobileScreen>
+    </OnboardingScreen>
   );
 }
 
@@ -635,7 +823,6 @@ export function MobileOnboardingStepScreen({
   onNavigateStep?: (step: OnboardingStep) => void;
 } = {}) {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const status =
     session.state.kind === "continuation" &&
     session.state.audience === session.audience
@@ -672,125 +859,60 @@ export function MobileOnboardingStepScreen({
     !!status.gates.wallet_pin_configured &&
     !!status.capabilities?.complete;
   return (
-    <MobileScreen key={current}>
-      <MobileBrand audience={session.audience} />
-      <View
+    <OnboardingScreen screenKey={current}>
+      <OnboardingBrand audience={session.audience} />
+      <Card
         testID="onboarding-progress-card"
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          borderRadius: 20,
-          borderWidth: 1,
-          gap: 12,
-          padding: 16,
-        }}
+        padding="md"
+        variant="outlined"
       >
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <View style={{ gap: 4 }}>
-            <Text
-              style={{
-                color: theme.colors.primary,
-                fontFamily: typography.fonts.body,
-                fontSize: 10,
-                fontWeight: "800",
-                letterSpacing: 1.1,
-              }}
-            >
-              ACCOUNT SETUP
-            </Text>
-            <Text
-              style={{
-                color: theme.colors.text,
-                fontFamily: typography.fonts.body,
-                fontSize: 14,
-                fontWeight: "700",
-              }}
-            >
-              Step {ordinal} of 4
-            </Text>
-          </View>
+        <View style={{ gap: 12 }}>
+          <NKText variant="label" tone="success">
+            ACCOUNT SETUP
+          </NKText>
+          <NKText variant="heading">Step {ordinal} of 4</NKText>
+          <NKText accessibilityRole="header" variant="title">
+            {stepNames[current]}
+          </NKText>
           <View
-            style={{
-              alignItems: "center",
-              backgroundColor: theme.colors.primary,
-              borderRadius: 18,
-              height: 36,
-              justifyContent: "center",
-              width: 48,
+            accessibilityRole="progressbar"
+            accessibilityLabel="Account setup progress"
+            accessibilityValue={{
+              min: 1,
+              max: 4,
+              now: ordinal,
+              text: `Step ${ordinal} of 4: ${stepNames[current]}`,
             }}
           >
-            <Text
-              style={{
-                color: theme.colors.onPrimary,
-                fontFamily: typography.fonts.body,
-                fontSize: 12,
-                fontWeight: "800",
-              }}
-            >
-              {ordinal}/4
-            </Text>
-          </View>
-        </View>
-        <Text
-          style={{
-            color: theme.colors.text,
-            fontFamily: typography.fonts.heading,
-            fontSize: 23,
-            lineHeight: 28,
-          }}
-        >
-          {stepNames[current]}
-        </Text>
-        <View
-          accessibilityRole="progressbar"
-          accessibilityLabel="Account setup progress"
-          accessibilityValue={{
-            min: 1,
-            max: 4,
-            now: ordinal,
-            text: `Step ${ordinal} of 4: ${stepNames[current]}`,
-          }}
-          style={{ flexDirection: "row", gap: 6 }}
-        >
-          {stepOrder.map((item, index) => (
             <View
-              key={item}
-              style={{
-                height: 4,
-                flex: 1,
-                borderRadius: 2,
-                backgroundColor:
-                  index < ordinal ? theme.colors.primary : theme.colors.border,
-              }}
-            />
-          ))}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <ProgressBar value={ordinal} max={stepOrder.length} size="sm" />
+            </View>
+          </View>
+          <NKText tone="muted" variant="caption">
+            Your progress updates as each step is saved.
+          </NKText>
         </View>
-        <Text
-          style={{
-            color: theme.colors.muted,
-            fontFamily: typography.fonts.body,
-            fontSize: 12,
-            lineHeight: 18,
-          }}
-        >
-          Your progress updates as each step is saved.
-        </Text>
-      </View>
+      </Card>
       {current === "profile" ? (
         <>
           <ProfileEditor />
-          <MobileButton
-            label="Next"
+          <Button
             accessibilityLabel={
               status.capabilities?.kyc
                 ? "Continue to KYC"
                 : "Continue to Security"
             }
             disabled={!status.gates.profile_complete}
+            fullWidth
             onPress={() =>
               navigate(status.capabilities?.kyc ? "kyc" : "security")
             }
-          />
+          >
+            Next
+          </Button>
         </>
       ) : current === "kyc" ? (
         <MobileKycSetup onContinue={() => navigate("security")} />
@@ -799,21 +921,22 @@ export function MobileOnboardingStepScreen({
           {status.capabilities?.totp ? (
             <MobileSecuritySetup key={status.user_id} />
           ) : (
-            <MobileNotice message="Security setup is not available yet. Your account remains pending." />
+            <InlineAlert message="Security setup is not available yet. Your account remains pending." />
           )}
-          <MobileButton
-            label="Next"
+          <Button
             accessibilityLabel="Continue to Summary"
             disabled={!securityReady}
+            fullWidth
             onPress={() => navigate("summary")}
-          />
+          >
+            Next
+          </Button>
         </>
       ) : (
         <MobileSummarySetup key={`summary-${status.user_id}`} />
       )}
       {current !== "profile" ? (
-        <MobileButton
-          label="Back"
+        <Button
           accessibilityLabel={
             current === "kyc"
               ? "Back to Profile"
@@ -823,7 +946,8 @@ export function MobileOnboardingStepScreen({
                   : "Back to Profile"
                 : "Back to Security"
           }
-          variant="secondary"
+          fullWidth
+          variant="outline"
           onPress={() =>
             navigate(
               current === "kyc"
@@ -835,12 +959,14 @@ export function MobileOnboardingStepScreen({
                   : "security",
             )
           }
-        />
+        >
+          Back
+        </Button>
       ) : null}
       {(error ?? session.error) ? (
-        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
+        <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
       ) : null}
-      <MobileSetupHelp
+      <SetupHelp
         busy={busy}
         onExit={() => {
           void leave(session.logout);
@@ -849,6 +975,6 @@ export function MobileOnboardingStepScreen({
           void leave(session.clearLocal);
         }}
       />
-    </MobileScreen>
+    </OnboardingScreen>
   );
 }

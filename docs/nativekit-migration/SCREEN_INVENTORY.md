@@ -7,11 +7,11 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Client | `/` (`index.tsx`) | Entry/session router | Sign in / onboarding | CODE_COMPLETE |
 | Client | `/welcome` | Welcome | Welcome | DEVICE_VERIFIED (light) |
 | Client | `/login` | Returning login | Sign in | IN_PROGRESS |
-| Client | `/join` | Join/invitation entry | Onboarding | NOT_STARTED |
-| Client | `/invitation-code` | Invitation proof | Onboarding | NOT_STARTED |
-| Client | `/onboarding` | Member onboarding | Full onboarding | NOT_STARTED |
-| Client | `/onboarding-summary` | Onboarding summary | Full onboarding | PARTIAL: summary content CODE_COMPLETE; route NOT_STARTED |
-| Client | `/resume-setup` | Resume setup | Full onboarding | PARTIAL: completion-recovery state CODE_COMPLETE; route NOT_STARTED |
+| Client | `/join` | Join/invitation entry | Onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Client | `/invitation-code` | Invitation proof | Onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Client | `/onboarding` | Member onboarding | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Client | `/onboarding-summary` | Onboarding summary | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Client | `/resume-setup` | Resume setup | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/password-reset` | Recovery | Security | NOT_STARTED |
 | Client | `/account` | Profile/account | Settings | NOT_STARTED |
 | Client | `/workspace-switcher` | Context switch | Not shown | NOT_STARTED |
@@ -33,11 +33,11 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/` (`index.tsx`) | Entry/session router | Sign in / onboarding | CODE_COMPLETE |
 | Admin | `/welcome` | Staff welcome | Onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/login` | Staff returning login | Sign in | IN_PROGRESS |
-| Admin | `/join` | Staff invitation entry | Full onboarding | NOT_STARTED |
-| Admin | `/invitation-code` | Staff invitation proof | Full onboarding | NOT_STARTED |
-| Admin | `/staff-onboarding` | Staff onboarding | Full onboarding | NOT_STARTED |
-| Admin | `/onboarding-summary` | Onboarding summary | Full onboarding | PARTIAL: summary content CODE_COMPLETE; route NOT_STARTED |
-| Admin | `/resume-setup` | Resume setup | Full onboarding | PARTIAL: completion-recovery state CODE_COMPLETE; route NOT_STARTED |
+| Admin | `/join` | Staff invitation entry | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Admin | `/invitation-code` | Staff invitation proof | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Admin | `/staff-onboarding` | Staff onboarding | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Admin | `/onboarding-summary` | Onboarding summary | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
+| Admin | `/resume-setup` | Resume setup | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/password-reset` | Recovery | Security | NOT_STARTED |
 | Admin | `/account` | Profile/account | Settings | NOT_STARTED |
 | Admin | `/workspace` | Staff workspace | Dashboard | NOT_STARTED |
