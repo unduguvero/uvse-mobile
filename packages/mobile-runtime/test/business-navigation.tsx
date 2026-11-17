@@ -55,6 +55,7 @@ export function businessNavigation(
     growInvitationSeed: ParticipationPage["items"] = [],
     growProgramSeed: ProgramView[] = [],
     growOrganizationInvitationSeed: ParticipationPage["items"] = [],
+    contributionManagePermission = false,
   ) {
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
@@ -87,7 +88,7 @@ export function businessNavigation(
               "kyc.review",
               "audit.read",
               "invitations.create",
-              ...(adminRoleOverride === "branch_admin" || adminRoleOverride === "cbo_admin" || adminRoleOverride === "group_leader"
+              ...(contributionManagePermission || adminRoleOverride === "branch_admin" || adminRoleOverride === "cbo_admin" || adminRoleOverride === "group_leader"
                 ? ["finance.contribution.manage"]
                 : []),
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
@@ -669,6 +670,10 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/schedule$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "scheduled" });
+        if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/refunds$/.test(path) && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json([]);
+        }
         if (path === "/api/v1/admin/grow/contribution-programs" && growPrograms.length > 0)
           return Response.json({ items: growPrograms });
         if (path === "/api/v1/admin/grow/contribution-programs")
@@ -1145,7 +1150,6 @@ export function businessNavigation(
       "Community",
       "Settings",
     ]);
-    let homeShell = true;
     for (const [tab, label, path] of [
       ["finance", "Finance", "/finance"],
       ["community", "Community", "/community"],
@@ -1153,18 +1157,13 @@ export function businessNavigation(
       ["settings", "Settings", "/settings"],
       ["home", "Home", audience === "client" ? "/member" : "/workspace"],
     ] as const) {
-      await fireEvent.press(
-        screen.getByRole("tab", {
-          name: homeShell ? label : `${label} screen`,
-        }),
-      );
+      await fireEvent.press(screen.getByRole("tab", { name: label }));
       expect(replace).toHaveBeenLastCalledWith(path);
       await navigate(tab);
-      homeShell = tab === "home";
       await waitFor(() =>
         expect(
           screen.getByRole("tab", {
-            name: tab === "home" ? "Home" : `${label} screen`,
+            name: label,
           }).props
             .accessibilityState.selected,
         ).toBe(true),
@@ -1189,7 +1188,7 @@ export function businessNavigation(
     );
     expect(requests).toContain(`/api/v1/${audience}/notifications`);
     expect(
-      screen.getByRole("tab", { name: "Settings screen" }).props
+      screen.getByRole("tab", { name: "Settings" }).props
         .accessibilityState.selected,
     ).toBe(true);
     expect(
@@ -1257,6 +1256,19 @@ export function businessNavigation(
       expect(grow.screen.getByText("No community goals are active yet.")).toBeTruthy();
     });
 
+    it("opens Client Grow actions and keeps unavailable investments disabled", async () => {
+      const { screen } = await mount("grow");
+      await waitFor(() => expect(screen.getByText("Start a personal goal")).toBeTruthy());
+
+      await fireEvent.press(screen.getByRole("button", { name: "Open Grow actions" }));
+      expect(screen.getByRole("button", { name: "Investments (coming soon)" }).props.accessibilityState.disabled).toBe(true);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Programs" }));
+      expect(screen.getByRole("tab", { name: "Programs" }).props.accessibilityState.selected).toBe(true);
+      expect(screen.getByText("No community programs are active yet.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Investments (coming soon)" })).toBeNull();
+    });
+
     it("submits a guided personal goal from Grow for scoped Admin review", async () => {
       const { screen, requests } = await mount("grow");
       await waitFor(() => expect(screen.getByText("Start a personal goal")).toBeTruthy());
@@ -1302,8 +1314,8 @@ export function businessNavigation(
         participation_version: 1,
       };
       const { screen, requests } = await mount("grow", "client", false, "foundation_admin", null, false, false, [], [invitation]);
-      await waitFor(() => expect(screen.getByRole("button", { name: /Invitations/ })).toBeTruthy());
-      await fireEvent.press(screen.getByRole("button", { name: /Invitations/ }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: /Invitations/ })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("tab", { name: /Invitations/ }));
       expect(screen.getByText("Contribution invitations")).toBeTruthy();
       expect(screen.getByText("Group school fees")).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Accept" }));
@@ -1375,8 +1387,8 @@ export function businessNavigation(
         participation_version: 1,
       };
       const { screen, requests } = await mount("grow", "admin", false, "group_leader", null, false, false, [], [], [], [invitation]);
-      await waitFor(() => expect(screen.getByRole("button", { name: /Invitations/ })).toBeTruthy());
-      await fireEvent.press(screen.getByRole("button", { name: /Invitations/ }));
+      await waitFor(() => expect(screen.getByRole("tab", { name: /Invitations/ })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("tab", { name: /Invitations/ }));
       expect(screen.getByText("Ithaca community project")).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Accept Group invite" }));
       await waitFor(() => expect(screen.getByText("Group invitation accepted.")).toBeTruthy());
@@ -1408,6 +1420,64 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281");
       expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000281/participants");
       expect(requests).toContain("/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281/approve");
+    });
+
+    it("requires explicit confirmation before requesting payer refunds", async () => {
+      const cycleId = "00000000-0000-4000-8000-000000000291";
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000292",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "organization_goal",
+        funding_mode: "fixed_total",
+        title: "Community roof",
+        target_minor: "10000",
+        collected_minor: "5000",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: cycleId,
+      };
+      const { screen, requests } = await mount(
+        "grow",
+        "admin",
+        false,
+        "group_leader",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      const refundPath = `/api/v1/admin/grow/contribution-cycles/${cycleId}/refunds`;
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Request payer refunds" }),
+        ).toBeTruthy(),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Request payer refunds" }),
+      );
+      expect(screen.getByText("Request member refunds?")).toBeTruthy();
+      expect(
+        screen.getByText(/funds return only after Branch and goal-owner approval/),
+      ).toBeTruthy();
+      expect(requests).not.toContain(refundPath);
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Keep cycle open" }),
+      );
+      expect(requests).not.toContain(refundPath);
+
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Request payer refunds" }),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Request refunds" }));
+      await waitFor(() => expect(requests).toContain(refundPath));
+      expect(
+        screen.getByText(
+          "Payer refunds were sent to the Branch and goal-owner approval queue.",
+        ),
+      ).toBeTruthy();
     });
 
     it("shows a scoped wallet summary and approval shortcut for CBO Admin", async () => {
@@ -1566,7 +1636,7 @@ export function businessNavigation(
   it("shows the API-backed Finance overview, search controls and transaction details", async () => {
     const { screen, requests, queryStrings } = await mount("finance");
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Finance screen" })).toBeTruthy(),
+      expect(screen.getByRole("tab", { name: "Finance" })).toBeTruthy(),
     );
     await waitFor(() => expect(screen.getByText("KES 200.00")).toBeTruthy());
     expect(screen.queryByText("Contribution obligations")).toBeNull();
@@ -1725,6 +1795,29 @@ export function businessNavigation(
     expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/approve");
   });
 
+  it("keeps Foundation Admins out of unsupported contribution endpoints", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount(
+      "grow",
+      "admin",
+      false,
+      "foundation_admin",
+      null,
+      false,
+      false,
+      [],
+      [],
+      [],
+      [],
+      true,
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Grow is not available in this workspace")).toBeTruthy(),
+    );
+    expect(requests).not.toContain("/api/v1/admin/grow/contribution-releases");
+    expect(requests).not.toContain("/api/v1/admin/grow/contribution-programs");
+  });
+
   it("lets a scoped Admin confirm the next recurring cycle", async () => {
     if (audience !== "admin") return;
     const cycleId = "00000000-0000-4000-8000-000000000270";
@@ -1798,7 +1891,7 @@ export function businessNavigation(
   it("connects grouped settings to real account and PIN destinations", async () => {
     const { screen, navigate } = await mount("settings");
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+      expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
     );
     await fireEvent.press(
       screen.getByRole("button", {
@@ -1827,7 +1920,7 @@ export function businessNavigation(
   it("signs out only this app session from settings", async () => {
     const { screen, requests } = await mount("settings");
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+      expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
     );
     await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(requests).toContain("/api/v1/auth/logout"));
@@ -1843,14 +1936,14 @@ export function businessNavigation(
         screen.getByText("Sign out is temporarily unavailable."),
       ).toBeTruthy(),
     );
-    expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy();
   });
 
   if (audience === "admin") {
     it("opens workspace switching from settings", async () => {
       const { screen } = await mount("settings");
       await waitFor(() =>
-        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+        expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
       );
       await fireEvent.press(
         screen.getByRole("button", { name: "Switch workspace" }),
@@ -1861,7 +1954,7 @@ export function businessNavigation(
     it("opens scoped KYC review from settings only for authorized admins", async () => {
       const { screen } = await mount("settings");
       await waitFor(() =>
-        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+        expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
       );
       await fireEvent.press(screen.getByRole("button", { name: "KYC review" }));
       expect(replace).toHaveBeenLastCalledWith("/kyc-review");
@@ -1870,7 +1963,7 @@ export function businessNavigation(
     it("loads only scoped FastAPI audit events", async () => {
       const { screen } = await mount("settings");
       await waitFor(() =>
-        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+        expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
       );
       await fireEvent.press(screen.getByRole("button", { name: "Audit trail" }));
       expect(replace).toHaveBeenLastCalledWith("/audit");
@@ -1911,7 +2004,7 @@ export function businessNavigation(
     it("creates a Client invitation only through the authorized FastAPI scope", async () => {
       const { screen, navigate, requests } = await mount("settings");
       await waitFor(() =>
-        expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+        expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
       );
       await fireEvent.press(
         screen.getByRole("button", { name: "Invitation management" }),
@@ -2009,7 +2102,7 @@ export function businessNavigation(
   it("shows real own sessions and revokes a remote device without revoking this phone", async () => {
     const { screen, navigate, requests } = await mount("settings");
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Settings screen" })).toBeTruthy(),
+      expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
     );
     await fireEvent.press(
       screen.getByRole("button", { name: "Security and devices" }),
@@ -2043,7 +2136,7 @@ export function businessNavigation(
     async (destination) => {
       const { screen, requests } = await mount(destination, audience, true);
       await waitFor(() => expect(replace).toHaveBeenCalledWith("/welcome"));
-      expect(screen.queryByRole("tab", { name: "Home screen" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Home" })).toBeNull();
       expect(requests).toEqual([]);
     },
   );
@@ -2054,7 +2147,7 @@ export function businessNavigation(
       audience === "client" ? "admin" : "client",
     );
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/welcome"));
-    expect(screen.queryByRole("tab", { name: "Home screen" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Home" })).toBeNull();
     expect(requests.filter((path) => path !== "/api/v1/auth/session")).toEqual(
       [],
     );

@@ -145,7 +145,9 @@ test("business home uses only public NativeKit presentation components", () => {
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
   assert.match(source, /@uvse\/nativekit\/components\/inputs/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
-  assert.match(source, /@uvse\/nativekit\/components\/navigation/);
+  assert.match(source, /ToggleGroup/);
+  assert.match(source, /label="Organization type"/);
+  assert.match(source, /label="Parent organization"/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
@@ -162,6 +164,64 @@ test("business shell uses public NativeKit layout, navigation and branding", () 
   assert.match(source, /@uvse\/nativekit\/providers/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
+test("business screens use only public NativeKit presentation components", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/business-screens.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/buttons/);
+  assert.match(source, /@uvse\/nativekit\/components\/data-display/);
+  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /@uvse\/nativekit\/components\/navigation/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
+test("Grow uses public NativeKit controls, feedback, navigation and confirmation", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/grow-screen.tsx", import.meta.url),
+    "utf8",
+  );
+  for (const component of ["buttons", "feedback", "inputs", "layouts", "navigation", "overlays"]) {
+    assert.match(source, new RegExp(`@uvse\\/nativekit\\/components\\/${component}`));
+  }
+  assert.match(source, /<Dialog/);
+  assert.match(source, /variant="destructive"/);
+  assert.match(source, /FloatingActionMenu/);
+  assert.match(source, /Investments \(coming soon\)/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
+test("app and runtime dependencies and CSS no longer load the retired visual packages", () => {
+  for (const path of [
+    "apps/client/package.json",
+    "apps/admin/package.json",
+    "packages/mobile-runtime/package.json",
+  ]) {
+    const manifest = JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
+    for (const name of ["@undugu/ui-kit", "@undugu/design-tokens"]) {
+      assert.equal(manifest.dependencies?.[name], undefined, `${path}: ${name}`);
+    }
+  }
+  for (const app of ["client", "admin"]) {
+    for (const path of [`apps/${app}/global.css`, `apps/${app}/global.native.css`]) {
+      const css = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+      assert.doesNotMatch(css, /packages\/(?:ui-kit|design-tokens)/, path);
+    }
+    const nativeCss = readFileSync(
+      new URL(`../../apps/${app}/global.native.css`, import.meta.url),
+      "utf8",
+    );
+    assert.match(nativeCss, /@import "@uvse\/nativekit\/styles\.native\.css"/);
+    assert.match(nativeCss, /@source not inline\("cursor-pointer"\)/);
+  }
+  assert.equal(existsSync(new URL("../../packages/ui-kit/package.json", import.meta.url)), false);
+  assert.equal(existsSync(new URL("../../packages/design-tokens/package.json", import.meta.url)), false);
 });
 
 test("onboarding and invitation screens use only public NativeKit presentation components", () => {
@@ -262,10 +322,7 @@ test("Client and Admin supply their app-owned logos to NativeKit branding", () =
 
 test("app/runtime legacy visual imports stay within the reviewed migration allowlist", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  const expected = new Map([
-    ["packages/mobile-runtime/src/business-screens.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
-    ["packages/mobile-runtime/src/grow-screen.tsx", ["@undugu/ui-kit"]],
-  ]);
+  const expected = new Map();
   const roots = ["apps/client/app", "apps/client/src", "apps/admin/app", "apps/admin/src", "packages/mobile-runtime/src"];
   const files = roots.flatMap((path) => sourceFiles(join(root, path))).sort();
   const actual = new Map();

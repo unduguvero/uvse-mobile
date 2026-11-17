@@ -3,7 +3,7 @@ module.exports = {
   preset: "@react-native/jest-preset",
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
   moduleNameMapper: {
-    "^@uvse/nativekit/components/(buttons|data-display|feedback|inputs|layouts|navigation|people)$":
+    "^@uvse/nativekit/components/(buttons|data-display|feedback|inputs|layouts|navigation|overlays|people)$":
       "<rootDir>/tests/mocks/nativekit-components.tsx",
     "^@uvse/nativekit/providers$":
       "<rootDir>/tests/mocks/nativekit-components.tsx",

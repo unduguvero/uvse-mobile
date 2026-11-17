@@ -104,7 +104,7 @@ const lines = [
   "",
   "## Package and stylesheet dependencies",
   "",
-  "The app and runtime package manifests still declare `@undugu/ui-kit` and/or `@undugu/design-tokens`; the product route migration is not complete. NativeKit CSS is currently loaded alongside legacy CSS, so token styles remain until the stylesheet import inventory is clear.",
+  "The app/runtime source inventory has zero legacy visual imports. `@undugu/ui-kit` and `@undugu/design-tokens` packages, app/runtime dependencies, old token CSS, and their unowned font registrations have been retired. NativeKit owns reusable UI/theme primitives; apps own approved font and brand assets.",
   "",
 ];
 

@@ -7,7 +7,11 @@ import type {
 import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Button, IconButton } from "@uvse/nativekit/components/buttons";
+import {
+  Button,
+  IconButton,
+  ToggleGroup,
+} from "@uvse/nativekit/components/buttons";
 import { MetricCard } from "@uvse/nativekit/components/data-display";
 import {
   InlineAlert,
@@ -20,7 +24,6 @@ import {
   TextField,
 } from "@uvse/nativekit/components/inputs";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
-import { Tabs } from "@uvse/nativekit/components/navigation";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import { createMobileIdempotencyKey } from "./idempotency";
@@ -703,13 +706,14 @@ function BusinessHomeContent({
                   title="Create organization"
                   description="Create the next level in your authorized hierarchy."
                 />
-                <Tabs
+                <ToggleGroup
+                  label="Organization type"
                   items={availableKinds.map((value) => ({
-                    key: value,
+                    id: value,
                     label: value,
                   }))}
                   value={kind}
-                  variant="segmented"
+                  variant="soft"
                   onChange={(value) => {
                     const selectedKind = availableKinds.find((entry) => entry === value);
                     if (selectedKind) {
@@ -727,20 +731,21 @@ function BusinessHomeContent({
                 />
                 {parentKind[kind] !== null ? (
                   <View style={{ gap: 8 }}>
-                    <NKText variant="label">Parent organization</NKText>
-                    {workspace.organizations
-                      .filter((org) => org.kind === parentKind[kind])
-                      .map((org) => (
-                        <Button
-                          key={org.id}
-                          fullWidth
-                          disabled={busy}
-                          variant={parent === org.id ? "primary" : "secondary"}
-                          onPress={() => setParent(org.id)}
-                        >
-                          {org.name}
-                        </Button>
-                      ))}
+                    <ToggleGroup
+                      label="Parent organization"
+                      items={workspace.organizations
+                        .filter((org) => org.kind === parentKind[kind])
+                        .map((org) => ({
+                          id: org.id,
+                          label: org.name,
+                        }))}
+                      value={parent ?? ""}
+                      orientation="vertical"
+                      variant="soft"
+                      fullWidth
+                      disabled={busy}
+                      onChange={setParent}
+                    />
                   </View>
                 ) : null}
                 <Button

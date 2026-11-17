@@ -2,6 +2,27 @@
 
 **Updated:** 2026-11-17. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual.
 
+The earlier rows below record dated migration checkpoints. This latest section
+supersedes their current-source/device status only for the listed items.
+
+## Latest current-source and device verification — 2026-11-17
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| NativeKit package | PASS: `@uvse/nativekit@0.2.0-alpha.6`, SHA-256 `54f6ddd718d731bbdffc83e8a36d5e3452dc14170beacc4848e03e1d463c44a2`; artifact and mobile vendor checksum manifests verify. | Local immutable tarball and packed consumer verification; still prerelease. |
+| Expo SDK package alignment | PASS: Expo `58.0.26`, Dev Client `58.0.21`, Router `58.0.32`; `expo install --check` passed in Client and Admin. | The previous catalog versions were behind the installed SDK’s compatibility metadata; the shared catalog and lockfile were updated and frozen-installed. |
+| Frozen mobile install and source checks | PASS after SDK patch alignment: `corepack pnpm install --frozen-lockfile`, `contracts:check`, `lint`, `typecheck`, `test`, `build`. | 21 NativeKit boundary checks; Client 15 suites / 111 tests; Admin 13 suites / 102 tests; mobile-runtime 10 suites / 67 tests; API client 71 tests; auth 64 tests; contracts 4 tests; both Expo web exports. 12 Turbo tasks passed for the relevant full commands. |
+| Foundation Admin Grow scope correction | PASS | New automated regression ensures a Foundation Admin with the broad contribution capability does not call Branch/CBO/Group-only release or program endpoints. Existing CBO and Branch Grow tests pass. Live device shows explicit unsupported-scope state without another Grow request. |
+| Fresh Client/Admin arm64 debug APK build and install | PASS on Samsung SM-A165F, Android 16, arm64-v8a | Latest Client SHA-256 `801d007623051e1a01a01a890e22d3e4bbb64885954089c97e5fee3ee19a72bd`; Admin SHA-256 `79b59329f7fdb0cfbbc9daff1956d2ae0eee165aff37bf56b4dc6924ab7fe10a`. Both latest binaries reached NativeKit Welcome after a cold Metro start; selected product-route screenshots below are from the previous alpha.6 debug binary set. |
+| Client/Admin all-ABI release-variant APK builds | PASS, build only | Sequential `assembleRelease` completed for `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64` on the aligned Expo packages. Client SHA-256 `cbb8466f28ca8373fea77b3369fdbd6d32d4f86f74278de75eb2d0c785b7ebbf`; Admin SHA-256 `0d929034ebc9ae15acffa32aea30bd1ca7afb9a0d854b16cbd72d986da1a0131`. Not installed; production signing/distribution is not verified. |
+| Client device routes | PARTIAL PASS, system dark mode on previous alpha.6 debug binary | Seeded Client sign-in, Home and Finance summary/recipient/request/destination reads rendered from the local API. Grow/Community/Settings were opened as UI routes; only Home/Finance were API-backed evidence. Latest Expo patch binary launch is verified at Welcome only. |
+| Admin device routes | PARTIAL PASS, system dark mode on previous alpha.6 debug binary | Seeded Hera Foundation password/TOTP/workspace login succeeded. Workspace, Finance, Community and Settings screens rendered with successful API reads. Foundation Grow shows an unsupported-scope message. Latest Expo patch binary launch is verified at Welcome only. |
+| Warm Metro cache startup anomaly | OBSERVED, not reproduced after cache clear | First launch served `expo-router@58.0.31` and displayed `RangeError: Maximum call stack size exceeded` with repeated `get NativeModules` frames. Restarting Metro with `--clear` served Router `58.0.32`; Admin and Client Welcome rendered. Stale Metro cache/version mismatch is the likely cause, not a confirmed upstream root cause. Current per-process logs have no fatal RangeError or `AssetRegistry.getAssetByID`; Admin log retains nonfatal ReactHost/WindowManager startup messages. |
+| Runtime CSS/font warnings | APP CSS/remount/splash/font crash NOT OBSERVED on cold-cache launches | The app-native `ordinal` CSS candidate and NativeKit TokenScope remount warning remain fixed. Expo LogBox third-party CSS dropped-declaration messages remain during Metro compile. Exact font-family/fallback and glyph metrics were not measured. |
+| Reusable `uvse_e2e` fixture | PASS: README verifier checked 8 synthetic accounts | Password/TOTP, workspace, refresh, inbox and scoped reads passed, including expected wrong-scope denial. E2E database remained on its persistent volume; setup funded 0 new wallets. No finance/provider mutation was run. `UVSE_TEST_DATABASE_URL` stayed unset; the E2E fixture was not used for pytest. |
+| Screenshots | Recorded | The manifest contains seven selected dark-mode product-route captures from the earlier alpha.6 debug set, two latest SDK patch Welcome captures, the warm-cache error capture, artifact hashes and evidence limits. XML/logcat is retained under `../../_local/device-qa/2026-11-17/`. |
+| Remaining acceptance | OPEN | Light-mode product routes on current binaries, current-binary auth/product journeys, TalkBack/dynamic type, tablet/iOS, exact font-family verification, production signing/distribution, provider sandbox, legal/operations/security/support and other P0 gates. Production stays **NO-GO**. |
+
 ## Baseline checks
 
 | Check | Environment | Result | Evidence boundary |
@@ -14,7 +35,7 @@
 | Reusable local E2E fixture | `uvse_e2e` on localhost:5546; API on 127.0.0.1:8100 | PASS: verifier covered 8 synthetic accounts, password/TOTP, workspace, refresh, inbox and scoped reads; expected Group Leader wrong-scope 403 | Session/refresh exercise only; no finance/provider mutation. See `uvse-api/scripts/e2e/README.md`. |
 | Provider sandbox and production ops | External | NOT RUN | Requires named owners and approved test session. |
 
-## Fresh verification — 2026-11-17
+## Earlier fresh verification checkpoint — 2026-11-17 (before alpha.6 device run)
 
 | Check | Result | Evidence boundary |
 | --- | --- | --- |
@@ -48,7 +69,7 @@
 | Fresh arm64 debug APK builds after security-setup | PASS, build only | `scripts/android-build-sequential.sh all` completed Client and Admin `assembleDebug` sequentially. Client SHA-256 `dd3f4c98bff657ccfc1c3c79aa08d76de5324156dbd2e1419b1d9eab2b67ea11`; Admin SHA-256 `80ff455e6231d2dc266431d8214593e2e75dc695d959924be7b617dd32e40111`. Both match the earlier dev-client APKs byte-for-byte; the current JavaScript bundle was not embedded. `adb devices -l` returned no devices, so neither APK was installed or launched in this run. This is native build evidence only, not current-source runtime evidence. |
 | Android all-ABI release rehearsal | PASS, BUILD ONLY; stale for current source | Client and Admin `assembleRelease` succeeded sequentially for `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` before the security-setup slice. Client SHA-256 `2182aa0624a0d172e6cfe3636a7169206377847b0784e54a18868b6f884e0310`; Admin SHA-256 `f1b09587b6777a7e46d5f5c2f66838356d02f282c08c9d2239e46b78a36d49f2`. Client Gradle succeeded before its runner session exited 143; the existing APK was copied and hashed afterward. These artifacts are not current-branch release evidence, production signing/distribution certification or device acceptance. |
 
-## Physical-device evidence
+## Earlier physical-device evidence — superseded where the latest section above covers the same claim
 
 The earlier Client debug APK (`dd3f4c98bff657ccfc1c3c79aa08d76de5324156dbd2e1419b1d9eab2b67ea11`) rendered the fixture-backed signed-in home, NativeKit `/welcome`, and the NativeKit `/login` form in light mode on Samsung SM-A165F (arm64-v8a). The login form was not submitted. The E2E fixture verifier separately proved API authentication and scoped reads; it does not prove an on-device login transaction. The Client home is still on the legacy UI. The same APK hash resulted from the fresh build after security setup because the dev-client debug variant obtains application JavaScript from Metro.
 
@@ -57,6 +78,28 @@ The Admin debug APK (`80ff455e6231d2dc266431d8214593e2e75dc695d959924be7b617dd32
 The current Community NativeKit implementation has not been rendered on a physical device in light or dark mode. `adb devices -l` returned no connected devices during this slice, so the route remains `NOT_VERIFIED` on device.
 
 See `../../../_local/evidence/screenshots/mobile/2026-11-17-nativekit-full-ui/manifest.json` for device, route/theme, UTC screenshot times and image hashes. Debug screenshots include the development-menu overlay. No secret values or provider operations were used.
+
+## Previous current-source verification checkpoint — 2026-11-17 (superseded above)
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| Mobile generated contracts | PASS: `corepack pnpm contracts:check` | Generated OpenAPI contract check only; no API source changed. |
+| Mobile lint | PASS: `corepack pnpm lint`, 7 package tasks | Current working source. |
+| Mobile typecheck | PASS: `corepack pnpm typecheck`, 12 Turbo tasks | Includes Client, Admin, runtime and test source. |
+| Mobile tests | PASS: `corepack pnpm test`; 21 boundary checks, Client 15 suites / 110 tests, Admin 13 suites / 101 tests, runtime 10 suites / 67 tests | UI and mocked API journey evidence; it does not establish provider settlement or production state. |
+| Mobile web builds | PASS: `corepack pnpm build` | Client and Admin Expo web exports; not native rendering evidence. |
+| NativeKit package | PASS: `corepack pnpm verify`, local packing/checksum checks, packed Android consumer export | Alpha.3 SHA-256 `9b14b9aac9d1e81349b09d2cba22018ddd7bbd7990022d88c00ac2e2e290fb4c`. The packed Android export still logs 17 dropped declarations from `global.native.css`. |
+| Current Client/Admin Android debug builds | PASS, build only: `scripts/android-build-sequential.sh all --debug-arm64` | Client APK SHA-256 `5e1d37554f7028f408af684699d283e2b0cb738bf4da6afcb03ee7993cc7bdeb`; Admin APK SHA-256 `681788423884c92cc23226073efbc696c6e1d1d5993f1840ed4a0ddb4eefa132`. No device install or launch is implied. |
+| ADB availability | BLOCKED for device verification | `adb devices -l` returned no connected device. No current-source screenshots, logcat or native font glyph evidence were captured. |
+| README-documented `uvse_e2e` verifier | PASS: `uv run python scripts/e2e/verify_database.py` for 8 seeded synthetic accounts | Covered password/TOTP, role workspace, inbox, session/refresh and scoped reads, including expected Group Leader denial. Starting the guarded local API reported 0 newly funded wallets. The verifier rotated ordinary sessions/refresh tokens. No finance or provider action was run. |
+| Guarded API pytest database | NOT USED | `UVSE_TEST_DATABASE_URL` remained unset; the E2E database was not used for pytest. PostgreSQL-dependent API tests remain skipped, not passing evidence. |
+
+The reusable E2E database was left running with its persistent volume intact;
+the temporary API process was stopped after verification. Current-source
+route UI is `CODE_COMPLETE` only. The 17 CSS declarations, the earlier
+className-variable remount warning, native font rendering, light/dark and
+accessibility device cases remain open. No production or provider operation
+was performed.
 
 ## Evidence hierarchy
 

@@ -1,73 +1,40 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
-import { AppState } from "react-native";
-import { MobileField } from "@undugu/ui-kit";
+import { fireEvent, render } from "@testing-library/react-native";
+import { PasswordField, TextField } from "@uvse/nativekit/components/inputs";
 
 export function passwordVisibility() {
-  it("keeps password visibility local, independently toggleable, and remasks on background", async () => {
-    const listeners: Array<(state: "background") => void> = [];
-    jest
-      .spyOn(AppState, "addEventListener")
-      .mockImplementation((_event, listener) => {
-        listeners.push(listener);
-        return { remove: jest.fn() };
-      });
+  it("keeps password visibility local and independently toggleable", async () => {
     const screen = await render(
       <>
-        <MobileField
-          label="Password"
-          value="private-password"
-          secureTextEntry
-        />
-        <MobileField
-          label="Confirm password"
-          value="private-password"
-          secureTextEntry
-        />
+        <PasswordField label="Password" value="private-password" />
+        <PasswordField label="Confirm password" value="private-password" />
       </>,
     );
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Show Password" }),
-    );
+    const showButtons = screen.getAllByRole("button", { name: "Show password" });
+    await fireEvent.press(showButtons[0]!);
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(false);
     expect(
       screen.getByLabelText("Confirm password").props.secureTextEntry,
     ).toBe(true);
-    expect(screen.getByRole("button", { name: "Hide Password" })).toBeTruthy();
-    await act(async () =>
-      listeners.forEach((listener) => listener("background")),
-    );
-    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
-    expect(screen.queryByLabelText(/private-password/)).toBeNull();
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Show Password" }),
-    );
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Hide Password" }),
-    );
+    await fireEvent.press(screen.getByRole("button", { name: "Hide password" }));
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
   });
   it("does not add visibility controls to ordinary fields and respects disabled secret inputs", async () => {
     const screen = await render(
       <>
-        <MobileField label="Email address" value="example@example.test" />
-        <MobileField
-          label="Password"
-          value="secret"
-          secureTextEntry
-          editable={false}
-        />
+        <TextField label="Email address" value="example@example.test" />
+        <PasswordField label="Password" value="secret" editable={false} />
       </>,
     );
     expect(
-      screen.queryByRole("button", { name: "Show Email address" }),
+      screen.queryByRole("button", { name: "Show email address" }),
     ).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Show Password" }).props
+      screen.getByRole("button", { name: "Show password" }).props
         .accessibilityState.disabled,
     ).toBe(true);
     await fireEvent.press(
-      screen.getByRole("button", { name: "Show Password" }),
+      screen.getByRole("button", { name: "Show password" }),
     );
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
   });

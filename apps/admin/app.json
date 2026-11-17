@@ -24,9 +24,6 @@
         "expo-font",
         {
           "fonts": [
-            "../../packages/design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf",
-            "../../packages/design-tokens/assets/fonts/Satoshi-Variable.ttf",
-            "../../packages/design-tokens/assets/fonts/JetBrainsMono-Regular.ttf",
             "node_modules/@expo-google-fonts/ibm-plex-sans/400Regular/IBMPlexSans_400Regular.ttf",
             "node_modules/@expo-google-fonts/ibm-plex-sans/600SemiBold/IBMPlexSans_600SemiBold.ttf",
             "node_modules/@expo-google-fonts/ibm-plex-sans/700Bold/IBMPlexSans_700Bold.ttf",
@@ -40,81 +37,6 @@
           ],
           "android": {
             "fonts": [
-              {
-                "fontFamily": "Cabinet Grotesk Variable",
-                "path": "../../packages/design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf",
-                "fontDefinitions": [
-                  {
-                    "weight": 100
-                  },
-                  {
-                    "weight": 200
-                  },
-                  {
-                    "weight": 300
-                  },
-                  {
-                    "weight": 400
-                  },
-                  {
-                    "weight": 500
-                  },
-                  {
-                    "weight": 600
-                  },
-                  {
-                    "weight": 700
-                  },
-                  {
-                    "weight": 800
-                  },
-                  {
-                    "weight": 900
-                  }
-                ]
-              },
-              {
-                "fontFamily": "Satoshi Variable",
-                "path": "../../packages/design-tokens/assets/fonts/Satoshi-Variable.ttf",
-                "fontDefinitions": [
-                  {
-                    "weight": 100
-                  },
-                  {
-                    "weight": 200
-                  },
-                  {
-                    "weight": 300
-                  },
-                  {
-                    "weight": 400
-                  },
-                  {
-                    "weight": 500
-                  },
-                  {
-                    "weight": 600
-                  },
-                  {
-                    "weight": 700
-                  },
-                  {
-                    "weight": 800
-                  },
-                  {
-                    "weight": 900
-                  }
-                ]
-              },
-              {
-                "fontFamily": "JetBrains Mono",
-                "fontDefinitions": [
-                  {
-                    "path": "../../packages/design-tokens/assets/fonts/JetBrainsMono-Regular.ttf",
-                    "weight": 400
-                  }
-                ]
-              },
               {
                 "fontFamily": "IBM Plex Sans",
                 "fontDefinitions": [

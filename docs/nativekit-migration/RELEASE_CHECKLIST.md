@@ -1,17 +1,21 @@
 # NativeKit Migration and Release Checklist
 
-## NativeKit UI cutover
+## NativeKit UI cutover — source status
 
 - [ ] All real Client/Admin routes inventoried and deep-link parity verified.
-- [ ] One NativeKit provider per app; no competing palette/theme provider.
-- [ ] Both apps consume the same immutable package artifact with verified SHA.
+- [x] One NativeKit provider per app; no competing palette/theme provider in source.
+- [x] Both apps consume the same immutable package artifact with verified SHA: `@uvse/nativekit@0.2.0-alpha.6`, `54f6ddd718d731bbdffc83e8a36d5e3452dc14170beacc4848e03e1d463c44a2`.
 - [ ] UVSE colors and typography semantics originate in NativeKit; host fonts are registered in native binaries.
-- [ ] Every route uses NativeKit visual primitives/compositions and retains FastAPI-backed behavior.
-- [ ] No app/runtime `@undugu/ui-kit` imports or dependencies remain.
-- [ ] No obsolete design-token visual provider, CSS entry or unowned font/icon asset remains.
-- [ ] Tests cover success, denied, error, interrupted/resume, audience/scope and relevant concurrency.
-- [ ] Phone light/dark, tablet where relevant, keyboard, safe-area, TalkBack and dynamic type evidence exists.
-- [ ] Fresh Client/Admin Android builds, installs, launch/logcat and screenshots have APK hashes/manifests.
+- [x] Every current route uses NativeKit presentation or an explicit NativeKit unavailable state; existing FastAPI behavior remains host-owned. Unavailable workflows are not counted as feature-complete.
+- [x] No app/runtime `@undugu/ui-kit` imports or dependencies remain; old package folder removed in the working tree.
+- [x] No obsolete design-token provider, CSS entry or unowned brand/font asset remains; old package folder removed in the working tree.
+- [x] Automated tests cover existing success, denied, error, interrupted/resume and audience/scope journeys; no backend policy was changed.
+- [ ] Phone light mode, tablet where relevant, keyboard, safe-area, TalkBack and dynamic type evidence exists. Dark-mode smoke is recorded on Samsung SM-A165F.
+- [x] Fresh Client/Admin arm64 debug builds were installed/launched and route screenshots/logcat captured; hashes and evidence boundaries are in the shared manifest.
+- [x] Current Client/Admin local release-variant APKs built sequentially for `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64`.
+- [ ] Production signing/distribution review and release-device installation are complete.
+
+The latest installed SDK patch debug APKs are Client SHA-256 `801d007623051e1a01a01a890e22d3e4bbb64885954089c97e5fee3ee19a72bd` and Admin SHA-256 `79b59329f7fdb0cfbbc9daff1956d2ae0eee165aff37bf56b4dc6924ab7fe10a`. Both reached Welcome after a cold Metro launch. Earlier alpha.6 debug binaries captured the selected dark-mode product routes. The latest local all-ABI release-variant APKs are Client SHA-256 `cbb8466f28ca8373fea77b3369fdbd6d32d4f86f74278de75eb2d0c785b7ebbf` and Admin SHA-256 `0d929034ebc9ae15acffa32aea30bd1ca7afb9a0d854b16cbd72d986da1a0131`; they were not installed or checked for production signing/distribution. Welcome screens have a light visual capture, but light-mode product routes, font-family measurement, TalkBack, tablet and iOS remain open. A warm Metro cache first produced a `get NativeModules` stack overflow; it did not recur after restarting Metro with `--clear`. Expo LogBox third-party CSS warnings remain. The removal commit is `NOT_COMMITTED`.
 
 ## Production release — current decision NO-GO
 

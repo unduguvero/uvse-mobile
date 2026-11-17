@@ -1,38 +1,45 @@
 # Directory Migration Map and Legacy Removal Register
 
-Updated 2026-11-17. This is an execution register, not a claim of completed retirement. The source audit is repeated after each slice. The checked-in guard will reject legacy imports from completed entry routes and private NativeKit paths.
+**Updated:** 2026-11-17. This current map supersedes the earlier slice-time
+`ACTIVE LEGACY` entries retained in the repository history.
 
-| Current area | Responsibility | Target | State | Removal condition |
+| Path / import removed | Consumer | Replacement / test evidence | State | Deletion commit |
 | --- | --- | --- | --- | --- |
-| `apps/client/app/*`, `apps/admin/app/*` | Expo route hosts and app wiring | Thin routes importing mobile-runtime screens and app-supplied identity only | IN_PROGRESS | Every real route mapped and deep-link tests pass. |
-| `packages/mobile-runtime/src/*-screen.tsx` | Business workflow orchestration and screen presentation | Keep workflow/state orchestration; render NativeKit public primitives | IN_PROGRESS | Per-route API, test, theme and device evidence. |
-| `packages/mobile-runtime/src/nativekit-provider.tsx` | Provider bridge | NativeKit provider with semantic UVSE theme, host font names and app-supplied `BrandIdentity` | IN_PROGRESS | All screens use it; competing design-token provider removed. |
-| `packages/mobile-runtime/src/business-shell.tsx` | Shared Client/Admin dashboard composition | NativeKit adaptive shell, route navigation and app brand header | CODE COMPLETE | Home is migrated; migrate remaining dashboard routes to the same shell and verify responsive/device behavior. |
-| `packages/ui-kit/src/foundation` | Legacy generic fields, buttons, patterns, screens, brand, notice | NativeKit components; brand assets supplied from app layer | ACTIVE LEGACY | No route/runtime import remains. |
-| `packages/ui-kit/src/community`, `dashboard`, `settings` | Legacy product visual components | Domain composition in mobile-runtime using NativeKit primitives | ACTIVE LEGACY | Their consumers migrated, tested and deleted. |
-| `packages/design-tokens` | Legacy app theme, fonts, NativeWind v4 tokens | NativeKit theme; app asset/font registration | ACTIVE LEGACY | No visual/theme import or stylesheet remains; audit assets first. |
-| `apps/*/global.native.css` | Native styling | NativeKit-compatible NativeWind v5/Tailwind v4 host entry | ACTIVE LEGACY | CSS warning origin fixed and no old token CSS/import remains. |
-| `apps/*/global.css` | Web styling | NativeKit web CSS + app-specific web reset as needed | ACTIVE LEGACY | Verify web build and reset behavior separately. |
-| `packages/ui-kit/assets/*` | Client/Admin logo and launcher assets | Logos in owning app asset folders; app icons remain Expo-owned | ACTIVE LEGACY | All asset imports and app config references point to app ownership. |
-| `@undugu/mobile-runtime` dependency manifests | Shared app business/runtime | No `@undugu/ui-kit`; no visual token runtime dependency | ACTIVE LEGACY | Every runtime file migrated, contract/type/lint/tests pass. |
-| `apps/client/package.json`, `apps/admin/package.json` | App runtime dependencies | No `@undugu/ui-kit` or visual token package | ACTIVE LEGACY | No app route/style/config dependency remains. |
+| `packages/ui-kit/**` / `@undugu/ui-kit` | Client, Admin and `@undugu/mobile-runtime` visual consumers | Public NativeKit primitives/compositions and domain composition in `mobile-runtime`; boundary scan, Client/Admin route tests, full test/typecheck/build | REMOVED in working tree | NOT_COMMITTED |
+| `packages/design-tokens/**` / `@undugu/design-tokens` | App/runtime palette, typography, NativeWind v4 CSS and font consumers | NativeKit semantic palette/theme; app-owned IBM Plex Sans, Inter and Fira Code assets; boundary tests and both web exports | REMOVED in working tree | NOT_COMMITTED |
+| `apps/client/package.json`, `apps/admin/package.json`, `packages/mobile-runtime/package.json` legacy UI/token dependencies | Both apps and shared runtime | All three consume the same immutable `@uvse/nativekit@0.2.0-alpha.6` archive; lockfile and `scripts/tests/nativekit-entry-boundary.test.mjs` | REMOVED | NOT_COMMITTED |
+| `packages/mobile-runtime/src/fonts.ts` and old font imports in app roots/config | Shared runtime and both app binaries | Font registration is app-owned; NativeKit theme maps semantic font roles | REMOVED; current source builds | NOT_COMMITTED |
+| `apps/*/global.native.css` old token CSS imports | Android/iOS app entrypoints | Tailwind v4 theme/utilities, NativeWind v5 and NativeKit shared/native stylesheets; packed Android smoke and web builds | MIGRATED; alpha.6 packed and current device checks show no app-native dropped CSS declarations; Expo LogBox third-party warnings remain | NOT_COMMITTED |
+| `apps/*/global.css` old token CSS imports | Web app entrypoints | Tailwind v4 web preflight/utilities plus NativeKit stylesheet | MIGRATED; Client/Admin web exports pass | NOT_COMMITTED |
+| `packages/ui-kit/assets/**` and launcher assets duplicated there | Client/Admin app identity | App-owned Client/Admin brand assets and Expo-owned launcher assets | REMOVED after asset references moved | NOT_COMMITTED |
+| NativeKit private-source imports | All app/runtime code | Only public `@uvse/nativekit` component/provider/theme subpaths; generated boundary scan and NativeKit package verification | ZERO FOUND | N/A |
 
-## Current legacy visual import inventory
+## Current generated source inventory
 
-Machine-generated source scan is the verification mechanism. Current output is `IMPORT_REMOVAL_REGISTER.md` (58 app routes, 2 shared app modules and 16 shared-runtime modules). Welcome, returning login, invitation/consent/profile/progress, KYC presentation, security setup, onboarding summary, completion recovery, manual factor recovery, Admin invitation management, Client/Admin Community and Home presentation, and route authorization/loading no longer import the legacy UI package directly. Three shared-runtime modules remain legacy visual consumers. The obsolete runtime `ui.tsx` re-export was removed after confirming there were no direct callers. The register lists each remaining `@undugu/ui-kit` and `@undugu/design-tokens` consumer, public NativeKit exports and package/CSS dependencies; regenerate it with `node scripts/nativekit-migration-inventory.mjs --write`.
+`node scripts/nativekit-migration-inventory.mjs --write` scans 58 Expo routes,
+2 app modules and 16 shared-runtime modules. It reports zero legacy visual
+imports and no `@undugu/ui-kit` or `@undugu/design-tokens` package dependency.
+The route hosts remain thin; NativeKit presentation is composed in
+`mobile-runtime`. The generated `IMPORT_REMOVAL_REGISTER.md` also lists the
+public NativeKit exports used by each route and shared module.
 
-| Legacy dependency / pattern | Consumer | Replacement / evidence | State |
-| --- | --- | --- | --- |
-| `@undugu/ui-kit` `MobileWelcome` | Client and Admin `/welcome` | `@undugu/mobile-runtime` entry component; NativeKit `WelcomeScreen` and `Button`; Client light screenshot and audience/destination tests | DEVICE_VERIFIED (Client light); Admin CODE_COMPLETE |
-| `@undugu/ui-kit` login visuals | Client/Admin via shared returning-login workflow | NativeKit `TextField`, `PasswordField`, `OTPInput`, `Button`, `NKText`, `Card`/`Surface`; preserve existing auth API test | CODE_COMPLETE; Client form light-captured |
-| `@undugu/ui-kit` optional KYC visuals | Client/Admin onboarding KYC | NativeKit `Surface`, `NKText`, `Button`, `InlineAlert`; KYC tests preserve API/private upload behavior | CODE_COMPLETE; device NOT_VERIFIED |
-| `@undugu/ui-kit` security setup visuals | Client/Admin TOTP, recovery acknowledgement and Wallet PIN setup | NativeKit `Button`, `InlineAlert`, `CheckboxField`, `OTPInput`, `TextField`, `NKText`; existing session/API behavior retained | CODE_COMPLETE; 13 focused tests per app; device NOT_VERIFIED |
-| `@undugu/ui-kit` invitation, consent, profile and progress visuals | Client/Admin invite, legal review, registration and onboarding steps | NativeKit forms, cards, progress, feedback, accordion, checkbox and brand; server validates current consent and profile revisions | CODE_COMPLETE; invitation consent journey 1 per app; onboarding step journey; device NOT_VERIFIED |
-| `@undugu/ui-kit` onboarding summary / completion recovery visuals | Client/Admin exact summary confirmation and lost-response state | NativeKit cards, forms, feedback, brand and layout; API activation and recovery remain authoritative | CODE_COMPLETE; 3 completion journey tests per app; device NOT_VERIFIED |
-| `@undugu/ui-kit` manual factor recovery visuals | Client/Admin photo-ID recovery and replacement authenticator | NativeKit `BrandHeader`, forms, OTP, cards, feedback and surfaces; server proof/review/session authority unchanged | CODE_COMPLETE; full journey 1 test per app; device NOT_VERIFIED |
-| `@undugu/ui-kit` remaining generic form/screen/brand components | Account, security reentry and recovery routes | NativeKit inputs, layouts, feedback; host-owned product identity | IN_PROGRESS; per-file inventory remains |
-| `@undugu/ui-kit` Home/Finance/Grow/settings widgets | Product routes | Shared NativeKit adaptive shell now hosts Client/Admin Home; migrate Finance, Grow and remaining settings screens | IN_PROGRESS |
-| `@undugu/design-tokens` typography/theme/palette | Legacy screen styles and provider bridge | `@uvse/nativekit/theme` and app-installed font assets | NOT_STARTED |
-| Ionicons font and direct icon imports | Legacy UI and login widgets | NativeKit icon primitive where public, or Expo app asset with registered font; runtime proof required | NOT_STARTED |
+The source and package cleanup is complete in this working tree. The required
+deletion commit field remains `NOT_COMMITTED` because no commit was created;
+the generated register must not invent a commit identifier. App/runtime UI
+parity is `CODE_COMPLETE`, while light mode, web accessibility, release
+signing and broader font/CSS acceptance remain open.
 
-Do not delete the whole old package while any nonvisual business logic, logo asset or route consumer remains. Move app-owned logo/icon assets to app directories before deleting their current owner.
+## Evidence
+
+- Frozen install, contracts, lint, typecheck, tests and web exports pass on this
+  current source. The full test run reports 21 boundary checks, 111 Client
+  tests, 102 Admin tests and 67 runtime tests.
+- `uvse-nativekit` `corepack pnpm verify`, artifact checksums and packed Android
+  consumer export pass for alpha.6. SHA-256:
+  `54f6ddd718d731bbdffc83e8a36d5e3452dc14170beacc4848e03e1d463c44a2`.
+- Fresh Client/Admin arm64 debug APKs were installed and exercised on SM-A165F.
+  Client SHA-256: `1ba815282b4f1d474a362d18ab8c448b0bb3187d69982331675a2175922e35e2`;
+  Admin SHA-256: `84d9007570dd64e517dbb4f0e2b00a977869d5f378fe39bf516a6ed302fbb26c`.
+- The local `uvse_e2e` auth/scoped-read verifier passed for its 8 synthetic
+  accounts. The guarded pytest database URL remained unset; the E2E database
+  was not used for pytest or finance/provider actions.

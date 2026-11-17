@@ -209,7 +209,7 @@ uvse-mobile/
 ### 2 Responsibility boundaries and import direction
 
 | Location | May contain | Must NOT contain |
-|---|---|---|
+| --- | --- | --- |
 | `apps/*/app/` | Expo Router route entry/re-export, navigation linking, minimal app setup | Duplicated screen implementation, repeated styles, API client code, generic UI widgets |
 | `apps/*/{global.css,global.native.css,metro.config.js,...}` | Validated host integration of packaged NativeKit | Shadow token systems, NativeWind v4 and v5 running together, copied kit CSS |
 | `packages/mobile-runtime/src/application-shell/` | App-specific provider wiring, role/route configuration, shells *composed from NativeKit* | Homegrown generic tabs/docks/buttons/cards/theme manager |
@@ -275,7 +275,7 @@ The placeholder example above is **not executable screen code**; it illustrates 
 ### 4 Suggested route-to-feature migration map
 
 | Current route/owner | Proposed feature module | Retain |
-|---|---|---|
+| --- | --- | --- |
 | `apps/client/app/member.tsx` | `features/home/ClientHomeScreen.tsx` | Existing authenticated Member home behavior |
 | `apps/client/app/finance.tsx` | `features/finance/screens/ClientFinanceScreen.tsx` | Wallet state, deposits, statements, transfers, errors |
 | `apps/client/app/grow.tsx` | `features/grow/GrowHomeScreen.tsx` | Programs, goals, rotations and investments; role-appropriate availability |

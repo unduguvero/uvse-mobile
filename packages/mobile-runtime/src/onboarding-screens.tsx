@@ -852,7 +852,7 @@ export function MobileOnboardingStepScreen({
     }
   }
   if (!current || !status) return <MobileInvitationScreen />;
-  const ordinal = stepOrder.indexOf(current) + 1;
+  const stepNumber = stepOrder.indexOf(current) + 1;
   const securityReady =
     !!status.gates.totp_verified &&
     !!status.gates.recovery_codes_acknowledged &&
@@ -870,7 +870,7 @@ export function MobileOnboardingStepScreen({
           <NKText variant="label" tone="success">
             ACCOUNT SETUP
           </NKText>
-          <NKText variant="heading">Step {ordinal} of 4</NKText>
+          <NKText variant="heading">Step {stepNumber} of 4</NKText>
           <NKText accessibilityRole="header" variant="title">
             {stepNames[current]}
           </NKText>
@@ -880,15 +880,15 @@ export function MobileOnboardingStepScreen({
             accessibilityValue={{
               min: 1,
               max: 4,
-              now: ordinal,
-              text: `Step ${ordinal} of 4: ${stepNames[current]}`,
+              now: stepNumber,
+              text: `Step ${stepNumber} of 4: ${stepNames[current]}`,
             }}
           >
             <View
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              <ProgressBar value={ordinal} max={stepOrder.length} size="sm" />
+              <ProgressBar value={stepNumber} max={stepOrder.length} size="sm" />
             </View>
           </View>
           <NKText tone="muted" variant="caption">

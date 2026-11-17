@@ -13,25 +13,39 @@ export function useNativeKitTheme() {
   return {
     colors: {
       canvas: "#ffffff",
+      foreground: "#111111",
+      inset: "#f5f5f5",
       muted: "#666666",
       primary: "#087f5b",
+      onPrimary: "#ffffff",
+      onSecondary: "#111111",
+      border: "#dddddd",
+      borderStrong: "#aaaaaa",
+      overlay: "rgba(0, 0, 0, 0.4)",
     },
+    spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 },
+    radius: { md: 12, lg: 16, xl: 20, full: 999 },
   };
 }
 
-export function Button({
+function NativeKitButton({
   accessibilityLabel,
   children,
   disabled,
+  leading,
   loading,
   onPress,
+  variant,
 }: {
   accessibilityLabel?: string;
   children: ReactNode;
   disabled?: boolean;
+  leading?: ReactNode;
   loading?: boolean;
   onPress?: () => void;
+  variant?: string;
 }) {
+  void variant;
   const busy = Boolean(disabled || loading);
   return (
     <Pressable
@@ -41,22 +55,28 @@ export function Button({
       disabled={busy}
       onPress={onPress}
     >
+      {leading}
       <Text>{children}</Text>
     </Pressable>
   );
 }
+
+export const Button = jest.fn(NativeKitButton);
 
 export function IconButton({
   accessibilityLabel,
   disabled,
   icon,
   onPress,
+  variant,
 }: {
   accessibilityLabel: string;
   disabled?: boolean;
   icon: ReactNode;
   onPress?: () => void;
+  variant?: string;
 }) {
+  void variant;
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel}
@@ -67,6 +87,130 @@ export function IconButton({
     >
       {icon}
     </Pressable>
+  );
+}
+
+export function ListItem({
+  disabled,
+  leading,
+  onPress,
+  subtitle,
+  title,
+  trailing,
+}: {
+  disabled?: boolean;
+  leading?: ReactNode;
+  onPress?: () => void;
+  subtitle?: string;
+  title: string;
+  trailing?: ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={title}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+    >
+      {leading}
+      <Text>{title}</Text>
+      {subtitle ? <Text>{subtitle}</Text> : null}
+      {trailing}
+    </Pressable>
+  );
+}
+
+export function FloatingActionMenu({
+  accessibilityLabel,
+  actions,
+  title,
+}: {
+  accessibilityLabel: string;
+  actions: readonly {
+    description?: string;
+    disabled?: boolean;
+    id: string;
+    label: string;
+    onPress: () => void;
+  }[];
+  title: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(true)}
+      >
+        <Text>+</Text>
+      </Pressable>
+      {open ? (
+        <View accessibilityLabel={`${title} menu`}>
+          <Text>{title}</Text>
+          {actions.map((action) => (
+            <Pressable
+              accessibilityLabel={action.label}
+              accessibilityHint={action.description}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: action.disabled }}
+              disabled={action.disabled}
+              key={action.id}
+              onPress={() => {
+                setOpen(false);
+                action.onPress();
+              }}
+            >
+              <Text>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+export function Dialog({
+  cancelLabel = "Cancel",
+  confirmLabel = "Confirm",
+  message,
+  onClose,
+  onConfirm,
+  title,
+  visible,
+}: {
+  cancelLabel?: string;
+  confirmLabel?: string;
+  message?: string;
+  onClose: () => void;
+  onConfirm?: () => void;
+  title: string;
+  visible: boolean;
+}) {
+  if (!visible) return null;
+  return (
+    <View accessibilityRole="alert" accessibilityLabel={title}>
+      <Text>{title}</Text>
+      {message ? <Text>{message}</Text> : null}
+      <Pressable
+        accessibilityLabel={cancelLabel}
+        accessibilityRole="button"
+        onPress={onClose}
+      >
+        <Text>{cancelLabel}</Text>
+      </Pressable>
+      {onConfirm ? (
+        <Pressable
+          accessibilityLabel={confirmLabel}
+          accessibilityRole="button"
+          onPress={onConfirm}
+        >
+          <Text>{confirmLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -90,14 +234,17 @@ export function AdaptiveShell({
 }
 
 export function NavigationBar({
+  featuredKey,
   items,
   onChange,
   value,
 }: {
   items: readonly { key: string; label: string }[];
+  featuredKey?: string;
   onChange: (value: string) => void;
   value: string;
 }) {
+  void featuredKey;
   return (
     <View accessibilityRole="tablist">
       {items.map((item) => (
@@ -242,6 +389,8 @@ export function PasswordField({
       <Pressable
         accessibilityLabel={visible ? "Hide password" : "Show password"}
         accessibilityRole="button"
+        accessibilityState={{ expanded: visible, disabled: props.editable === false }}
+        disabled={props.editable === false}
         onPress={() => setVisible(!visible)}
       >
         <Text>{visible ? "Hide" : "Show"}</Text>
@@ -336,10 +485,13 @@ export function CheckboxField({
 export function InlineAlert({
   message,
   title,
+  tone,
 }: {
   message: string;
   title?: string;
+  tone?: string;
 }) {
+  void tone;
   return (
     <View accessibilityRole="alert">
       {title ? <Text>{title}</Text> : null}
@@ -349,12 +501,14 @@ export function InlineAlert({
 }
 
 export function Card({
+  accessibilityLabel,
   children,
   disabled,
   onPress,
   style,
   testID,
 }: {
+  accessibilityLabel?: string;
   children: ReactNode;
   disabled?: boolean;
   onPress?: () => void;
@@ -366,6 +520,7 @@ export function Card({
   const content = <View style={style} testID={testID}>{children}</View>;
   return onPress ? (
     <Pressable
+      accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
@@ -380,23 +535,74 @@ export function Tabs({
   items,
   onChange,
   value,
+  variant,
 }: {
-  items: readonly { key: string; label: string }[];
+  items: readonly { disabled?: boolean; key: string; label: string }[];
   onChange: (value: string) => void;
   value: string;
+  variant?: string;
 }) {
+  void variant;
   return (
     <View accessibilityRole="tablist">
       {items.map((item) => (
         <Pressable
+          accessibilityLabel={item.label}
           accessibilityRole="tab"
-          accessibilityState={{ selected: item.key === value }}
+          accessibilityState={{
+            selected: item.key === value,
+            disabled: item.disabled,
+          }}
+          disabled={item.disabled}
           key={item.key}
           onPress={() => onChange(item.key)}
         >
           <Text>{item.label}</Text>
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+export function ToggleGroup({
+  disabled,
+  items,
+  label,
+  onChange,
+  value,
+}: {
+  disabled?: boolean;
+  items: readonly {
+    description?: string;
+    disabled?: boolean;
+    id: string;
+    label: string;
+  }[];
+  label: string;
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <View accessibilityLabel={label} accessibilityRole="radiogroup">
+      {items.map((item) => {
+        const blocked = disabled || item.disabled;
+        return (
+          <Pressable
+            accessibilityHint={item.description}
+            accessibilityLabel={item.label}
+            accessibilityRole="radio"
+            accessibilityState={{
+              disabled: blocked,
+              selected: item.id === value,
+            }}
+            disabled={blocked}
+            key={item.id}
+            onPress={() => onChange(item.id)}
+          >
+            <Text>{item.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

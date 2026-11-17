@@ -2,9 +2,7 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css";
 @import "nativewind/theme";
-@import "../../packages/design-tokens/src/nativewind.css";
 @import "@uvse/nativekit/styles.css";
 
 @source "./app/**/*.{js,jsx,ts,tsx}";
 @source "../../packages/mobile-runtime/src/**/*.{js,jsx,ts,tsx}";
-@source "../../packages/ui-kit/src/**/*.{js,jsx,ts,tsx}";

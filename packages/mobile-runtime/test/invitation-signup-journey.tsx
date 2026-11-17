@@ -39,6 +39,16 @@ const documents: LegalDocumentView[] = [
     content: "Canonical terms content shown in full.",
   },
 ];
+const replacementDocuments = documents.map((document) =>
+  document.document_type === "privacy_policy"
+    ? {
+        ...document,
+        version: "2026-2",
+        content_hash: "c".repeat(64),
+        content: "Updated canonical privacy policy content shown in full.",
+      }
+    : document,
+);
 
 export function invitationSignupJourney(audience: "client" | "admin") {
   it("requires full-document review and submits the exact current consent tuples", async () => {
@@ -51,6 +61,8 @@ export function invitationSignupJourney(audience: "client" | "admin") {
           legal_acceptances: LegalAcceptance[];
         }
       | undefined;
+    const registrationAttempts: NonNullable<typeof registration>[] = [];
+    let currentDocuments = documents;
     const status: OnboardingStateResponse = {
       user_id: userId,
       audience,
@@ -85,7 +97,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input));
         if (url.pathname === "/api/v1/legal/current")
-          return Response.json({ documents });
+          return Response.json({ documents: currentDocuments });
         if (url.pathname === "/api/v1/invitations/resolve")
           return Response.json({
             id: "00000000-0000-4000-8000-000000000020",
@@ -97,7 +109,21 @@ export function invitationSignupJourney(audience: "client" | "admin") {
             revision: 1,
           });
         if (url.pathname === "/api/v1/auth/register") {
-          registration = JSON.parse(String(init?.body)) as typeof registration;
+          const attempt = JSON.parse(String(init?.body)) as NonNullable<typeof registration>;
+          registrationAttempts.push(attempt);
+          if (registrationAttempts.length === 1) {
+            currentDocuments = replacementDocuments;
+            return Response.json(
+              {
+                error: {
+                  code: "legal_document_version_changed",
+                  message: "Review the current legal documents before continuing.",
+                },
+              },
+              { status: 409 },
+            );
+          }
+          registration = attempt;
           return Response.json(
             {
               access_token: "C".repeat(43),
@@ -182,12 +208,54 @@ export function invitationSignupJourney(audience: "client" | "admin") {
     ).toBe(false);
     await fireEvent.press(screen.getByRole("button", { name: "Create account" }));
 
+    await waitFor(() =>
+      expect(
+        screen.getByRole("checkbox", {
+          name: "Accept Privacy policy, version 2026-2",
+        }),
+      ).toBeTruthy(),
+    );
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Accept Privacy policy, version 2026-2",
+      }).props.accessibilityState.checked,
+    ).toBe(false);
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Accept Terms of service, version 2026-3",
+      }).props.accessibilityState.checked,
+    ).toBe(false);
+    expect(
+      screen.getByRole("button", { name: "Create account" }).props
+        .accessibilityState.disabled,
+    ).toBe(true);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Read Privacy policy" }),
+    );
+    expect(
+      screen.getByText("Updated canonical privacy policy content shown in full."),
+    ).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Close Privacy policy" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("checkbox", {
+        name: "Accept Privacy policy, version 2026-2",
+      }),
+    );
+    await fireEvent.press(
+      screen.getByRole("checkbox", {
+        name: "Accept Terms of service, version 2026-3",
+      }),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Create account" }));
+
     await waitFor(() => expect(registration).toBeDefined());
     expect(registration).toEqual({
       audience,
       invitation_proof: proof,
       password,
-      legal_acceptances: documents.map((document) => ({
+      legal_acceptances: replacementDocuments.map((document) => ({
         accepted: true,
         content_hash: document.content_hash,
         document_id: document.id,
@@ -195,6 +263,16 @@ export function invitationSignupJourney(audience: "client" | "admin") {
         version: document.version,
       })),
     });
+    expect(registrationAttempts).toHaveLength(2);
+    expect(registrationAttempts[0]?.legal_acceptances).toEqual(
+      documents.map((document) => ({
+        accepted: true,
+        content_hash: document.content_hash,
+        document_id: document.id,
+        document_type: document.document_type,
+        version: document.version,
+      })),
+    );
     await waitFor(() =>
       expect(screen.getByText("Verify your email")).toBeTruthy(),
     );

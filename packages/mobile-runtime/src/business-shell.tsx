@@ -5,11 +5,7 @@ import { NavigationBar } from "@uvse/nativekit/components/navigation";
 import { BrandHeader } from "@uvse/nativekit/components/people";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  ScrollView,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import type { ReactNode } from "react";
 
 export type MobileTab = "home" | "finance" | "community" | "grow" | "settings";
@@ -30,6 +26,7 @@ export function MobileBusinessShell({
   activeTab,
   audience,
   children,
+  floatingAction,
   headerAccessory,
   onNavigate,
   subtitle,
@@ -38,6 +35,7 @@ export function MobileBusinessShell({
   activeTab: MobileTab;
   audience: "admin" | "client";
   children: ReactNode;
+  floatingAction?: ReactNode;
   headerAccessory?: ReactNode;
   onNavigate?: (tab: MobileTab) => void;
   subtitle: string;
@@ -52,7 +50,13 @@ export function MobileBusinessShell({
     label: tab.label,
     icon: (selected: boolean) => (
       <Ionicons
-        color={selected ? theme.colors.primary : theme.colors.muted}
+        color={
+          tab.key === "grow"
+            ? theme.colors.onPrimary
+            : selected
+              ? theme.colors.onSecondary
+              : theme.colors.muted
+        }
         name={tab.icon}
         size={20}
       />
@@ -68,6 +72,7 @@ export function MobileBusinessShell({
       value={activeTab}
       variant="dock"
       bottomInset={insets.bottom}
+      featuredKey="grow"
     />
   );
   const navigationRail = (
@@ -85,15 +90,17 @@ export function MobileBusinessShell({
         onChange={navigate}
         value={activeTab}
         vertical
+        featuredKey="grow"
       />
     </View>
   );
 
   return (
-    <AdaptiveShell
-      navigation={navigation}
-      navigationRail={navigationRail}
-      header={
+    <View style={{ flex: 1, position: "relative" }}>
+      <AdaptiveShell
+        navigation={navigation}
+        navigationRail={navigationRail}
+        header={
         <View
           style={{
             gap: 16,
@@ -147,9 +154,9 @@ export function MobileBusinessShell({
             {expanded ? headerAccessory : null}
           </View>
         </View>
-      }
-    >
-      <ScrollView
+        }
+      >
+        <ScrollView
         contentContainerStyle={{
           gap: 20,
           paddingHorizontal: 20,
@@ -161,9 +168,23 @@ export function MobileBusinessShell({
         }}
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1, backgroundColor: theme.colors.canvas }}
-      >
-        {children}
-      </ScrollView>
-    </AdaptiveShell>
+        >
+          {children}
+        </ScrollView>
+      </AdaptiveShell>
+      {floatingAction ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: "absolute",
+            right: 16,
+            bottom: expanded ? insets.bottom + 16 : Math.max(insets.bottom, 8) + 104,
+            zIndex: 20,
+          }}
+        >
+          {floatingAction}
+        </View>
+      ) : null}
+    </View>
   );
 }

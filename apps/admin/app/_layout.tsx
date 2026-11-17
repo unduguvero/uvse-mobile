@@ -1,10 +1,11 @@
 import "../styles";
 import {
-  mobileFontAssets,
   MobileAppearanceProvider,
   MobileSessionProvider,
 } from "@undugu/mobile-runtime";
 import { MobileNativeKitProvider } from "@undugu/mobile-runtime/nativekit-provider";
+import { ErrorScreen, LoadingScreen } from "@uvse/nativekit/components/feedback";
+import { NativeKitUIProvider } from "@uvse/nativekit/ui-provider";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import {
@@ -20,7 +21,7 @@ import {
 } from "@expo-google-fonts/inter";
 import { FiraCode_400Regular, FiraCode_500Medium } from "@expo-google-fonts/fira-code";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, Platform, Text, View, useColorScheme } from "react-native";
+import { Platform, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import adminBrandLogo from "../assets/brand.png";
 
@@ -33,7 +34,6 @@ const adminBrand = {
 };
 
 const fontAssets = {
-  ...mobileFontAssets,
   IBMPlexSans_400Regular,
   IBMPlexSans_600SemiBold,
   IBMPlexSans_700Bold,
@@ -55,23 +55,23 @@ export default function AdminRootLayout() {
 
   if (fontError) {
     return (
-      <View
-        accessibilityRole="alert"
-        className="flex-1 items-center justify-center bg-whiteChalk px-8 dark:bg-blindForest"
-      >
-        <Text className="text-center text-basaltBlack dark:text-ivory">
-          Undugu Vero could not load its bundled typefaces. Restart the app or
-          rebuild the native project.
-        </Text>
-      </View>
+      <SafeAreaProvider>
+        <NativeKitUIProvider mode={colorScheme ?? "light"} palette="uvse">
+          <ErrorScreen
+            title="Typefaces could not load"
+            message="Restart the app or rebuild the native project to continue."
+          />
+        </NativeKitUIProvider>
+      </SafeAreaProvider>
     );
   }
   if (!fontsLoaded) {
     return (
-      <View className="flex-1 items-center justify-center bg-whiteChalk px-8 dark:bg-blindForest">
-        <ActivityIndicator accessibilityLabel="Loading Undugu Vero" />
-        <Text className="mt-4 text-basaltBlack dark:text-ivory">Loading Undugu Vero</Text>
-      </View>
+      <SafeAreaProvider>
+        <NativeKitUIProvider mode={colorScheme ?? "light"} palette="uvse">
+          <LoadingScreen title="Loading Undugu Vero" />
+        </NativeKitUIProvider>
+      </SafeAreaProvider>
     );
   }
 

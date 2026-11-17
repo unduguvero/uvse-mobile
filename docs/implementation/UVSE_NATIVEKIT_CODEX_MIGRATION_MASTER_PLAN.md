@@ -12,7 +12,7 @@
 
 **Role:** You are the senior React Native/Expo design-system migration engineer for Undugu Vero. Your objective is to achieve an explicit, verifiable, maintainable integration of `@uvse/nativekit` into **both** `uvse-mobile/apps/client` and `uvse-mobile/apps/admin`. Be methodical and provide evidence. Do not assume a successful kit showcase proves consumer integration.
 
-**Non-negotiable requirements**
+- **Non-negotiable requirements**
 
 1. **Do not rebuild the whole application.** Preserve the current FastAPI-authenticated signup/onboarding, security, finance, community/organization, KYC, notification, and role/permission workflows and the associated contract types. Replace presentation infrastructure and migrate screen visuals incrementally.
 2. **Do not copy NativeKit components into `uvse-mobile`.** Install real, versioned, packaged `@uvse/nativekit` artifacts and consume their documented public exports. Any reusable missing primitive, visual composition, token, pattern, or navigation control belongs upstream in `uvse-nativekit`.
@@ -126,7 +126,7 @@ References: [UVSE NativeKit README](https://github.com/miannilisso/uvse-nativeki
              React Native / React / Expo SDK
 ```
 
-**Canonical ownership rules**
+- **Canonical ownership rules**
 
 - **NativeKit:** accessible button, icon button, text, heading, label, input, password input, OTP/PIN display, select, checkbox, radio, switch, card, stat tile, balance-card presentation, tabs, list, table, sheet, drawer, modal, snackbar/toast, loading/empty/error/success, avatars, navigation bar/dock, FAB/menu, adaptive scaffold, onboarding stepper and themed visualization *components*. Specialized generic files/graphs/icons/patterns belong to the kit's extension packages.
 - **UVSE mobile:** session and API hooks, role/capability guards, invite/signup process orchestration, wallet data, approval state machine, KYC workflow state, Grow program definitions, form validation bound to server contracts, navigation destinations, screen composition, error handling and analytics.
@@ -404,13 +404,13 @@ Follow this order to minimize risk while maximizing visible improvement:
 
 The redesign must follow the user's approved UVSE green/cream/gold design direction and provided HTML/screenshots as **visual references**, not copy HTML into React Native. When available locally, inspect the user's downloaded prototype and reference imagery; if missing, proceed from the requirements below and **record that visual references were not available**. Do not invent precise pixel parity without seeing the assets.
 
-**Typography**
+- **Typography**
 
 - IBM Plex Sans — headings, totals and hierarchy.
 - Inter — body copy, forms, navigation labels, long lists.
 - Fira Code — important numeric readouts, OTP and aligned finance values as appropriate.
 
-**Surfaces**
+- **Surfaces**
 
 - Airy mint/cream canvas and white/subtle raised cards in light mode; dark forest layered surfaces with sufficient contrast in dark mode.
 - Soft gradients and restrained SVG/vector patterns on hero/wallet/special surfaces; do not use noisy textures or excessive borders.
@@ -418,22 +418,22 @@ The redesign must follow the user's approved UVSE green/cream/gold design direct
 - Compact information density on phones without giant empty regions or excessively long stacks.
 - Use tabs for crowded grouped data, contextual actions for dense management screens, and multi-column layouts on tablets.
 
-**Wallet composition**
+- **Wallet composition**
 
 - One prominent wallet card with masked/unmasked balance toggle, currency KES, status and meaningful at-a-glance flow data.
 - Deposit / Send / Withdraw actions where the relevant capability is available; disabled state clearly explains why the action is unavailable.
 - Inflow and outflow summaries below the primary amount, not disconnected random cards.
 
-**People/Community**
+- **People/Community**
 
 - Avatar rows or compact community cards, name, membership status, group/CBO labels, secondary metadata, search and filter.
 - Inline actions only for appropriate roles; otherwise use a detail screen/actionsheet.
 
-**Onboarding**
+- **Onboarding**
 
 - Clear step indicators, one dominant next action, optional secondary back/skip only when permitted, success/error feedback, form fields with helpful inline explanation; minimize unnecessary scrolling.
 
-**Navigation**
+- **Navigation**
 
 - Client exact order: Home, Finance, Grow, Community, Settings.
 - Visually dominant Grow center and a distinct, accessible contextual action FAB.

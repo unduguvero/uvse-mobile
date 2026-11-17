@@ -2,6 +2,7 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { useToast } from "@uvse/nativekit/components/feedback";
 import { TextField } from "@uvse/nativekit/components/inputs";
 import { Card, NKText } from "@uvse/nativekit/components/layouts";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useMobileAppearance } from "./appearance";
@@ -12,6 +13,7 @@ export function NativeKitIntegrationProbe({
   audience: "client" | "admin";
 }) {
   const { mode, setMode } = useMobileAppearance();
+  const theme = useNativeKitTheme();
   const toast = useToast();
   const [value, setValue] = useState("");
   const [overlayVisible, setOverlayVisible] = useState(false);
@@ -24,7 +26,7 @@ export function NativeKitIntegrationProbe({
   return (
     <>
       <ScrollView
-        className="flex-1 bg-whiteChalk dark:bg-blindForest"
+        style={{ flex: 1, backgroundColor: theme.colors.canvas }}
         contentContainerStyle={{ flexGrow: 1, gap: 16, padding: 20 }}
         keyboardShouldPersistTaps="handled"
       >

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
-import { MobileButton } from "@undugu/ui-kit";
+import { Button } from "@uvse/nativekit/components/buttons";
+import type { GestureResponderEvent } from "react-native";
 import { createMemorySessionStorage } from "@undugu/auth";
 import { businessPair } from "@undugu/auth";
 import type { BusinessSessionResponse, WorkspaceView } from "@undugu/contracts";
@@ -10,11 +11,6 @@ import {
   useMobileSession,
 } from "../src";
 
-jest.mock("@undugu/ui-kit", () => {
-  const actual =
-    jest.requireActual<typeof import("@undugu/ui-kit")>("@undugu/ui-kit");
-  return { ...actual, MobileButton: jest.fn(actual.MobileButton) };
-});
 jest.mock("expo-crypto", () => {
   let sequence = 0;
   return {
@@ -266,14 +262,12 @@ export function workspaceChoices(audience: "admin" | "client") {
       async ({ role, organizations, choices, initial }) => {
         const { screen } = await mount(role, organizations);
         for (const kind of ["foundation", "branch", "cbo", "group"]) {
-          const button = screen.queryByRole("button", {
-            name: new RegExp(`^(Selected: )?${kind}$`),
-          });
-          if (choices.includes(kind)) expect(button).toBeTruthy();
-          else expect(button).toBeNull();
+          const choice = screen.queryByRole("radio", { name: kind });
+          if (choices.includes(kind)) expect(choice).toBeTruthy();
+          else expect(choice).toBeNull();
         }
         expect(
-          screen.getByRole("button", { name: `Selected: ${initial}` }),
+          screen.getByRole("radio", { name: initial, selected: true }),
         ).toBeTruthy();
       },
     );
@@ -306,9 +300,9 @@ export function workspaceChoices(audience: "admin" | "client") {
     it("creates beneath the explicitly selected visible descendant parent", async () => {
       const { screen, requests } = await mount("branch_admin", [branch, cbo]);
       expect(
-        screen.getByRole("button", { name: "Selected parent: Branch" }),
+        screen.getByRole("radio", { name: "Branch", selected: true }),
       ).toBeTruthy();
-      await fireEvent.press(screen.getByRole("button", { name: "group" }));
+      await fireEvent.press(screen.getByRole("radio", { name: "group" }));
       await fireEvent.changeText(
         screen.getByLabelText("Organization name"),
         " New group ",
@@ -317,7 +311,7 @@ export function workspaceChoices(audience: "admin" | "client") {
         screen.getByRole("button", { name: "Create organization" }),
       ).toBeDisabled();
       await fireEvent.press(
-        screen.getByRole("button", { name: "Parent: CBO" }),
+        screen.getByRole("radio", { name: "CBO" }),
       );
       await fireEvent.press(
         screen.getByRole("button", { name: "Create organization" }),
@@ -338,9 +332,9 @@ export function workspaceChoices(audience: "admin" | "client") {
           branch,
           cbo,
         ]);
-        await fireEvent.press(screen.getByRole("button", { name: "group" }));
+        await fireEvent.press(screen.getByRole("radio", { name: "group" }));
         await fireEvent.press(
-          screen.getByRole("button", { name: "Parent: CBO" }),
+          screen.getByRole("radio", { name: "CBO" }),
         );
         await fireEvent.changeText(
           screen.getByLabelText("Organization name"),
@@ -356,7 +350,7 @@ export function workspaceChoices(audience: "admin" | "client") {
         };
         await reload(keepKind ? [branch, replacement] : [branch]);
         expect(
-          screen.queryByRole("button", { name: "Selected parent: CBO" }),
+          screen.queryByRole("radio", { name: "CBO", selected: true }),
         ).toBeNull();
         const create = screen.getByRole("button", {
           name: "Create organization",
@@ -366,11 +360,11 @@ export function workspaceChoices(audience: "admin" | "client") {
         expect(requests).toEqual([]);
         if (keepKind) {
           expect(
-            screen.getByRole("button", { name: "Parent: Other CBO" }),
+            screen.getByRole("radio", { name: "Other CBO" }),
           ).toBeTruthy();
         } else {
           expect(
-            screen.queryByRole("button", { name: "Selected: group" }),
+            screen.queryByRole("radio", { name: "group" }),
           ).toBeNull();
         }
       },
@@ -383,25 +377,26 @@ export function workspaceChoices(audience: "admin" | "client") {
           branch,
           cbo,
         ]);
-        await fireEvent.press(screen.getByRole("button", { name: "group" }));
+        await fireEvent.press(screen.getByRole("radio", { name: "group" }));
         await fireEvent.press(
-          screen.getByRole("button", { name: "Parent: CBO" }),
+          screen.getByRole("radio", { name: "CBO" }),
         );
         await fireEvent.changeText(
           screen.getByLabelText("Organization name"),
           "New group",
         );
         const submit = jest
-          .mocked(MobileButton)
+          .mocked(Button)
           .mock.calls.slice()
           .reverse()
-          .find(([props]) => props.label === "Create organization")![0].onPress;
+          .find(([props]) => props.children === "Create organization")![0].onPress;
+        if (!submit) throw new Error("organization_submit_handler_missing");
         await reload(
           removed === "parent" ? [branch] : [branch, cbo],
           removed === "capability" ? ["organizations.read"] : undefined,
         );
         await act(async () => {
-          submit();
+          submit({} as GestureResponderEvent);
         });
         expect(requests).toEqual([]);
       },

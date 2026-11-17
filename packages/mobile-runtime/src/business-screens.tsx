@@ -24,25 +24,19 @@ import type {
   WorkspaceChoicesResponse,
   WorkspaceView,
 } from "@undugu/contracts";
-import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Image, Text, View } from "react-native";
-import {
-  MobileActionTile,
-  MobileAppearanceControl,
-  MobileButton,
-  MobileDashboardLayout,
-  MobileFeatureState,
-  MobileField,
-  MobileIconButton,
-  MobileLoading,
-  MobileNotice,
-  MobileSectionTitle,
-  MobileSettingsRow,
-  MobileSurface,
-  useMobileTheme,
-} from "@undugu/ui-kit";
+import type { ReactNode } from "react";
+import { AppState, Image, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Button, IconButton } from "@uvse/nativekit/components/buttons";
+import { ListItem } from "@uvse/nativekit/components/data-display";
+import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
+import { OTPInput, TextField } from "@uvse/nativekit/components/inputs";
+import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { Tabs } from "@uvse/nativekit/components/navigation";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useMobileAppearance } from "./appearance";
+import { MobileBusinessShell } from "./business-shell";
 import {
   MobileBusinessHome,
   MobileWalletPinSecurity,
@@ -72,7 +66,13 @@ export function MobileBusinessScreen({
     session.state.audience !== audience ||
     session.state.session?.audience !== audience
   )
-    return <MobileLoading label="Checking authorized session" />;
+    return (
+      <StateCard
+        state="loading"
+        title="Checking authorized session"
+        message="Confirming the active app audience and session."
+      />
+    );
   if (screen === "home") return <MobileBusinessHome onNavigate={onNavigate} />;
   return (
     <BusinessPage
@@ -86,11 +86,109 @@ export function MobileBusinessScreen({
 function AppearancePreferences() {
   const appearance = useMobileAppearance();
   return (
-    <MobileAppearanceControl
-      error={appearance.error}
-      mode={appearance.mode}
-      onModeChange={appearance.setMode}
+    <View style={{ gap: 8 }}>
+      <NKText variant="label">Appearance</NKText>
+      <Tabs
+        items={[
+          { key: "system", label: "System" },
+          { key: "light", label: "Light" },
+          { key: "dark", label: "Dark" },
+        ]}
+        value={appearance.mode}
+        variant="segmented"
+        onChange={(value) => {
+          if (value === "system" || value === "light" || value === "dark")
+            void appearance.setMode(value);
+        }}
+      />
+      {appearance.error ? (
+        <InlineAlert tone="danger" message={appearance.error} />
+      ) : null}
+    </View>
+  );
+}
+
+function BusinessSectionTitle({ title }: { title: string }) {
+  return (
+    <NKText accessibilityRole="header" variant="heading">
+      {title}
+    </NKText>
+  );
+}
+
+function SettingsNavigationItem({
+  description,
+  disabled = false,
+  icon,
+  label,
+  onPress,
+}: {
+  description: string;
+  disabled?: boolean;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress?: () => void;
+}) {
+  const theme = useNativeKitTheme();
+  return (
+    <ListItem
+      title={label}
+      subtitle={description}
+      leading={
+        <View
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 12,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: theme.colors.inset,
+          }}
+        >
+          <Ionicons color={theme.colors.primary} name={icon} size={20} />
+        </View>
+      }
+      trailing={
+        disabled ? undefined : (
+          <Ionicons color={theme.colors.muted} name="chevron-forward" size={18} />
+        )
+      }
+      onPress={onPress}
+      disabled={disabled}
     />
+  );
+}
+
+function FinanceActionCard({
+  description,
+  disabled,
+  icon,
+  label,
+  onPress,
+}: {
+  description: string;
+  disabled: boolean;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress?: () => void;
+}) {
+  const theme = useNativeKitTheme();
+  return (
+    <Card
+      accessibilityLabel={`${label}. ${description}`}
+      variant="interactive"
+      disabled={disabled}
+      onPress={() => onPress?.()}
+      style={{ flex: 1, minHeight: 120 }}
+    >
+      <View style={{ flex: 1, gap: 8 }}>
+        <Ionicons color={theme.colors.primary} name={icon} size={20} />
+        <NKText variant="label">{label}</NKText>
+        <NKText variant="caption" tone="muted">
+          {description}
+        </NKText>
+      </View>
+    </Card>
   );
 }
 
@@ -118,8 +216,8 @@ function SettingsContent({
   return (
     <>
       <>
-        <MobileSectionTitle title="Workspace" />
-        <MobileSettingsRow
+        <BusinessSectionTitle title="Workspace" />
+        <SettingsNavigationItem
           label="Switch workspace"
           description="Choose another active workspace with your authenticator"
           icon="swap-horizontal-outline"
@@ -129,8 +227,8 @@ function SettingsContent({
           <>
           {canReviewKyc ? (
             <>
-              <MobileSectionTitle title="Compliance" />
-              <MobileSettingsRow
+              <BusinessSectionTitle title="Compliance" />
+              <SettingsNavigationItem
                 label="KYC review"
                 description="Open a member’s submitted identity documents"
                 icon="document-text-outline"
@@ -139,7 +237,7 @@ function SettingsContent({
             </>
           ) : null}
           {canCreateInvitations ? (
-            <MobileSettingsRow
+            <SettingsNavigationItem
               label="Invitation management"
               description="Invite members and staff into an organization scope"
               icon="person-add-outline"
@@ -147,7 +245,7 @@ function SettingsContent({
             />
           ) : null}
           {canReadAudit ? (
-            <MobileSettingsRow
+            <SettingsNavigationItem
               label="Audit trail"
               description="Review access and security events"
               icon="list-outline"
@@ -157,18 +255,18 @@ function SettingsContent({
           </>
         ) : null}
       </>
-      <MobileSectionTitle
+      <BusinessSectionTitle
         title={audience === "admin" ? "Profile and security" : "Profile"}
       />
       {audience === "client" ? (
-        <MobileSettingsRow
+        <SettingsNavigationItem
           label="Profile details"
           description="Personal details and identity documents"
           icon="person-outline"
           onPress={() => onNavigate("account")}
         />
       ) : null}
-      <MobileSettingsRow
+      <SettingsNavigationItem
         label={
           audience === "admin" ? "Personal account" : "Account and privacy"
         }
@@ -176,45 +274,44 @@ function SettingsContent({
         icon="person-outline"
         onPress={() => onNavigate("account")}
       />
-      {audience === "client" ? <MobileSectionTitle title="Security" /> : null}
-      <MobileSettingsRow
+      {audience === "client" ? <BusinessSectionTitle title="Security" /> : null}
+      <SettingsNavigationItem
         label="Wallet PIN"
         description="Change your individual transaction PIN"
         icon="key-outline"
         onPress={() => onNavigate("wallet-pin")}
       />
-      <MobileSettingsRow
+      <SettingsNavigationItem
         label="Security and devices"
         description="Review active sessions and protect your sign-in"
         icon="shield-checkmark-outline"
         onPress={() => onNavigate("security")}
       />
       <IdentityLinksSettings />
-      <MobileSectionTitle title="Preferences" />
-      <MobileSurface>
+      <BusinessSectionTitle title="Preferences" />
+      <Surface style={{ gap: 12 }}>
         <AppearancePreferences />
-      </MobileSurface>
-      <MobileSettingsRow
+      </Surface>
+      <SettingsNavigationItem
         label="Notifications"
         description="Notices and community announcements"
         icon="notifications-outline"
         onPress={() => onNavigate("notifications")}
       />
-      <MobileSectionTitle title="Support" />
-      <MobileFeatureState
-        kind="unavailable"
+      <BusinessSectionTitle title="Support" />
+      <StateCard
+        state="offline"
         title="In-app support is not available yet"
-        description="Help and support tools will appear here when available."
+        message="Help and support tools will appear here when available."
       />
-      <MobileSectionTitle title="Current session" />
-      <MobileSurface>
-        <View className="gap-3">
-          <Text className="text-sm text-muted">
+      <BusinessSectionTitle title="Current session" />
+      <Surface style={{ gap: 12 }}>
+        <View style={{ gap: 12 }}>
+          <NKText variant="body">
             Sign out of this {audience === "client" ? "Client" : "Admin"} app on this device. Other active sessions stay signed in.
-          </Text>
-          {signOutError ? <MobileNotice message={signOutError} tone="error" /> : null}
-          <MobileButton
-            label="Sign out"
+          </NKText>
+          {signOutError ? <InlineAlert message={signOutError} tone="danger" /> : null}
+          <Button
             variant="secondary"
             loading={signingOut}
             onPress={() => {
@@ -230,10 +327,9 @@ function SettingsContent({
                   );
                   setSigningOut(false);
                 });
-            }}
-          />
+            }}>{"Sign out"}</Button>
         </View>
-      </MobileSurface>
+      </Surface>
     </>
   );
 }
@@ -302,21 +398,20 @@ function IdentityLinksSettings() {
 
   return (
     <>
-      <MobileSectionTitle title="Linked UVSE accounts" />
-      <Text className="text-sm text-basaltBlack dark:text-ivory">
+      <BusinessSectionTitle title="Linked UVSE accounts" />
+      <NKText variant="body">
         Link a separate Client or Admin account only after verified photo ID review. The accounts keep separate roles and sign-in access.
-      </Text>
+      </NKText>
       {linked.length ? (
         linked.map((account) => (
-          <MobileSurface key={account.identity_id}>
-            <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+          <Surface key={account.identity_id} style={{ gap: 12 }}>
+            <NKText variant="label">
               Linked {account.audience === "client" ? "Client" : "Admin"} account
-            </Text>
-            <Text className="text-xs text-basaltBlack dark:text-ivory">
+            </NKText>
+            <NKText variant="caption">
               Account reference: {account.identity_id}
-            </Text>
-            <MobileButton
-              label="Request unlink"
+            </NKText>
+            <Button
               variant="secondary"
               disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
               onPress={() =>
@@ -328,16 +423,15 @@ function IdentityLinksSettings() {
                     }),
                   "Unlink request sent for the other account to confirm.",
                 )
-              }
-            />
-          </MobileSurface>
+              }>{"Request unlink"}</Button>
+          </Surface>
         ))
       ) : (
-        <Text className="text-xs text-basaltBlack dark:text-ivory">
+        <NKText variant="caption">
           No other UVSE account is linked to this verified person.
-        </Text>
+        </NKText>
       )}
-      <MobileField
+      <TextField
         autoCapitalize="none"
         autoComplete="email"
         keyboardType="email-address"
@@ -346,16 +440,8 @@ function IdentityLinksSettings() {
         onChangeText={setTargetEmail}
         value={targetEmail}
       />
-      <MobileField
-        autoComplete="one-time-code"
-        keyboardType="number-pad"
-        label="Authenticator code to confirm"
-        maxLength={6}
-        onChangeText={(value) => setTotpCode(value.replace(/[^0-9]/g, "").slice(0, 6))}
-        value={totpCode}
-      />
-      <MobileButton
-        label="Request account link"
+      <OTPInput label="Authenticator code to confirm" value={totpCode} onChange={(value) => setTotpCode(value.replace(/[^0-9]/g, "").slice(0, 6))} length={6} />
+      <Button
         disabled={loading || !targetEmail.trim() || !/^[0-9]{6}$/.test(totpCode)}
         loading={loading}
         onPress={() =>
@@ -367,20 +453,18 @@ function IdentityLinksSettings() {
               }),
             "If that verified account is eligible, it will receive a link request.",
           )
-        }
-      />
-      {loading ? <MobileLoading label="Loading identity link requests" /> : null}
+        }>{"Request account link"}</Button>
+      {loading ? <StateCard state="loading" title="Loading identity link requests" /> : null}
       {pending.map((item) => (
-        <MobileSurface key={item.request_id}>
-          <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+        <Surface key={item.request_id} style={{ gap: 12 }}>
+          <NKText variant="label">
             {item.kind === "link" ? "Account link request" : "Account unlink request"}
-          </Text>
-          <Text className="text-xs text-basaltBlack dark:text-ivory">
+          </NKText>
+          <NKText variant="caption">
             Expires {new Date(item.expires_at).toLocaleString()}
-          </Text>
-          <View className="flex-row gap-2">
-            <MobileButton
-              label="Accept"
+          </NKText>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button
               disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
               onPress={() =>
                 void withTotp(
@@ -390,10 +474,8 @@ function IdentityLinksSettings() {
                       : session.services.identityLinks.accept(audience, item.request_id),
                   "Identity request confirmed.",
                 )
-              }
-            />
-            <MobileButton
-              label="Decline"
+              }>{"Accept"}</Button>
+            <Button
               variant="secondary"
               disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
               onPress={() =>
@@ -401,13 +483,12 @@ function IdentityLinksSettings() {
                   () => session.services.identityLinks.decline(audience, item.request_id),
                   "Identity request declined.",
                 )
-              }
-            />
+              }>{"Decline"}</Button>
           </View>
-        </MobileSurface>
+        </Surface>
       ))}
-      {error ? <MobileNotice message={error} tone="error" /> : null}
-      {notice ? <MobileNotice message={notice} tone="success" /> : null}
+      {error ? <InlineAlert message={error} tone="danger" /> : null}
+      {notice ? <InlineAlert message={notice} tone="success" /> : null}
     </>
   );
 }
@@ -415,7 +496,7 @@ function IdentityLinksSettings() {
 function FinanceContent() {
   const { audience, state } = useMobileSession();
   const session = useMobileSession();
-  const theme = useMobileTheme();
+  const theme = useNativeKitTheme();
   const [overview, setOverview] = useState<FinanceOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1273,83 +1354,76 @@ function FinanceContent() {
   return (
     <>
       {audience === "admin" && state.kind === "business" ? (
-        <Text
+        <NKText
           style={{
-            color: theme.colors.text,
-            fontFamily: typography.fonts.body,
-          }}
+            color: theme.colors.foreground,
+            }}
         >
           {state.session?.organization_name ?? "Platform administration"}
-        </Text>
+        </NKText>
       ) : null}
-      <MobileSectionTitle
+      <BusinessSectionTitle
         title="Available balance"
       />
       {needsOrganizationChoice ? (
         <>
-          <MobileSectionTitle title="Authorized CBO and Group wallets" />
+          <BusinessSectionTitle title="Authorized CBO and Group wallets" />
           {financeOrganizations.length ? (
             financeOrganizations.map((organization) => (
-              <MobileSurface key={organization.id}>
-                <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+              <Surface key={organization.id} style={{ gap: 12 }}>
+                <NKText style={{ color: theme.colors.foreground, }}>
                   {organization.name} · {organization.kind.toUpperCase()}
-                </Text>
-                <MobileButton
-                  label={organizationChoiceId === organization.id ? "Selected wallet" : "View wallet"}
+                </NKText>
+                <Button
                   variant={organizationChoiceId === organization.id ? "primary" : "secondary"}
-                  onPress={() => setSelectedOrganizationId(organization.id)}
-                />
-              </MobileSurface>
+                  onPress={() => setSelectedOrganizationId(organization.id)}>{organizationChoiceId === organization.id ? "Selected wallet" : "View wallet"}</Button>
+              </Surface>
             ))
           ) : !financeScopeLoading ? (
-            <MobileFeatureState
-              kind="unavailable"
+            <StateCard
+              state="offline"
               title="No eligible organization wallets"
-              description="An authorized CBO or Group scope is required to view an organization wallet."
+              message="An authorized CBO or Group scope is required to view an organization wallet."
             />
           ) : null}
           {financeScopeCursors.cbo ? (
-            <MobileButton
-              label="Load more CBO wallets"
+            <Button
               variant="secondary"
               loading={financeScopeLoading}
               disabled={financeScopeLoading}
-              onPress={() => loadMoreFinanceOrganizations("cbo")}
-            />
+              onPress={() => loadMoreFinanceOrganizations("cbo")}>{"Load more CBO wallets"}</Button>
           ) : null}
           {financeScopeCursors.group ? (
-            <MobileButton
-              label="Load more Group wallets"
+            <Button
               variant="secondary"
               loading={financeScopeLoading}
               disabled={financeScopeLoading}
-              onPress={() => loadMoreFinanceOrganizations("group")}
-            />
+              onPress={() => loadMoreFinanceOrganizations("group")}>{"Load more Group wallets"}</Button>
           ) : null}
         </>
       ) : null}
-      {loading ? <MobileLoading label="Loading finance summary" /> : null}
+      {loading ? <StateCard state="loading" title="Loading finance summary" /> : null}
       {error ? (
-        <MobileNotice tone="error" message={error} />
+        <InlineAlert tone="danger" message={error} />
       ) : null}
       {overview ? (
-        <MobileSurface>
-          <Text
+        <Surface style={{ gap: 12 }}>
+          <NKText
             accessibilityRole="header"
-            style={{ color: theme.colors.text, fontFamily: typography.fonts.heading, fontSize: 26 }}
+            style={{ color: theme.colors.foreground, fontSize: 26 }}
           >
             {formatMinorKes(overview.wallet.available_minor)}
-          </Text>
-          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+          </NKText>
+          <NKText style={{ color: theme.colors.muted, }}>
             {overview.wallet.organization_name ?? "Personal wallet"}
-          </Text>
-          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+          </NKText>
+          <NKText style={{ color: theme.colors.muted, }}>
             {formatMinorKes(overview.wallet.posted_minor)} posted · {formatMinorKes(overview.wallet.held_minor)} reserved
-          </Text>
-        </MobileSurface>
+          </NKText>
+        </Surface>
       ) : null}
-      <MobileSectionTitle title="Recent activity" />
-      <MobileField
+      <BusinessSectionTitle title="Recent activity" />
+      <TextField
         label="Search transactions"
         value={search}
         onChangeText={setSearch}
@@ -1357,77 +1431,69 @@ function FinanceContent() {
         maxLength={64}
         autoComplete="off"
       />
-      <View className="flex-row gap-2">
-        <MobileButton
-          label="All"
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button
           variant={direction === undefined ? "primary" : "secondary"}
-          onPress={() => setDirection(undefined)}
-        />
-        <MobileButton
-          label="Money in"
+          onPress={() => setDirection(undefined)}>{"All"}</Button>
+        <Button
           variant={direction === "credit" ? "primary" : "secondary"}
-          onPress={() => setDirection("credit")}
-        />
-        <MobileButton
-          label="Money out"
+          onPress={() => setDirection("credit")}>{"Money in"}</Button>
+        <Button
           variant={direction === "debit" ? "primary" : "secondary"}
-          onPress={() => setDirection("debit")}
-        />
-        <MobileButton label="Apply search" onPress={() => setAppliedSearch(search.trim())} />
+          onPress={() => setDirection("debit")}>{"Money out"}</Button>
+        <Button onPress={() => setAppliedSearch(search.trim())}>{"Apply search"}</Button>
       </View>
       {overview ? (
-        <MobileSurface>
-          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+        <Surface style={{ gap: 12 }}>
+          <NKText style={{ color: theme.colors.foreground, }}>
             Past 30 days · In {formatMinorKes(overview.metrics.inflow_minor)} · Out {formatMinorKes(overview.metrics.outflow_minor)}
-          </Text>
-        </MobileSurface>
+          </NKText>
+        </Surface>
       ) : null}
       {overview?.items.length ? (
         overview.items.map((item) => (
-          <MobileSurface key={item.entry_id}>
-            <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+          <Surface key={item.entry_id} style={{ gap: 12 }}>
+            <NKText style={{ color: theme.colors.foreground, }}>
               {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
-            </Text>
-            <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+            </NKText>
+            <NKText style={{ color: theme.colors.muted, }}>
               {item.direction === "credit" ? "+" : "−"}{formatMinorKes(item.amount_minor)} · {new Date(item.posted_at).toLocaleDateString()}
-            </Text>
-            <MobileButton
-              label={detailId === item.entry_id ? "Hide details" : "Transaction details"}
+            </NKText>
+            <Button
               variant="secondary"
-              onPress={() => setDetailId(detailId === item.entry_id ? null : item.entry_id)}
-            />
+              onPress={() => setDetailId(detailId === item.entry_id ? null : item.entry_id)}>{detailId === item.entry_id ? "Hide details" : "Transaction details"}</Button>
             {detailId === item.entry_id ? (
-              <View accessibilityRole="summary" className="gap-1">
-                <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+              <View accessibilityRole="summary" style={{ gap: 4 }}>
+                <NKText style={{ color: theme.colors.foreground, }}>
                   Transaction reference: {item.entry_id}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                </NKText>
+                <NKText style={{ color: theme.colors.muted, }}>
                   Posted {new Date(item.posted_at).toLocaleString()} · {item.direction === "credit" ? "Money in" : "Money out"}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                </NKText>
+                <NKText style={{ color: theme.colors.muted, }}>
                   Activity: {item.operation}
-                </Text>
+                </NKText>
               </View>
             ) : null}
-          </MobileSurface>
+          </Surface>
         ))
       ) : overview ? (
-        <MobileFeatureState
-          kind="unavailable"
+        <StateCard
+          state="offline"
           title="No wallet activity yet"
-          description="Your posted transactions will appear here."
+          message="Your posted transactions will appear here."
         />
       ) : null}
-      <MobileSectionTitle title="Financial actions" />
-      <View className="gap-3">
+      <BusinessSectionTitle title="Financial actions" />
+      <View style={{ gap: 12 }}>
         {[0, 2].map((offset) => (
-          <View className="flex-row gap-3" key={offset}>
+          <View style={{ flexDirection: "row", gap: 12 }} key={offset}>
             {actions.slice(offset, offset + 2).map((action) => {
               const enabled = audience === "client"
                 ? action.label === "Send" || action.label === "Deposit" || action.label === "Withdraw"
                 : action.label === "Approvals" && canApproveFinance;
               return (
-                <MobileActionTile
+                <FinanceActionCard
                   key={action.label}
                   {...action}
                   description={
@@ -1466,35 +1532,31 @@ function FinanceContent() {
         ))}
       </View>
       {audience === "admin" && role === "branch_admin" && branchTransferDestinations ? (
-        <MobileSurface>
-          <MobileSectionTitle title="Branch wallet transfer" />
-          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+        <Surface style={{ gap: 12 }}>
+          <BusinessSectionTitle title="Branch wallet transfer" />
+          <NKText style={{ color: theme.colors.muted, }}>
             Transfers from your assigned Branch wallet post without approval. Only descendants and active members in this Branch are listed.
-          </Text>
-          <MobileSectionTitle title="Organization wallets" />
+          </NKText>
+          <BusinessSectionTitle title="Organization wallets" />
           {branchTransferDestinations.organizations.map((destination) => (
-            <MobileButton
+            <Button
               key={destination.wallet_id}
-              label={`${destination.organization_name} · ${destination.organization_kind.toUpperCase()} · ${formatMinorKes(destination.available_minor)}`}
               disabled={financeActionBusy}
-              onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name })}
-            />
+              onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name })}>{`${destination.organization_name} · ${destination.organization_kind.toUpperCase()} · ${formatMinorKes(destination.available_minor)}`}</Button>
           ))}
-          <MobileSectionTitle title="Active members" />
+          <BusinessSectionTitle title="Active members" />
           {branchTransferDestinations.members.map((member) => (
-            <MobileButton
+            <Button
               key={member.member_id}
-              label={member.display_name}
               disabled={financeActionBusy}
-              onPress={() => setBranchTransferDestination({ kind: "member", id: member.member_id, name: member.display_name })}
-            />
+              onPress={() => setBranchTransferDestination({ kind: "member", id: member.member_id, name: member.display_name })}>{member.display_name}</Button>
           ))}
           {branchTransferDestination ? (
-            <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+            <NKText style={{ color: theme.colors.foreground, }}>
               Destination: {branchTransferDestination.name}
-            </Text>
+            </NKText>
           ) : null}
-          <MobileField
+          <TextField
             label="Amount (KES)"
             value={branchTransferAmount}
             onChangeText={setBranchTransferAmount}
@@ -1502,32 +1564,30 @@ function FinanceContent() {
             placeholder="0.00"
             editable={!financeActionBusy}
           />
-          <MobileField
+          <TextField
             label="Reason (optional)"
             value={branchTransferJustification}
             onChangeText={setBranchTransferJustification}
             maxLength={240}
             editable={!financeActionBusy}
           />
-          <MobileButton
-            label="Confirm Branch transfer"
+          <Button
             loading={financeActionBusy}
             disabled={financeActionBusy || !branchTransferDestination || !branchTransferAmount.trim()}
-            onPress={() => void submitBranchTransfer()}
-          />
-        </MobileSurface>
+            onPress={() => void submitBranchTransfer()}>{"Confirm Branch transfer"}</Button>
+        </Surface>
       ) : null}
-      {financeActionError ? <MobileNotice tone="error" message={financeActionError} /> : null}
-      {financeActionNotice ? <MobileNotice tone="success" message={financeActionNotice} /> : null}
+      {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+      {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
       {depositOpen && audience === "client" ? (
-        <MobileSurface>
-          <MobileSectionTitle title="Top up personal wallet" />
-          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+        <Surface style={{ gap: 12 }}>
+          <BusinessSectionTitle title="Top up personal wallet" />
+          <NKText style={{ color: theme.colors.muted, }}>
             We will send an M-Pesa prompt to your number. Confirm the amount and approve it on your phone. Your wallet is credited only after M-Pesa confirms payment.
-          </Text>
+          </NKText>
           {!depositIntent || depositIntent.state === "failed" ? (
             <>
-              <MobileField
+              <TextField
                 label="Amount (KES)"
                 value={depositAmount}
                 onChangeText={setDepositAmount}
@@ -1535,7 +1595,7 @@ function FinanceContent() {
                 placeholder="0.00"
                 editable={!financeActionBusy}
               />
-              <MobileField
+              <TextField
                 label="M-Pesa number"
                 value={depositPhone}
                 onChangeText={(value) => {
@@ -1546,7 +1606,7 @@ function FinanceContent() {
                 placeholder="+254712345678"
                 editable={!financeActionBusy}
               />
-              <MobileField
+              <TextField
                 label="Confirm M-Pesa number"
                 value={depositPhoneConfirmation}
                 onChangeText={setDepositPhoneConfirmation}
@@ -1554,83 +1614,74 @@ function FinanceContent() {
                 placeholder="Re-enter your number"
                 editable={!financeActionBusy}
               />
-              <MobileButton
-                label="Request M-Pesa prompt"
+              <Button
                 loading={financeActionBusy}
                 disabled={financeActionBusy || !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation}
-                onPress={() => void submitClientDeposit()}
-              />
+                onPress={() => void submitClientDeposit()}>{"Request M-Pesa prompt"}</Button>
             </>
           ) : (
-            <View className="gap-2">
-              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            <View style={{ gap: 8 }}>
+              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                 {depositIntent.state === "settled"
                   ? `Deposit received · ${formatMinorKes(depositIntent.amount_minor)}`
                   : depositIntent.state === "needs_reconciliation"
                     ? "M-Pesa is checking this payment."
                     : `Waiting for M-Pesa approval · ${formatMinorKes(depositIntent.amount_minor)}`}
-              </Text>
+              </NKText>
               {depositIntent.state === "processing" || depositIntent.state === "ready" || depositIntent.state === "dispatching" ? (
-                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                <NKText style={{ color: theme.colors.muted, }}>
                   Approve the prompt on your phone. Keep this request open while we confirm the result.
-                </Text>
+                </NKText>
               ) : null}
               {depositIntent.state === "needs_reconciliation" ? (
-                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                <NKText style={{ color: theme.colors.muted, }}>
                   Do not submit another deposit until this one has a final result.
-                </Text>
+                </NKText>
               ) : null}
               {depositIntent.state === "settled" ? (
-                <MobileButton
-                  label="Start another deposit"
+                <Button
                   variant="secondary"
                   onPress={() => {
                     setDepositIntent(null);
                     setDepositAmount("");
                     setDepositPhoneConfirmation("");
-                  }}
-                />
+                  }}>{"Start another deposit"}</Button>
               ) : null}
             </View>
           )}
-          <MobileButton
-            label="Close"
+          <Button
             variant="secondary"
             disabled={financeActionBusy}
-            onPress={() => setDepositOpen(false)}
-          />
-        </MobileSurface>
+            onPress={() => setDepositOpen(false)}>{"Close"}</Button>
+        </Surface>
       ) : null}
       {transferOpen && audience === "client" ? (
-        <MobileSurface>
-          <MobileSectionTitle title="Internal transfer" />
-          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+        <Surface style={{ gap: 12 }}>
+          <BusinessSectionTitle title="Internal transfer" />
+          <NKText style={{ color: theme.colors.muted, }}>
             Personal transfers require Wallet PIN and recent authenticator verification. Organization transfers wait for an independent source approver.
-          </Text>
-          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+          </NKText>
+          <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
             From wallet
-          </Text>
+          </NKText>
           {transferSources.map((wallet) => (
-            <MobileButton
+            <Button
               key={wallet.wallet_id}
-              label={`${wallet.label}${transferSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}
               variant={transferSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
               onPress={() => {
                 setTransferSourceWalletId(wallet.wallet_id);
                 setTransferDestinationWalletId("");
                 setTransferDestinationMemberId("");
                 setTransferQuote(null);
-              }}
-            />
+              }}>{`${wallet.label}${transferSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}</Button>
           ))}
           {!transferSources.length ? (
-            <MobileFeatureState kind="unavailable" title="No source wallet available" description="A personal wallet or current executive appointment is required to initiate a transfer." />
+            <StateCard state="offline" title="No source wallet available" message="A personal wallet or current executive appointment is required to initiate a transfer." />
           ) : null}
-          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+          <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
             To wallet
-          </Text>
-          <MobileButton
-            label={transferSplitMode ? "Use one destination" : "Split or bulk transfer"}
+          </NKText>
+          <Button
             variant="secondary"
             onPress={() => {
               setTransferSplitMode((enabled) => !enabled);
@@ -1639,12 +1690,10 @@ function FinanceContent() {
               setTransferDestinationWalletId("");
               setTransferDestinationMemberId("");
               setTransferQuote(null);
-            }}
-          />
+            }}>{transferSplitMode ? "Use one destination" : "Split or bulk transfer"}</Button>
           {transferDestinationsForSource.map((wallet) => (
-            <MobileButton
+            <Button
               key={wallet.wallet_id}
-              label={`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferSplitMode ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? " · included" : "" : transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}
               variant={transferSplitMode
                 ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? "primary" : "secondary"
                 : transferDestinationWalletId === wallet.wallet_id ? "primary" : "secondary"}
@@ -1661,16 +1710,14 @@ function FinanceContent() {
                   setTransferDestinationMemberId("");
                 }
                 setTransferQuote(null);
-              }}
-            />
+              }}>{`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferSplitMode ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? " · included" : "" : transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}</Button>
           ))}
-          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+          <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
             To a CBO member
-          </Text>
+          </NKText>
           {financeRecipients.map((recipient) => (
-            <MobileButton
+            <Button
               key={recipient.member_id}
-              label={`${recipient.display_name}${recipient.group_id ? " · Group member" : " · CBO member"}${transferSplitMode ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? " · included" : "" : transferDestinationMemberId === recipient.member_id ? " · selected" : ""}`}
               variant={transferSplitMode
                 ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? "primary" : "secondary"
                 : transferDestinationMemberId === recipient.member_id ? "primary" : "secondary"}
@@ -1687,22 +1734,21 @@ function FinanceContent() {
                   setTransferDestinationWalletId("");
                 }
                 setTransferQuote(null);
-              }}
-            />
+              }}>{`${recipient.display_name}${recipient.group_id ? " · Group member" : " · CBO member"}${transferSplitMode ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? " · included" : "" : transferDestinationMemberId === recipient.member_id ? " · selected" : ""}`}</Button>
           ))}
           {transferSplitMode && transferSplitDestinations.length ? (
-            <View className="gap-2">
-              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            <View style={{ gap: 8 }}>
+              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                 Allocation by {transferAllocationMode === "amount" ? "amount" : "percentage"}
-              </Text>
-              <View className="flex-row gap-2">
-                <MobileButton label="Amounts" variant={transferAllocationMode === "amount" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("amount"); setTransferAllocationValues({}); setTransferQuote(null); }} />
-                <MobileButton label="Percentages" variant={transferAllocationMode === "percentage" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("percentage"); setTransferAllocationValues({}); setTransferQuote(null); }} />
+              </NKText>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button variant={transferAllocationMode === "amount" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("amount"); setTransferAllocationValues({}); setTransferQuote(null); }}>{"Amounts"}</Button>
+                <Button variant={transferAllocationMode === "percentage" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("percentage"); setTransferAllocationValues({}); setTransferQuote(null); }}>{"Percentages"}</Button>
               </View>
               {transferSplitDestinations.map((destination) => {
                 const key = `${destination.kind}:${destination.id}`;
                 return (
-                  <MobileField
+                  <TextField
                     key={key}
                     label={`${destination.label} · ${transferAllocationMode === "amount" ? "KES amount" : "percent"}`}
                     value={transferAllocationValues[key] ?? ""}
@@ -1718,7 +1764,7 @@ function FinanceContent() {
               })}
             </View>
           ) : null}
-          <MobileField
+          <TextField
             label="Amount (KES)"
             value={transferAmount}
             onChangeText={(value) => {
@@ -1729,7 +1775,7 @@ function FinanceContent() {
             placeholder="0.00"
             editable={!financeActionBusy}
           />
-          <MobileField
+          <TextField
             label="Reference or reason (optional)"
             value={transferJustification}
             onChangeText={setTransferJustification}
@@ -1737,19 +1783,19 @@ function FinanceContent() {
             editable={!financeActionBusy}
           />
           {transferQuote ? (
-            <View className="gap-2">
-              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+            <View style={{ gap: 8 }}>
+              <NKText style={{ color: theme.colors.foreground, }}>
                 Transfer {formatMinorKes(transferQuote.amount_minor)} · Fee {formatMinorKes(transferQuote.platform_fee_minor)} · Total {formatMinorKes(transferQuote.total_debit_minor)}
-              </Text>
+              </NKText>
               {transferQuote.allocations && transferQuote.allocations.length > 1 ? transferQuote.allocations.map((leg, index) => (
-                <Text key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                <NKText key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, }}>
                   Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
-                </Text>
+                </NKText>
               )) : null}
-              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+              <NKText style={{ color: theme.colors.muted, }}>
                 Quote valid until {new Date(transferQuote.expires_at).toLocaleTimeString()} · approval policy v{transferQuote.approval_policy_version}
-              </Text>
-              <MobileField
+              </NKText>
+              <TextField
                 label="Wallet PIN"
                 value={transferPin}
                 onChangeText={setTransferPin}
@@ -1758,59 +1804,51 @@ function FinanceContent() {
                 maxLength={6}
                 editable={!financeActionBusy}
               />
-              <MobileButton
-                label={transferQuote.required_source_approvals > 0 ? "Request approval" : "Send transfer"}
+              <Button
                 loading={financeActionBusy}
                 disabled={financeActionBusy || transferPin.length !== 6}
-                onPress={() => void submitTransferRequest()}
-              />
+                onPress={() => void submitTransferRequest()}>{transferQuote.required_source_approvals > 0 ? "Request approval" : "Send transfer"}</Button>
             </View>
           ) : (
-            <MobileButton
-              label="Review transfer"
+            <Button
               loading={financeActionBusy}
               disabled={financeActionBusy || !transferSourceWalletId || (transferSplitMode ? transferSplitDestinations.length < 2 : !transferDestinationWalletId && !transferDestinationMemberId) || !transferAmount.trim()}
-              onPress={() => void createTransferQuote()}
-            />
+              onPress={() => void createTransferQuote()}>{"Review transfer"}</Button>
           )}
-          <MobileButton
-            label="Close"
+          <Button
             variant="secondary"
             disabled={financeActionBusy}
             onPress={() => {
               setTransferOpen(false);
               setTransferQuote(null);
               setTransferPin("");
-            }}
-          />
-        </MobileSurface>
+            }}>{"Close"}</Button>
+        </Surface>
       ) : null}
       {withdrawalOpen && audience === "client" ? (
-        <MobileSurface>
-          <MobileSectionTitle title="M-Pesa withdrawal" />
-          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+        <Surface style={{ gap: 12 }}>
+          <BusinessSectionTitle title="M-Pesa withdrawal" />
+          <NKText style={{ color: theme.colors.muted, }}>
             Enter any Kenyan M-Pesa number. The fee and masked recipient are shown before you confirm. A withdrawal reserves funds and settles only after a verified provider result.
-          </Text>
+          </NKText>
           {!withdrawalQuote ? (
             <>
-              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                 From wallet
-              </Text>
+              </NKText>
               {transferSources.map((wallet) => (
-                <MobileButton
+                <Button
                   key={wallet.wallet_id}
-                  label={`${wallet.label}${withdrawalSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}
                   variant={withdrawalSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
                   onPress={() => {
                     setWithdrawalSourceWalletId(wallet.wallet_id);
                     setWithdrawalQuote(null);
-                  }}
-                />
+                  }}>{`${wallet.label}${withdrawalSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}</Button>
               ))}
               {!transferSources.length ? (
-                <MobileFeatureState kind="unavailable" title="No source wallet available" description="A personal wallet or current executive appointment is required to request a withdrawal." />
+                <StateCard state="offline" title="No source wallet available" message="A personal wallet or current executive appointment is required to request a withdrawal." />
               ) : null}
-              <MobileField
+              <TextField
                 label="M-Pesa phone number"
                 value={withdrawalPhone}
                 onChangeText={(value) => {
@@ -1821,7 +1859,7 @@ function FinanceContent() {
                 placeholder="+254712345678"
                 editable={!financeActionBusy}
               />
-              <MobileField
+              <TextField
                 label="Amount (KES)"
                 value={withdrawalAmount}
                 onChangeText={(value) => {
@@ -1832,22 +1870,20 @@ function FinanceContent() {
                 placeholder="0.00"
                 editable={!financeActionBusy}
               />
-              <MobileButton
-                label="Review withdrawal"
+              <Button
                 loading={financeActionBusy}
                 disabled={financeActionBusy || !withdrawalSourceWalletId || !withdrawalPhone || !withdrawalAmount.trim()}
-                onPress={() => void createWithdrawalQuote()}
-              />
+                onPress={() => void createWithdrawalQuote()}>{"Review withdrawal"}</Button>
             </>
           ) : (
-            <View className="gap-2">
-              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            <View style={{ gap: 8 }}>
+              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                 Payout {formatMinorKes(withdrawalQuote.amount_minor)} · Fee {formatMinorKes(withdrawalQuote.platform_fee_minor)} · Total {formatMinorKes(withdrawalQuote.total_debit_minor)}
-              </Text>
-              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+              </NKText>
+              <NKText style={{ color: theme.colors.muted, }}>
                 Recipient ending in {withdrawalQuote.recipient_preview?.slice(-2) ?? "••"} · Quote expires {new Date(withdrawalQuote.expires_at).toLocaleTimeString()}
-              </Text>
-              <MobileField
+              </NKText>
+              <TextField
                 label="Confirm M-Pesa phone number"
                 value={withdrawalPhoneConfirmation}
                 onChangeText={setWithdrawalPhoneConfirmation}
@@ -1855,15 +1891,8 @@ function FinanceContent() {
                 placeholder="Re-enter +254 number"
                 editable={!financeActionBusy}
               />
-              <MobileField
-                label="Authenticator code"
-                value={withdrawalTotp}
-                onChangeText={setWithdrawalTotp}
-                keyboardType="number-pad"
-                maxLength={6}
-                editable={!financeActionBusy}
-              />
-              <MobileField
+              <OTPInput label="Authenticator code" value={withdrawalTotp} onChange={setWithdrawalTotp} length={6} disabled={financeActionBusy} />
+              <TextField
                 label="Wallet PIN"
                 value={withdrawalPin}
                 onChangeText={setWithdrawalPin}
@@ -1872,14 +1901,11 @@ function FinanceContent() {
                 maxLength={6}
                 editable={!financeActionBusy}
               />
-              <MobileButton
-                label="Request withdrawal"
+              <Button
                 loading={financeActionBusy}
                 disabled={financeActionBusy || withdrawalPhone !== withdrawalPhoneConfirmation || withdrawalTotp.length !== 6 || withdrawalPin.length !== 6}
-                onPress={() => void submitWithdrawalRequest()}
-              />
-              <MobileButton
-                label="Edit withdrawal"
+                onPress={() => void submitWithdrawalRequest()}>{"Request withdrawal"}</Button>
+              <Button
                 variant="secondary"
                 disabled={financeActionBusy}
                 onPress={() => {
@@ -1887,12 +1913,10 @@ function FinanceContent() {
                   setWithdrawalPhoneConfirmation("");
                   setWithdrawalTotp("");
                   setWithdrawalPin("");
-                }}
-              />
+                }}>{"Edit withdrawal"}</Button>
             </View>
           )}
-          <MobileButton
-            label="Close withdrawal"
+          <Button
             variant="secondary"
             disabled={financeActionBusy}
             onPress={() => {
@@ -1904,83 +1928,73 @@ function FinanceContent() {
               setWithdrawalAmount("");
               setWithdrawalTotp("");
               setWithdrawalPin("");
-            }}
-          />
-        </MobileSurface>
+            }}>{"Close withdrawal"}</Button>
+        </Surface>
       ) : null}
       {approvalInboxOpen && audience === "admin" ? (
-        <MobileSurface>
-          <MobileSectionTitle title="Source wallet approvals" />
+        <Surface style={{ gap: 12 }}>
+          <BusinessSectionTitle title="Source wallet approvals" />
           {financeRequests.length ? financeRequests.map((item) => (
-            <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request_id}>
-              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request_id}>
+              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                 {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
-              </Text>
-              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+              </NKText>
+              <NKText style={{ color: theme.colors.muted, }}>
                 Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · Fee {formatMinorKes(item.platform_fee_minor)} · total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
-              </Text>
+              </NKText>
               {item.allocations && item.allocations.length > 1 ? item.allocations.map((leg, index) => (
-                <Text key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                <NKText key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, }}>
                   Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
-                </Text>
+                </NKText>
               )) : null}
-              {item.justification ? <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>{item.justification}</Text> : null}
-              <View className="flex-row gap-2">
-                <MobileButton label="Approve" disabled={financeActionBusy || decisionTotp.length !== 6} loading={financeActionBusy} onPress={() => void decideFinanceRequest(item.request_id, true)} />
-                <MobileButton label="Reject" variant="secondary" disabled={financeActionBusy || decisionTotp.length !== 6 || !decisionReason.trim()} onPress={() => void decideFinanceRequest(item.request_id, false)} />
+              {item.justification ? <NKText style={{ color: theme.colors.foreground, }}>{item.justification}</NKText> : null}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button disabled={financeActionBusy || decisionTotp.length !== 6} loading={financeActionBusy} onPress={() => void decideFinanceRequest(item.request_id, true)}>{"Approve"}</Button>
+                <Button variant="secondary" disabled={financeActionBusy || decisionTotp.length !== 6 || !decisionReason.trim()} onPress={() => void decideFinanceRequest(item.request_id, false)}>{"Reject"}</Button>
               </View>
             </View>
           )) : (
-            <MobileFeatureState kind="unavailable" title="No pending finance requests" description="Requests from this source wallet will appear here." />
+            <StateCard state="offline" title="No pending finance requests" message="Requests from this source wallet will appear here." />
           )}
           {financeRequests.length ? (
             <>
-              <MobileField label="Decision reason (required for rejection)" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} />
-              <MobileField label="Authenticator code" value={decisionTotp} onChangeText={setDecisionTotp} keyboardType="number-pad" maxLength={6} editable={!financeActionBusy} />
+              <TextField label="Decision reason (required for rejection)" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} />
+              <OTPInput label="Authenticator code" value={decisionTotp} onChange={setDecisionTotp} length={6} disabled={financeActionBusy} />
             </>
           ) : null}
-          <MobileSectionTitle title="Payout reconciliation" />
+          <BusinessSectionTitle title="Payout reconciliation" />
           {financeReconciliations.length ? (
             financeReconciliations.map((item) => (
-              <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request.request_id}>
-                <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+              <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request.request_id}>
+                <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                   Withdrawal · {formatMinorKes(item.request.amount_minor)} · {item.provider_state.replaceAll("_", " ")}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                </NKText>
+                <NKText style={{ color: theme.colors.muted, }}>
                   Fee {formatMinorKes(item.request.platform_fee_minor)} · total {formatMinorKes(item.request.total_debit_minor)} · latest query {item.latest_query_state?.replaceAll("_", " ") ?? "not queried"}
-                </Text>
+                </NKText>
                 {item.latest_query_at ? (
-                  <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                  <NKText style={{ color: theme.colors.muted, }}>
                     Checked {new Date(item.latest_query_at).toLocaleString()}
-                  </Text>
+                  </NKText>
                 ) : null}
-                <MobileButton
-                  label={item.query_pending ? "Status query in progress" : "Query M-Pesa status"}
+                <Button
                   variant="secondary"
                   loading={financeActionBusy}
                   disabled={financeActionBusy || item.query_pending || !reconciliationTotp}
-                  onPress={() => void queryWithdrawalStatus(item.request.request_id)}
-                />
+                  onPress={() => void queryWithdrawalStatus(item.request.request_id)}>{item.query_pending ? "Status query in progress" : "Query M-Pesa status"}</Button>
               </View>
             ))
           ) : (
-            <MobileFeatureState
-              kind="empty"
+            <StateCard
+              state="empty"
               title="No payouts need reconciliation"
-              description="Timed out or ambiguous withdrawals for this assigned scope will appear here."
+              message="Timed out or ambiguous withdrawals for this assigned scope will appear here."
             />
           )}
           {financeReconciliations.length ? (
-            <MobileField
-              label="Authenticator code for status query"
-              value={reconciliationTotp}
-              onChangeText={setReconciliationTotp}
-              keyboardType="number-pad"
-              maxLength={6}
-              editable={!financeActionBusy}
-            />
+            <OTPInput label="Authenticator code for status query" value={reconciliationTotp} onChange={setReconciliationTotp} length={6} disabled={financeActionBusy} />
           ) : null}
-          <MobileButton label="Refresh approvals" variant="secondary" loading={financeActionBusy} disabled={financeActionBusy || !organizationChoiceId} onPress={() => {
+          <Button variant="secondary" loading={financeActionBusy} disabled={financeActionBusy || !organizationChoiceId} onPress={() => {
             if (!organizationChoiceId) return;
             setFinanceActionBusy(true);
             void Promise.all([
@@ -1993,79 +2007,71 @@ function FinanceContent() {
               })
               .catch((failure: unknown) => setFinanceActionError(failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed."))
               .finally(() => setFinanceActionBusy(false));
-          }} />
-          <MobileButton label="Close approvals" variant="secondary" onPress={() => setApprovalInboxOpen(false)} />
-        </MobileSurface>
+          }}>{"Refresh approvals"}</Button>
+          <Button variant="secondary" onPress={() => setApprovalInboxOpen(false)}>{"Close approvals"}</Button>
+        </Surface>
       ) : null}
       {audience === "client" ? (
-        <MobileSurface>
-          <MobileSectionTitle title="Finance requests" />
+        <Surface style={{ gap: 12 }}>
+          <BusinessSectionTitle title="Finance requests" />
           {financeRequests.length ? financeRequests.map((item) => (
-            <View className="gap-2 border-b border-radiantDawn py-3 dark:border-norfolkGreen" key={item.request_id}>
-              <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+            <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request_id}>
+              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                 {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
-              </Text>
-              <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+              </NKText>
+              <NKText style={{ color: theme.colors.muted, }}>
               Fee {formatMinorKes(item.platform_fee_minor ?? "0")} · Total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals
-              </Text>
+              </NKText>
               {item.allocations && item.allocations.length > 1 ? item.allocations.map((leg, index) => (
-                <Text key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                <NKText key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, }}>
                   Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
-                </Text>
+                </NKText>
               )) : null}
-              <MobileButton
-                label={requestDetailId === item.request_id ? "Hide details" : "Transaction details"}
+              <Button
                 variant="secondary"
-                onPress={() => setRequestDetailId(requestDetailId === item.request_id ? null : item.request_id)}
-              />
+                onPress={() => setRequestDetailId(requestDetailId === item.request_id ? null : item.request_id)}>{requestDetailId === item.request_id ? "Hide details" : "Transaction details"}</Button>
               {requestDetailId === item.request_id ? (
-                <View accessibilityRole="summary" className="gap-2">
-                  <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                <View accessibilityRole="summary" style={{ gap: 8 }}>
+                  <NKText style={{ color: theme.colors.muted, }}>
                     Reference {item.request_id} · created {new Date(item.created_at).toLocaleString()}
-                  </Text>
+                  </NKText>
                   {item.operation === "withdrawal" && item.state === "posted" ? (() => {
                     const eligibility = reversalEligibility[item.request_id];
                     if (eligibility?.reversal) {
                       return (
-                        <View className="gap-2">
-                          <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body, fontWeight: "700" }}>
+                        <View style={{ gap: 8 }}>
+                          <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                             Reversal {eligibility.reversal.state.replaceAll("_", " ")}
-                          </Text>
-                          <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                          </NKText>
+                          <NKText style={{ color: theme.colors.muted, }}>
                             Full amount {formatMinorKes(eligibility.reversal.amount_minor)} · fee {formatMinorKes(eligibility.reversal.platform_fee_minor)} · total {formatMinorKes(eligibility.reversal.total_debit_minor)}
-                          </Text>
+                          </NKText>
                         </View>
                       );
                     }
                     if (!eligibility?.eligible) return null;
                     const isReviewing = reversalPromptId === item.request_id;
                     return (
-                      <View className="gap-2 rounded-lg bg-radiantDawn p-3 dark:bg-norfolkGreen">
-                        <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+                      <View style={{ gap: 8, borderRadius: theme.radius.md, backgroundColor: theme.colors.inset, padding: theme.spacing.md }}>
+                        <NKText style={{ color: theme.colors.foreground, }}>
                           A full reversal restores {formatMinorKes(item.total_debit_minor)} (withdrawal plus fee) only after Daraja confirms it. The request cannot be cancelled after it is sent.
-                        </Text>
+                        </NKText>
                         {isReviewing ? (
                           <>
-                            <MobileButton
-                              label="Request full reversal"
+                            <Button
                               loading={financeActionBusy}
                               disabled={financeActionBusy}
-                              onPress={() => void submitClientWithdrawalReversal(item.request_id)}
-                            />
-                            <MobileButton
-                              label="Dismiss"
+                              onPress={() => void submitClientWithdrawalReversal(item.request_id)}>{"Request full reversal"}</Button>
+                            <Button
                               variant="secondary"
                               disabled={financeActionBusy}
-                              onPress={() => setReversalPromptId(null)}
-                            />
+                              onPress={() => setReversalPromptId(null)}>{"Dismiss"}</Button>
                           </>
                         ) : (
-                          <MobileButton
-                            label="Review full reversal"
+                          <Button
                             variant="secondary"
                             disabled={financeActionBusy}
-                            onPress={() => setReversalPromptId(item.request_id)}
-                          />
+                            onPress={() => setReversalPromptId(item.request_id)}>{"Review full reversal"}</Button>
                         )}
                       </View>
                     );
@@ -2073,40 +2079,31 @@ function FinanceContent() {
                   {audience === "client" &&
                   item.operation === "withdrawal" &&
                   (item.state === "processing" || item.state === "needs_reconciliation") ? (
-                    <View className="gap-2 rounded-lg bg-radiantDawn p-3 dark:bg-norfolkGreen">
-                      <Text style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>
+                    <View style={{ gap: 8, borderRadius: theme.radius.md, backgroundColor: theme.colors.inset, padding: theme.spacing.md }}>
+                      <NKText style={{ color: theme.colors.foreground, }}>
                         The withdrawal is awaiting confirmation. Reserved funds stay in your wallet until M-Pesa confirms the result.
-                      </Text>
+                      </NKText>
                       {clientStatusQueries[item.request_id] ? (
-                        <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                        <NKText style={{ color: theme.colors.muted, }}>
                           Status check {clientStatusQueries[item.request_id]?.state.replaceAll("_", " ")} · request {clientStatusQueries[item.request_id]?.query_id}
-                        </Text>
+                        </NKText>
                       ) : null}
-                      <MobileField
-                        label="Authenticator code"
-                        value={clientStatusQueryTotp}
-                        onChangeText={setClientStatusQueryTotp}
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        autoComplete="one-time-code"
-                      />
-                      <MobileButton
-                        label="Check M-Pesa status"
+                      <OTPInput label="Authenticator code" value={clientStatusQueryTotp} onChange={setClientStatusQueryTotp} length={6} />
+                      <Button
                         variant="secondary"
                         disabled={financeActionBusy || clientStatusQueryTotp.length !== 6}
                         loading={financeActionBusy}
-                        onPress={() => void requestClientWithdrawalStatusQuery(item.request_id)}
-                      />
+                        onPress={() => void requestClientWithdrawalStatusQuery(item.request_id)}>{"Check M-Pesa status"}</Button>
                     </View>
                   ) : null}
                 </View>
               ) : null}
-              {item.state === "pending_approval" && item.operation === "internal_transfer" ? <MobileButton label="Cancel request" variant="secondary" disabled={financeActionBusy} onPress={() => void cancelFinanceRequest(item.request_id)} /> : null}
+              {item.state === "pending_approval" && item.operation === "internal_transfer" ? <Button variant="secondary" disabled={financeActionBusy} onPress={() => void cancelFinanceRequest(item.request_id)}>{"Cancel request"}</Button> : null}
             </View>
           )) : (
-            <MobileFeatureState kind="unavailable" title="No finance requests" description="Your transfer receipts, withdrawals and approval progress will appear here." />
+            <StateCard state="offline" title="No finance requests" message="Your transfer receipts, withdrawals and approval progress will appear here." />
           )}
-        </MobileSurface>
+        </Surface>
       ) : null}
       <FinancePolicyManagement />
     </>
@@ -2199,28 +2196,27 @@ function FinancePolicyManagement() {
 
   return (
     <>
-      <MobileSectionTitle title="Finance policy management" />
-      <Text className="text-sm text-basaltBlack dark:text-ivory">
+      <BusinessSectionTitle title="Finance policy management" />
+      <NKText variant="body">
         Platform finance settings. Every change is versioned and requires a fresh authenticator code.
-      </Text>
+      </NKText>
       {currentFee ? (
-        <MobileSurface>
-          <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+        <Surface style={{ gap: 12 }}>
+          <NKText variant="label">
             Published withdrawal fee · v{currentFee.version}
-          </Text>
-          <Text className="text-xs text-basaltBlack dark:text-ivory">
+          </NKText>
+          <NKText variant="caption">
             Free through KES {formatMinorKes(currentFee.threshold_minor ?? "0")} · {((currentFee.rate_basis_points ?? 0) / 100).toFixed(2)}% above the threshold
-          </Text>
-        </MobileSurface>
+          </NKText>
+        </Surface>
       ) : null}
       {feePolicies.map((policy) => (
-        <MobileSurface key={policy.policy_id}>
-          <Text className="text-sm text-basaltBlack dark:text-ivory">
+        <Surface key={policy.policy_id} style={{ gap: 12 }}>
+          <NKText variant="body">
             Withdrawal fee v{policy.version} · {policy.state}
-          </Text>
+          </NKText>
           {policy.state === "draft" ? (
-            <MobileButton
-              label="Publish fee policy"
+            <Button
               loading={loading}
               disabled={loading}
               onPress={() =>
@@ -2234,27 +2230,25 @@ function FinancePolicyManagement() {
                     ),
                   "Withdrawal fee policy published.",
                 )
-              }
-            />
+              }>{"Publish fee policy"}</Button>
           ) : null}
-        </MobileSurface>
+        </Surface>
       ))}
       {!feeDraft ? (
-        <MobileSurface>
-          <MobileField
+        <Surface style={{ gap: 12 }}>
+          <TextField
             label="Free withdrawal threshold (KES)"
             value={thresholdKes}
             onChangeText={setThresholdKes}
             keyboardType="decimal-pad"
           />
-          <MobileField
+          <TextField
             label="Fee above threshold (%)"
             value={ratePercent}
             onChangeText={setRatePercent}
             keyboardType="decimal-pad"
           />
-          <MobileButton
-            label="Save fee draft"
+          <Button
             loading={loading}
             disabled={loading}
             onPress={() => {
@@ -2276,33 +2270,31 @@ function FinancePolicyManagement() {
                   ),
                 "Fee policy draft saved.",
               );
-            }}
-          />
-        </MobileSurface>
+            }}>{"Save fee draft"}</Button>
+        </Surface>
       ) : null}
       {currentApproval ? (
-        <MobileSurface>
-          <Text className="text-sm font-semibold text-blindForest dark:text-ivory">
+        <Surface style={{ gap: 12 }}>
+          <NKText variant="label">
             Published source approvals · v{currentApproval.version}
-          </Text>
+          </NKText>
           {(currentApproval.tiers ?? []).map((tier) => (
-            <Text
+            <NKText
               key={`${currentApproval.policy_id}:${tier.minimum_amount_minor}`}
-              className="text-xs text-basaltBlack dark:text-ivory"
+              variant="caption"
             >
               From KES {formatMinorKes(tier.minimum_amount_minor)} · {tier.additional_approvals} additional approval(s)
-            </Text>
+            </NKText>
           ))}
-        </MobileSurface>
+        </Surface>
       ) : null}
       {approvalPolicies.map((policy) => (
-        <MobileSurface key={policy.policy_id}>
-          <Text className="text-sm text-basaltBlack dark:text-ivory">
+        <Surface key={policy.policy_id} style={{ gap: 12 }}>
+          <NKText variant="body">
             Source approvals v{policy.version} · {policy.state}
-          </Text>
+          </NKText>
           {policy.state === "draft" ? (
-            <MobileButton
-              label="Publish approval policy"
+            <Button
               loading={loading}
               disabled={loading}
               onPress={() =>
@@ -2316,27 +2308,25 @@ function FinancePolicyManagement() {
                     ),
                   "Approval policy published.",
                 )
-              }
-            />
+              }>{"Publish approval policy"}</Button>
           ) : null}
-        </MobileSurface>
+        </Surface>
       ))}
       {!approvalDraft ? (
-        <MobileSurface>
-          <MobileField
+        <Surface style={{ gap: 12 }}>
+          <TextField
             label="Threshold for extra source approvals (KES)"
             value={approvalThresholdKes}
             onChangeText={setApprovalThresholdKes}
             keyboardType="decimal-pad"
           />
-          <MobileField
+          <TextField
             label="Additional approvals at threshold"
             value={additionalApprovals}
             onChangeText={setAdditionalApprovals}
             keyboardType="number-pad"
           />
-          <MobileButton
-            label="Save approval draft"
+          <Button
             loading={loading}
             disabled={loading}
             onPress={() => {
@@ -2368,20 +2358,12 @@ function FinancePolicyManagement() {
                   ),
                 "Approval policy draft saved.",
               );
-            }}
-          />
-        </MobileSurface>
+            }}>{"Save approval draft"}</Button>
+        </Surface>
       ) : null}
-      <MobileField
-        label="Authenticator code"
-        value={totpCode}
-        onChangeText={setTotpCode}
-        keyboardType="number-pad"
-        maxLength={6}
-        secureTextEntry
-      />
-      {error ? <MobileNotice message={error} tone="error" /> : null}
-      {notice ? <MobileNotice message={notice} tone="success" /> : null}
+      <OTPInput label="Authenticator code" value={totpCode} onChange={setTotpCode} length={6} />
+      {error ? <InlineAlert message={error} tone="danger" /> : null}
+      {notice ? <InlineAlert message={notice} tone="success" /> : null}
     </>
   );
 }
@@ -2402,7 +2384,7 @@ function parseFinanceMinorUnits(value: string): number | null {
 
 function MobileSessionManagement() {
   const session = useMobileSession();
-  const theme = useMobileTheme();
+  const theme = useNativeKitTheme();
   const [items, setItems] = useState<OwnSessionResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -2455,50 +2437,48 @@ function MobileSessionManagement() {
   const activeCount = items.filter((item) => item.status === "active").length;
   return (
     <View style={{ gap: 16 }}>
-      <MobileSectionTitle title="Your sign-in sessions" />
-      <Text
+      <BusinessSectionTitle title="Your sign-in sessions" />
+      <NKText
         style={{
           color: theme.colors.muted,
-          fontFamily: typography.fonts.body,
           fontSize: 13,
           lineHeight: 19,
         }}
       >
         Review devices that have signed in to this account. Revoking a device
         ends its access.
-      </Text>
+      </NKText>
       {error ? (
-        <MobileFeatureState
-          kind="error"
+        <StateCard
+          state="error"
           title="Session information unavailable"
-          description={error}
-          onRetry={() => {
+          message={error}
+          onAction={() => {
             void load();
           }}
-        />
+         actionLabel="Try again"/>
       ) : null}
       {loading ? (
-        <MobileFeatureState
-          kind="loading"
+        <StateCard
+          state="loading"
           title="Loading sessions"
-          description="Checking the sessions registered for this account."
+          message="Checking the sessions registered for this account."
         />
       ) : null}
       {!loading && !error && items.length === 0 ? (
-        <MobileFeatureState
-          kind="empty"
+        <StateCard
+          state="empty"
           title="No active business sessions"
-          description="There are no business sessions to show for this account."
+          message="There are no business sessions to show for this account."
         />
       ) : null}
       {items.map((item) => {
         const isCurrent = item.session_id === currentId;
         return (
-          <MobileSurface key={item.session_id}>
-            <Text
+          <Surface key={item.session_id} style={{ gap: 12 }}>
+            <NKText
               style={{
-                color: theme.colors.text,
-                fontFamily: typography.fonts.heading,
+                color: theme.colors.foreground,
                 fontSize: 17,
               }}
             >
@@ -2508,33 +2488,29 @@ function MobileSessionManagement() {
                   (item.device_platform
                     ? `${item.device_platform} device`
                     : "Signed-in device"))}
-            </Text>
-            <Text
+            </NKText>
+            <NKText
               style={{
                 color: theme.colors.muted,
-                fontFamily: typography.fonts.body,
                 fontSize: 13,
               }}
             >
               {`${item.status.replaceAll("_", " ")} · ${item.audience === "client" ? "Client" : "Admin"} · ${new Date(item.created_at).toLocaleDateString()}`}
-            </Text>
+            </NKText>
             {item.status === "active" && !isCurrent ? (
-              <MobileButton
-                label="Revoke session"
+              <Button
                 variant="secondary"
                 loading={busyId === item.session_id}
                 disabled={busyId !== null && busyId !== item.session_id}
                 onPress={() => {
                   void revoke(item.session_id);
-                }}
-              />
+                }}>{"Revoke session"}</Button>
             ) : null}
-          </MobileSurface>
+          </Surface>
         );
       })}
       {activeCount > 1 ? (
-        <MobileButton
-          label="Sign out on all devices"
+        <Button
           variant="secondary"
           loading={busyId === "all"}
           disabled={busyId !== null}
@@ -2551,10 +2527,9 @@ function MobileSessionManagement() {
                 );
               })
               .finally(() => setBusyId(null));
-          }}
-        />
+          }}>{"Sign out on all devices"}</Button>
       ) : null}
-      <MobileNotice message="Session details come from the account API. This screen does not expose access or refresh tokens." />
+      <InlineAlert message="Session details come from the account API. This screen does not expose access or refresh tokens." />
     </View>
   );
 }
@@ -2725,57 +2700,54 @@ function MobileKycReview() {
 
   if (!authorized)
     return (
-      <MobileFeatureState
-        kind="unavailable"
+      <StateCard
+        state="offline"
         title="KYC review is not available for this account"
-        description="Use an admin workspace with KYC review access."
+        message="Use an admin workspace with KYC review access."
       />
     );
 
   return (
-    <View className="gap-4">
-      <MobileSectionTitle title="Organization scope" />
+    <View style={{ gap: 16 }}>
+      <BusinessSectionTitle title="Organization scope" />
       {organizations.map((organization) => (
-        <MobileButton
+        <Button
           key={organization.id}
-          label={`${organization.name} · ${organization.kind}`}
           accessibilityLabel={`${organization.name}, ${organization.kind}`}
           disabled={busy}
           variant={organization.id === organizationId ? "primary" : "secondary"}
-          onPress={() => setOrganizationId(organization.id)}
-        />
+          onPress={() => setOrganizationId(organization.id)}>{`${organization.name} · ${organization.kind}`}</Button>
       ))}
       {scopeLoading ? (
-        <MobileFeatureState
-          kind="loading"
+        <StateCard
+          state="loading"
           title="Loading review scopes"
-          description="Loading organization scopes available to this Admin."
+          message="Loading organization scopes available to this Admin."
         />
       ) : organizations.length === 0 ? (
-        <MobileFeatureState
-          kind="empty"
+        <StateCard
+          state="empty"
           title="No review scopes available"
-          description="This Admin workspace has no organization scopes to review."
+          message="This Admin workspace has no organization scopes to review."
         />
       ) : null}
-      <MobileSectionTitle title="Pending identity reviews" />
+      <BusinessSectionTitle title="Pending identity reviews" />
       {queueLoading ? (
-        <MobileFeatureState
-          kind="loading"
+        <StateCard
+          state="loading"
           title="Loading pending reviews"
-          description="Finding submitted identity documents in this scope."
+          message="Finding submitted identity documents in this scope."
         />
       ) : cases.length === 0 && organizationId ? (
-        <MobileFeatureState
-          kind="empty"
+        <StateCard
+          state="empty"
           title="No pending reviews"
-          description="There are no submitted identity documents in this organization scope."
+          message="There are no submitted identity documents in this organization scope."
         />
       ) : (
         cases.map((item) => (
-          <MobileButton
+          <Button
             key={item.subject_id}
-            label={`${item.subject_id} · ${item.document_count} document${item.document_count === 1 ? "" : "s"}`}
             accessibilityLabel={`Open pending review for ${item.subject_id}`}
             disabled={busy}
             variant="secondary"
@@ -2788,27 +2760,25 @@ function MobileKycReview() {
                 setImage(null);
                 setPending(null);
               });
-            }}
-          />
+            }}>{`${item.subject_id} · ${item.document_count} document${item.document_count === 1 ? "" : "s"}`}</Button>
         ))
       )}
       {snapshot ? (
         <>
-          <MobileSectionTitle title="Identity documents" />
-          <MobileNotice
+          <BusinessSectionTitle title="Identity documents" />
+          <InlineAlert
             message={`Status: ${snapshot.status.replaceAll("_", " ")} · revision ${snapshot.revision}`}
           />
           {snapshot.documents.length === 0 ? (
-            <MobileFeatureState
-              kind="unavailable"
+            <StateCard
+              state="offline"
               title="No documents to review"
-              description="This member has not submitted any identity documents."
+              message="This member has not submitted any identity documents."
             />
           ) : (
             snapshot.documents.map((document) => (
-              <MobileButton
+              <Button
                 key={document.id}
-                label={`View ${document.document_type.replaceAll("_", " ")}`}
                 disabled={busy}
                 variant="secondary"
                 onPress={() => {
@@ -2821,8 +2791,7 @@ function MobileKycReview() {
                     setImage(imageAsDataUri(result.data, result.mediaType));
                     setPending(null);
                   });
-                }}
-              />
+                }}>{`View ${document.document_type.replaceAll("_", " ")}`}</Button>
             ))
           )}
           {image ? (
@@ -2833,32 +2802,27 @@ function MobileKycReview() {
                 source={{ uri: image }}
                 style={{ width: "100%", height: 300 }}
               />
-              <MobileButton
-                label="Hide private document"
+              <Button
                 onPress={() => setImage(null)}
-                variant="secondary"
-              />
+                variant="secondary">{"Hide private document"}</Button>
             </>
           ) : null}
           {snapshot.documents.length > 0 ? (
             <>
-              <MobileSectionTitle title="Review decision" />
+              <BusinessSectionTitle title="Review decision" />
               {(Object.keys(kycDecisions) as KycDecision[]).map((decision) => (
-                <MobileButton
+                <Button
                   key={decision}
-                  label={kycDecisions[decision].label}
                   disabled={busy}
                   variant="secondary"
-                  onPress={() => setPending(decision)}
-                />
+                  onPress={() => setPending(decision)}>{kycDecisions[decision].label}</Button>
               ))}
               {pending ? (
-                <MobileSurface>
-                  <Text className="text-base text-blindForest dark:text-ivory">
+                <Surface style={{ gap: 12 }}>
+                  <NKText variant="body">
                     {kycDecisions[pending].description} This decision is recorded in the audit trail.
-                  </Text>
-                  <MobileButton
-                    label="Confirm review decision"
+                  </NKText>
+                  <Button
                     disabled={busy}
                     loading={busy}
                     onPress={() => {
@@ -2876,21 +2840,18 @@ function MobileKycReview() {
                         setPending(null);
                         setImage(null);
                       });
-                    }}
-                  />
-                  <MobileButton
-                    label="Cancel review decision"
+                    }}>{"Confirm review decision"}</Button>
+                  <Button
                     disabled={busy}
                     onPress={() => setPending(null)}
-                    variant="secondary"
-                  />
-                </MobileSurface>
+                    variant="secondary">{"Cancel review decision"}</Button>
+                </Surface>
               ) : null}
             </>
           ) : null}
         </>
       ) : null}
-      {error ? <MobileNotice tone="error" message={error} /> : null}
+      {error ? <InlineAlert tone="danger" message={error} /> : null}
     </View>
   );
 }
@@ -2976,55 +2937,53 @@ function MobileAuditTrail() {
 
   if (!authorized)
     return (
-      <MobileFeatureState
-        kind="unavailable"
+      <StateCard
+        state="offline"
         title="Audit trail is not available for this account"
-        description="Use an Admin workspace with audit-read access."
+        message="Use an Admin workspace with audit-read access."
       />
     );
 
   return (
-    <View className="gap-4">
-      <MobileSectionTitle title="Organization scope" />
+    <View style={{ gap: 16 }}>
+      <BusinessSectionTitle title="Organization scope" />
       {organizations.map((organization) => (
-        <MobileButton
+        <Button
           key={organization.id}
-          label={`${organization.name} · ${organization.kind}`}
           accessibilityLabel={`${organization.name}, ${organization.kind}`}
           variant={organization.id === organizationId ? "primary" : "secondary"}
-          onPress={() => setOrganizationId(organization.id)}
-        />
+          onPress={() => setOrganizationId(organization.id)}>{`${organization.name} · ${organization.kind}`}</Button>
       ))}
       {loading ? (
-        <MobileFeatureState
-          kind="loading"
+        <StateCard
+          state="loading"
           title="Loading audit events"
-          description="Loading recent records for this organization scope."
+          message="Loading recent records for this organization scope."
         />
       ) : events.length === 0 ? (
-        <MobileFeatureState
-          kind="empty"
+        <StateCard
+          state="empty"
           title="No audit events in this scope"
-          description="Recent scoped security and management actions will appear here."
+          message="Recent scoped security and management actions will appear here."
         />
       ) : (
         events.map((event) => (
-          <MobileSurface key={event.id}>
-            <Text className="text-base font-bold text-blindForest dark:text-ivory">
+          <Surface key={event.id} style={{ gap: 12 }}>
+            <NKText variant="heading">
               {event.action}
-            </Text>
-            <Text className="text-sm text-basaltBlack dark:text-ivory">
+            </NKText>
+            <NKText variant="body">
               {`${event.outcome} · ${event.resource_type} · ${new Date(event.occurred_at).toLocaleString()}`}
-            </Text>
-            <Text className="text-xs text-basaltBlack dark:text-ivory">
+            </NKText>
+            <NKText variant="caption">
               {Object.entries(event.details)
                 .map(([key, value]) => `${key}: ${String(value)}`)
                 .join(" · ")}
-            </Text>
-          </MobileSurface>
+            </NKText>
+          </Surface>
         ))
       )}
-      {error ? <MobileNotice message={error} tone="error" /> : null}
+      {error ? <InlineAlert message={error} tone="danger" /> : null}
     </View>
   );
 }
@@ -3156,78 +3115,72 @@ function MobileNotificationInbox() {
 
   if (!authorized)
     return (
-      <MobileFeatureState
-        kind="unavailable"
+      <StateCard
+        state="offline"
         title="Notifications are not available for this session"
-        description="Sign in to the matching Client or Admin workspace to view account notices."
+        message="Sign in to the matching Client or Admin workspace to view account notices."
       />
     );
 
   return (
-    <View className="gap-4">
-      <MobileSectionTitle
+    <View style={{ gap: 16 }}>
+      <BusinessSectionTitle
         title={inbox ? `${inbox.unread_count} unread notifications` : "Account notifications"}
       />
       {inbox && inbox.unread_count > 0 ? (
-        <MobileButton
-          label="Mark all as read"
+        <Button
           disabled={busyId !== null}
           loading={busyId === "all"}
-          onPress={() => void markAllRead()}
-        />
+          onPress={() => void markAllRead()}>{"Mark all as read"}</Button>
       ) : null}
       {loading ? (
-        <MobileFeatureState
-          kind="loading"
+        <StateCard
+          state="loading"
           title="Loading notifications"
-          description="Loading account security notices for this session."
+          message="Loading account security notices for this session."
         />
       ) : error && !inbox ? (
-        <MobileFeatureState
-          kind="error"
+        <StateCard
+          state="error"
           title="Notifications could not be loaded"
-          description={error}
-          onRetry={() => void load()}
-        />
+          message={error}
+          onAction={() => void load()}
+         actionLabel="Try again"/>
       ) : inbox?.items.length === 0 ? (
-        <MobileFeatureState
-          kind="empty"
+        <StateCard
+          state="empty"
           title="No notifications yet"
-          description="Account updates and security notices will appear here."
+          message="Account updates and security notices will appear here."
         />
       ) : (
         inbox?.items.map((item) => (
-          <MobileSurface key={item.id}>
-            <Text className="text-base font-bold text-blindForest dark:text-ivory">
+          <Surface key={item.id} style={{ gap: 12 }}>
+            <NKText variant="heading">
               {item.title}
-            </Text>
-            <Text className="text-xs uppercase tracking-wide text-basaltBlack dark:text-ivory">
+            </NKText>
+            <NKText variant="caption">
               {`${item.category} · ${item.severity}`}
-            </Text>
-            <Text className="text-sm text-basaltBlack dark:text-ivory">{item.message}</Text>
-            <Text className="text-xs text-basaltBlack dark:text-ivory">
+            </NKText>
+            <NKText variant="body">{item.message}</NKText>
+            <NKText variant="caption">
               {`${new Date(item.created_at).toLocaleString()} · ${item.read_at ? "Read" : "Unread"}`}
-            </Text>
+            </NKText>
             {!item.read_at ? (
-              <MobileButton
-                label="Mark as read"
+              <Button
                 disabled={busyId !== null}
                 loading={busyId === item.id}
                 variant="secondary"
-                onPress={() => void markOneRead(item.id)}
-              />
+                onPress={() => void markOneRead(item.id)}>{"Mark as read"}</Button>
             ) : null}
-            <MobileButton
-              label="Archive"
+            <Button
               disabled={busyId !== null}
               loading={busyId === item.id}
               variant="secondary"
-              onPress={() => void archiveOne(item.id)}
-            />
-          </MobileSurface>
+              onPress={() => void archiveOne(item.id)}>{"Archive"}</Button>
+          </Surface>
         ))
       )}
-      {error && inbox ? <MobileNotice message={error} tone="error" /> : null}
+      {error && inbox ? <InlineAlert message={error} tone="danger" /> : null}
     </View>
   );
 }
@@ -3301,30 +3254,30 @@ function MobileWorkspaceSwitcher({
 
   return (
     <View style={{ gap: 16 }}>
-      <MobileSectionTitle title="Your active workspaces" />
-      <Text className="text-sm leading-5 text-basaltBlack dark:text-ivory">
+      <BusinessSectionTitle title="Your active workspaces" />
+      <NKText variant="body">
         Choose one workspace for this sign-in. Your access stays limited to that
         workspace. Switching requires a fresh authenticator code and ends this
         device’s current session.
-      </Text>
+      </NKText>
       {error ? (
-        <MobileFeatureState
-          kind="error"
+        <StateCard
+          state="error"
           title="Workspace switch unavailable"
-          description={error}
-          onRetry={() => void load()}
-        />
+          message={error}
+          onAction={() => void load()}
+         actionLabel="Try again"/>
       ) : choices === null ? (
-        <MobileFeatureState
-          kind="loading"
+        <StateCard
+          state="loading"
           title="Loading workspaces"
-          description="Checking your current access."
+          message="Checking your current access."
         />
       ) : choices.length === 0 ? (
-        <MobileFeatureState
-          kind="empty"
+        <StateCard
+          state="empty"
           title="No active workspaces"
-          description="Ask an administrator to review your access."
+          message="Ask an administrator to review your access."
         />
       ) : (
         choices.map((choice) => {
@@ -3336,57 +3289,43 @@ function MobileWorkspaceSwitcher({
             choice.organization_name ??
             (choice.role === "platform_admin" ? "Platform administration" : "Workspace");
           return (
-            <MobileSurface key={`${choice.reference.kind}:${choice.reference.id}`}>
-              <Text className="text-base font-bold text-blindForest dark:text-ivory">
+            <Surface key={`${choice.reference.kind}:${choice.reference.id}`} style={{ gap: 12 }}>
+              <NKText variant="heading">
                 {title}
-              </Text>
-              <Text className="text-sm text-basaltBlack dark:text-ivory">
+              </NKText>
+              <NKText variant="body">
                 {choice.role.replaceAll("_", " ")}
-              </Text>
+              </NKText>
               {currentChoice ? (
-                <MobileNotice message="Current workspace" tone="info" />
+                <InlineAlert message="Current workspace" tone="info" />
               ) : (
-                <MobileButton
-                  label={selectedChoice ? "Selected" : "Choose workspace"}
+                <Button
                   variant={selectedChoice ? "primary" : "secondary"}
                   disabled={busy}
                   onPress={() => {
                     setSelected(choice);
                     setError(null);
-                  }}
-                />
+                  }}>{selectedChoice ? "Selected" : "Choose workspace"}</Button>
               )}
-            </MobileSurface>
+            </Surface>
           );
         })
       )}
       {selected && !isCurrent(selected) ? (
         <>
-          <MobileField
-            label="Fresh authenticator code"
-            value={code}
-            onChangeText={(value) =>
+          <OTPInput label="Fresh authenticator code" value={code} onChange={(value) =>
               setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
-            }
-            keyboardType="number-pad"
-            maxLength={6}
-            autoComplete="off"
-            editable={!busy}
-          />
-          <MobileButton
-            label="Switch workspace"
+            } length={6} disabled={busy} />
+          <Button
             loading={busy}
             disabled={busy || !/^\d{6}$/.test(code)}
-            onPress={() => void switchWorkspace()}
-          />
+            onPress={() => void switchWorkspace()}>{"Switch workspace"}</Button>
         </>
       ) : null}
-      <MobileButton
-        label="Back to settings"
+      <Button
         variant="secondary"
         disabled={busy}
-        onPress={() => onNavigate("settings")}
-      />
+        onPress={() => onNavigate("settings")}>{"Back to settings"}</Button>
     </View>
   );
 }
@@ -3399,7 +3338,8 @@ function BusinessPage({
   onNavigate: (screen: MobileBusinessDestination) => void;
 }) {
   const session = useMobileSession();
-  const theme = useMobileTheme();
+  const theme = useNativeKitTheme();
+  const [growActionMenu, setGrowActionMenu] = useState<ReactNode | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showKyc, setShowKyc] = useState(false);
@@ -3470,7 +3410,8 @@ function BusinessPage({
     "workspace-switcher": "Choose an active workspace for this sign-in.",
   };
   return (
-    <MobileDashboardLayout
+    <MobileBusinessShell
+      floatingAction={screen === "grow" ? growActionMenu : undefined}
       activeTab={
         screen === "notifications" ||
         screen === "account" ||
@@ -3488,12 +3429,7 @@ function BusinessPage({
       subtitle={subtitles[screen]}
       onNavigate={onNavigate}
       headerAccessory={
-        <MobileIconButton
-          accessibilityLabel="Open notifications"
-          icon="notifications-outline"
-          variant="subtle"
-          onPress={() => onNavigate("notifications")}
-        />
+        <IconButton accessibilityLabel="Open notifications" icon={<Ionicons name={"notifications-outline"} size={20} color={theme.colors.primary} />} variant="ghost" onPress={() => onNavigate("notifications")} />
       }
     >
       {screen === "notifications" ||
@@ -3503,13 +3439,8 @@ function BusinessPage({
       screen === "kyc-review" ||
       screen === "audit" ||
       screen === "workspace-switcher" ? (
-        <View className="items-start">
-          <MobileIconButton
-            accessibilityLabel="Back to Settings"
-            icon="arrow-back-outline"
-            label="Back"
-            onPress={() => onNavigate("settings")}
-          />
+        <View style={{ alignItems: "flex-start" }}>
+          <Button accessibilityLabel="Back to Settings" leading={<Ionicons name={"arrow-back-outline"} size={18} color={theme.colors.primary} />} variant="ghost" onPress={() => onNavigate("settings")}>Back</Button>
         </View>
       ) : null}
       {screen === "finance" ? <FinanceContent /> : null}
@@ -3517,7 +3448,7 @@ function BusinessPage({
         <SettingsContent onNavigate={onNavigate} />
       ) : null}
       {screen === "grow" ? (
-        <MobileGrowScreen />
+        <MobileGrowScreen onFloatingActionChange={setGrowActionMenu} />
       ) : null}
       {screen === "community" ? (
         <MobileCommunityScreen onNavigate={onNavigate} />
@@ -3535,23 +3466,23 @@ function BusinessPage({
       ) : null}
       {needsWorkspace ? (
         error ? (
-          <MobileFeatureState
-            kind="error"
+          <StateCard
+            state="error"
             title="Unable to load your account"
-            description={error}
-            onRetry={() => {
+            message={error}
+            onAction={() => {
               void load();
             }}
-          />
+           actionLabel="Try again"/>
         ) : !workspace ? (
-          <MobileFeatureState
-            kind="loading"
+          <StateCard
+            state="loading"
             title="Loading your account"
-            description="Checking your current account and organization scope."
+            message="Checking your current account and organization scope."
           />
         ) : (
           <>
-            <MobileSectionTitle
+            <BusinessSectionTitle
               title={
                 screen === "account"
                   ? "Profile"
@@ -3560,12 +3491,11 @@ function BusinessPage({
                     : "Current scope"
               }
             />
-            <MobileSurface>
+            <Surface style={{ gap: 12 }}>
               {screen === "account" && workspace.profile ? (
-                <Text
+                <NKText
                   style={{
-                    color: theme.colors.text,
-                    fontFamily: typography.fonts.heading,
+                    color: theme.colors.foreground,
                     fontSize: 20,
                   }}
                 >
@@ -3576,99 +3506,91 @@ function BusinessPage({
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                </Text>
+                </NKText>
               ) : null}
               {screen === "account" && workspace.profile ? (
-                <Text
+                <NKText
                   style={{
                     color: theme.colors.muted,
-                    fontFamily: typography.fonts.body,
-                  }}
+                    }}
                 >
                   {workspace.profile.phone}
-                </Text>
+                </NKText>
               ) : null}
-              <Text
+              <NKText
                 style={{
-                  color: theme.colors.text,
-                  fontFamily: typography.fonts.body,
-                }}
+                  color: theme.colors.foreground,
+                  }}
               >
                 {workspace.session.organization_name ??
                   "Platform administration"}
-              </Text>
-              <Text
+              </NKText>
+              <NKText
                 style={{
                   color: theme.colors.muted,
-                  fontFamily: typography.fonts.body,
-                }}
+                  }}
               >
                 {workspace.session.role.replaceAll("_", " ")}
-              </Text>
-            </MobileSurface>
+              </NKText>
+            </Surface>
             {screen === "account" ? (
               <>
-                <MobileSectionTitle title="Identity documents" />
-                <MobileSurface>
-                  <Text
+                <BusinessSectionTitle title="Identity documents" />
+                <Surface style={{ gap: 12 }}>
+                  <NKText
                     style={{
-                      color: theme.colors.text,
-                      fontFamily: typography.fonts.body,
-                    }}
+                      color: theme.colors.foreground,
+                      }}
                   >
                     Status: {workspace.kyc.status.replaceAll("_", " ")}{" "}
                     (optional)
-                  </Text>
-                  <MobileButton
-                    label={
+                  </NKText>
+                  <Button
+                    variant="secondary"
+                    onPress={() => setShowKyc(!showKyc)}>{
                       showKyc
                         ? "Hide identity documents"
                         : "Manage identity documents"
-                    }
-                    variant="secondary"
-                    onPress={() => setShowKyc(!showKyc)}
-                  />
-                </MobileSurface>
+                    }</Button>
+                </Surface>
                 {showKyc ? <MobileKycSetup /> : null}
-                <MobileFeatureState
-                  kind="unavailable"
+                <StateCard
+                  state="offline"
                   title="Account and privacy tools"
-                  description="Additional account editing and deletion tools are not available in this app yet."
+                  message="Additional account editing and deletion tools are not available in this app yet."
                 />
               </>
             ) : (
               <>
-                <MobileSectionTitle title="Organizations" />
-                <MobileSurface>
+                <BusinessSectionTitle title="Organizations" />
+                <Surface style={{ gap: 12 }}>
                   {workspace.organizations.length ? (
                     workspace.organizations.map((organization) => (
-                      <Text
+                      <NKText
                         key={organization.id}
                         style={{
-                          color: theme.colors.text,
-                          fontFamily: typography.fonts.body,
+                          color: theme.colors.foreground,
                           lineHeight: 22,
                         }}
                       >
                         {organization.name} · {organization.kind}
-                      </Text>
+                      </NKText>
                     ))
                   ) : (
-                    <Text
+                    <NKText
                       style={{
                         color: theme.colors.muted,
-                        fontFamily: typography.fonts.body,
-                      }}
+                        }}
                     >
                       No organizations are available in this workspace.
-                    </Text>
+                    </NKText>
                   )}
-                </MobileSurface>
+                </Surface>
               </>
             )}
           </>
         )
       ) : null}
-    </MobileDashboardLayout>
+    </MobileBusinessShell>
   );
 }

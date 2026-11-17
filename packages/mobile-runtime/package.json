@@ -16,14 +16,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.2.tgz",
+    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.6.tgz",
     "@expo/vector-icons": "catalog:native",
     "@react-native-async-storage/async-storage": "catalog:native",
     "@undugu/api": "workspace:*",
     "@undugu/auth": "workspace:*",
     "@undugu/contracts": "workspace:*",
-    "@undugu/design-tokens": "workspace:*",
-    "@undugu/ui-kit": "workspace:*",
     "expo-application": "catalog:native",
     "expo-clipboard": "catalog:native",
     "expo-crypto": "catalog:native",

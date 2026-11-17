@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const nativeKitVersion = "0.2.0-alpha.1";
+const nativeKitVersion = "0.2.0-alpha.6";
 const archiveName = `uvse-nativekit-${nativeKitVersion}.tgz`;
 const archivePath = join(root, "vendor", archiveName);
 
@@ -67,6 +67,23 @@ test("Client and Admin use NativeWind v5 and one React Native CSS runtime", () =
   );
 });
 
+test("onboarding step counters do not collide with NativeWind's ordinal utility", () => {
+  const source = readFileSync(join(root, "packages/mobile-runtime/src/onboarding-screens.tsx"), "utf8");
+  assert.doesNotMatch(source, /\bordinal\b/);
+});
+
+test("Client and Admin install Expo's native splash screen module", () => {
+  const workspace = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
+  assert.match(workspace, /expo-splash-screen: "~58\.0\.14"/);
+  for (const app of ["client", "admin"]) {
+    assert.equal(
+      readJson(`apps/${app}/package.json`).dependencies["expo-splash-screen"],
+      "catalog:native",
+      `${app} must autolink the SplashScreenManager used by Expo Dev Client`,
+    );
+  }
+});
+
 test("Expo hosts compile NativeKit CSS and avoid the old Babel transformer", () => {
   for (const app of ["client", "admin"]) {
     const css = readFileSync(join(root, `apps/${app}/global.css`), "utf8");
@@ -122,7 +139,8 @@ test("Expo hosts compile NativeKit CSS and avoid the old Babel transformer", () 
   assert.match(probe, /@uvse\/nativekit\/components\/inputs/);
   assert.match(probe, /@uvse\/nativekit\/components\/layouts/);
   assert.match(probe, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(probe, /className="flex-1 bg-whiteChalk dark:bg-blindForest"/);
+  assert.match(probe, /useNativeKitTheme/);
+  assert.match(probe, /backgroundColor: theme\.colors\.canvas/);
 });
 
 test("Expo selects platform CSS entrypoints for web and native", () => {
@@ -143,11 +161,22 @@ test("Expo selects platform CSS entrypoints for web and native", () => {
   }
 });
 
-test("Native fonts are embedded and web fonts load through Expo Font", () => {
-  const expectedFonts = [
-    ["Cabinet Grotesk Variable", "CabinetGrotesk-Variable.ttf"],
-    ["Satoshi Variable", "Satoshi-Variable.ttf"],
-    ["JetBrains Mono", "JetBrainsMono-Regular.ttf"],
+test("NativeKit font families are embedded and web fonts load through Expo Font", () => {
+  const expectedFontFiles = [
+    "IBMPlexSans_400Regular.ttf",
+    "IBMPlexSans_600SemiBold.ttf",
+    "IBMPlexSans_700Bold.ttf",
+    "Inter_400Regular.ttf",
+    "Inter_500Medium.ttf",
+    "Inter_600SemiBold.ttf",
+    "Inter_700Bold.ttf",
+    "FiraCode_400Regular.ttf",
+    "FiraCode_500Medium.ttf",
+  ];
+  const expectedFamilies = [
+    ["IBM Plex Sans", [400, 600, 700]],
+    ["Inter", [400, 500, 600, 700]],
+    ["Fira Code", [400, 500]],
   ];
 
   for (const app of ["client", "admin"]) {
@@ -156,13 +185,29 @@ test("Native fonts are embedded and web fonts load through Expo Font", () => {
       (plugin) => Array.isArray(plugin) && plugin[0] === "expo-font",
     );
     assert.ok(fontPlugin, `${app} embeds its fonts using expo-font`);
-    for (const [family, filename] of expectedFonts) {
+    for (const filename of expectedFontFiles) {
       assert.equal(
         fontPlugin[1].fonts.some((path) => path.includes(filename)),
         true,
-        `${app} embeds ${family}`,
+        `${app} embeds ${filename}`,
       );
     }
+    for (const [family, weights] of expectedFamilies) {
+      const definition = fontPlugin[1].android.fonts.find(
+        (font) => font.fontFamily === family,
+      );
+      assert.ok(definition, `${app} maps ${family}`);
+      assert.deepEqual(
+        definition.fontDefinitions.map((font) => font.weight).sort((a, b) => a - b),
+        weights,
+        `${app} embeds the supported ${family} weights`,
+      );
+    }
+    assert.equal(
+      fontPlugin[1].fonts.some((path) => path.includes("packages/design-tokens")),
+      false,
+      `${app} does not package the retired font source`,
+    );
     const ioniconsFontPath =
       "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf";
     assert.equal(
@@ -185,17 +230,8 @@ test("Native fonts are embedded and web fonts load through Expo Font", () => {
     );
 
     const layout = readFileSync(join(root, `apps/${app}/app/_layout.tsx`), "utf8");
-    assert.match(layout, /Platform\.OS === "web" \? mobileFontAssets : \{\}/);
+    assert.match(layout, /Platform\.OS === "web" \? fontAssets : \{\}/);
+    assert.doesNotMatch(layout, /mobileFontAssets|design-tokens/);
     assert.match(layout, /const fontsLoaded = Platform\.OS !== "web"/);
-  }
-
-  const tokens = readFileSync(join(root, "packages/design-tokens/src/tokens.ts"), "utf8");
-  const nativeCss = readFileSync(
-    join(root, "packages/design-tokens/src/nativewind.css"),
-    "utf8",
-  );
-  for (const [family] of expectedFonts) {
-    assert.match(tokens, new RegExp(family.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.match(nativeCss, new RegExp(family.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
 });
