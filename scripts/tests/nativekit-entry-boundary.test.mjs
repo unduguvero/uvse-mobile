@@ -92,6 +92,22 @@ test("completion recovery uses only public NativeKit presentation components", (
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
 
+test("factor recovery uses only public NativeKit presentation components", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/factor-recovery-screen.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/buttons/);
+  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /@uvse\/nativekit\/components\/people/);
+  assert.match(source, /\bOTPInput\b/);
+  assert.match(source, /\bTextField\b/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
 test("onboarding and invitation screens use only public NativeKit presentation components", () => {
   const source = readFileSync(
     new URL("../../packages/mobile-runtime/src/onboarding-screens.tsx", import.meta.url),
@@ -177,7 +193,6 @@ test("app/runtime legacy visual imports stay within the reviewed migration allow
     ["packages/mobile-runtime/src/business-home.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/business-screens.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/community-screen.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
-    ["packages/mobile-runtime/src/factor-recovery-screen.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/grow-screen.tsx", ["@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/invitation-management.tsx", ["@undugu/ui-kit"]],
   ]);

@@ -84,7 +84,7 @@ These imports can affect multiple routes. Remove each only after all callers hav
 | `packages/mobile-runtime/src/business-screens.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/community-screen.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/completion-recovery-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
-| `packages/mobile-runtime/src/factor-recovery-screen.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
+| `packages/mobile-runtime/src/factor-recovery-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
 | `packages/mobile-runtime/src/grow-screen.tsx` | @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/invitation-management.tsx` | @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/kyc-setup.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/layouts |

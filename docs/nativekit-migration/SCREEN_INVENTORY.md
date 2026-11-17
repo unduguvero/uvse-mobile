@@ -24,7 +24,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Client | `/security` | Security overview | Security | NOT_STARTED |
 | Client | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/security-reentry` | Step-up/reentry | Not shown | NOT_STARTED |
-| Client | `/factor-recovery` | Lost-factor recovery | Not shown | NOT_STARTED |
+| Client | `/factor-recovery` | Lost-factor recovery | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/wallet-pin` | Wallet PIN setup/verification | Full onboarding, Security | NOT_STARTED |
 | Client | `/kyc-setup` | Optional private KYC during onboarding | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/push-approval` | Push/step-up approval | Not shown | NOT_STARTED |
@@ -54,7 +54,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/security` | Security overview | Security | NOT_STARTED |
 | Admin | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/security-reentry` | Step-up/reentry | Not shown | NOT_STARTED |
-| Admin | `/factor-recovery` | Lost-factor recovery | Not shown | NOT_STARTED |
+| Admin | `/factor-recovery` | Lost-factor recovery | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/wallet-pin` | Wallet PIN | Not shown | NOT_STARTED |
 | Admin | `/kyc-setup` | Optional private KYC during onboarding | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/push-approval` | Push/step-up approval | Not shown | NOT_STARTED |

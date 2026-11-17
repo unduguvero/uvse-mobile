@@ -1,21 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
-import { typography } from "@undugu/design-tokens";
-import {
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileNotice,
-  MobileScreen,
-  MobileSectionTitle,
-  MobileSurface,
-  useMobileTheme,
-} from "@undugu/ui-kit";
+import { AppState, Pressable, ScrollView, View } from "react-native";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert } from "@uvse/nativekit/components/feedback";
+import { OTPInput, TextField } from "@uvse/nativekit/components/inputs";
+import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { BrandHeader } from "@uvse/nativekit/components/people";
 import { copySecurityMaterial, downloadRecoveryCodes } from "./security-material";
 import { pickPrivateDocument } from "./private-document";
 import { useMobileSession } from "./session";
 
-type Stage = "request" | "email" | "photo_id" | "review" | "reset_proof" | "totp" | "codes" | "done";
+type Stage =
+  | "request"
+  | "email"
+  | "photo_id"
+  | "review"
+  | "reset_proof"
+  | "totp"
+  | "codes"
+  | "done";
 
 export function MobileFactorRecoveryScreen({
   onBack,
@@ -23,7 +25,6 @@ export function MobileFactorRecoveryScreen({
   onBack: () => void;
 }) {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const [stage, setStage] = useState<Stage>("request");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,6 +49,7 @@ export function MobileFactorRecoveryScreen({
       if (state !== "active") {
         operation.current++;
         setPassword("");
+        setShowPassword(false);
         setCode("");
         setResetProof("");
         setEnrollmentSecret(null);
@@ -60,6 +62,7 @@ export function MobileFactorRecoveryScreen({
       operation.current++;
       subscription.remove();
       setPassword("");
+      setShowPassword(false);
       setCode("");
       setResetProof("");
       setEnrollmentSecret(null);
@@ -78,7 +81,11 @@ export function MobileFactorRecoveryScreen({
       await command(isCurrent);
     } catch (failure) {
       if (isCurrent())
-        setError(failure instanceof Error ? failure.message : "Recovery could not continue. Please retry.");
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Recovery could not continue. Please retry.",
+        );
     } finally {
       if (isCurrent()) setBusy(false);
     }
@@ -95,7 +102,9 @@ export function MobileFactorRecoveryScreen({
       setRequestToken(result.request_token);
       setPassword("");
       setStage("email");
-      setNotice("If the account is eligible, a verification code has been sent to its verified email.");
+      setNotice(
+        "If the account is eligible, a verification code has been sent to its verified email.",
+      );
     });
   }
 
@@ -118,20 +127,25 @@ export function MobileFactorRecoveryScreen({
     await run(async (isCurrent) => {
       const image = await pickPrivateDocument();
       if (!image || !isCurrent()) return;
-      await session.authentication.submitFactorRecoveryEvidence(uploadToken, image);
+      await session.authentication.submitFactorRecoveryEvidence(
+        uploadToken,
+        image,
+      );
       if (!isCurrent()) return;
       setUploadToken(null);
       setRequestToken(null);
       setStage("review");
-      setNotice("Your photo ID was submitted for independent manual review. This request cannot sign you in.");
+      setNotice(
+        "Your photo ID was submitted for independent manual review. This request cannot sign you in.",
+      );
     });
   }
 
   async function beginReplacement() {
     await run(async (isCurrent) => {
-      const result = await session.authentication.beginFactorRecoveryEnrollment({
-        reset_proof: resetProof.trim(),
-      });
+      const result = await session.authentication.beginFactorRecoveryEnrollment(
+        { reset_proof: resetProof.trim() },
+      );
       if (!isCurrent()) return;
       setEnrollmentToken(result.enrollment_token);
       setEnrollmentSecret(result.secret);
@@ -143,10 +157,11 @@ export function MobileFactorRecoveryScreen({
   async function verifyReplacement() {
     if (!enrollmentToken) return;
     await run(async (isCurrent) => {
-      const result = await session.authentication.verifyFactorRecoveryEnrollment({
-        enrollment_token: enrollmentToken,
-        code,
-      });
+      const result =
+        await session.authentication.verifyFactorRecoveryEnrollment({
+          enrollment_token: enrollmentToken,
+          code,
+        });
       if (!isCurrent()) return;
       setBundleId(result.bundle_id);
       setCodes(result.recovery_codes);
@@ -178,95 +193,302 @@ export function MobileFactorRecoveryScreen({
     });
   }
 
+  const title =
+    stage === "totp"
+      ? "Set up a new authenticator"
+      : stage === "codes"
+        ? "Save recovery codes"
+        : "Recover account security";
+
   return (
-    <MobileScreen>
-      <MobileHeading
-        title={stage === "totp" ? "Set up a new authenticator" : stage === "codes" ? "Save recovery codes" : "Recover account security"}
-        subtitle="Photo ID is reviewed by an authorized Admin. Recovery does not create a business session."
-      />
-      {error ? <MobileNotice message={error} tone="error" /> : null}
-      {notice ? <MobileNotice message={notice} tone="info" /> : null}
+    <Surface level="canvas" style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: 20,
+          padding: 24,
+          paddingTop: 36,
+          paddingBottom: 48,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <BrandHeader
+          compact
+          identity={{
+            name:
+              session.audience === "admin"
+                ? "Undugu Vero Admin"
+                : "Undugu Vero Client",
+            tagline:
+              session.audience === "admin"
+                ? "Secure recovery for invited staff."
+                : "Secure recovery for community members.",
+          }}
+        />
+        <View style={{ gap: 8 }}>
+          <NKText accessibilityRole="header" variant="title">
+            {title}
+          </NKText>
+          <NKText tone="muted">
+            Photo ID is reviewed by an authorized Admin. Recovery does not
+            create a business session.
+          </NKText>
+        </View>
+        {error ? <InlineAlert message={error} tone="danger" /> : null}
+        {notice ? <InlineAlert message={notice} tone="info" /> : null}
 
-      {stage === "request" ? (
-        <>
-          <MobileField autoCapitalize="none" autoComplete="email" keyboardType="email-address" label="Account email" onChangeText={setEmail} value={email} />
-          <View style={{ gap: 6 }}>
-            <MobileField autoCapitalize="none" autoComplete="current-password" label="Password" onChangeText={setPassword} secureTextEntry={!showPassword} value={password} />
-            <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword((value) => !value)}>
-              <Text style={{ color: theme.colors.primary, fontFamily: typography.fonts.body }}>{showPassword ? "Hide" : "Show"} password</Text>
-            </Pressable>
-          </View>
-          <MobileButton disabled={!email.includes("@") || password.length === 0} label="Continue" loading={busy} onPress={() => void start()} />
-        </>
-      ) : null}
+        {stage === "request" ? (
+          <>
+            <TextField
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              keyboardType="email-address"
+              label="Account email"
+              onChangeText={setEmail}
+              value={email}
+              editable={!busy}
+            />
+            <TextField
+              autoCapitalize="none"
+              autoComplete="current-password"
+              autoCorrect={false}
+              label="Password"
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+              value={password}
+              editable={!busy}
+              trailing={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                  accessibilityState={{ expanded: showPassword }}
+                  hitSlop={12}
+                  onPress={() => setShowPassword((value) => !value)}
+                  style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <NKText variant="label" tone="info">
+                    {showPassword ? "Hide" : "Show"}
+                  </NKText>
+                </Pressable>
+              }
+            />
+            <Button
+              disabled={busy || !email.includes("@") || password.length === 0}
+              loading={busy}
+              fullWidth
+              onPress={() => void start()}
+            >
+              Continue
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "email" ? (
-        <>
-          <MobileField autoComplete="one-time-code" keyboardType="number-pad" label="Email verification code" maxLength={6} onChangeText={(value) => setCode(value.replace(/[^0-9]/g, "").slice(0, 6))} value={code} />
-          <MobileButton disabled={!/^\d{6}$/.test(code)} label="Verify email" loading={busy} onPress={() => void verifyEmail()} />
-        </>
-      ) : null}
+        {stage === "email" ? (
+          <>
+            <OTPInput
+              label="Email verification code"
+              value={code}
+              onChange={(value) =>
+                setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
+              }
+              disabled={busy}
+              length={6}
+            />
+            <Button
+              disabled={busy || !/^\d{6}$/.test(code)}
+              loading={busy}
+              fullWidth
+              onPress={() => void verifyEmail()}
+            >
+              Verify email
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "photo_id" ? (
-        <>
-          <MobileSurface>{label("Choose a clear photo of your government ID. The upload is encrypted and visible only to an authorized reviewer.", theme.colors.text)}</MobileSurface>
-          <MobileButton label="Choose photo ID" loading={busy} onPress={() => void submitPhotoId()} />
-        </>
-      ) : null}
+        {stage === "photo_id" ? (
+          <>
+            <Card padding="md" variant="outlined">
+              <NKText>
+                Choose a clear photo of your government ID. The upload is
+                encrypted and visible only to an authorized reviewer.
+              </NKText>
+            </Card>
+            <Button
+              loading={busy}
+              disabled={busy}
+              fullWidth
+              onPress={() => void submitPhotoId()}
+            >
+              Choose photo ID
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "review" ? (
-        <>
-          <MobileSurface>{label("Your case is waiting for an independent review. We will send a one-time setup proof to your verified email if approved.", theme.colors.text)}</MobileSurface>
-          <MobileButton label="I received a recovery proof" variant="secondary" onPress={() => { setNotice(null); setStage("reset_proof"); }} />
-        </>
-      ) : null}
+        {stage === "review" ? (
+          <>
+            <Card padding="md" variant="outlined">
+              <NKText>
+                Your case is waiting for an independent review. We will send a
+                one-time setup proof to your verified email if approved.
+              </NKText>
+            </Card>
+            <Button
+              variant="secondary"
+              fullWidth
+              onPress={() => {
+                setNotice(null);
+                setStage("reset_proof");
+              }}
+            >
+              I received a recovery proof
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "reset_proof" ? (
-        <>
-          <MobileField autoCapitalize="none" autoCorrect={false} label="One-time recovery proof" onChangeText={setResetProof} value={resetProof} />
-          <MobileButton disabled={resetProof.length < 43} label="Continue recovery" loading={busy} onPress={() => void beginReplacement()} />
-        </>
-      ) : null}
+        {stage === "reset_proof" ? (
+          <>
+            <TextField
+              autoCapitalize="none"
+              autoCorrect={false}
+              label="One-time recovery proof"
+              onChangeText={setResetProof}
+              value={resetProof}
+              editable={!busy}
+            />
+            <Button
+              disabled={busy || resetProof.length < 43}
+              loading={busy}
+              fullWidth
+              onPress={() => void beginReplacement()}
+            >
+              Continue recovery
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "totp" ? (
-        <>
-          <MobileSurface>
-            <MobileSectionTitle title="Authenticator setup key" />
-            {label(enrollmentSecret ?? "The setup key is no longer shown. Restart recovery to continue.", theme.colors.text)}
-            {enrollmentSecret ? <MobileButton label="Copy setup key" variant="secondary" onPress={() => void copy(enrollmentSecret, "Setup key copied securely.")} /> : null}
-          </MobileSurface>
-          <MobileField autoComplete="one-time-code" keyboardType="number-pad" label="New authenticator code" maxLength={6} onChangeText={(value) => setCode(value.replace(/[^0-9]/g, "").slice(0, 6))} value={code} />
-          <MobileButton disabled={!/^\d{6}$/.test(code)} label="Verify new authenticator" loading={busy} onPress={() => void verifyReplacement()} />
-        </>
-      ) : null}
+        {stage === "totp" ? (
+          <>
+            <Card padding="md" variant="outlined">
+              <View style={{ gap: 12 }}>
+                <NKText variant="heading">Authenticator setup key</NKText>
+                <NKText selectable variant="mono">
+                  {enrollmentSecret ??
+                    "The setup key is no longer shown. Restart recovery to continue."}
+                </NKText>
+                {enrollmentSecret ? (
+                  <Button
+                    variant="secondary"
+                    fullWidth
+                    onPress={() =>
+                      void copy(enrollmentSecret, "Setup key copied securely.")
+                    }
+                  >
+                    Copy setup key
+                  </Button>
+                ) : null}
+              </View>
+            </Card>
+            <OTPInput
+              label="New authenticator code"
+              value={code}
+              onChange={(value) =>
+                setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
+              }
+              disabled={busy}
+              length={6}
+            />
+            <Button
+              disabled={busy || !/^\d{6}$/.test(code)}
+              loading={busy}
+              fullWidth
+              onPress={() => void verifyReplacement()}
+            >
+              Verify new authenticator
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "codes" && codes ? (
-        <>
-          <MobileSurface>
-            <MobileSectionTitle title="Recovery codes" />
-            {codes.map((value) => <Text key={value} selectable style={{ color: theme.colors.text, fontFamily: typography.fonts.body }}>{value}</Text>)}
-            <MobileButton label="Copy recovery codes" variant="secondary" onPress={() => void copy(codes.join("\n") + "\n", "Recovery codes copied securely.")} />
-            <MobileButton label="Download codes.txt" variant="secondary" loading={busy} onPress={() => void run(async (isCurrent) => {
-              const result = await downloadRecoveryCodes(codes, isCurrent);
-              if (isCurrent() && result === "saved") setNotice("Recovery codes saved to codes.txt.");
-            })} />
-          </MobileSurface>
-          <MobileButton label="I saved these codes" loading={busy} onPress={() => void acknowledgeCodes()} />
-        </>
-      ) : null}
+        {stage === "codes" && codes ? (
+          <>
+            <Card padding="md" variant="outlined">
+              <View style={{ gap: 12 }}>
+                <NKText variant="heading">Recovery codes</NKText>
+                <View style={{ gap: 6 }}>
+                  {codes.map((value) => (
+                    <NKText key={value} selectable variant="mono">
+                      {value}
+                    </NKText>
+                  ))}
+                </View>
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onPress={() =>
+                    void copy(
+                      codes.join("\n") + "\n",
+                      "Recovery codes copied securely.",
+                    )
+                  }
+                >
+                  Copy recovery codes
+                </Button>
+                <Button
+                  variant="secondary"
+                  loading={busy}
+                  disabled={busy}
+                  fullWidth
+                  onPress={() =>
+                    void run(async (isCurrent) => {
+                      const result = await downloadRecoveryCodes(
+                        codes,
+                        isCurrent,
+                      );
+                      if (isCurrent() && result === "saved")
+                        setNotice("Recovery codes saved to codes.txt.");
+                    })
+                  }
+                >
+                  Download codes.txt
+                </Button>
+              </View>
+            </Card>
+            <Button
+              loading={busy}
+              disabled={busy}
+              fullWidth
+              onPress={() => void acknowledgeCodes()}
+            >
+              I saved these codes
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "done" ? (
-        <>
-          <MobileSurface>{label("Recovery is complete. Sign in with your password and new authenticator code.", theme.colors.text)}</MobileSurface>
-          <MobileButton label="Back to sign in" onPress={onBack} />
-        </>
-      ) : null}
+        {stage === "done" ? (
+          <>
+            <Card padding="md" variant="outlined">
+              <NKText>
+                Recovery is complete. Sign in with your password and new
+                authenticator code.
+              </NKText>
+            </Card>
+            <Button fullWidth onPress={onBack}>
+              Back to sign in
+            </Button>
+          </>
+        ) : null}
 
-      {stage !== "done" ? <MobileButton label="Back" variant="secondary" onPress={onBack} /> : null}
-    </MobileScreen>
+        {stage !== "done" ? (
+          <Button variant="secondary" fullWidth onPress={onBack}>
+            Back
+          </Button>
+        ) : null}
+      </ScrollView>
+    </Surface>
   );
-
-  function label(value: string, color: string) {
-    return <Text style={{ color, fontFamily: typography.fonts.body, lineHeight: 22 }}>{value}</Text>;
-  }
 }

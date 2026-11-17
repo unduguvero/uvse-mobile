@@ -11,7 +11,7 @@ The master prompt at `docs/implementation/UVSE_NATIVEKIT_FULL_UI_AND_PRODUCTION_
 | --- | --- | --- |
 | 0. Repository and runtime baseline | IN_PROGRESS | Branches, current checks and fresh debug APK hashes are recorded; Admin runtime and the all-ABI release rehearsal remain open. |
 | 1. NativeKit P0 integration and native warnings | IN_PROGRESS | `0.2.0-alpha.2` package SHA and Client Welcome/Login device evidence recorded; Admin fresh launch, historical font issue and CSS/remount warning remediation remain open. |
-| 2. Entry and onboarding/security | IN_PROGRESS | Welcome, shared returning Login, invite/consent/profile/progress, optional KYC, TOTP, recovery, Wallet PIN, summary and completion recovery use NativeKit. Reentry, factor recovery and standalone security/account routes remain. |
+| 2. Entry and onboarding/security | IN_PROGRESS | Welcome, shared returning Login, invite/consent/profile/progress, optional KYC, TOTP, recovery, Wallet PIN, summary, completion recovery and manual lost-factor recovery use NativeKit. Reentry and standalone security/account routes remain. |
 | 3. Shared shell and responsive navigation | NOT_STARTED | NativeKit shell, Client tab order and Admin capability-aware shell with route/theme evidence. |
 | 4. Client Home, Finance, Grow, Community, Settings | NOT_STARTED | Per-route source, API contract, tests, light/dark and device evidence. |
 | 5. Admin workspace, hierarchy, Finance, approvals, compliance | NOT_STARTED | Per-role and wrong-scope tests plus real API behavior and device evidence. |
@@ -27,7 +27,7 @@ The master prompt at `docs/implementation/UVSE_NATIVEKIT_FULL_UI_AND_PRODUCTION_
 4. Replace returning-login presentation with NativeKit fields, buttons, text and surfaces. Preserve the existing API challenge, TOTP, workspace selection, legal acceptance and session persistence flow. App tests pass; only Client form rendering was captured and no credentials were submitted.
 5. Migrate optional private KYC presentation to NativeKit while leaving the API/private-document behavior in mobile runtime; focused Client/Admin KYC journey tests pass.
 6. Fresh arm64 debug builds were built and installed sequentially; Client Welcome/Login were exercised on SM-A165F. Admin install succeeded, but launch/logcat was blocked by lost wireless ADB transport. Screenshot hashes are recorded.
-7. Migrate onboarding, account security, recovery, PIN and completion in route-sized slices. Invitation consent, registration, profile and step progress now use NativeKit; Client/Admin journeys verify current legal tuples are reviewed and sent. Remove each migrated route's legacy visual imports immediately.
+7. Migrate onboarding, account security, recovery, PIN and completion in route-sized slices. Invitation consent, registration, profile and step progress now use NativeKit; Client/Admin journeys verify current legal tuples are reviewed and sent. Manual factor recovery uses the same public primitives and retains proof, secret-clearing and no-session behavior. Remove each migrated route's legacy visual imports immediately.
 8. Migrate the Client shell and product routes, then Admin capability-aware workspace and scoped operations; do not make unsupported financial actions appear active.
 9. Remove UI-kit/design-token visual dependencies, package folders/assets/styles only after the import audit and route evidence are clear.
 10. Run cross-repo checks and leave release NO-GO while any P0 legal, operations, provider, database, security, support or governance evidence is unresolved.
