@@ -1,0 +1,41 @@
+# NativeKit Migration QA Evidence
+
+**Updated:** 2026-11-17. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual.
+
+## Baseline checks
+
+| Check | Environment | Result | Evidence boundary |
+| --- | --- | --- | --- |
+| Mobile install, contracts, lint, typecheck, tests, web build | Current Node 24.22.1 / pnpm 11.18.0 | PASS at baseline, before this branch's code changes | See `BASELINE.md`; the fresh run below is post-change verification. |
+| NativeKit install and `pnpm verify` | Current NativeKit package manager pnpm 12.9.1 | PASS at baseline | Does not prove consumer APK. |
+| Android arm64 debug build/install | SM-A165F, Client and Admin | Both APKs built and installed; Client launched, Admin runtime NOT VERIFIED | Per-app build logs and hashes are under `../../_local/builds/logs/`; screenshot manifest is in the shared `_local/evidence` tree. |
+| Client native font/CSS runtime | Fresh installed Client debug APK + Metro | Client welcome/login rendered; native CSS dropped-declaration and className-variable remount warnings reproduced | Exact observations and open attribution are in `ROOT_CAUSE.md`; Admin remains unverified. |
+| Guarded PostgreSQL pytest suite | `UVSE_TEST_DATABASE_URL` unset | 212 passed, 662 skipped | The reusable E2E database was not used by pytest. |
+| Reusable local E2E fixture | `uvse_e2e` on localhost:5546; API on 127.0.0.1:8100 | PASS: verifier covered 8 synthetic accounts, password/TOTP, workspace, refresh, inbox and scoped reads; expected Group Leader wrong-scope 403 | Session/refresh exercise only; no finance/provider mutation. See `uvse-api/scripts/e2e/README.md`. |
+| Provider sandbox and production ops | External | NOT RUN | Requires named owners and approved test session. |
+
+## Fresh verification — 2026-11-17
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| `corepack pnpm contracts:check` | PASS | Deterministic generated OpenAPI check; no contract diff. |
+| `corepack pnpm lint` | PASS | First run caught `require()` PNG imports; routes now use static imports and app-local PNG module types. |
+| `corepack pnpm typecheck` | PASS | 16 Turbo tasks. |
+| `corepack pnpm test` | PASS | Seven NativeKit import-boundary tests; Client 14 suites / 109 tests; Admin 12 suites / 99 tests; runtime 10 suites / 67 tests; all 16 Turbo tasks passed. Admin Jest maps public NativeKit component entrypoints to the test mock. |
+| `corepack pnpm build` | PASS | Both Expo web exports completed after KYC migration. This is not Android or production release evidence. |
+| `git diff --check` | PASS | Mobile working tree whitespace check. |
+| `uvse-nativekit` verify/package | PASS | `pnpm verify`, immutable `0.2.0-alpha.2` pack/hash verification and packed Android consumer smoke passed. |
+| Android debug build/install | PASS | Sequential arm64 debug runner built and installed Client and Admin. APK SHA-256 values are recorded in the screenshot manifest; only Client was launched before ADB disconnected. |
+| Android all-ABI release rehearsal | PASS, BUILD ONLY | Client and Admin `assembleRelease` succeeded sequentially for `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64`. Client SHA-256 `2182aa0624a0d172e6cfe3636a7169206377847b0784e54a18868b6f884e0310`; Admin SHA-256 `f1b09587b6777a7e46d5f5c2f66838356d02f282c08c9d2239e46b78a36d49f2`. Client Gradle succeeded before its runner session exited 143; the existing APK was copied and hashed afterward. These are local release build artifacts, not production signing/distribution certification or release-device verification. |
+
+## Physical-device evidence
+
+The Client debug APK (`dd3f4c98bff657ccfc1c3c79aa08d76de5324156dbd2e1419b1d9eab2b67ea11`) rendered the fixture-backed signed-in home, NativeKit `/welcome`, and the NativeKit `/login` form in light mode on Samsung SM-A165F (arm64-v8a). The login form was not submitted. The E2E fixture verifier separately proved API authentication and scoped reads; it does not prove an on-device login transaction. The Client home is still on the legacy UI.
+
+The Admin debug APK (`80ff455e6231d2dc266431d8214593e2e75dc695d959924be7b617dd32e40111`) built and installed, but the paired wireless ADB transport disappeared before launch. Admin font, Ionicons, welcome, login, dark mode and route behavior remain **not verified on device**. Do not claim the historical Admin `AssetRegistry.getAssetByID` issue is fixed yet.
+
+See `../../../_local/evidence/screenshots/mobile/2026-11-17-nativekit-full-ui/manifest.json` for device, route/theme, UTC screenshot times and image hashes. Debug screenshots include the development-menu overlay. No secret values or provider operations were used.
+
+## Evidence hierarchy
+
+Use these exact categories: `source exists`, `automated test verified this commit`, `physical device verified this APK`, `external provider sandbox verified`, `production operationally verified`, or `not verified`. Record commit/branch, package SHA, app/audience, route, theme/state, device/ABI, UTC time, output SHA-256, and reviewer. Do not include access tokens, callback URLs, personal numbers, KYC images or transaction secrets.

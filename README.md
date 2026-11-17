@@ -41,14 +41,15 @@ pnpm build
 ```
 
 The shared packages contain API transport, secure continuation storage,
-API-owned generated contracts, runtime screens, UVSE design tokens and UI
-components. The existing UVSE UI kit and design tokens remain the app styling
-source. NativeKit is registered and buildable as a standalone workspace repo,
-but its app integration is deferred after a React Native runtime incompatibility
-was reproduced on Android. Auth, finance and organization policy stay in
-uvse-mobile and uvse-api.
-The original branded welcome, typography, field controls and explicit legal
-checkboxes are reused. Light/dark/system appearance preferences remain local.
+API-owned generated contracts and runtime screens. NativeKit is the new reusable
+visual foundation. Its immutable local alpha archive is integrated into both
+apps; Welcome and returning Login use public NativeKit exports. The remaining
+onboarding, business and Admin routes still have legacy visual consumers. Track
+each route in `docs/nativekit-migration/MIGRATION_STATUS.md` and regenerate the
+actual source import register with
+`node scripts/nativekit-migration-inventory.mjs --write`. Authentication,
+finance and organization policy stay in `uvse-mobile` and `uvse-api`.
+Light/dark/system appearance preferences remain local.
 
 Set `EXPO_PUBLIC_API_URL` to the API **origin**, without `/api` or another path.
 HTTPS is required outside development. Android development defaults to
@@ -58,23 +59,29 @@ HTTPS is required outside development. Android development defaults to
 configure the actual origin explicitly. Public Expo variables must contain no secrets.
 
 ```sh
-pnpm --filter @undugu/client-mobile dev
-pnpm --filter @undugu/admin-mobile dev
+corepack pnpm --filter @undugu/client-mobile dev
+corepack pnpm --filter @undugu/admin-mobile dev
 ```
 
-From the workspace root, `make client` / `make admin` configures ADB reverse for
-Metro and API ports, starts Metro in development-client mode and opens the
-matching installed app. `make
-android-client` / `make android-admin` build and install the existing native
-project on the selected authorized device; set `ANDROID_SERIAL` when choosing
-between USB and Wi-Fi transports. `make android-apk-client` and
-`make android-apk-admin` build local debug APKs without requiring a device.
-Artifacts are copied to `_local/builds/`. `make android-prebuild-client` and
-`make android-prebuild-admin` regenerate native projects from Expo configuration;
-keep custom native changes in config plugins or back them up first. Use
-`UVSE_API_PORT=8103` when the local API uses the E2E sandbox port. `make doctor`,
-`make android-devices` and
-`make status` help diagnose SDK, device and workspace setup.
+Build one or both apps sequentially with the bounded runner. It defaults to
+arm64 debug APKs, uses at most two Gradle workers, preserves caches, records
+memory/swap and per-app logs, and copies APKs plus hashes into `_local/builds/`.
+
+```sh
+scripts/android-build-sequential.sh client
+scripts/android-build-sequential.sh admin
+scripts/android-build-sequential.sh all
+ANDROID_SERIAL=<authorized-device-id> scripts/android-build-sequential.sh all --install
+scripts/android-build-sequential.sh all --release-all-abis
+```
+
+`--install` only installs the new APK; it does not launch the app or count as
+device QA. Launch from the development client after starting Metro and inspect
+logcat/screenshots separately. Release-all-ABIs mode is a local build check; it
+does not provide production signing or store readiness. Do not use `expo
+prebuild --clean` as a generic recovery command. For the reusable seeded local
+API fixtures and safe end-to-end setup, follow
+[`uvse-api/scripts/e2e/README.md`](../uvse-api/scripts/e2e/README.md).
 
 ## Invitation and session boundary
 
