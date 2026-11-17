@@ -10,8 +10,8 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Client | `/join` | Join/invitation entry | Onboarding | NOT_STARTED |
 | Client | `/invitation-code` | Invitation proof | Onboarding | NOT_STARTED |
 | Client | `/onboarding` | Member onboarding | Full onboarding | NOT_STARTED |
-| Client | `/onboarding-summary` | Onboarding summary | Full onboarding | NOT_STARTED |
-| Client | `/resume-setup` | Resume setup | Full onboarding | NOT_STARTED |
+| Client | `/onboarding-summary` | Onboarding summary | Full onboarding | PARTIAL: summary content CODE_COMPLETE; route NOT_STARTED |
+| Client | `/resume-setup` | Resume setup | Full onboarding | PARTIAL: completion-recovery state CODE_COMPLETE; route NOT_STARTED |
 | Client | `/password-reset` | Recovery | Security | NOT_STARTED |
 | Client | `/account` | Profile/account | Settings | NOT_STARTED |
 | Client | `/workspace-switcher` | Context switch | Not shown | NOT_STARTED |
@@ -36,8 +36,8 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/join` | Staff invitation entry | Full onboarding | NOT_STARTED |
 | Admin | `/invitation-code` | Staff invitation proof | Full onboarding | NOT_STARTED |
 | Admin | `/staff-onboarding` | Staff onboarding | Full onboarding | NOT_STARTED |
-| Admin | `/onboarding-summary` | Onboarding summary | Full onboarding | NOT_STARTED |
-| Admin | `/resume-setup` | Resume setup | Full onboarding | NOT_STARTED |
+| Admin | `/onboarding-summary` | Onboarding summary | Full onboarding | PARTIAL: summary content CODE_COMPLETE; route NOT_STARTED |
+| Admin | `/resume-setup` | Resume setup | Full onboarding | PARTIAL: completion-recovery state CODE_COMPLETE; route NOT_STARTED |
 | Admin | `/password-reset` | Recovery | Security | NOT_STARTED |
 | Admin | `/account` | Profile/account | Settings | NOT_STARTED |
 | Admin | `/workspace` | Staff workspace | Dashboard | NOT_STARTED |

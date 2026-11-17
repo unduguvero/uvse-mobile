@@ -1,15 +1,12 @@
 import { ApiError } from "@undugu/api";
 import type { CompletionRecoveryView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
-import {
-  MobileBrand,
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileNotice,
-  MobileScreen,
-} from "@undugu/ui-kit";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert } from "@uvse/nativekit/components/feedback";
+import { OTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
+import { NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { BrandHeader } from "@uvse/nativekit/components/people";
+import { AppState, ScrollView, View } from "react-native";
 import { useMobileSession } from "./session";
 
 export function MobileCompletionRecoveryScreen() {
@@ -68,98 +65,138 @@ export function MobileCompletionRecoveryScreen() {
     }
   }
   return (
-    <MobileScreen>
-      <MobileBrand audience={session.audience} />
-      <MobileHeading
-        title="Recover account confirmation"
-        subtitle="If setup completed but its response was lost, use your password and a new authenticator code to recover the initial authorized session."
-      />
-      <MobileNotice message="This recovery is available for ten minutes after confirmation. It does not repeat account activation." />
-      {challenge ? (
-        <>
-          <MobileField
-            label="New authenticator code"
-            value={code}
-            onChangeText={(value) =>
-              setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
-            }
-            keyboardType="number-pad"
-            autoComplete="off"
-            autoCorrect={false}
-            maxLength={6}
-            editable={!busy}
-          />
-          <MobileButton
-            label="Recover authorized session"
-            disabled={
-              busy ||
-              !/^[0-9]{6}$/.test(code) ||
-              Date.parse(challenge.expires_at) <= now
-            }
-            loading={busy}
-            onPress={() => {
-              void run(async () => {
-                await session.finishCompletionRecovery(challenge, code);
-              });
-            }}
-          />
-          {Date.parse(challenge.expires_at) <= now ? (
-            <MobileNotice message="This recovery challenge expired. Start a new recovery request." />
-          ) : null}
-          <MobileButton
-            label="Start a new recovery request"
-            disabled={busy}
-            variant="secondary"
-            onPress={() => {
-              setChallenge(null);
-              setCode("");
-            }}
-          />
-        </>
-      ) : (
-        <>
-          <MobileField
-            label="Account password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="current-password"
-            editable={!busy}
-          />
-          <MobileButton
-            label="Verify password for recovery"
-            disabled={busy || !password}
-            loading={busy}
-            onPress={() => {
-              void run(async (current) => {
-                const result = await session.startCompletionRecovery(password);
-                if (result && current()) setChallenge(result);
-              });
-            }}
-          />
-        </>
-      )}
-      {(error ?? session.error) ? (
-        <MobileNotice message={error ?? session.error ?? ""} tone="error" />
-      ) : null}
-      <MobileButton
-        label="Check whether setup is still pending"
-        disabled={busy}
-        variant="secondary"
-        onPress={() => {
-          void run(async () => {
-            await session.retrySetup();
-          });
+    <Surface level="canvas" style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: 20,
+          padding: 24,
+          paddingBottom: 48,
+          paddingTop: 36,
         }}
-      />
-      <MobileButton
-        label="Remove setup session from this device"
-        disabled={busy}
-        variant="secondary"
-        onPress={() => {
-          void session.clearLocal();
-        }}
-      />
-    </MobileScreen>
+        keyboardShouldPersistTaps="handled"
+      >
+        <BrandHeader
+          compact
+          identity={{
+            name:
+              session.audience === "admin"
+                ? "Undugu Vero Admin"
+                : "Undugu Vero Client",
+            tagline:
+              session.audience === "admin"
+                ? "Secure recovery for invited staff."
+                : "Secure recovery for community members.",
+          }}
+        />
+        <View style={{ gap: 8 }}>
+          <NKText accessibilityRole="header" variant="title">
+            Recover account confirmation
+          </NKText>
+          <NKText tone="muted">
+            If setup completed but its response was lost, use your password and
+            a new authenticator code to recover the initial authorized session.
+          </NKText>
+        </View>
+        <InlineAlert
+          message="This recovery is available for ten minutes after confirmation. It does not repeat account activation."
+          tone="info"
+        />
+        {challenge ? (
+          <>
+            <OTPInput
+              label="New authenticator code"
+              value={code}
+              onChange={(value) =>
+                setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
+              }
+              disabled={busy}
+              length={6}
+            />
+            <Button
+              disabled={
+                busy ||
+                !/^[0-9]{6}$/.test(code) ||
+                Date.parse(challenge.expires_at) <= now
+              }
+              loading={busy}
+              fullWidth
+              onPress={() => {
+                void run(async () => {
+                  await session.finishCompletionRecovery(challenge, code);
+                });
+              }}
+            >
+              Recover authorized session
+            </Button>
+            {Date.parse(challenge.expires_at) <= now ? (
+              <InlineAlert
+                message="This recovery challenge expired. Start a new recovery request."
+                tone="warning"
+              />
+            ) : null}
+            <Button
+              disabled={busy}
+              variant="secondary"
+              fullWidth
+              onPress={() => {
+                setChallenge(null);
+                setCode("");
+              }}
+            >
+              Start a new recovery request
+            </Button>
+          </>
+        ) : (
+          <>
+            <PasswordField
+              label="Account password"
+              value={password}
+              onChangeText={setPassword}
+              autoComplete="current-password"
+              editable={!busy}
+            />
+            <Button
+              disabled={busy || !password}
+              loading={busy}
+              fullWidth
+              onPress={() => {
+                void run(async (current) => {
+                  const result = await session.startCompletionRecovery(password);
+                  if (result && current()) setChallenge(result);
+                });
+              }}
+            >
+              Verify password for recovery
+            </Button>
+          </>
+        )}
+        {(error ?? session.error) ? (
+          <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
+        ) : null}
+        <Button
+          disabled={busy}
+          variant="secondary"
+          fullWidth
+          onPress={() => {
+            void run(async () => {
+              await session.retrySetup();
+            });
+          }}
+        >
+          Check whether setup is still pending
+        </Button>
+        <Button
+          disabled={busy}
+          variant="secondary"
+          fullWidth
+          onPress={() => {
+            void session.clearLocal();
+          }}
+        >
+          Remove setup session from this device
+        </Button>
+      </ScrollView>
+    </Surface>
   );
 }

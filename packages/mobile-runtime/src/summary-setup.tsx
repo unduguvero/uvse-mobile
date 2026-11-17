@@ -1,15 +1,11 @@
 import { ApiError } from "@undugu/api";
 import type { OnboardingSummary } from "@undugu/contracts";
-import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import {
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileNotice,
-  useMobileTheme,
-} from "@undugu/ui-kit";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert } from "@uvse/nativekit/components/feedback";
+import { CheckboxField, OTPInput } from "@uvse/nativekit/components/inputs";
+import { Card, Divider, NKText } from "@uvse/nativekit/components/layouts";
+import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
@@ -22,72 +18,43 @@ function OnboardingSummaryCard({
   testID: string;
   title: string;
 }) {
-  const theme = useMobileTheme();
   return (
-    <View
+    <Card
       testID={testID}
-      style={{
-        backgroundColor: theme.colors.surface,
-        borderColor: theme.colors.border,
-        borderRadius: 20,
-        borderWidth: 1,
-        gap: 12,
-        padding: 16,
-      }}
+      padding="md"
+      variant="outlined"
     >
-      <Text
-        style={{
-          color: theme.colors.text,
-          fontFamily: typography.fonts.body,
-          fontSize: 15,
-          fontWeight: "700",
-        }}
-      >
-        {title}
-      </Text>
-      {rows.map(({ label, value }) => (
-        <View
-          key={label}
-          style={{
-            borderTopColor: theme.colors.border,
-            borderTopWidth: 1,
-            flexDirection: "row",
-            gap: 12,
-            justifyContent: "space-between",
-            paddingTop: 10,
-          }}
-        >
-          <Text
-            style={{
-              color: theme.colors.muted,
-              flex: 1,
-              fontFamily: typography.fonts.body,
-              fontSize: 12,
-            }}
-          >
-            {label}
-          </Text>
-          <Text
-            style={{
-              color: theme.colors.text,
-              flex: 1.2,
-              fontFamily: typography.fonts.body,
-              fontSize: 12,
-              fontWeight: "600",
-              textAlign: "right",
-            }}
-          >
-            {value}
-          </Text>
-        </View>
-      ))}
-    </View>
+      <View style={{ gap: 12 }}>
+        <NKText variant="heading">{title}</NKText>
+        {rows.map(({ label, value }) => (
+          <View key={label} style={{ gap: 10 }}>
+            <Divider />
+            <View
+              style={{
+                flexDirection: "row",
+                gap: 12,
+                justifyContent: "space-between",
+              }}
+            >
+              <NKText style={{ flex: 1 }} tone="muted" variant="caption">
+                {label}
+              </NKText>
+              <NKText
+                style={{ flex: 1.2, textAlign: "right" }}
+                variant="label"
+              >
+                {value}
+              </NKText>
+            </View>
+          </View>
+        ))}
+      </View>
+    </Card>
   );
 }
 
 export function MobileSummarySetup() {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const status =
     session.state.kind === "continuation" ? session.state.status : null;
   const [summary, setSummary] = useState<OnboardingSummary | null>(null);
@@ -159,10 +126,15 @@ export function MobileSummarySetup() {
     Date.parse(status.mfa_proof_expires_at) > now;
   return (
     <View style={{ gap: 16 }}>
-      <MobileHeading
-        title="Review your account"
-        subtitle="Check your profile, account placement, legal acceptance and security setup before confirming."
-      />
+      <View style={{ gap: 8 }}>
+        <NKText accessibilityRole="header" variant="title">
+          Review your account
+        </NKText>
+        <NKText tone="muted">
+          Check your profile, account placement, legal acceptance and security
+          setup before confirming.
+        </NKText>
+      </View>
       {summary ? (
         <>
           <OnboardingSummaryCard
@@ -224,55 +196,38 @@ export function MobileSummarySetup() {
           />
           {!fresh ? (
             <>
-              <MobileField
+              <OTPInput
                 label="Authenticator code for confirmation"
                 value={code}
-                onChangeText={(value) =>
+                onChange={(value) =>
                   setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
                 }
-                keyboardType="number-pad"
-                autoComplete="off"
-                autoCorrect={false}
-                maxLength={6}
-                editable={!busy}
+                length={6}
+                disabled={busy}
               />
-              <MobileButton
-                label="Verify authenticator for confirmation"
+              <Button
                 disabled={busy || !/^[0-9]{6}$/.test(code)}
                 loading={busy}
+                fullWidth
                 onPress={() => {
                   void run(async () => {
                     await session.proveTotp(code);
                     setCode("");
                   });
                 }}
-              />
+              >
+                Verify authenticator for confirmation
+              </Button>
             </>
           ) : null}
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityLabel="I confirm these account details are correct"
-            accessibilityState={{ checked: confirmed, disabled: busy }}
+          <CheckboxField
+            checked={confirmed}
+            label="I confirm these account details are correct"
+            description="Confirm your profile, membership, legal acceptance and security details."
             disabled={busy}
-            onPress={() => setConfirmed((value) => !value)}
-            style={{
-              padding: 16,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              borderRadius: 12,
-            }}
-          >
-            <Text style={{ color: theme.colors.text }}>
-              {confirmed ? "✓ " : "☐ "}I confirm these account details are
-              correct
-            </Text>
-          </Pressable>
-          <MobileButton
-            label={
-              session.completionPending
-                ? "Retry account confirmation"
-                : "Confirm and activate account"
-            }
+            onChange={setConfirmed}
+          />
+          <Button
             disabled={
               busy ||
               !confirmed ||
@@ -286,18 +241,24 @@ export function MobileSummarySetup() {
                 session.confirmSummary(summary.state_version, key.current!.key),
               );
             }}
-          />
+          >
+            {session.completionPending
+              ? "Retry account confirmation"
+              : "Confirm and activate account"}
+          </Button>
         </>
       ) : null}
-      {error ? <MobileNotice message={error} tone="error" /> : null}
-      <MobileButton
-        label="Reload account summary"
+      {error ? <InlineAlert message={error} tone="danger" /> : null}
+      <Button
         disabled={busy}
+        fullWidth
         variant="secondary"
         onPress={() => {
           void load();
         }}
-      />
+      >
+        Reload account summary
+      </Button>
     </View>
   );
 }

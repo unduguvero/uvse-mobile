@@ -23,8 +23,9 @@
 | `corepack pnpm typecheck` | PASS | 16 Turbo tasks. |
 | `corepack pnpm test` | PASS | Seven NativeKit import-boundary tests; Client 14 suites / 109 tests; Admin 12 suites / 99 tests; runtime 10 suites / 67 tests; all 16 Turbo tasks passed. Admin Jest maps public NativeKit component entrypoints to the test mock. |
 | `corepack pnpm build` | PASS | Both Expo web exports completed after KYC migration. This is not Android or production release evidence. |
-| Security setup NativeKit migration | PASS, focused | Client and Admin `phase4-security.integration.test.tsx`: 13 tests each; public-entry boundary suite: 8 tests; `corepack pnpm typecheck`: 16 Turbo tasks. This covers the current security-setup source changes, not the full workspace test suite. |
-| Full mobile verification after security-setup slice | PASS | `corepack pnpm contracts:check`, `corepack pnpm lint` (9 tasks), `corepack pnpm typecheck` (16 tasks), `corepack pnpm test` (boundary 8; Client 14/109; Admin 12/99; runtime 10/67; all 16 tasks), `corepack pnpm build`, and `git diff --check`. |
+| Security setup NativeKit migration | PASS, focused | Client and Admin `phase4-security.integration.test.tsx`: 13 tests each. |
+| Onboarding summary and completion recovery migration | PASS, focused | Client and Admin `phase4-completion.integration.test.tsx`: 3 tests each; checks exact state version, explicit acknowledgement, masked password and lost-response recovery. |
+| Full mobile verification after summary/recovery slice | PASS | `corepack pnpm contracts:check`, `corepack pnpm lint` (9 tasks), `corepack pnpm typecheck` (16 tasks), `corepack pnpm test` (boundary 10; Client 14/109; Admin 12/99; runtime 10/67; all 16 tasks), `corepack pnpm build`. |
 | `git diff --check` | PASS | Mobile working tree whitespace check. |
 | `uvse-nativekit` verify/package | PASS | `pnpm verify`, immutable `0.2.0-alpha.2` pack/hash verification and packed Android consumer smoke passed. |
 | Android debug build/install after KYC, before security-setup | PASS, historical | Sequential arm64 debug runner built and installed Client and Admin. APK SHA-256 values are recorded in the screenshot manifest; only Client was launched before ADB disconnected. |

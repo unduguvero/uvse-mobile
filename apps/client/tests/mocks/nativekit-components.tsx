@@ -204,11 +204,37 @@ export function InlineAlert({
   );
 }
 
-export function Card({ children }: { children: ReactNode }) {
-  return <View>{children}</View>;
+export function Card({
+  children,
+  testID,
+}: {
+  children: ReactNode;
+  padding?: string | 0;
+  testID?: string;
+  variant?: string;
+}) {
+  return <View testID={testID}>{children}</View>;
 }
 
-export function Surface({ children, ...props }: ViewProps & { children?: ReactNode }) {
+export function Divider() {
+  return <View />;
+}
+
+export function Surface({
+  children,
+  level,
+  padding,
+  radius,
+  ...props
+}: ViewProps & {
+  children?: ReactNode;
+  level?: string;
+  padding?: string | 0;
+  radius?: string;
+}) {
+  void level;
+  void padding;
+  void radius;
   return <View {...props}>{children}</View>;
 }
 

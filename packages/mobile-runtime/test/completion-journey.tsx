@@ -288,11 +288,19 @@ export function completionJourney(audience: "client" | "admin") {
     }
     it("confirms the exact displayed version and opens the actual scoped workspace", async () => {
       const { screen, storage, business } = await mount();
+      expect(
+        screen.getByRole("button", { name: "Confirm and activate account" })
+          .props.accessibilityState?.disabled,
+      ).toBe(true);
       await fireEvent.press(
         screen.getByRole("checkbox", {
           name: "I confirm these account details are correct",
         }),
       );
+      expect(
+        screen.getByRole("button", { name: "Confirm and activate account" })
+          .props.accessibilityState?.disabled,
+      ).toBe(false);
       await fireEvent.press(
         screen.getByRole("button", { name: "Confirm and activate account" }),
       );
@@ -399,6 +407,9 @@ export function completionJourney(audience: "client" | "admin") {
       await waitFor(() =>
         expect(restored.getByText("Recover account confirmation")).toBeTruthy(),
       );
+      expect(
+        restored.getByLabelText("Account password").props.secureTextEntry,
+      ).toBe(true);
       await fireEvent.changeText(
         restored.getByLabelText("Account password"),
         "private password only",

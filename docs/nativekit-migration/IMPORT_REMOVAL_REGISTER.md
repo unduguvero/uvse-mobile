@@ -83,7 +83,7 @@ These imports can affect multiple routes. Remove each only after all callers hav
 | `packages/mobile-runtime/src/business-home.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/business-screens.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/community-screen.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
-| `packages/mobile-runtime/src/completion-recovery-screen.tsx` | @undugu/ui-kit | — |
+| `packages/mobile-runtime/src/completion-recovery-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
 | `packages/mobile-runtime/src/factor-recovery-screen.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/grow-screen.tsx` | @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/invitation-management.tsx` | @undugu/ui-kit | — |
@@ -93,7 +93,7 @@ These imports can affect multiple routes. Remove each only after all callers hav
 | `packages/mobile-runtime/src/onboarding-screens.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/returning-login-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts, @uvse/nativekit/components/people |
 | `packages/mobile-runtime/src/security-setup.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts |
-| `packages/mobile-runtime/src/summary-setup.tsx` | @undugu/design-tokens, @undugu/ui-kit | — |
+| `packages/mobile-runtime/src/summary-setup.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/feedback, @uvse/nativekit/components/inputs, @uvse/nativekit/components/layouts |
 | `packages/mobile-runtime/src/ui.tsx` | @undugu/ui-kit | — |
 | `packages/mobile-runtime/src/welcome-screen.tsx` | — | @uvse/nativekit/components/buttons, @uvse/nativekit/components/layouts |
 
