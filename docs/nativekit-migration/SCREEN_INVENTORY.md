@@ -18,7 +18,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Client | `/member` | Member home | Home | NOT_STARTED |
 | Client | `/finance` | Wallet and activity | Finance | NOT_STARTED |
 | Client | `/grow` | Grow products | Grow | NOT_STARTED |
-| Client | `/community` | People/community | Community, invitations | NOT_STARTED |
+| Client | `/community` | People/community | Community, invitations | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/notifications` | Inbox | Notifications | NOT_STARTED |
 | Client | `/settings` | Preferences | Settings | NOT_STARTED |
 | Client | `/security` | Security overview | Security | NOT_STARTED |
@@ -45,7 +45,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/finance` | Organization finance | Organization Finance | NOT_STARTED |
 | Admin | `/approvals` | Approvals and escrow | Escrow Approvals | NOT_STARTED |
 | Admin | `/grow` | Grow operations | Grow | NOT_STARTED |
-| Admin | `/community` | Organizations and people | People & Groups | NOT_STARTED |
+| Admin | `/community` | Organizations and people | People & Groups | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/invite-member` | Member invitation | Invitations | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/kyc-review` | Scoped KYC review | Not shown | NOT_STARTED |
 | Admin | `/audit` | Audit search | Not shown | NOT_STARTED |

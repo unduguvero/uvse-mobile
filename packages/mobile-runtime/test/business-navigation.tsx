@@ -555,7 +555,7 @@ export function businessNavigation(
             contact_name: null,
             contact_email: null,
             contact_phone: null,
-            contact_public: false,
+          contact_public: true,
           });
           expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
           return Response.json({
@@ -568,7 +568,7 @@ export function businessNavigation(
             contact_name: null,
             contact_email: null,
             contact_phone: null,
-            contact_public: false,
+            contact_public: true,
           });
         }
         if (
@@ -1471,6 +1471,15 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("tab", { name: "Groups" }));
     await fireEvent.press(screen.getByRole("button", { name: /QA Group/ }));
     await fireEvent.changeText(screen.getByPlaceholderText("Organization name"), "Updated QA Group");
+    const contactVisibility = screen.getByRole("switch", {
+      name: "Show contact details to members",
+    });
+    expect(contactVisibility.props.accessibilityState.checked).toBe(false);
+    await fireEvent.press(contactVisibility);
+    expect(
+      screen.getByRole("switch", { name: "Show contact details to members" }).props
+        .accessibilityState.checked,
+    ).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(screen.getByText("Organization details saved.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/organizations/00000000-0000-4000-8000-000000000020");

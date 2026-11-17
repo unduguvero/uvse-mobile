@@ -121,6 +121,20 @@ test("invitation management uses only public NativeKit presentation components",
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
 
+test("community screen uses only public NativeKit presentation components", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/community-screen.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/buttons/);
+  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /@uvse\/nativekit\/components\/navigation/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
 test("onboarding and invitation screens use only public NativeKit presentation components", () => {
   const source = readFileSync(
     new URL("../../packages/mobile-runtime/src/onboarding-screens.tsx", import.meta.url),
@@ -205,7 +219,6 @@ test("app/runtime legacy visual imports stay within the reviewed migration allow
   const expected = new Map([
     ["packages/mobile-runtime/src/business-home.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/business-screens.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
-    ["packages/mobile-runtime/src/community-screen.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/grow-screen.tsx", ["@undugu/ui-kit"]],
   ]);
   const roots = ["apps/client/app", "apps/client/src", "apps/admin/app", "apps/admin/src", "packages/mobile-runtime/src"];

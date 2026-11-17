@@ -12,16 +12,13 @@ import type {
   OpenApiOperations,
   ExecutiveOffice,
 } from "@undugu/contracts";
-import { typography } from "@undugu/design-tokens";
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, Text, TextInput, View } from "react-native";
-import {
-  MobileButton,
-  MobileFeatureState,
-  MobileSectionTitle,
-  MobileSurface,
-  useMobileTheme,
-} from "@undugu/ui-kit";
+import { Image, View } from "react-native";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
+import { SwitchField, TextField } from "@uvse/nativekit/components/inputs";
+import { Card, NKText } from "@uvse/nativekit/components/layouts";
+import { Tabs } from "@uvse/nativekit/components/navigation";
 import { ApiError } from "@undugu/api";
 import type { MobileBusinessDestination } from "./business-home";
 import { createMobileIdempotencyKey } from "./idempotency";
@@ -48,13 +45,78 @@ function officeLabel(office: ExecutiveOffice): string {
   return office.charAt(0).toUpperCase() + office.slice(1);
 }
 
+function CommunityButton({
+  label,
+  loading = false,
+  disabled = false,
+  onPress,
+  variant = "primary",
+}: {
+  label: string;
+  loading?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+  variant?: "primary" | "secondary";
+}) {
+  return (
+    <Button
+      disabled={disabled}
+      loading={loading}
+      fullWidth
+      onPress={onPress}
+      variant={variant}
+    >
+      {label}
+    </Button>
+  );
+}
+
+function CommunityCard({ children }: { children: React.ReactNode }) {
+  return (
+    <Card variant="outlined" padding="md" style={{ gap: 12 }}>
+      {children}
+    </Card>
+  );
+}
+
+function CommunityHeading({ title }: { title: string }) {
+  return (
+    <NKText accessibilityRole="header" variant="heading">
+      {title}
+    </NKText>
+  );
+}
+
+function CommunityState({
+  kind,
+  title,
+  description,
+  onRetry,
+}: {
+  kind: "loading" | "empty" | "error" | "unavailable";
+  title: string;
+  description: string;
+  onRetry?: () => void;
+}) {
+  if (kind === "unavailable")
+    return <InlineAlert tone="info" title={title} message={description} />;
+  return (
+    <StateCard
+      state={kind}
+      title={title}
+      message={description}
+      actionLabel={onRetry ? "Try again" : undefined}
+      onAction={onRetry}
+    />
+  );
+}
+
 export function MobileCommunityScreen({
   onNavigate,
 }: {
   onNavigate: (screen: MobileBusinessDestination) => void;
 }) {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const [data, setData] = useState<ClientCommunityResponse | AdminCommunityResponse | null>(null);
   const [tab, setTab] = useState<CommunityTab>(
     session.audience === "client" ? "My Community" : "Branches",
@@ -65,6 +127,10 @@ export function MobileCommunityScreen({
   const [page, setPage] = useState<ClientCommunityResponse | null>(null);
   const generation = useRef(0);
   const isClient = session.audience === "client";
+
+  const label = (text: string, muted = false) => (
+    <NKText tone={muted ? "muted" : "default"}>{text}</NKText>
+  );
 
   async function load(nextCursor?: string, search?: string) {
     const ticket = ++generation.current;
@@ -129,39 +195,25 @@ export function MobileCommunityScreen({
     if (!tabs.includes(tab) && tabs[0]) setTab(tabs[0] as CommunityTab);
   }, [tab, availableTabKey]);
 
-  function label(text: string, muted = false) {
-    return (
-      <Text style={{ color: muted ? theme.colors.muted : theme.colors.text, fontFamily: typography.fonts.body, lineHeight: 22 }}>
-        {text}
-      </Text>
-    );
-  }
-
   if (loading && !data)
-    return <MobileFeatureState kind="loading" title="Loading community" description="Checking your current membership or assigned organization scope." />;
+    return <CommunityState kind="loading" title="Loading community" description="Checking your current membership or assigned organization scope." />;
   if (error && !data)
-    return <MobileFeatureState kind="error" title="Community could not load" description={error} onRetry={() => void load()} />;
+    return <CommunityState kind="error" title="Community could not load" description={error} onRetry={() => void load()} />;
 
   return (
     <View style={{ gap: 16 }}>
-      <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {tabs.map((item) => (
-          <Pressable
-            key={item}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === item }}
-            onPress={() => {
-              setTab(item as CommunityTab);
-              if (isClient && item === "Members") void load();
-            }}
-            style={{ borderRadius: 18, borderWidth: 1, borderColor: tab === item ? theme.colors.primary : theme.colors.border, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: tab === item ? theme.colors.primary : theme.colors.surface }}
-          >
-            <Text style={{ color: tab === item ? theme.colors.onPrimary : theme.colors.text, fontFamily: typography.fonts.body, fontSize: 13 }}>{item}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Tabs
+        items={tabs.map((item) => ({ key: item, label: item }))}
+        value={tab}
+        variant="capsule"
+        size="sm"
+        onChange={(item) => {
+          setTab(item as CommunityTab);
+          if (isClient && item === "Members") void load();
+        }}
+      />
 
-      {error ? <MobileFeatureState kind="error" title="Community refresh failed" description={error} onRetry={() => void load(cursor)} /> : null}
+      {error ? <CommunityState kind="error" title="Community refresh failed" description={error} onRetry={() => void load(cursor)} /> : null}
       {isClient && data && "cbo" in data ? (
         <ClientCommunityContent
           data={page ?? data}
@@ -279,8 +331,8 @@ function ClientCommunityContent({
   if (tab === "My Community")
     return (
       <>
-        <MobileSectionTitle title="My membership" />
-        <MobileSurface>
+        <CommunityHeading title="My membership" />
+        <CommunityCard>
           {label(data.cbo.name)}
           {label("Community based organization", true)}
           {label(
@@ -313,54 +365,54 @@ function ClientCommunityContent({
               {data.group.public_contact.phone ? label(data.group.public_contact.phone, true) : null}
             </>
           ) : null}
-        </MobileSurface>
+        </CommunityCard>
       </>
     );
   if (tab === "Members")
     return (
       <>
-        <MobileSectionTitle title="Group members" />
+        <CommunityHeading title="Group members" />
         {data.member_directory_state === "not_in_group" ? (
-          <MobileFeatureState kind="empty" title="Not currently in a Group" description="Your CBO membership is active. A Group directory will appear here if you are placed in a Group." />
+          <CommunityState kind="empty" title="Not currently in a Group" description="Your CBO membership is active. A Group directory will appear here if you are placed in a Group." />
         ) : data.members.length ? (
-          <MobileSurface>
+          <CommunityCard>
             {data.members.map((member) => <View key={member.membership_id}>{label(member.display_name)}</View>)}
-            {data.next_cursor ? <MobileButton label="Load more members" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined)} /> : null}
-          </MobileSurface>
+            {data.next_cursor ? <CommunityButton label="Load more members" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined)} /> : null}
+          </CommunityCard>
         ) : (
-          <MobileFeatureState kind="empty" title="No other active members yet" description="Only active members of your own Group appear in this privacy-filtered directory." />
+          <CommunityState kind="empty" title="No other active members yet" description="Only active members of your own Group appear in this privacy-filtered directory." />
         )}
       </>
     );
   if (tab === "Invitations")
     return (
       <>
-        <MobileSectionTitle title="Invitations" />
-        {invitationNotice ? <MobileSurface>{label(invitationNotice)}</MobileSurface> : null}
-        {invitationError ? <MobileFeatureState kind="error" title="Invitations could not load" description={invitationError} onRetry={() => void loadInvitations()} /> : null}
-        {invitationsLoading && !invitations ? <MobileFeatureState kind="loading" title="Loading invitations" description="Checking invitations addressed to your verified email." /> : null}
+        <CommunityHeading title="Invitations" />
+        {invitationNotice ? <CommunityCard>{label(invitationNotice)}</CommunityCard> : null}
+        {invitationError ? <CommunityState kind="error" title="Invitations could not load" description={invitationError} onRetry={() => void loadInvitations()} /> : null}
+        {invitationsLoading && !invitations ? <CommunityState kind="loading" title="Loading invitations" description="Checking invitations addressed to your verified email." /> : null}
         {invitations?.invitations.length ? (
           <View style={{ gap: 12 }}>
             {invitations.invitations.map((invitation) => (
-              <MobileSurface key={invitation.id}>
+              <CommunityCard key={invitation.id}>
                 {label(invitation.organization_name)}
                 {label(invitation.organization_kind === "group" ? "Group invitation" : "CBO invitation", true)}
                 {label(`Expires ${new Date(invitation.expires_at).toLocaleDateString()}`, true)}
                 <View style={{ flexDirection: "row", gap: 10 }}>
-                  <View style={{ flex: 1 }}><MobileButton label="Accept" loading={respondingId === invitation.id} disabled={respondingId !== null} onPress={() => void respond(invitation.id, "accept", invitation.revision)} /></View>
-                  <View style={{ flex: 1 }}><MobileButton label="Decline" variant="secondary" loading={respondingId === invitation.id} disabled={respondingId !== null} onPress={() => void respond(invitation.id, "decline", invitation.revision)} /></View>
+                  <View style={{ flex: 1 }}><CommunityButton label="Accept" loading={respondingId === invitation.id} disabled={respondingId !== null} onPress={() => void respond(invitation.id, "accept", invitation.revision)} /></View>
+                  <View style={{ flex: 1 }}><CommunityButton label="Decline" variant="secondary" loading={respondingId === invitation.id} disabled={respondingId !== null} onPress={() => void respond(invitation.id, "decline", invitation.revision)} /></View>
                 </View>
-              </MobileSurface>
+              </CommunityCard>
             ))}
-            {invitations.next_cursor ? <MobileButton label="Load more invitations" variant="secondary" loading={invitationsLoading} onPress={() => void loadInvitations(invitations.next_cursor ?? undefined)} /> : null}
+            {invitations.next_cursor ? <CommunityButton label="Load more invitations" variant="secondary" loading={invitationsLoading} onPress={() => void loadInvitations(invitations.next_cursor ?? undefined)} /> : null}
           </View>
         ) : invitations && !invitationError ? (
-          <MobileFeatureState kind="empty" title="No invitations right now" description="Invitations addressed to your verified account will appear here." />
+          <CommunityState kind="empty" title="No invitations right now" description="Invitations addressed to your verified account will appear here." />
         ) : null}
       </>
     );
   return (
-    <MobileFeatureState
+    <CommunityState
       kind="unavailable"
       title="Community updates are not available yet"
       description="There is no Client-audience community updates API yet."
@@ -472,7 +524,6 @@ function AdminCommunityContent({
   refresh: () => Promise<void>;
   load: (cursor?: string, search?: string) => Promise<void>;
 }) {
-  const theme = useMobileTheme();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [contactName, setContactName] = useState("");
@@ -901,7 +952,7 @@ function AdminCommunityContent({
     if (data.role === "platform_admin" && data.organizations.some((item) => item.kind === "foundation"))
       return null;
     return (
-      <MobileButton
+      <CommunityButton
         label={`Add ${kind}`}
         variant="secondary"
         loading={busy}
@@ -999,95 +1050,98 @@ function AdminCommunityContent({
     const rows = data.organizations.filter((organization) => !kind || organization.kind === kind);
     return (
       <>
-        <MobileSectionTitle title={data.scope ? `${data.scope.name} · ${data.role.replaceAll("_", " ")}` : "Platform administration"} />
-        {notice ? <MobileSurface>{label(notice)}</MobileSurface> : null}
-        {failure ? <MobileFeatureState kind="error" title="Organization action needs attention" description={failure} /> : null}
-        <TextInput
+        <CommunityHeading title={data.scope ? `${data.scope.name} · ${data.role.replaceAll("_", " ")}` : "Platform administration"} />
+        {notice ? <CommunityCard>{label(notice)}</CommunityCard> : null}
+        {failure ? <CommunityState kind="error" title="Organization action needs attention" description={failure} /> : null}
+        <TextField
+          label="Search organizations"
           value={search}
           onChangeText={setSearch}
           onSubmitEditing={() => void load(undefined, search)}
           placeholder="Search organizations"
           returnKeyType="search"
-          placeholderTextColor={theme.colors.muted}
-          style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }}
         />
         {rows.length ? (
           <View style={{ gap: 12 }}>
             {rows.map((organization) => (
-              <MobileSurface key={organization.id}>
-                <Pressable accessibilityRole="button" onPress={() => setOrganization(organization)}>
+              <View key={organization.id} style={{ gap: 12 }}>
+                <Card
+                  variant="interactive"
+                  padding="md"
+                  onPress={() => setOrganization(organization)}
+                >
                   {label(organization.name)}
                   {label(`${organization.kind.replaceAll("_", " ")} · ${organization.state}`, true)}
-                </Pressable>
+                </Card>
                 {childButton(organization.id, organization.kind)}
-              </MobileSurface>
+              </View>
             ))}
           </View>
-        ) : <MobileFeatureState kind="empty" title="No organizations in this scope" description="No active descendant organizations are available to this assignment." />}
+        ) : <CommunityState kind="empty" title="No organizations in this scope" description="No active descendant organizations are available to this assignment." />}
         {(!data.scope || !rows.some((item) => item.id === data.scope?.id))
           ? childButton(data.scope?.id ?? null, data.scope?.kind ?? null)
           : null}
         {creation ? (
-          <MobileSurface>
-            <MobileSectionTitle title={`Add ${creation.kind}`} />
-            <TextInput value={createName} onChangeText={setCreateName} placeholder={`${creation.kind} name`} placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
-            <MobileButton label="Save organization" loading={busy} disabled={!createName.trim()} onPress={() => void createChild()} />
-            <MobileButton label="Cancel" variant="secondary" disabled={busy} onPress={() => setCreation(null)} />
-          </MobileSurface>
+          <CommunityCard>
+            <CommunityHeading title={`Add ${creation.kind}`} />
+            <TextField label="Organization name" value={createName} onChangeText={setCreateName} placeholder={`${creation.kind} name`} />
+            <CommunityButton label="Save organization" loading={busy} disabled={!createName.trim()} onPress={() => void createChild()} />
+            <CommunityButton label="Cancel" variant="secondary" disabled={busy} onPress={() => setCreation(null)} />
+          </CommunityCard>
         ) : null}
         {selected && canEdit(selected) ? (
-          <MobileSurface>
-            <MobileSectionTitle title={`Edit ${selected.kind}`} />
-            <TextInput value={name} onChangeText={setName} placeholder="Organization name" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
-            <TextInput value={contactName} onChangeText={setContactName} placeholder="Contact name" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
-            <TextInput value={contactEmail} onChangeText={setContactEmail} placeholder="Contact email" autoCapitalize="none" keyboardType="email-address" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
-            <TextInput value={contactPhone} onChangeText={setContactPhone} placeholder="Contact phone" keyboardType="phone-pad" placeholderTextColor={theme.colors.muted} style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, padding: 12 }} />
-            <Pressable accessibilityRole="button" accessibilityState={{ checked: contactPublic }} onPress={() => setContactPublic((value) => !value)}>
-              {label(contactPublic ? "✓ Contact details are public to members" : "○ Contact details are private", true)}
-            </Pressable>
-            <MobileButton label="Save changes" loading={busy} onPress={() => void saveOrganization()} />
+          <CommunityCard>
+            <CommunityHeading title={`Edit ${selected.kind}`} />
+            <TextField label="Organization name" value={name} onChangeText={setName} placeholder="Organization name" />
+            <TextField label="Contact name" value={contactName} onChangeText={setContactName} placeholder="Contact name" />
+            <TextField label="Contact email" value={contactEmail} onChangeText={setContactEmail} placeholder="Contact email" autoCapitalize="none" keyboardType="email-address" />
+            <TextField label="Contact phone" value={contactPhone} onChangeText={setContactPhone} placeholder="Contact phone" keyboardType="phone-pad" />
+            <SwitchField
+              label="Show contact details to members"
+              description="Members can see the contact details on their Community screen."
+              value={contactPublic}
+              onValueChange={setContactPublic}
+            />
+            <CommunityButton label="Save changes" loading={busy} onPress={() => void saveOrganization()} />
             {canArchive(selected) ? (
-              <MobileButton label="Archive organization" variant="secondary" loading={busy} onPress={() => void archiveSelected()} />
+              <CommunityButton label="Archive organization" variant="secondary" loading={busy} onPress={() => void archiveSelected()} />
             ) : null}
-          </MobileSurface>
+          </CommunityCard>
         ) : null}
-        {canInvite ? <MobileButton label="Manage invitations" variant="secondary" onPress={onInvite} /> : null}
-        {data.next_cursor ? <MobileButton label="Load more organizations" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined, search || undefined)} /> : null}
+        {canInvite ? <CommunityButton label="Manage invitations" variant="secondary" onPress={onInvite} /> : null}
+        {data.next_cursor ? <CommunityButton label="Load more organizations" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined, search || undefined)} /> : null}
       </>
     );
   }
   if (tab === "Invitations" && canInvite)
-    return <MobileButton label="Open invitation management" variant="secondary" onPress={onInvite} />;
+    return <CommunityButton label="Open invitation management" variant="secondary" onPress={onInvite} />;
   if (tab === "People" || tab === "Members")
     return (
       <>
-        <MobileSectionTitle title={tab === "Members" ? "Group members" : "People and memberships"} />
-        {peopleFailure ? <MobileFeatureState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
-        {executiveNotice ? <MobileSurface>{label(executiveNotice)}</MobileSurface> : null}
-        {executiveFailure ? <MobileFeatureState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
+        <CommunityHeading title={tab === "Members" ? "Group members" : "People and memberships"} />
+        {peopleFailure ? <CommunityState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
+        {executiveNotice ? <CommunityCard>{label(executiveNotice)}</CommunityCard> : null}
+        {executiveFailure ? <CommunityState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
         {data.organizations.length ? (
-          <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {data.organizations.map((organization) => (
-              <Pressable
-                key={organization.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: peopleOrganizationId === organization.id }}
-                onPress={() => {
-                  setPeopleOrganizationId(organization.id);
-                  setPeoplePage(null);
-                }}
-                style={{ borderRadius: 18, borderWidth: 1, borderColor: peopleOrganizationId === organization.id ? theme.colors.primary : theme.colors.border, paddingHorizontal: 12, paddingVertical: 8 }}
-              >
-                {label(organization.name)}
-              </Pressable>
-            ))}
-          </View>
+          <Tabs
+            items={data.organizations.map((organization) => ({
+              key: organization.id,
+              label: organization.name,
+            }))}
+            value={peopleOrganizationId ?? ""}
+            variant="capsule"
+            size="sm"
+            onChange={(organizationId) => {
+              setPeopleOrganizationId(organizationId);
+              setPeoplePage(null);
+            }}
+          />
         ) : null}
-        {peopleBusy && !peoplePage ? <MobileFeatureState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
+        {peopleBusy && !peoplePage ? <CommunityState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
         {peoplePage?.memberships.length ? (
           <View style={{ gap: 12 }}>
             {peoplePage.memberships.map((membership) => (
-              <MobileSurface key={membership.membership_id}>
+              <CommunityCard key={membership.membership_id}>
                 {label(membership.display_name)}
                 {label(`${membership.state} · ${membership.organization_name}`, true)}
                 {membership.executive_office ? (
@@ -1095,11 +1149,11 @@ function AdminCommunityContent({
                 ) : null}
                 {canManageExecutives && membership.state === "active" ? (
                   <View style={{ gap: 8 }}>
-                    <Text style={{ color: theme.colors.muted, fontFamily: typography.fonts.body }}>
+                    <NKText tone="muted">
                       {membership.executive_office ? "Change executive office" : "Assign an executive office"}
-                    </Text>
+                    </NKText>
                     {EXECUTIVE_OFFICES.filter((office) => office !== membership.executive_office).map((office) => (
-                      <MobileButton
+                      <CommunityButton
                         key={office}
                         label={`${membership.executive_office ? "Make" : "Appoint"} ${officeLabel(office)}`}
                         variant="secondary"
@@ -1114,7 +1168,7 @@ function AdminCommunityContent({
                       />
                     ))}
                     {membership.executive_appointment_id && membership.executive_version ? (
-                      <MobileButton
+                      <CommunityButton
                         label="Demote to ordinary member"
                         variant="secondary"
                         loading={changingExecutive === membership.membership_id}
@@ -1135,13 +1189,13 @@ function AdminCommunityContent({
                             : "Confirm demotion to ordinary member. The membership stays active.",
                           true,
                         )}
-                        <MobileButton
+                        <CommunityButton
                           label={pendingExecutiveChange.office ? "Confirm appointment" : "Confirm demotion"}
                           loading={changingExecutive === membership.membership_id}
                           disabled={changingExecutive !== null}
                           onPress={() => void confirmExecutiveChange()}
                         />
-                        <MobileButton
+                        <CommunityButton
                           label="Cancel"
                           variant="secondary"
                           disabled={changingExecutive !== null}
@@ -1152,7 +1206,7 @@ function AdminCommunityContent({
                   </View>
                 ) : null}
                 {data.role !== "group_leader" && membership.state !== "revoked" ? (
-                  <MobileButton
+                  <CommunityButton
                     label="End membership"
                     variant="secondary"
                     loading={endingMembership === membership.membership_id}
@@ -1163,13 +1217,13 @@ function AdminCommunityContent({
                 {pendingMembershipEnd?.membershipId === membership.membership_id ? (
                   <View style={{ gap: 8 }}>
                     {label("This ends the current CBO membership and removes any Group placement.", true)}
-                    <MobileButton
+                    <CommunityButton
                       label="Confirm end membership"
                       loading={endingMembership === membership.membership_id}
                       disabled={endingMembership !== null}
                       onPress={() => void endMembership(membership.membership_id, pendingMembershipEnd.version)}
                     />
-                    <MobileButton
+                    <CommunityButton
                       label="Cancel"
                       variant="secondary"
                       disabled={endingMembership !== null}
@@ -1177,26 +1231,26 @@ function AdminCommunityContent({
                     />
                   </View>
                 ) : null}
-              </MobileSurface>
+              </CommunityCard>
             ))}
-            {peoplePage.next_cursor ? <MobileButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(peoplePage.next_cursor ?? undefined)} /> : null}
+            {peoplePage.next_cursor ? <CommunityButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(peoplePage.next_cursor ?? undefined)} /> : null}
           </View>
         ) : peoplePage ? (
-          <MobileFeatureState kind="empty" title="No people in this scope" description="No membership records are visible in this selected organization." />
+          <CommunityState kind="empty" title="No people in this scope" description="No membership records are visible in this selected organization." />
         ) : null}
       </>
     );
   if (tab === "Approvals" || tab === "Requests")
     return (
       <>
-        <MobileSectionTitle title={tab === "Requests" ? "Group placement requests" : "Membership approvals"} />
-        {approvalNotice ? <MobileSurface>{label(approvalNotice)}</MobileSurface> : null}
-        {approvalFailure ? <MobileFeatureState kind="error" title="Approvals could not load" description={approvalFailure} onRetry={() => void loadApprovals()} /> : null}
-        {approvalBusy && !approvalPage ? <MobileFeatureState kind="loading" title="Loading requests" description="Checking pending memberships in this assigned scope." /> : null}
+        <CommunityHeading title={tab === "Requests" ? "Group placement requests" : "Membership approvals"} />
+        {approvalNotice ? <CommunityCard>{label(approvalNotice)}</CommunityCard> : null}
+        {approvalFailure ? <CommunityState kind="error" title="Approvals could not load" description={approvalFailure} onRetry={() => void loadApprovals()} /> : null}
+        {approvalBusy && !approvalPage ? <CommunityState kind="loading" title="Loading requests" description="Checking pending memberships in this assigned scope." /> : null}
         {approvalPage?.memberships.length || approvalPage?.placement_requests?.length ? (
           <View style={{ gap: 12 }}>
             {approvalPage.memberships.map((membership) => (
-              <MobileSurface key={membership.membership_id}>
+              <CommunityCard key={membership.membership_id}>
                 {label(membership.display_name)}
                 {label(`${membership.decision_type === "cbo_admission" ? "CBO admission" : "Group placement"} · ${membership.organization_name}`, true)}
                 {pendingMembershipDecision?.targetType === "membership" && pendingMembershipDecision.targetId === membership.membership_id ? (
@@ -1207,13 +1261,13 @@ function AdminCommunityContent({
                         : "Confirm rejection. The pending membership will be closed and recorded.",
                       true,
                     )}
-                    <MobileButton
+                    <CommunityButton
                       label={pendingMembershipDecision.decision === "approve" ? "Confirm approval" : "Confirm rejection"}
                       loading={approvalBusy}
                       disabled={approvalBusy}
                       onPress={() => void decideMembership()}
                     />
-                    <MobileButton
+                    <CommunityButton
                       label="Cancel"
                       variant="secondary"
                       disabled={approvalBusy}
@@ -1222,12 +1276,12 @@ function AdminCommunityContent({
                   </View>
                 ) : (
                   <View style={{ flexDirection: "row", gap: 8 }}>
-                    <MobileButton
+                    <CommunityButton
                       label="Approve"
                       disabled={approvalBusy}
                       onPress={() => setPendingMembershipDecision({ targetType: "membership", targetId: membership.membership_id, displayName: membership.display_name, decision: "approve", version: membership.version })}
                     />
-                    <MobileButton
+                    <CommunityButton
                       label="Reject"
                       variant="secondary"
                       disabled={approvalBusy}
@@ -1235,10 +1289,10 @@ function AdminCommunityContent({
                     />
                   </View>
                 )}
-              </MobileSurface>
+              </CommunityCard>
             ))}
             {(approvalPage.placement_requests ?? []).map((placement) => (
-              <MobileSurface key={placement.request_id}>
+              <CommunityCard key={placement.request_id}>
                 {label(placement.display_name)}
                 {label(`Group placement request · ${placement.organization_name}`, true)}
                 {pendingMembershipDecision?.targetType === "placement_request" && pendingMembershipDecision.targetId === placement.request_id ? (
@@ -1249,13 +1303,13 @@ function AdminCommunityContent({
                         : "Confirm rejection. The member will remain a direct CBO member and the decision will be audited.",
                       true,
                     )}
-                    <MobileButton
+                    <CommunityButton
                       label={pendingMembershipDecision.decision === "approve" ? "Confirm approval" : "Confirm rejection"}
                       loading={approvalBusy}
                       disabled={approvalBusy}
                       onPress={() => void decideMembership()}
                     />
-                    <MobileButton
+                    <CommunityButton
                       label="Cancel"
                       variant="secondary"
                       disabled={approvalBusy}
@@ -1264,12 +1318,12 @@ function AdminCommunityContent({
                   </View>
                 ) : (
                   <View style={{ flexDirection: "row", gap: 8 }}>
-                    <MobileButton
+                    <CommunityButton
                       label="Approve"
                       disabled={approvalBusy}
                       onPress={() => setPendingMembershipDecision({ targetType: "placement_request", targetId: placement.request_id, displayName: placement.display_name, decision: "approve", version: placement.version })}
                     />
-                    <MobileButton
+                    <CommunityButton
                       label="Reject"
                       variant="secondary"
                       disabled={approvalBusy}
@@ -1277,123 +1331,117 @@ function AdminCommunityContent({
                     />
                   </View>
                 )}
-              </MobileSurface>
+              </CommunityCard>
             ))}
-            {approvalPage.next_cursor ? <MobileButton label="Load more requests" variant="secondary" loading={approvalBusy} onPress={() => void loadApprovals(approvalPage.next_cursor ?? undefined)} /> : null}
-            {approvalPage.next_placement_request_cursor ? <MobileButton label="Load more Group placement requests" variant="secondary" loading={approvalBusy} onPress={() => void loadApprovals(undefined, approvalPage.next_placement_request_cursor ?? undefined)} /> : null}
+            {approvalPage.next_cursor ? <CommunityButton label="Load more requests" variant="secondary" loading={approvalBusy} onPress={() => void loadApprovals(approvalPage.next_cursor ?? undefined)} /> : null}
+            {approvalPage.next_placement_request_cursor ? <CommunityButton label="Load more Group placement requests" variant="secondary" loading={approvalBusy} onPress={() => void loadApprovals(undefined, approvalPage.next_placement_request_cursor ?? undefined)} /> : null}
           </View>
         ) : approvalPage ? (
-          <MobileFeatureState kind="empty" title="No pending requests" description="New membership requests in this assigned organization will appear here." />
+          <CommunityState kind="empty" title="No pending requests" description="New membership requests in this assigned organization will appear here." />
         ) : null}
       </>
     );
   if (tab === "Staff")
     return (
       <>
-        <MobileSectionTitle title="Staff assignments" />
-        {staffFailure ? <MobileFeatureState kind="error" title="Staff could not load" description={staffFailure} onRetry={() => void loadStaff()} /> : null}
+        <CommunityHeading title="Staff assignments" />
+        {staffFailure ? <CommunityState kind="error" title="Staff could not load" description={staffFailure} onRetry={() => void loadStaff()} /> : null}
         {data.organizations.length ? (
-          <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {data.organizations.map((organization) => (
-              <Pressable
-                key={organization.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: staffOrganizationId === organization.id }}
-                onPress={() => {
-                  setStaffOrganizationId(organization.id);
-                  setStaffPage(null);
-                }}
-                style={{ borderRadius: 18, borderWidth: 1, borderColor: staffOrganizationId === organization.id ? theme.colors.primary : theme.colors.border, paddingHorizontal: 12, paddingVertical: 8 }}
-              >
-                {label(organization.name)}
-              </Pressable>
-            ))}
-          </View>
+          <Tabs
+            items={data.organizations.map((organization) => ({
+              key: organization.id,
+              label: organization.name,
+            }))}
+            value={staffOrganizationId ?? ""}
+            variant="capsule"
+            size="sm"
+            onChange={(organizationId) => {
+              setStaffOrganizationId(organizationId);
+              setStaffPage(null);
+            }}
+          />
         ) : null}
-        {staffBusy && !staffPage ? <MobileFeatureState kind="loading" title="Loading staff" description="Checking assignments in the selected authorized descendant scope." /> : null}
+        {staffBusy && !staffPage ? <CommunityState kind="loading" title="Loading staff" description="Checking assignments in the selected authorized descendant scope." /> : null}
         {staffPage?.assignments.length ? (
           <View style={{ gap: 12 }}>
             {staffPage.assignments.map((assignment) => (
-              <MobileSurface key={assignment.assignment_id}>
+              <CommunityCard key={assignment.assignment_id}>
                 {label(assignment.display_name)}
                 {label(assignment.email, true)}
                 {label(`${assignment.role.replaceAll("_", " ")} · ${assignment.state}`, true)}
                 {label(assignment.organization_name, true)}
                 {assignment.expires_at ? label(`Expires ${new Date(assignment.expires_at).toLocaleDateString()}`, true) : null}
                 {canRevoke(assignment.role) && assignment.state !== "revoked" && assignment.user_id !== currentUserId ? (
-                  <MobileButton label="Revoke assignment" variant="secondary" loading={revokingAssignment === assignment.assignment_id} disabled={revokingAssignment !== null} onPress={() => void revokeAssignment(assignment.assignment_id, assignment.version)} />
+                  <CommunityButton label="Revoke assignment" variant="secondary" loading={revokingAssignment === assignment.assignment_id} disabled={revokingAssignment !== null} onPress={() => void revokeAssignment(assignment.assignment_id, assignment.version)} />
                 ) : null}
-              </MobileSurface>
+              </CommunityCard>
             ))}
-            {staffPage.next_cursor ? <MobileButton label="Load more staff" variant="secondary" loading={staffBusy} onPress={() => void loadStaff(staffPage.next_cursor ?? undefined)} /> : null}
+            {staffPage.next_cursor ? <CommunityButton label="Load more staff" variant="secondary" loading={staffBusy} onPress={() => void loadStaff(staffPage.next_cursor ?? undefined)} /> : null}
           </View>
         ) : staffPage ? (
-          <MobileFeatureState kind="empty" title="No staff assignments" description="No staff assignments are visible in this selected scope." />
+          <CommunityState kind="empty" title="No staff assignments" description="No staff assignments are visible in this selected scope." />
         ) : null}
-        {canInvite ? <MobileButton label="Invite staff or members" variant="secondary" onPress={onInvite} /> : null}
+        {canInvite ? <CommunityButton label="Invite staff or members" variant="secondary" onPress={onInvite} /> : null}
       </>
     );
   if (tab === "Recovery")
     return (
       <>
-        <MobileSectionTitle title="Photo ID recovery review" />
-        {recoveryNotice ? <MobileSurface>{label(recoveryNotice)}</MobileSurface> : null}
-        {recoveryFailure ? <MobileFeatureState kind="error" title="Recovery review failed" description={recoveryFailure} onRetry={() => void loadRecoveryQueue()} /> : null}
+        <CommunityHeading title="Photo ID recovery review" />
+        {recoveryNotice ? <CommunityCard>{label(recoveryNotice)}</CommunityCard> : null}
+        {recoveryFailure ? <CommunityState kind="error" title="Recovery review failed" description={recoveryFailure} onRetry={() => void loadRecoveryQueue()} /> : null}
         {data.organizations.length ? (
-          <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {data.organizations.map((organization) => (
-              <Pressable
-                key={organization.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: recoveryOrganizationId === organization.id }}
-                onPress={() => {
-                  setRecoveryOrganizationId(organization.id);
-                  setRecoveryImage(null);
-                  setPendingRecoveryDecision(null);
-                }}
-                style={{ borderRadius: 18, borderWidth: 1, borderColor: recoveryOrganizationId === organization.id ? theme.colors.primary : theme.colors.border, paddingHorizontal: 12, paddingVertical: 8 }}
-              >
-                {label(organization.name)}
-              </Pressable>
-            ))}
-          </View>
+          <Tabs
+            items={data.organizations.map((organization) => ({
+              key: organization.id,
+              label: organization.name,
+            }))}
+            value={recoveryOrganizationId ?? ""}
+            variant="capsule"
+            size="sm"
+            onChange={(organizationId) => {
+              setRecoveryOrganizationId(organizationId);
+              setRecoveryImage(null);
+              setPendingRecoveryDecision(null);
+            }}
+          />
         ) : null}
-        {recoveryBusy && !recoveryQueue ? <MobileFeatureState kind="loading" title="Loading recovery cases" description="Checking cases in the selected authorized scope." /> : null}
+        {recoveryBusy && !recoveryQueue ? <CommunityState kind="loading" title="Loading recovery cases" description="Checking cases in the selected authorized scope." /> : null}
         {recoveryQueue?.cases.length ? (
           <View style={{ gap: 12 }}>
             {recoveryQueue.cases.map((item) => (
-              <MobileSurface key={item.case_id}>
+              <CommunityCard key={item.case_id}>
                 {label(`${item.audience === "client" ? "Client" : "Admin"} account recovery`)}
                 {label(`Submitted ${new Date(item.submitted_at).toLocaleString()}`, true)}
                 {label(`Case ${item.case_id}`, true)}
-                <MobileButton label={recoveryImage?.caseId === item.case_id ? "Photo ID opened" : "View photo ID"} variant="secondary" loading={recoveryBusy} onPress={() => void viewRecoveryEvidence(item.case_id)} />
+                <CommunityButton label={recoveryImage?.caseId === item.case_id ? "Photo ID opened" : "View photo ID"} variant="secondary" loading={recoveryBusy} onPress={() => void viewRecoveryEvidence(item.case_id)} />
                 {recoveryImage?.caseId === item.case_id ? (
                   <>
-                    <Image accessibilityLabel="Photo ID submitted for recovery review" source={{ uri: recoveryImage.uri }} resizeMode="contain" style={{ width: "100%", height: 280, backgroundColor: theme.colors.surfaceRaised }} />
+                    <Image accessibilityLabel="Photo ID submitted for recovery review" source={{ uri: recoveryImage.uri }} resizeMode="contain" style={{ width: "100%", height: 280 }} />
                     {pendingRecoveryDecision?.caseId === item.case_id ? (
                       <>
                         {label(`Confirm ${pendingRecoveryDecision.decision === "approved" ? "approval" : "rejection"}. This decision is permanent and sends a setup proof only after approval.`, true)}
-                        <MobileButton label={`Confirm ${pendingRecoveryDecision.decision}`} loading={reviewingRecovery === item.case_id} disabled={reviewingRecovery !== null} onPress={() => void decideRecovery()} />
-                        <MobileButton label="Cancel" variant="secondary" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision(null)} />
+                        <CommunityButton label={`Confirm ${pendingRecoveryDecision.decision}`} loading={reviewingRecovery === item.case_id} disabled={reviewingRecovery !== null} onPress={() => void decideRecovery()} />
+                        <CommunityButton label="Cancel" variant="secondary" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision(null)} />
                       </>
                     ) : (
                       <View style={{ flexDirection: "row", gap: 10 }}>
-                        <View style={{ flex: 1 }}><MobileButton label="Approve" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision({ caseId: item.case_id, version: item.version, decision: "approved" })} /></View>
-                        <View style={{ flex: 1 }}><MobileButton label="Reject" variant="secondary" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision({ caseId: item.case_id, version: item.version, decision: "rejected" })} /></View>
+                        <View style={{ flex: 1 }}><CommunityButton label="Approve" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision({ caseId: item.case_id, version: item.version, decision: "approved" })} /></View>
+                        <View style={{ flex: 1 }}><CommunityButton label="Reject" variant="secondary" disabled={reviewingRecovery !== null} onPress={() => setPendingRecoveryDecision({ caseId: item.case_id, version: item.version, decision: "rejected" })} /></View>
                       </View>
                     )}
                   </>
                 ) : null}
-              </MobileSurface>
+              </CommunityCard>
             ))}
           </View>
         ) : recoveryQueue && !recoveryFailure ? (
-          <MobileFeatureState kind="empty" title="No cases awaiting review" description="No photo ID recovery cases are waiting in this selected scope." />
+          <CommunityState kind="empty" title="No cases awaiting review" description="No photo ID recovery cases are waiting in this selected scope." />
         ) : null}
       </>
     );
   return (
-    <MobileFeatureState
+    <CommunityState
       kind="unavailable"
       title={`${tab} is not available yet`}
       description="This FastAPI release does not yet provide the scoped people, membership lifecycle, approval, or staff operations required for this view. No changes can be made here."

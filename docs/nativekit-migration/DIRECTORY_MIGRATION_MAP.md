@@ -18,7 +18,7 @@ Updated 2026-11-17. This is an execution register, not a claim of completed reti
 
 ## Current legacy visual import inventory
 
-Machine-generated source scan is the verification mechanism. Current output is `IMPORT_REMOVAL_REGISTER.md` (58 app routes, 2 shared app modules and 15 shared-runtime modules). Welcome, returning login, invitation/consent/profile/progress, KYC presentation, security setup, onboarding summary, completion recovery, manual factor recovery, Admin invitation management and route authorization/loading no longer import the legacy UI package directly. Four shared-runtime modules remain legacy visual consumers. The obsolete runtime `ui.tsx` re-export was removed after confirming there were no direct callers. The register lists each remaining `@undugu/ui-kit` and `@undugu/design-tokens` consumer, public NativeKit exports and package/CSS dependencies; regenerate it with `node scripts/nativekit-migration-inventory.mjs --write`.
+Machine-generated source scan is the verification mechanism. Current output is `IMPORT_REMOVAL_REGISTER.md` (58 app routes, 2 shared app modules and 15 shared-runtime modules). Welcome, returning login, invitation/consent/profile/progress, KYC presentation, security setup, onboarding summary, completion recovery, manual factor recovery, Admin invitation management, Client/Admin Community presentation and route authorization/loading no longer import the legacy UI package directly. Three shared-runtime modules remain legacy visual consumers. The obsolete runtime `ui.tsx` re-export was removed after confirming there were no direct callers. The register lists each remaining `@undugu/ui-kit` and `@undugu/design-tokens` consumer, public NativeKit exports and package/CSS dependencies; regenerate it with `node scripts/nativekit-migration-inventory.mjs --write`.
 
 | Legacy dependency / pattern | Consumer | Replacement / evidence | State |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ Machine-generated source scan is the verification mechanism. Current output is `
 | `@undugu/ui-kit` onboarding summary / completion recovery visuals | Client/Admin exact summary confirmation and lost-response state | NativeKit cards, forms, feedback, brand and layout; API activation and recovery remain authoritative | CODE_COMPLETE; 3 completion journey tests per app; device NOT_VERIFIED |
 | `@undugu/ui-kit` manual factor recovery visuals | Client/Admin photo-ID recovery and replacement authenticator | NativeKit `BrandHeader`, forms, OTP, cards, feedback and surfaces; server proof/review/session authority unchanged | CODE_COMPLETE; full journey 1 test per app; device NOT_VERIFIED |
 | `@undugu/ui-kit` remaining generic form/screen/brand components | Account, security reentry and recovery routes | NativeKit inputs, layouts, feedback; host-owned product identity | IN_PROGRESS; per-file inventory remains |
-| `@undugu/ui-kit` Home/Finance/Grow/Community/settings widgets | Product routes | NativeKit semantic composition based on actual API state | NOT_STARTED |
+| `@undugu/ui-kit` Home/Finance/Grow/settings widgets | Product routes | NativeKit semantic composition based on actual API state; Community presentation migrated in this slice | IN_PROGRESS |
 | `@undugu/design-tokens` typography/theme/palette | Legacy screen styles and provider bridge | `@uvse/nativekit/theme` and app-installed font assets | NOT_STARTED |
 | Ionicons font and direct icon imports | Legacy UI and login widgets | NativeKit icon primitive where public, or Expo app asset with registered font; runtime proof required | NOT_STARTED |
 

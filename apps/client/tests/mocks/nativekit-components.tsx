@@ -13,19 +13,22 @@ export function Button({
   accessibilityLabel,
   children,
   disabled,
+  loading,
   onPress,
 }: {
   accessibilityLabel?: string;
   children: ReactNode;
   disabled?: boolean;
+  loading?: boolean;
   onPress?: () => void;
 }) {
+  const busy = Boolean(disabled || loading);
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: busy, busy: loading }}
+      disabled={busy}
       onPress={onPress}
     >
       <Text>{children}</Text>
@@ -78,6 +81,35 @@ export function TextField({ label, ...props }: TextInputProps & { label: string 
     <View>
       <Text>{label}</Text>
       <TextInput accessibilityLabel={label} {...props} />
+    </View>
+  );
+}
+
+export function SwitchField({
+  description,
+  disabled,
+  label,
+  onValueChange,
+  value,
+}: {
+  description?: string;
+  disabled?: boolean;
+  label: string;
+  onValueChange: (value: boolean) => void;
+  value: boolean;
+}) {
+  return (
+    <View>
+      {description ? <Text>{description}</Text> : null}
+      <Pressable
+        accessibilityLabel={label}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: value, disabled }}
+        disabled={disabled}
+        onPress={() => onValueChange(!value)}
+      >
+        <Text>{label}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -206,14 +238,55 @@ export function InlineAlert({
 
 export function Card({
   children,
+  disabled,
+  onPress,
+  style,
   testID,
 }: {
   children: ReactNode;
+  disabled?: boolean;
+  onPress?: () => void;
   padding?: string | 0;
+  style?: ViewProps["style"];
   testID?: string;
   variant?: string;
 }) {
-  return <View testID={testID}>{children}</View>;
+  const content = <View style={style} testID={testID}>{children}</View>;
+  return onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+    >
+      {content}
+    </Pressable>
+  ) : content;
+}
+
+export function Tabs({
+  items,
+  onChange,
+  value,
+}: {
+  items: readonly { key: string; label: string }[];
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <View accessibilityRole="tablist">
+      {items.map((item) => (
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: item.key === value }}
+          key={item.key}
+          onPress={() => onChange(item.key)}
+        >
+          <Text>{item.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 export function Divider() {
@@ -255,10 +328,14 @@ export function LoadingScreen({ title }: { title?: string }) {
 }
 
 export function StateCard({
+  actionLabel,
+  onAction,
   message,
   title,
 }: {
+  actionLabel?: string;
   message?: string;
+  onAction?: () => void;
   state: string;
   title?: string;
 }) {
@@ -266,6 +343,11 @@ export function StateCard({
     <View>
       {title ? <Text>{title}</Text> : null}
       {message ? <Text>{message}</Text> : null}
+      {actionLabel && onAction ? (
+        <Pressable accessibilityRole="button" onPress={onAction}>
+          <Text>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
