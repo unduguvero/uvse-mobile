@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./nativekit-provider": "./src/nativekit-provider.tsx",
+    "./nativekit-integration-probe": "./src/nativekit-integration-probe.tsx"
   },
   "scripts": {
     "build": "tsc --noEmit",
@@ -13,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.1.tgz",
     "@expo/vector-icons": "catalog:native",
     "@react-native-async-storage/async-storage": "catalog:native",
     "@undugu/api": "workspace:*",
@@ -35,7 +38,8 @@
     "expo-sharing": "catalog:native",
     "react": "catalog:native",
     "react-native": "catalog:native",
-    "react-native-css-interop": "catalog:native",
+    "nativewind": "catalog:native",
+    "react-native-css": "catalog:native",
     "react-native-safe-area-context": "catalog:native",
     "react-native-passkey": "3.6.2"
   },
@@ -44,7 +48,6 @@
     "@types/react": "catalog:native",
     "@undugu/config": "workspace:*",
     "eslint": "catalog:",
-    "nativewind": "catalog:native",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "@testing-library/react-native": "catalog:native"

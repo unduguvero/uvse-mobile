@@ -1,9 +1,10 @@
 export const mobileFontAssets = {
-  // Metro requires static asset requires for fonts loaded by Expo Font.
+  // Expo Font loads these assets on web; native families are embedded by the
+  // expo-font config plugin in each app's app.json.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  CabinetGrotesk: require("../../design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf"),
+  "Cabinet Grotesk Variable": require("../../design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf"),
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  JetBrainsMono: require("../../design-tokens/assets/fonts/JetBrainsMono-Regular.ttf"),
+  "JetBrains Mono": require("../../design-tokens/assets/fonts/JetBrainsMono-Regular.ttf"),
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  Satoshi: require("../../design-tokens/assets/fonts/Satoshi-Variable.ttf"),
+  "Satoshi Variable": require("../../design-tokens/assets/fonts/Satoshi-Variable.ttf"),
 };

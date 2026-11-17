@@ -1,19 +1,24 @@
 import { MobileLoading } from "@undugu/ui-kit";
-import "../global.css";
+import "../styles";
 import {
   mobileFontAssets,
   MobileAppearanceProvider,
   MobileSessionProvider,
 } from "@undugu/mobile-runtime";
+import { MobileNativeKitProvider } from "@undugu/mobile-runtime/nativekit-provider";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { Text, View, useColorScheme } from "react-native";
+import { Platform, Text, View, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 export default function ClientRootLayout() {
   const colorScheme = useColorScheme();
-  const [fontsLoaded, fontError] = useFonts(mobileFontAssets);
+  const [webFontsLoaded, webFontError] = useFonts(
+    Platform.OS === "web" ? mobileFontAssets : {},
+  );
+  const fontsLoaded = Platform.OS !== "web" || webFontsLoaded;
+  const fontError = Platform.OS === "web" ? webFontError : null;
 
   if (fontError) {
     return (
@@ -35,7 +40,8 @@ export default function ClientRootLayout() {
   return (
     <SafeAreaProvider>
       <MobileAppearanceProvider>
-        <MobileSessionProvider audience="client">
+        <MobileNativeKitProvider>
+          <MobileSessionProvider audience="client">
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
@@ -64,7 +70,8 @@ export default function ClientRootLayout() {
             <Stack.Screen name="wallet-pin" />
             <Stack.Screen name="push-approval" />
           </Stack>
-        </MobileSessionProvider>
+          </MobileSessionProvider>
+        </MobileNativeKitProvider>
       </MobileAppearanceProvider>
     </SafeAreaProvider>
   );

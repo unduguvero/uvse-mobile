@@ -32,7 +32,7 @@
 ## 1. Workspace, scope, and authoritative projects
 
 | Repository | Responsibility | What may be changed |
-|---|---|---|
+| --- | --- | --- |
 | [`miannilisso/uvse-nativekit`](https://github.com/miannilisso/uvse-nativekit) | Native reusable design system, Gluestack source-first primitives, theme, fonts, layouts, charts, animations, patterns, feedback and navigation | Fix package compatibility, fill **generic** visual gaps, test/publish versioned artifacts |
 | [`miannilisso/uvse-mobile`](https://github.com/miannilisso/uvse-mobile) | Two Expo apps and their mobile application/runtime, API integration, auth/session, role-based feature screens | Install and consume kit, migrate UI, preserve workflows and contracts, remove legacy visual duplication |
 | `miannilisso/uvse-api` | FastAPI authoritative business, identity, finance, invitations, consent, KYC, notifications and permissions | Read contracts and test behavior only unless a separately approved backend change is indispensable |
@@ -74,7 +74,7 @@ References: [Mianni mobile manifest](https://github.com/miannilisso/mianni-mobil
 ### 2.2 Why UVSE has struggled
 
 | Concern | `uvse-mobile` observed | `uvse-nativekit` expects | Why it matters |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | UI dependency | Apps import internal `@undugu/ui-kit`, `@undugu/design-tokens` | `@uvse/nativekit`, and relevant extension packages | Kit cannot govern app visuals if the app doesn't consume it |
 | NativeWind | `nativewind` **4.2.7** | **5.0.0-rc.1** | Different CSS runtime/transformation pipeline |
 | Native style implementation | `react-native-css-interop` **0.2.7** (patched) | `react-native-css` **3.1.0-rc.1** | Parallel/conflicting runtimes and bundling resolution risks |
@@ -275,7 +275,7 @@ import { Input, InputField } from "@uvse/nativekit/ui/input";
 Create `docs/nativekit-migration/COMPONENT_MAP.md` with one row for **every** reusable UI element in `packages/ui-kit`, `packages/mobile-runtime`, and app-local screens:
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | Existing component/path | Actual file and export in the current code |
 | NativeKit equivalent | Verified `@uvse/nativekit` import (or supporting package) |
 | Classification | `direct-replace`, `compose`, `missing-kit-component`, `business-only`, `temporary-adapter` |
@@ -383,7 +383,7 @@ Implement a single reusable, responsive NativeKit shell and configure destinatio
 Follow this order to minimize risk while maximizing visible improvement:
 
 | Sequence | Area | Visual deliverables | Preserve |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | Welcome/Login/Onboarding | Hero, stepper, inputs, OTP, consent, KYC, security, review, success | Existing API auth & legal contracts |
 | 2 | Client Home | Compact welcome; membership identity; wallet summary; useful quick actions; activity/community cards | Actual user and finance state; unavailable actions clearly disabled |
 | 3 | Finance | Prominent themed balance card, amount visibility, Deposit/Send/Withdraw, inflow/outflow, transaction tabs, history, pending states | M-Pesa callback authority, wallet PIN, transfer/withdrawal approval, currency KES |
@@ -469,7 +469,7 @@ Consult app-specific `expo install --check` and Makefile targets. For both Expo 
 ### 12.2 Mandatory acceptance matrix
 
 | Category | Test | Gate |
-|---|---|---|
+| --- | --- | --- |
 | Packaging | Clean checkout installs pinned `@uvse/nativekit` `.tgz` and verifies hash | P0 |
 | Dependency graph | One React, RN, SVG/Reanimated/Worklets/CSS runtime; no v4/v5 clash | P0 |
 | Native runtime | Real Android app opens; provider renders; no Metro/ADB red screen | P0 |
@@ -548,6 +548,22 @@ Update existing architecture/contributing docs and `AGENTS.md`/Codex guidance to
 
 ## 15. Progress and reporting format for Codex
 
+### Implementation update — 17 November 2026
+
+- **Branch snapshot:** when this progress entry was first recorded, `uvse-mobile` was at `0317f5c` and `uvse-api` at `a5c9156` on `feat/mobile-welcome-readiness`; NativeKit consumer changes were uncommitted then. This is a dated state snapshot; use current repository history for later integration status. NativeKit was at `main` `afe9a19`.
+- **Initial worktree state:** mobile already contained unrelated ongoing work from the same feature branch; it was preserved. The API worktree contains an unrelated untracked `.playwright-mcp/` directory, which was left untouched.
+- **What changed:** the mobile workspace now installs the checksum-pinned `@uvse/nativekit` 0.2.0-alpha.1 package, uses NativeWind v5 / Tailwind v4 / `react-native-css`, has app-level native/web CSS entrypoints and Metro integration, mounts the shared NativeKit provider in Client and Admin, and exposes a dev-only probe in each app. Expo font configuration embeds custom fonts and Ionicons for native builds. Product screens have not been migrated; they still use `@undugu/ui-kit` and the existing UVSE token package.
+- **NativeKit package:** `vendor/uvse-nativekit-0.2.0-alpha.1.tgz`; SHA-256 `eb89d74ab939799769b98ba7d8469ae430998b647fd73f3f421c829a4ac23608`.
+- **Screens migrated vs total:** 0 product screens migrated. The Client/Admin integration probes are development-only acceptance routes and do not count as product-screen migrations.
+- **Duplicated components removed vs outstanding:** no product components removed. The old CSS interop patch and Tailwind v3 app configs were removed; existing UI-kit consumers remain pending their approved migration slices.
+- **Provider/CSS/runtime status:** the Client NativeKit probe passed on Samsung SM_A165F in light and dark. The Admin probe and API-backed screens render, but the installed Admin native binary raises an Expo Font `AssetRegistry.getAssetByID` error for Ionicons. Current source config is corrected to the lowercase `ionicons` family; a fresh APK was not produced. Metro also reports 18 unsupported native CSS declarations dropped and a `className 'undefined'` remount warning; investigate before broader usage.
+- **Automated checks:** frozen pnpm install passed; NativeKit consumer contract 5/5 passed; Client Jest 108/108 passed; Admin Jest 98/98 passed; mobile-runtime Vitest 67/67 passed; design-token Vitest 7/7 passed. On 17 November, workspace `pnpm typecheck`, `pnpm lint`, and `pnpm test` all passed (16 test tasks); the standalone NativeKit consumer contract passed 5/5 again. `git diff --check` passed. A resource-capped Admin Gradle build was stopped before APK output when swap reached 3.7/4 GiB.
+- **Physical Android evidence:** Client probe light/dark and API-backed Home, Finance, Grow, Community, Settings and Notifications were captured. Client login used the existing `persephone.member` fixture; Admin login used `artemis.group`, a Group Leader identity, in the Admin app. Admin Home, Community, Finance, Grow, Settings and NativeKit probe were captured. The Admin probe/screens show the Ionicons runtime error from the stale installed native binary. Evidence and screenshot hashes: [`2026-11-17-nativekit-p0`](../../../_local/evidence/screenshots/mobile/2026-11-17-nativekit-p0/README.md).
+- **API/security/finance regression assessment:** the local, guarded Greek E2E database served both audiences through ordinary password/TOTP login and scoped workspace selection. Client wallet and Admin Group wallet views reflected existing fixture ledgers. Only login/session/audit/security-notification writes occurred; no financial action, wallet posting, read-status change, seed creation or provider request was made during screen review. The persistent fixture's KES 1,000 test funding was already present; the restart seed reported zero newly funded wallets.
+- **Actual outstanding blockers:** clean Admin native font installation/device runtime; Expo web export and fresh native packaging checks; native CSS warning review; accessibility acceptance; business-screen migration remains unstarted; iOS/tablet remain unverified.
+- **Next smallest safe PR:** complete the Admin native font build/device smoke under a safe resource window, then run final mobile checks. Only after clean P0 acceptance, plan a single product-screen migration slice with its API behavior and accessibility tests.
+- **Assumptions/decisions:** the user's direction to use NativeKit resolves the prior adoption question. Alpha package support remains a risk; P0 integration does not imply release approval or permission to replace every existing screen.
+
 At the end of each work session or PR-sized increment, produce:
 
 ```markdown
@@ -590,7 +606,7 @@ Never write “completed” for a screen that was only restyled visually without
 ## 17. Success metrics and definition of done
 
 | Metric | Goal | Measurement |
-|---|---|---|
+| --- | --- | --- |
 | NativeKit consumption | Both Admin and Client install the **real** versioned kit | Manifest, installed export test, archive SHA, clean install |
 | Shared theme | One provider/semantic token authority | Runtime checks across light/dark/system and both apps |
 | Duplicate generic UI | **Zero new** duplicates; all old reusable visual copies retired or narrowly documented | AST/component inventory and CI |

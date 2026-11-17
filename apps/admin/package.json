@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.1.tgz",
     "@expo/metro-runtime": "catalog:native",
     "@expo/vector-icons": "catalog:native",
     "@undugu/contracts": "workspace:*",
@@ -30,10 +31,10 @@
     "expo-status-bar": "catalog:native",
     "expo-system-ui": "catalog:native",
     "nativewind": "catalog:native",
+    "react-native-css": "catalog:native",
     "react": "catalog:native",
     "react-dom": "catalog:native",
     "react-native": "catalog:native",
-    "react-native-css-interop": "catalog:native",
     "react-native-reanimated": "catalog:native",
     "react-native-safe-area-context": "catalog:native",
     "react-native-screens": "catalog:native",
@@ -47,6 +48,7 @@
     "@types/jest": "catalog:native",
     "@types/react": "catalog:native",
     "@undugu/config": "workspace:*",
+    "@tailwindcss/postcss": "catalog:native",
     "babel-preset-expo": "catalog:native",
     "eslint": "catalog:",
     "jest": "catalog:native",

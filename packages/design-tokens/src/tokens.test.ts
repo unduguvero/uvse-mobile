@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { nativeTheme, tailwindTheme } from "./tokens";
+import palette from "./palette.json";
 
 describe("design tokens", () => {
   it("exposes palette-driven light and dark accent colors for web and native", () => {
@@ -31,9 +33,21 @@ describe("design tokens", () => {
 
   it("exposes the supplied identity palette and font families", () => {
     expect(tailwindTheme.fontFamily).toEqual({
-      body: ["Satoshi"],
-      heading: ["CabinetGrotesk"],
-      mono: ["JetBrainsMono"],
+      body: ["Satoshi Variable"],
+      heading: ["Cabinet Grotesk Variable"],
+      mono: ["JetBrains Mono"],
     });
+  });
+
+  it("keeps the Tailwind v4 CSS palette aligned with design tokens", () => {
+    const css = readFileSync(new URL("./nativewind.css", import.meta.url), "utf8");
+
+    for (const [name, value] of Object.entries(palette)) {
+      expect(css).toContain(`--color-${name}: ${value};`);
+    }
+    expect(css).toContain(`--radius-card: ${tailwindTheme.borderRadius.card};`);
+    expect(css).toContain(`--font-body: "${tailwindTheme.fontFamily.body[0]}";`);
+    expect(css).toContain(`--font-heading: "${tailwindTheme.fontFamily.heading[0]}";`);
+    expect(css).toContain(`--font-mono: "${tailwindTheme.fontFamily.mono[0]}";`);
   });
 });

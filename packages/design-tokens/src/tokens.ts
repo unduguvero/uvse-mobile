@@ -4,9 +4,9 @@ export { palette };
 
 export const typography = {
   fonts: {
-    heading: "CabinetGrotesk",
-    body: "Satoshi",
-    mono: "JetBrainsMono",
+    heading: "Cabinet Grotesk Variable",
+    body: "Satoshi Variable",
+    mono: "JetBrains Mono",
   },
 } as const;
 

@@ -20,6 +20,69 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "../../packages/design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf",
+            "../../packages/design-tokens/assets/fonts/Satoshi-Variable.ttf",
+            "../../packages/design-tokens/assets/fonts/JetBrainsMono-Regular.ttf",
+            "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf"
+          ],
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Cabinet Grotesk Variable",
+                "path": "../../packages/design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf",
+                "fontDefinitions": [
+                  { "weight": 100 },
+                  { "weight": 200 },
+                  { "weight": 300 },
+                  { "weight": 400 },
+                  { "weight": 500 },
+                  { "weight": 600 },
+                  { "weight": 700 },
+                  { "weight": 800 },
+                  { "weight": 900 }
+                ]
+              },
+              {
+                "fontFamily": "Satoshi Variable",
+                "path": "../../packages/design-tokens/assets/fonts/Satoshi-Variable.ttf",
+                "fontDefinitions": [
+                  { "weight": 100 },
+                  { "weight": 200 },
+                  { "weight": 300 },
+                  { "weight": 400 },
+                  { "weight": 500 },
+                  { "weight": 600 },
+                  { "weight": 700 },
+                  { "weight": 800 },
+                  { "weight": 900 }
+                ]
+              },
+              {
+                "fontFamily": "JetBrains Mono",
+                "fontDefinitions": [
+                  {
+                    "path": "../../packages/design-tokens/assets/fonts/JetBrainsMono-Regular.ttf",
+                    "weight": 400
+                  }
+                ]
+              },
+              {
+                "fontFamily": "ionicons",
+                "fontDefinitions": [
+                  {
+                    "path": "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf",
+                    "weight": 400
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
       "expo-secure-store",
       "expo-notifications",
       [

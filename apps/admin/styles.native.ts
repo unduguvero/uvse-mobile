@@ -1,0 +1,1 @@
+import "./global.native.css";
