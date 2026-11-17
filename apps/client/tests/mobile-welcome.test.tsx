@@ -1,5 +1,5 @@
 import { fireEvent, render } from "@testing-library/react-native";
-import { MobileWelcome } from "@undugu/ui-kit";
+import { MobileWelcome } from "@undugu/mobile-runtime/welcome-screen";
 
 describe("shared mobile welcome", () => {
   it("presents the refreshed welcome and keeps the three setup destinations", async () => {
@@ -26,24 +26,6 @@ describe("shared mobile welcome", () => {
       screen.getByRole("button", { name: "I already have an account" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Resume setup" })).toBeTruthy();
-    expect(
-      screen.getByTestId("client-welcome-join").props.style,
-    ).toEqual(
-      expect.objectContaining({
-        backgroundColor: expect.any(String),
-        borderRadius: 14,
-        minHeight: 56,
-      }),
-    );
-    expect(
-      screen.getByTestId("client-welcome-sign-in").props.style,
-    ).toEqual(
-      expect.objectContaining({
-        backgroundColor: expect.any(String),
-        borderColor: expect.any(String),
-      }),
-    );
-
     await fireEvent.press(
       screen.getByRole("button", { name: "Join your community" }),
     );

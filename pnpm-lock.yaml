@@ -189,6 +189,15 @@ importers:
 
   apps/admin:
     dependencies:
+      '@expo-google-fonts/fira-code':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/ibm-plex-sans':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/inter':
+        specifier: 0.4.2
+        version: 0.4.2
       '@expo/metro-runtime':
         specifier: catalog:native
         version: 58.0.17(@expo/log-box@58.0.15)(expo@58.0.25)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -208,8 +217,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@uvse/nativekit':
-        specifier: file:../../vendor/uvse-nativekit-0.2.0-alpha.1.tgz
-        version: file:vendor/uvse-nativekit-0.2.0-alpha.1.tgz(a518a6ed5a01ebf0cdc2f1f3b9accef8)
+        specifier: file:../../vendor/uvse-nativekit-0.2.0-alpha.2.tgz
+        version: file:vendor/uvse-nativekit-0.2.0-alpha.2.tgz(a518a6ed5a01ebf0cdc2f1f3b9accef8)
       expo:
         specifier: catalog:native
         version: 58.0.25(@babel/core@7.29.7(supports-color@8.1.1))(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.17)(expo-router@58.0.31)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
@@ -322,6 +331,15 @@ importers:
 
   apps/client:
     dependencies:
+      '@expo-google-fonts/fira-code':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/ibm-plex-sans':
+        specifier: 0.4.1
+        version: 0.4.1
+      '@expo-google-fonts/inter':
+        specifier: 0.4.2
+        version: 0.4.2
       '@expo/metro-runtime':
         specifier: catalog:native
         version: 58.0.17(@expo/log-box@58.0.15)(expo@58.0.25)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -341,8 +359,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui-kit
       '@uvse/nativekit':
-        specifier: file:../../vendor/uvse-nativekit-0.2.0-alpha.1.tgz
-        version: file:vendor/uvse-nativekit-0.2.0-alpha.1.tgz(a518a6ed5a01ebf0cdc2f1f3b9accef8)
+        specifier: file:../../vendor/uvse-nativekit-0.2.0-alpha.2.tgz
+        version: file:vendor/uvse-nativekit-0.2.0-alpha.2.tgz(a518a6ed5a01ebf0cdc2f1f3b9accef8)
       expo:
         specifier: catalog:native
         version: 58.0.25(@babel/core@7.29.7(supports-color@8.1.1))(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.17)(expo-router@58.0.31)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
@@ -557,8 +575,8 @@ importers:
         specifier: workspace:*
         version: link:../ui-kit
       '@uvse/nativekit':
-        specifier: file:../../vendor/uvse-nativekit-0.2.0-alpha.1.tgz
-        version: file:vendor/uvse-nativekit-0.2.0-alpha.1.tgz(93d945ef6d5bfac660a92b652b599985)
+        specifier: file:../../vendor/uvse-nativekit-0.2.0-alpha.2.tgz
+        version: file:vendor/uvse-nativekit-0.2.0-alpha.2.tgz(93d945ef6d5bfac660a92b652b599985)
       expo-application:
         specifier: catalog:native
         version: 58.1.2(expo@58.0.25)
@@ -1283,6 +1301,15 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@expo-google-fonts/fira-code@0.4.1':
+    resolution: {integrity: sha512-b0fx07WCnZoM1epBJUfZQX36zs2W3ASfVneIsn1hNGc8xNHMBRDnI0vUdNJsb8ix0wkcilwJknyYhCoX5a3lMA==}
+
+  '@expo-google-fonts/ibm-plex-sans@0.4.1':
+    resolution: {integrity: sha512-allsuhZbvKoKDTB/U8creFVYYzhI97Nw9MgyyNjFzqISNc/sURpA7ZY37Rr+IRI567OV9BWQ/ioUCjAQrVGRbw==}
+
+  '@expo-google-fonts/inter@0.4.2':
+    resolution: {integrity: sha512-syfiImMaDmq7cFi0of+waE2M4uSCyd16zgyWxdPOY7fN2VBmSLKEzkfbZgeOjJq61kSqPBNNtXjggiQiSD6gMQ==}
 
   '@expo/cli@58.1.20':
     resolution: {integrity: sha512-VXXcqGuXBngzItcP97ERWON3aHJOeAwDxuRlkxgbYfW9m9DpGHM6umGgjOPWWy14xSArUvwGZpg+D5Ms+hnnkg==}
@@ -3001,9 +3028,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.1.tgz':
-    resolution: {integrity: sha512-60Xw5P0RFXbUn1IU/yVLAYi0+LgSKKA10Lr9OsUBJ2hkEjzqN2iOoMoVCHy06Ao0rqJrCPI5CLMpP4nvwXc2TQ==, tarball: file:vendor/uvse-nativekit-0.2.0-alpha.1.tgz}
-    version: 0.2.0-alpha.1
+  '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.2.tgz':
+    resolution: {integrity: sha512-EWbFdueVIuAnUXPHsqckQPySiTxYSslA4EjRcnyEBoXhEulOrVGV/o5ImC06XBmWe0HGSB/rSgjg7GfSpWDV7A==, tarball: file:vendor/uvse-nativekit-0.2.0-alpha.2.tgz}
+    version: 0.2.0-alpha.2
     peerDependencies:
       nativewind: 5.0.0-rc.1
       react: '>=19.0.0'
@@ -6729,6 +6756,12 @@ snapshots:
   '@exodus/bytes@1.16.0':
     optional: true
 
+  '@expo-google-fonts/fira-code@0.4.1': {}
+
+  '@expo-google-fonts/ibm-plex-sans@0.4.1': {}
+
+  '@expo-google-fonts/inter@0.4.2': {}
+
   '@expo/cli@58.1.20(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.17)(expo-constants@58.0.16)(expo-font@58.0.12(expo@58.0.25)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(expo-router@58.0.31)(expo@58.0.25)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)':
     dependencies:
       2g: 1.0.1(typescript@5.9.3)
@@ -9004,7 +9037,7 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.12.2':
     optional: true
 
-  '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.1.tgz(93d945ef6d5bfac660a92b652b599985)':
+  '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.2.tgz(93d945ef6d5bfac660a92b652b599985)':
     dependencies:
       '@expo/html-elements': 0.12.5
       '@gluestack-ui/core': 5.0.15(c85ef5d7a5232b0c92cc463d6d175ed3)
@@ -9024,7 +9057,7 @@ snapshots:
       - react-native-web
       - tailwindcss
 
-  '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.1.tgz(a518a6ed5a01ebf0cdc2f1f3b9accef8)':
+  '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.2.tgz(a518a6ed5a01ebf0cdc2f1f3b9accef8)':
     dependencies:
       '@expo/html-elements': 0.12.5
       '@gluestack-ui/core': 5.0.15(c85ef5d7a5232b0c92cc463d6d175ed3)

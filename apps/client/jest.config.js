@@ -3,6 +3,8 @@ module.exports = {
   preset: "@react-native/jest-preset",
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
   moduleNameMapper: {
+    "^@uvse/nativekit/components/(buttons|feedback|inputs|layouts|people)$":
+      "<rootDir>/tests/mocks/nativekit-components.tsx",
     "\\.svg$": "<rootDir>/../../packages/mobile-runtime/test/mocks/svg.js",
     "\\.ttf$":
       "<rootDir>/../../packages/mobile-runtime/test/mocks/font-asset.js",

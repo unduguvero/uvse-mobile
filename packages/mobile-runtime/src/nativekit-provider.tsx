@@ -1,17 +1,19 @@
 import { NativeKitUIProvider } from "@uvse/nativekit/ui-provider";
 import type { ThemeOverride } from "@uvse/nativekit/theme";
-import { typography } from "@undugu/design-tokens";
 import type { ReactNode } from "react";
+import { Platform } from "react-native";
 import { useMobileAppearance } from "./appearance";
 
-const nativeKitOverrides: ThemeOverride = {
+// Native font families are registered by each app's expo-font config plugin.
+// Expo web registers individual static files under their PostScript aliases.
+const webNativeKitOverrides: ThemeOverride = {
   typography: {
-    heading: typography.fonts.heading,
-    body: typography.fonts.body,
-    label: typography.fonts.body,
-    mono: typography.fonts.mono,
-    display: typography.fonts.heading,
-    numeric: typography.fonts.heading,
+    heading: "IBMPlexSans_700Bold",
+    body: "Inter_400Regular",
+    label: "Inter_600SemiBold",
+    mono: "FiraCode_400Regular",
+    display: "IBMPlexSans_700Bold",
+    numeric: "FiraCode_500Medium",
   },
 };
 
@@ -22,7 +24,7 @@ export function MobileNativeKitProvider({ children }: { children: ReactNode }) {
     <NativeKitUIProvider
       mode={mode}
       palette="uvse"
-      overrides={nativeKitOverrides}
+      overrides={Platform.OS === "web" ? webNativeKitOverrides : undefined}
     >
       {children}
     </NativeKitUIProvider>

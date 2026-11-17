@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./welcome-screen": "./src/welcome-screen.tsx",
     "./nativekit-provider": "./src/nativekit-provider.tsx",
     "./nativekit-integration-probe": "./src/nativekit-integration-probe.tsx"
   },
@@ -15,7 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.1.tgz",
+    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.2.tgz",
     "@expo/vector-icons": "catalog:native",
     "@react-native-async-storage/async-storage": "catalog:native",
     "@undugu/api": "workspace:*",

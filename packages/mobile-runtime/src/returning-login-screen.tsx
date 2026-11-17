@@ -3,24 +3,23 @@ import type {
   AuthenticatedSessionResponse,
   ContextChoice,
   LegalAcceptance,
+  LegalDocumentView,
   LoginPreviewResponse,
   SelectedContext,
 } from "@undugu/contracts";
-import { palette, typography } from "@undugu/design-tokens";
-import { useEffect, useRef, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, Text, View } from "react-native";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import {
-  MobileBrand,
-  MobileButton,
-  MobileField,
-  MobileLegalConsent,
-  MobileNotice,
-  MobileScreen,
-  TaieriPattern,
-  useMobileTheme,
-} from "@undugu/ui-kit";
+  OTPInput,
+  PasswordField,
+  RadioGroup,
+  TextField,
+  CheckboxField,
+} from "@uvse/nativekit/components/inputs";
+import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { Accordion, BrandHeader } from "@uvse/nativekit/components/people";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, View } from "react-native";
 import { useMobileSession } from "./session";
 
 type Stage = "credentials" | "authenticator" | "workspace";
@@ -32,12 +31,10 @@ function ReturningLoginHero({
   audience: "admin" | "client";
   stage: Stage;
 }) {
-  const theme = useMobileTheme();
   const copy =
     stage === "credentials"
       ? {
           eyebrow: "SECURE ACCESS",
-          icon: "shield-checkmark-outline" as const,
           subtitle:
             audience === "admin"
               ? "Access your organization workspace securely."
@@ -47,86 +44,37 @@ function ReturningLoginHero({
       : stage === "authenticator"
         ? {
             eyebrow: "AUTHENTICATOR CHECK",
-            icon: "key-outline" as const,
             subtitle: "Enter your six-digit code to continue.",
             title: "Verify it’s you",
           }
         : {
             eyebrow: "YOUR ACCESS",
-            icon: "people-outline" as const,
             subtitle: "Continue with a role and scope assigned to you.",
             title: "Choose your workspace",
           };
   return (
     <View style={{ gap: 16 }}>
-      <MobileBrand audience={audience} />
-      <LinearGradient
-        colors={[theme.colors.cardGradientStart, theme.colors.cardGradientEnd]}
-        end={{ x: 1, y: 1 }}
-        start={{ x: 0, y: 0 }}
-        style={{
-          borderRadius: 24,
-          gap: 15,
-          minHeight: 164,
-          overflow: "hidden",
-          padding: 20,
-          position: "relative",
+      <BrandHeader
+        identity={{
+          name: audience === "admin" ? "Undugu Vero Admin" : "Undugu Vero Client",
+          tagline:
+            audience === "admin"
+              ? "Secure access for invited staff."
+              : "Secure access for community members.",
         }}
-      >
-        <TaieriPattern
-          accentColor={palette.sneezeweeds}
-          opacity={0.12}
-          primaryColor={palette.white}
-          size={220}
-          style={{ right: -74, top: -52 }}
-        />
-        <View
-          style={{
-            alignItems: "center",
-            backgroundColor: palette.sneezeweeds,
-            borderRadius: 15,
-            height: 44,
-            justifyContent: "center",
-            width: 44,
-          }}
-        >
-          <Ionicons color={palette.fenceGreen} name={copy.icon} size={24} />
-        </View>
-        <View style={{ gap: 5 }}>
-          <Text
-            style={{
-              color: palette.sneezeweeds,
-              fontFamily: typography.fonts.body,
-              fontSize: 10,
-              fontWeight: "800",
-              letterSpacing: 1.2,
-            }}
-          >
+        compact
+      />
+      <Card padding="lg" variant="flat">
+        <View style={{ gap: 8 }}>
+          <NKText variant="label" tone="success">
             {copy.eyebrow}
-          </Text>
-          <Text
-            accessibilityRole="header"
-            style={{
-              color: palette.white,
-              fontFamily: typography.fonts.heading,
-              fontSize: 26,
-              lineHeight: 31,
-            }}
-          >
+          </NKText>
+          <NKText accessibilityRole="header" variant="title">
             {copy.title}
-          </Text>
-          <Text
-            style={{
-              color: palette.radiantDawn,
-              fontFamily: typography.fonts.body,
-              fontSize: 13,
-              lineHeight: 19,
-            }}
-          >
-            {copy.subtitle}
-          </Text>
+          </NKText>
+          <NKText tone="muted">{copy.subtitle}</NKText>
         </View>
-      </LinearGradient>
+      </Card>
     </View>
   );
 }
@@ -164,6 +112,81 @@ function validPreview(value: LoginPreviewResponse, audience: string) {
   );
 }
 
+function contextKey(context: SelectedContext | null) {
+  return context ? `${context.kind}:${context.id}` : "";
+}
+
+function LoginLegalConsent({
+  documents,
+  onChange,
+  value,
+}: {
+  documents: LegalDocumentView[];
+  onChange: (nextValue: LegalAcceptance[]) => void;
+  value: LegalAcceptance[];
+}) {
+  const [expandedDocument, setExpandedDocument] = useState<string | null>(null);
+  return (
+    <View style={{ gap: 12 }}>
+      {documents.map((document) => {
+        const key = `${document.id}:${document.document_type}:${document.version}:${document.content_hash}`;
+        const expanded = expandedDocument === key;
+        const accepted = value.some(
+          (item) =>
+            item.accepted &&
+            item.document_id === document.id &&
+            item.document_type === document.document_type &&
+            item.version === document.version &&
+            item.content_hash === document.content_hash,
+        );
+        return (
+          <Card key={key} padding="md" variant="outlined">
+            <View style={{ gap: 10 }}>
+              <NKText accessibilityRole="header" variant="heading">
+                {document.title}
+              </NKText>
+              <NKText variant="caption" tone="muted">
+                Version {document.version}
+              </NKText>
+              <Accordion
+                onOpenChange={(open) => setExpandedDocument(open ? key : null)}
+                open={expanded}
+                title={`${expanded ? "Hide" : "Read"} ${document.title}`}
+              >
+                <NKText>{document.content}</NKText>
+              </Accordion>
+              <CheckboxField
+                checked={accepted}
+                description="Required before sign-in can finish."
+                label={`Accept ${document.title}, version ${document.version}`}
+                onChange={(nextAccepted) => {
+                  const withoutDocument = value.filter(
+                    (item) => item.document_type !== document.document_type,
+                  );
+                  onChange(
+                    nextAccepted
+                      ? [
+                          ...withoutDocument,
+                          {
+                            accepted: true,
+                            content_hash: document.content_hash,
+                            document_id: document.id,
+                            document_type: document.document_type,
+                            version: document.version,
+                          },
+                        ]
+                      : withoutDocument,
+                  );
+                }}
+              />
+            </View>
+          </Card>
+        );
+      })}
+    </View>
+  );
+}
+
 export function MobileReturningLogin({
   onBack,
   onResumeSetup,
@@ -176,7 +199,6 @@ export function MobileReturningLogin({
   onAuthenticated: () => void;
 }) {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const audience = session.audience;
   const [stage, setStage] = useState<Stage>("credentials");
   const [email, setEmail] = useState("");
@@ -279,237 +301,244 @@ export function MobileReturningLogin({
   );
 
   return (
-    <MobileScreen style={{ gap: 16, paddingBottom: 28, paddingTop: 24 }}>
-      <ReturningLoginHero audience={audience} stage={stage} />
-      {error ? <MobileNotice message={error} tone="error" /> : null}
+    <Surface level="canvas" style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          gap: 16,
+          padding: 24,
+          paddingBottom: 32,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <ReturningLoginHero audience={audience} stage={stage} />
+        {error ? (
+          <InlineAlert
+            message={error}
+            title="Sign-in could not continue"
+            tone="danger"
+          />
+        ) : null}
 
-      {stage === "credentials" ? (
-        <>
-          <MobileField
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            label="Email address"
-            onChangeText={setEmail}
-            value={email}
-          />
-          <MobileField
-            autoCapitalize="none"
-            autoComplete="current-password"
-            label="Password"
-            onChangeText={setPassword}
-            secureTextEntry
-            value={password}
-          />
-          <MobileButton
-            disabled={!email.includes("@") || password.length === 0}
-            label="Continue"
-            loading={busy}
-            onPress={() => {
-              void run(async (ticket) => {
-                const result = await session.authentication.login({
-                  audience,
-                  email: email.trim(),
-                  password,
-                });
-                if (!current(ticket)) return;
-                if (
-                  result.purpose !== "login_totp" ||
-                  result.required_factor !== "totp" ||
-                  typeof result.challenge_token !== "string"
-                )
-                  throw new Error("The sign-in challenge was invalid.");
-                setChallengeToken(result.challenge_token);
-                setPassword("");
-                setCode("");
-                setStage("authenticator");
-              });
-            }}
-          />
-          <MobileButton
-            label="Lost your authenticator?"
-            variant="secondary"
-            onPress={onRecovery}
-          />
-        </>
-      ) : null}
-
-      {stage === "authenticator" ? (
-        <>
-          <MobileField
-            autoComplete="off"
-            autoCorrect={false}
-            keyboardType="number-pad"
-            label="Authenticator code"
-            maxLength={6}
-            onChangeText={(value) =>
-              setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
-            }
-            value={code}
-          />
-          <MobileButton
-            disabled={!/^\d{6}$/.test(code) || !challengeToken}
-            label="Verify code"
-            loading={busy}
-            onPress={() => {
-              void run(async (ticket) => {
-                const result = await session.authentication.proveTotp({
-                  audience,
-                  challenge_token: challengeToken!,
-                  code,
-                });
-                if (!current(ticket)) return;
-                if (
-                  result.purpose !== "login_selection" ||
-                  typeof result.proof_token !== "string"
-                )
-                  throw new Error("The sign-in proof was invalid.");
-                acceptPreview(result.proof_token, result.preview, false);
-                setChallengeToken(null);
-                setCode("");
-              });
-            }}
-          />
-          <MobileButton
-            label="Lost your authenticator?"
-            variant="secondary"
-            onPress={onRecovery}
-          />
-          <MobileButton
-            label="Back to sign in"
-            onPress={() => {
-              setChallengeToken(null);
-              setCode("");
-              setStage("credentials");
-            }}
-            variant="secondary"
-          />
-        </>
-      ) : null}
-
-      {stage === "workspace" && preview ? (
-        <>
-          {choices.map((choice) => {
-            const active = sameContext(choice.reference, selected);
-            const label = choice.organization_name
-              ? `${choice.organization_name} · ${choice.role.replaceAll("_", " ")}`
-              : `Platform workspace · ${choice.role.replaceAll("_", " ")}`;
-            return (
-              <Pressable
-                accessibilityRole="radio"
-                accessibilityState={{ checked: active }}
-                key={`${choice.reference.kind}:${choice.reference.id}`}
-                onPress={() => setSelected(choice.reference)}
-                style={{
-                  backgroundColor: theme.colors.surface,
-                  borderColor: active
-                    ? theme.colors.primary
-                    : theme.colors.border,
-                  borderRadius: 14,
-                  borderWidth: active ? 2 : 1,
-                  gap: 5,
-                  padding: 16,
-                }}
-              >
-                <Text style={{ color: theme.colors.text, fontWeight: "700" }}>
-                  {label}
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                  {choice.organization_kind?.replaceAll("_", " ") ??
-                    "Platform scope"}
-                </Text>
-              </Pressable>
-            );
-          })}
-          {cursor ? (
-            <MobileButton
-              label="Load more workspaces"
+        {stage === "credentials" ? (
+          <>
+            <TextField
+              autoCapitalize="none"
+              autoComplete="email"
+              editable={!busy}
+              keyboardType="email-address"
+              label="Email address"
+              onChangeText={setEmail}
+              value={email}
+            />
+            <PasswordField
+              autoComplete="current-password"
+              editable={!busy}
+              label="Password"
+              onChangeText={setPassword}
+              value={password}
+            />
+            <Button
+              disabled={!email.includes("@") || password.length === 0}
+              fullWidth
               loading={busy}
               onPress={() => {
                 void run(async (ticket) => {
-                  if (!proofToken)
-                    throw new Error("Sign in again to continue.");
-                  const result = await session.authentication.contexts({
+                  const result = await session.authentication.login({
                     audience,
-                    proof_token: proofToken,
-                    cursor,
-                    limit: 50,
+                    email: email.trim(),
+                    password,
                   });
-                  if (current(ticket)) acceptPreview(proofToken, result, true);
+                  if (!current(ticket)) return;
+                  if (
+                    result.purpose !== "login_totp" ||
+                    result.required_factor !== "totp" ||
+                    typeof result.challenge_token !== "string"
+                  )
+                    throw new Error("The sign-in challenge was invalid.");
+                  setChallengeToken(result.challenge_token);
+                  setPassword("");
+                  setCode("");
+                  setStage("authenticator");
                 });
               }}
-              variant="secondary"
-            />
-          ) : null}
-          {preview.missing_gates.includes("current_legal") ? (
-            <MobileLegalConsent
-              documents={preview.legal_documents}
-              onChange={setAcceptances}
-              value={acceptances}
-            />
-          ) : null}
-          {incompleteGates.length > 0 ? (
-            <>
-              <MobileNotice message="Your account setup needs attention before sign-in can finish. Resume account setup to review the required steps." />
-              <MobileButton
-                label="Resume setup"
-                onPress={onResumeSetup}
-                variant="secondary"
-              />
-            </>
-          ) : null}
-          <MobileButton
-            disabled={
-              !selected ||
-              !proofToken ||
-              !legalReady ||
-              !preview.allowed_actions.includes("complete_login") ||
-              incompleteGates.length > 0
-            }
-            label="Continue to workspace"
-            loading={busy}
-            onPress={() => {
-              void run(async (ticket) => {
-                if (!selected || !proofToken)
-                  throw new Error("Choose a workspace to continue.");
-                const legal_acceptances = preview.missing_gates.includes(
-                  "current_legal",
-                )
-                  ? preview.legal_documents.map((document) => ({
-                      document_id: document.id,
-                      document_type: document.document_type,
-                      version: document.version,
-                      content_hash: document.content_hash,
-                      accepted: true,
-                    }))
-                  : [];
-                const response = (await session.authentication.complete({
-                  audience,
-                  proof_token: proofToken,
-                  context: selected,
-                  legal_acceptances,
-                })) as AuthenticatedSessionResponse;
-                if (!current(ticket)) return;
-                if (response.user_id !== preview.user_id)
-                  throw new Error(
-                    "The workspace response did not match this account.",
-                  );
-                await session.completeReturningLogin(response, preview.user_id);
-                if (current(ticket)) onAuthenticated();
-              });
-            }}
-          />
-        </>
-      ) : null}
+            >
+              Continue
+            </Button>
+            <Button fullWidth onPress={onRecovery} variant="outline">
+              Lost your authenticator?
+            </Button>
+          </>
+        ) : null}
 
-      {stage === "credentials" ? (
-        <MobileButton
-          label="Resume setup"
-          onPress={onResumeSetup}
-          variant="secondary"
-        />
-      ) : null}
-      <MobileButton label="Back" onPress={onBack} variant="secondary" />
-    </MobileScreen>
+        {stage === "authenticator" ? (
+          <>
+            <OTPInput
+              disabled={busy}
+              label="Authenticator code"
+              length={6}
+              onChange={setCode}
+              value={code}
+            />
+            <Button
+              disabled={!/^\d{6}$/.test(code) || !challengeToken}
+              fullWidth
+              loading={busy}
+              onPress={() => {
+                void run(async (ticket) => {
+                  const result = await session.authentication.proveTotp({
+                    audience,
+                    challenge_token: challengeToken!,
+                    code,
+                  });
+                  if (!current(ticket)) return;
+                  if (
+                    result.purpose !== "login_selection" ||
+                    typeof result.proof_token !== "string"
+                  )
+                    throw new Error("The sign-in proof was invalid.");
+                  acceptPreview(result.proof_token, result.preview, false);
+                  setChallengeToken(null);
+                  setCode("");
+                });
+              }}
+            >
+              Verify code
+            </Button>
+            <Button fullWidth onPress={onRecovery} variant="outline">
+              Lost your authenticator?
+            </Button>
+            <Button
+              fullWidth
+              onPress={() => {
+                setChallengeToken(null);
+                setCode("");
+                setStage("credentials");
+              }}
+              variant="outline"
+            >
+              Back to sign in
+            </Button>
+          </>
+        ) : null}
+
+        {stage === "workspace" && preview ? (
+          <>
+            <RadioGroup
+              label="Choose your workspace"
+              onChange={(value) => {
+                const choice = choices.find(
+                  (item) => contextKey(item.reference) === value,
+                );
+                if (choice) setSelected(choice.reference);
+              }}
+              options={choices.map((choice) => ({
+                description:
+                  choice.organization_kind?.replaceAll("_", " ") ??
+                  "Platform scope",
+                label: choice.organization_name
+                  ? `${choice.organization_name} · ${choice.role.replaceAll("_", " ")}`
+                  : `Platform workspace · ${choice.role.replaceAll("_", " ")}`,
+                value: contextKey(choice.reference),
+              }))}
+              value={contextKey(selected)}
+            />
+            {cursor ? (
+              <Button
+                fullWidth
+                loading={busy}
+                onPress={() => {
+                  void run(async (ticket) => {
+                    if (!proofToken)
+                      throw new Error("Sign in again to continue.");
+                    const result = await session.authentication.contexts({
+                      audience,
+                      proof_token: proofToken,
+                      cursor,
+                      limit: 50,
+                    });
+                    if (current(ticket)) acceptPreview(proofToken, result, true);
+                  });
+                }}
+                variant="outline"
+              >
+                Load more workspaces
+              </Button>
+            ) : null}
+            {preview.missing_gates.includes("current_legal") ? (
+              <LoginLegalConsent
+                documents={preview.legal_documents}
+                onChange={setAcceptances}
+                value={acceptances}
+              />
+            ) : null}
+            {incompleteGates.length > 0 ? (
+              <>
+                <InlineAlert
+                  message="Resume account setup to review the remaining required steps."
+                  title="Setup required"
+                  tone="warning"
+                />
+                <Button fullWidth onPress={onResumeSetup} variant="outline">
+                  Resume setup
+                </Button>
+              </>
+            ) : null}
+            <Button
+              disabled={
+                !selected ||
+                !proofToken ||
+                !legalReady ||
+                !preview.allowed_actions.includes("complete_login") ||
+                incompleteGates.length > 0
+              }
+              fullWidth
+              loading={busy}
+              onPress={() => {
+                void run(async (ticket) => {
+                  if (!selected || !proofToken)
+                    throw new Error("Choose a workspace to continue.");
+                  const legal_acceptances = preview.missing_gates.includes(
+                    "current_legal",
+                  )
+                    ? preview.legal_documents.map((document) => ({
+                        document_id: document.id,
+                        document_type: document.document_type,
+                        version: document.version,
+                        content_hash: document.content_hash,
+                        accepted: true,
+                      }))
+                    : [];
+                  const response = (await session.authentication.complete({
+                    audience,
+                    proof_token: proofToken,
+                    context: selected,
+                    legal_acceptances,
+                  })) as AuthenticatedSessionResponse;
+                  if (!current(ticket)) return;
+                  if (response.user_id !== preview.user_id)
+                    throw new Error(
+                      "The workspace response did not match this account.",
+                    );
+                  await session.completeReturningLogin(response, preview.user_id);
+                  if (current(ticket)) onAuthenticated();
+                });
+              }}
+            >
+              Continue to workspace
+            </Button>
+          </>
+        ) : null}
+
+        {stage === "credentials" ? (
+          <Button fullWidth onPress={onResumeSetup} variant="outline">
+            Resume setup
+          </Button>
+        ) : null}
+        <Button fullWidth onPress={onBack} variant="outline">
+          Back
+        </Button>
+      </ScrollView>
+    </Surface>
   );
 }

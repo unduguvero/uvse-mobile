@@ -114,7 +114,7 @@ export function returningLogin(audience: "client" | "admin") {
     expect(
       screen.getByRole("header", { name: "Welcome back." }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Show Password" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show password" })).toBeTruthy();
     await fireEvent.changeText(
       screen.getByLabelText("Email address"),
       "member@example.test",
@@ -136,7 +136,7 @@ export function returningLogin(audience: "client" | "admin") {
     );
     await fireEvent.press(screen.getByRole("button", { name: "Verify code" }));
     await waitFor(() =>
-      expect(screen.getByText("Choose your workspace")).toBeTruthy(),
+      expect(screen.getByRole("radio", { name: /North Community/ })).toBeTruthy(),
     );
     expect(await storage.get()).toBeNull();
     expect(screen.getByRole("radio", { name: /North Community/ })).toBeTruthy();
@@ -176,5 +176,55 @@ export function returningLogin(audience: "client" | "admin") {
       expect(screen.getByLabelText("Email address")).toBeTruthy(),
     );
     expect(onAuthenticated).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows audience denial without persisting a challenge or session", async () => {
+    const storage = createMemorySessionStorage();
+    const requests: string[] = [];
+    const fetchImpl = jest.fn(async (input: RequestInfo | URL) => {
+      requests.push(new URL(String(input)).pathname);
+      return Response.json(
+        {
+          error: {
+            code: "audience_forbidden",
+            message: "This account cannot sign in to this app.",
+          },
+        },
+        { status: 403 },
+      );
+    });
+    const services = createMobileServices(audience, {
+      baseUrl: "https://api.example.test",
+      fetchImpl,
+      storage,
+    });
+    const screen = await render(
+      <MobileAppearanceProvider>
+        <MobileSessionProvider audience={audience} services={services}>
+          <MobileReturningLogin
+            onAuthenticated={jest.fn()}
+            onBack={jest.fn()}
+            onRecovery={jest.fn()}
+            onResumeSetup={jest.fn()}
+          />
+        </MobileSessionProvider>
+      </MobileAppearanceProvider>,
+    );
+
+    await fireEvent.changeText(
+      screen.getByLabelText("Email address"),
+      "wrong-audience@example.test",
+    );
+    await fireEvent.changeText(screen.getByLabelText("Password"), "password");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(
+      await screen.findByText("Sign-in could not continue"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("This account cannot sign in to this app."),
+    ).toBeTruthy();
+    expect(requests).toEqual(["/api/v1/auth/login"]);
+    expect(await storage.get()).toBeNull();
   });
 }

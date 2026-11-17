@@ -1,13 +1,9 @@
 import { ApiError } from "@undugu/api";
 import type { KycDocumentType, KycView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
-import {
-  MobileButton,
-  MobileHeading,
-  MobileNotice,
-  useMobileTheme,
-} from "@undugu/ui-kit";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert } from "@uvse/nativekit/components/feedback";
+import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { useMobileSession } from "./session";
 
@@ -30,7 +26,6 @@ export function MobileKycSetup({
   onContinue,
 }: { onContinue?: () => void } = {}) {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const owner =
     session.state.kind === "continuation"
       ? session.state.status?.user_id
@@ -89,27 +84,24 @@ export function MobileKycSetup({
     }
   }
   return (
-    <View
+    <Surface
       testID="identity-document-card"
-      style={{
-        backgroundColor: theme.colors.surface,
-        borderColor: theme.colors.border,
-        borderRadius: 20,
-        borderWidth: 1,
-        gap: 16,
-        padding: 16,
-      }}
+      level="surface"
+      style={{ gap: 16 }}
     >
-      <MobileHeading
-        title="Identity documents (optional)"
-        subtitle="You can skip this step and add documents later. Document review does not block account setup or change your permissions."
-      />
+      <NKText variant="heading" accessibilityRole="header">
+        Identity documents (optional)
+      </NKText>
+      <NKText tone="muted">
+        You can skip this step and add documents later. Document review does
+        not block account setup or change your permissions.
+      </NKText>
       {snapshot ? (
-        <MobileNotice message={statusLabels[snapshot.status]} />
+        <InlineAlert message={statusLabels[snapshot.status]} />
       ) : null}
-      <MobileNotice message="Choose a JPEG or PNG image up to 4 MiB. Your documents are private." />
+      <InlineAlert message="Choose a JPEG or PNG image up to 4 MiB. Your documents are private." />
       {snapshot?.documents.map((document) => (
-        <MobileNotice
+        <InlineAlert
           key={document.id}
           message={`${documentLabels[document.document_type]} uploaded`}
         />
@@ -117,8 +109,8 @@ export function MobileKycSetup({
       {snapshot &&
       snapshot.documents.length === 0 &&
       snapshot.status !== "skipped" ? (
-        <MobileButton
-          label="Skip identity documents for now"
+        <Button
+          fullWidth
           disabled={busy}
           onPress={() => {
             void run(async () => {
@@ -128,12 +120,14 @@ export function MobileKycSetup({
             });
           }}
           variant="secondary"
-        />
+        >
+          Skip identity documents for now
+        </Button>
       ) : null}
       {(Object.keys(documentLabels) as KycDocumentType[]).map((type) => (
-        <MobileButton
+        <Button
           key={type}
-          label={`Upload ${documentLabels[type].toLowerCase()}`}
+          fullWidth
           disabled={busy || !snapshot}
           onPress={() => {
             void run(async (isCurrent) => {
@@ -143,19 +137,23 @@ export function MobileKycSetup({
             });
           }}
           variant="secondary"
-        />
+        >
+          {`Upload ${documentLabels[type].toLowerCase()}`}
+        </Button>
       ))}
       {onContinue ? (
-        <MobileButton
-          label="Next"
+        <Button
+          fullWidth
           accessibilityLabel="Continue to Security"
           disabled={busy}
           onPress={onContinue}
-        />
+        >
+          Next
+        </Button>
       ) : null}
-      {error ? <MobileNotice tone="error" message={error} /> : null}
-      <MobileButton
-        label="Reload identity document status"
+      {error ? <InlineAlert tone="danger" message={error} /> : null}
+      <Button
+        fullWidth
         disabled={busy}
         onPress={() => {
           void run(async () => {
@@ -164,7 +162,9 @@ export function MobileKycSetup({
           });
         }}
         variant="secondary"
-      />
-    </View>
+      >
+        Reload identity document status
+      </Button>
+    </Surface>
   );
 }

@@ -1,4 +1,3 @@
-import { MobileLoading } from "@undugu/ui-kit";
 import "../styles";
 import {
   mobileFontAssets,
@@ -8,14 +7,39 @@ import {
 import { MobileNativeKitProvider } from "@undugu/mobile-runtime/nativekit-provider";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
+import {
+  IBMPlexSans_400Regular,
+  IBMPlexSans_600SemiBold,
+  IBMPlexSans_700Bold,
+} from "@expo-google-fonts/ibm-plex-sans";
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+} from "@expo-google-fonts/inter";
+import { FiraCode_400Regular, FiraCode_500Medium } from "@expo-google-fonts/fira-code";
 import { StatusBar } from "expo-status-bar";
-import { Platform, Text, View, useColorScheme } from "react-native";
+import { ActivityIndicator, Platform, Text, View, useColorScheme } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+
+const fontAssets = {
+  ...mobileFontAssets,
+  IBMPlexSans_400Regular,
+  IBMPlexSans_600SemiBold,
+  IBMPlexSans_700Bold,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  FiraCode_400Regular,
+  FiraCode_500Medium,
+};
 
 export default function ClientRootLayout() {
   const colorScheme = useColorScheme();
   const [webFontsLoaded, webFontError] = useFonts(
-    Platform.OS === "web" ? mobileFontAssets : {},
+    Platform.OS === "web" ? fontAssets : {},
   );
   const fontsLoaded = Platform.OS !== "web" || webFontsLoaded;
   const fontError = Platform.OS === "web" ? webFontError : null;
@@ -34,7 +58,12 @@ export default function ClientRootLayout() {
     );
   }
   if (!fontsLoaded) {
-    return <MobileLoading label="Loading Undugu Vero" />;
+    return (
+      <View className="flex-1 items-center justify-center bg-whiteChalk px-8 dark:bg-blindForest">
+        <ActivityIndicator accessibilityLabel="Loading Undugu Vero" />
+        <Text className="mt-4 text-basaltBlack dark:text-ivory">Loading Undugu Vero</Text>
+      </View>
+    );
   }
 
   return (

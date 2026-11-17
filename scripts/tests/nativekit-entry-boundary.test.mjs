@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import test from "node:test";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const sources = [
+  "apps/client/app/welcome.tsx",
+  "apps/admin/app/welcome.tsx",
+  "packages/mobile-runtime/src/returning-login-screen.tsx",
+  "apps/client/app/index.tsx",
+  "apps/admin/app/index.tsx",
+  "apps/client/src/business-route.tsx",
+  "apps/admin/src/business-route.tsx",
+];
+
+function sourceFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.(?:tsx?|jsx?)$/.test(entry.name) ? [path] : [];
+  });
+}
+
+test("welcome and returning-login screens have no legacy visual imports", () => {
+  for (const path of sources) {
+    const source = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/, path);
+  }
+});
+
+test("returning-login uses only public NativeKit component entrypoints", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/returning-login-screen.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\//);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
+test("optional private KYC presentation uses public NativeKit components", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/kyc-setup.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/buttons/);
+  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
+  assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+});
+
+test("app entry and authorization loading states use the NativeKit public feedback surface", () => {
+  for (const path of [
+    "apps/client/app/index.tsx",
+    "apps/admin/app/index.tsx",
+    "apps/client/src/business-route.tsx",
+    "apps/admin/src/business-route.tsx",
+  ]) {
+    const source = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    assert.match(source, /@uvse\/nativekit\/components\/feedback/, path);
+    assert.match(source, /<LoadingScreen title=/, path);
+    assert.doesNotMatch(source, /@undugu\/ui-kit/, path);
+  }
+});
+
+test("Client and Admin host the approved NativeKit font families and weights", () => {
+  for (const app of ["client", "admin"]) {
+    const appRoot = new URL(`../../apps/${app}/`, import.meta.url);
+    const config = JSON.parse(readFileSync(new URL("app.json", appRoot), "utf8")).expo;
+    const fontPlugin = config.plugins.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-font",
+    )[1];
+    const expected = [
+      ["IBM Plex Sans", [400, 600, 700]],
+      ["Inter", [400, 500, 600, 700]],
+      ["Fira Code", [400, 500]],
+    ];
+    for (const [family, weights] of expected) {
+      const nativeFamily = fontPlugin.android.fonts.find((font) => font.fontFamily === family);
+      assert.ok(nativeFamily, `${app}: missing Android font family ${family}`);
+      assert.deepEqual(
+        nativeFamily.fontDefinitions.map((font) => font.weight).sort((a, b) => a - b),
+        weights,
+        `${app}: unexpected ${family} weights`,
+      );
+      for (const definition of nativeFamily.fontDefinitions) {
+        assert.ok(existsSync(new URL(definition.path, appRoot)), `${app}: missing ${definition.path}`);
+        assert.ok(fontPlugin.fonts.includes(definition.path), `${app}: ${definition.path} is not embedded for iOS`);
+      }
+    }
+    const rootLayout = readFileSync(new URL(`app/_layout.tsx`, appRoot), "utf8");
+    assert.match(rootLayout, /useFonts\(/, `${app}: web fonts are not registered`);
+    assert.doesNotMatch(rootLayout, /@undugu\/ui-kit/, `${app}: root loading state still imports the legacy UI kit`);
+  }
+});
+
+test("NativeKit runtime typography no longer inherits the legacy token package", () => {
+  const provider = readFileSync(
+    new URL("../../packages/mobile-runtime/src/nativekit-provider.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(provider, /@undugu\/design-tokens/);
+  assert.match(provider, /IBMPlexSans_700Bold/);
+  assert.match(provider, /Inter_400Regular/);
+  assert.match(provider, /FiraCode_500Medium/);
+});
+
+test("app/runtime legacy visual imports stay within the reviewed migration allowlist", () => {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const expected = new Map([
+    ["packages/mobile-runtime/src/business-home.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/business-screens.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/community-screen.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/completion-recovery-screen.tsx", ["@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/factor-recovery-screen.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/grow-screen.tsx", ["@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/invitation-management.tsx", ["@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/onboarding-screens.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/security-setup.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/summary-setup.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
+    ["packages/mobile-runtime/src/ui.tsx", ["@undugu/ui-kit"]],
+  ]);
+  const roots = ["apps/client/app", "apps/client/src", "apps/admin/app", "apps/admin/src", "packages/mobile-runtime/src"];
+  const files = roots.flatMap((path) => sourceFiles(join(root, path))).sort();
+  const actual = new Map();
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    const imports = [...source.matchAll(/from\s+["'](@undugu\/(?:ui-kit|design-tokens))(?:\/[^"']*)?["']/g)]
+      .map((match) => match[1]);
+    if (imports.length > 0) actual.set(relative(root, file), [...new Set(imports)].sort());
+  }
+  assert.deepEqual([...actual.entries()].sort(), [...expected.entries()].sort());
+});

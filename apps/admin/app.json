@@ -6,7 +6,7 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "../../packages/ui-kit/assets/admin-app-icon.png",
+    "icon": "./assets/app-icon.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nanelabs.undugu.admin"
@@ -14,7 +14,7 @@
     "android": {
       "package": "com.nanelabs.undugu.admin",
       "adaptiveIcon": {
-        "foregroundImage": "../../packages/ui-kit/assets/admin-adaptive-foreground.png",
+        "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundColor": "#FFFFFF"
       }
     },
@@ -27,6 +27,15 @@
             "../../packages/design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf",
             "../../packages/design-tokens/assets/fonts/Satoshi-Variable.ttf",
             "../../packages/design-tokens/assets/fonts/JetBrainsMono-Regular.ttf",
+            "node_modules/@expo-google-fonts/ibm-plex-sans/400Regular/IBMPlexSans_400Regular.ttf",
+            "node_modules/@expo-google-fonts/ibm-plex-sans/600SemiBold/IBMPlexSans_600SemiBold.ttf",
+            "node_modules/@expo-google-fonts/ibm-plex-sans/700Bold/IBMPlexSans_700Bold.ttf",
+            "node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf",
+            "node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf",
+            "node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf",
+            "node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf",
+            "node_modules/@expo-google-fonts/fira-code/400Regular/FiraCode_400Regular.ttf",
+            "node_modules/@expo-google-fonts/fira-code/500Medium/FiraCode_500Medium.ttf",
             "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf"
           ],
           "android": {
@@ -35,30 +44,66 @@
                 "fontFamily": "Cabinet Grotesk Variable",
                 "path": "../../packages/design-tokens/assets/fonts/CabinetGrotesk-Variable.ttf",
                 "fontDefinitions": [
-                  { "weight": 100 },
-                  { "weight": 200 },
-                  { "weight": 300 },
-                  { "weight": 400 },
-                  { "weight": 500 },
-                  { "weight": 600 },
-                  { "weight": 700 },
-                  { "weight": 800 },
-                  { "weight": 900 }
+                  {
+                    "weight": 100
+                  },
+                  {
+                    "weight": 200
+                  },
+                  {
+                    "weight": 300
+                  },
+                  {
+                    "weight": 400
+                  },
+                  {
+                    "weight": 500
+                  },
+                  {
+                    "weight": 600
+                  },
+                  {
+                    "weight": 700
+                  },
+                  {
+                    "weight": 800
+                  },
+                  {
+                    "weight": 900
+                  }
                 ]
               },
               {
                 "fontFamily": "Satoshi Variable",
                 "path": "../../packages/design-tokens/assets/fonts/Satoshi-Variable.ttf",
                 "fontDefinitions": [
-                  { "weight": 100 },
-                  { "weight": 200 },
-                  { "weight": 300 },
-                  { "weight": 400 },
-                  { "weight": 500 },
-                  { "weight": 600 },
-                  { "weight": 700 },
-                  { "weight": 800 },
-                  { "weight": 900 }
+                  {
+                    "weight": 100
+                  },
+                  {
+                    "weight": 200
+                  },
+                  {
+                    "weight": 300
+                  },
+                  {
+                    "weight": 400
+                  },
+                  {
+                    "weight": 500
+                  },
+                  {
+                    "weight": 600
+                  },
+                  {
+                    "weight": 700
+                  },
+                  {
+                    "weight": 800
+                  },
+                  {
+                    "weight": 900
+                  }
                 ]
               },
               {
@@ -67,6 +112,57 @@
                   {
                     "path": "../../packages/design-tokens/assets/fonts/JetBrainsMono-Regular.ttf",
                     "weight": 400
+                  }
+                ]
+              },
+              {
+                "fontFamily": "IBM Plex Sans",
+                "fontDefinitions": [
+                  {
+                    "path": "node_modules/@expo-google-fonts/ibm-plex-sans/400Regular/IBMPlexSans_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/ibm-plex-sans/600SemiBold/IBMPlexSans_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/ibm-plex-sans/700Bold/IBMPlexSans_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Inter",
+                "fontDefinitions": [
+                  {
+                    "path": "node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Fira Code",
+                "fontDefinitions": [
+                  {
+                    "path": "node_modules/@expo-google-fonts/fira-code/400Regular/FiraCode_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "node_modules/@expo-google-fonts/fira-code/500Medium/FiraCode_500Medium.ttf",
+                    "weight": 500
                   }
                 ]
               },

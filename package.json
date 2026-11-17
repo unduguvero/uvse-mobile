@@ -14,7 +14,7 @@
     "contracts:generate": "node scripts/generate-openapi-types.mjs",
     "dev": "turbo run dev --parallel",
     "lint": "turbo run lint",
-    "test": "turbo run test --concurrency=1",
+    "test": "node --test scripts/tests/nativekit-entry-boundary.test.mjs && turbo run test --concurrency=1",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {

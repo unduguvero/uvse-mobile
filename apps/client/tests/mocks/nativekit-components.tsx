@@ -1,0 +1,265 @@
+import { useState, type ReactNode } from "react";
+import {
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+  type ViewProps,
+} from "react-native";
+
+export function Button({
+  accessibilityLabel,
+  children,
+  disabled,
+  onPress,
+}: {
+  accessibilityLabel?: string;
+  children: ReactNode;
+  disabled?: boolean;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+    >
+      <Text>{children}</Text>
+    </Pressable>
+  );
+}
+
+export function WelcomeScreen({
+  brand,
+  description,
+  eyebrow,
+  footer,
+  onPrimaryAction,
+  onSecondaryAction,
+  primaryActionLabel,
+  secondaryActionLabel,
+  title,
+}: {
+  brand?: { name?: string };
+  description: string;
+  eyebrow?: string;
+  footer?: ReactNode;
+  onPrimaryAction: () => void;
+  onSecondaryAction?: () => void;
+  primaryActionLabel: string;
+  secondaryActionLabel: string;
+  title: string;
+}) {
+  return (
+    <View>
+      <Text>{brand?.name}</Text>
+      <Text>{eyebrow}</Text>
+      <Text accessibilityRole="header">{title}</Text>
+      <Text>{description}</Text>
+      <Pressable accessibilityRole="button" onPress={onPrimaryAction}>
+        <Text>{primaryActionLabel}</Text>
+      </Pressable>
+      {onSecondaryAction ? (
+        <Pressable accessibilityRole="button" onPress={onSecondaryAction}>
+          <Text>{secondaryActionLabel}</Text>
+        </Pressable>
+      ) : null}
+      {footer}
+    </View>
+  );
+}
+
+export function TextField({ label, ...props }: TextInputProps & { label: string }) {
+  return (
+    <View>
+      <Text>{label}</Text>
+      <TextInput accessibilityLabel={label} {...props} />
+    </View>
+  );
+}
+
+export function PasswordField({
+  label,
+  ...props
+}: TextInputProps & { label: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <View>
+      <Text>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        secureTextEntry={!visible}
+        {...props}
+      />
+      <Pressable
+        accessibilityLabel={visible ? "Hide password" : "Show password"}
+        accessibilityRole="button"
+        onPress={() => setVisible(!visible)}
+      >
+        <Text>{visible ? "Hide" : "Show"}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export function OTPInput({
+  label,
+  onChange,
+  value,
+}: {
+  disabled?: boolean;
+  label: string;
+  length?: number;
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <View>
+      <Text>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        keyboardType="number-pad"
+        onChangeText={onChange}
+        value={value}
+      />
+    </View>
+  );
+}
+
+export function RadioGroup({
+  label,
+  onChange,
+  options,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  options: readonly { description?: string; label: string; value: string }[];
+  value: string;
+}) {
+  return (
+    <View accessibilityLabel={label} accessibilityRole="radiogroup">
+      <Text>{label}</Text>
+      {options.map((option) => (
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ selected: value === option.value }}
+          key={option.value}
+          onPress={() => onChange(option.value)}
+        >
+          <Text>{option.label}</Text>
+          {option.description ? <Text>{option.description}</Text> : null}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function CheckboxField({
+  checked,
+  description,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  description?: string;
+  label: string;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+    >
+      <Text>{label}</Text>
+      {description ? <Text>{description}</Text> : null}
+    </Pressable>
+  );
+}
+
+export function InlineAlert({
+  message,
+  title,
+}: {
+  message: string;
+  title?: string;
+}) {
+  return (
+    <View accessibilityRole="alert">
+      {title ? <Text>{title}</Text> : null}
+      <Text>{message}</Text>
+    </View>
+  );
+}
+
+export function Card({ children }: { children: ReactNode }) {
+  return <View>{children}</View>;
+}
+
+export function Surface({ children, ...props }: ViewProps & { children?: ReactNode }) {
+  return <View {...props}>{children}</View>;
+}
+
+export function LoadingScreen({ title }: { title?: string }) {
+  return (
+    <View accessibilityRole="progressbar">
+      <Text>{title ?? "Loading"}</Text>
+    </View>
+  );
+}
+
+export function NKText({
+  children,
+  ...props
+}: {
+  accessibilityRole?: "header" | "text";
+  children: ReactNode;
+  tone?: string;
+  variant?: string;
+}) {
+  return <Text {...props}>{children}</Text>;
+}
+
+export function BrandHeader({
+  identity,
+}: {
+  identity: { name: string; tagline?: string };
+}) {
+  return (
+    <View>
+      <Text>{identity.name}</Text>
+      {identity.tagline ? <Text>{identity.tagline}</Text> : null}
+    </View>
+  );
+}
+
+export function Accordion({
+  children,
+  onOpenChange,
+  open,
+  title,
+}: {
+  children: ReactNode;
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+  title: string;
+}) {
+  return (
+    <View>
+      <Pressable
+        accessibilityLabel={title}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => onOpenChange(!open)}
+      >
+        <Text>{title}</Text>
+      </Pressable>
+      {open ? children : null}
+    </View>
+  );
+}

@@ -11,13 +11,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.1.tgz",
+    "@expo-google-fonts/fira-code": "0.4.1",
+    "@expo-google-fonts/ibm-plex-sans": "0.4.1",
+    "@expo-google-fonts/inter": "0.4.2",
     "@expo/metro-runtime": "catalog:native",
     "@expo/vector-icons": "catalog:native",
     "@undugu/contracts": "workspace:*",
     "@undugu/design-tokens": "workspace:*",
     "@undugu/mobile-runtime": "workspace:*",
     "@undugu/ui-kit": "workspace:*",
+    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.2.tgz",
     "expo": "catalog:native",
     "expo-crypto": "catalog:native",
     "expo-dev-client": "~58.0.20",
@@ -30,10 +33,10 @@
     "expo-status-bar": "catalog:native",
     "expo-system-ui": "catalog:native",
     "nativewind": "catalog:native",
-    "react-native-css": "catalog:native",
     "react": "catalog:native",
     "react-dom": "catalog:native",
     "react-native": "catalog:native",
+    "react-native-css": "catalog:native",
     "react-native-reanimated": "catalog:native",
     "react-native-safe-area-context": "catalog:native",
     "react-native-screens": "catalog:native",
@@ -43,17 +46,17 @@
   },
   "devDependencies": {
     "@react-native/jest-preset": "catalog:native",
+    "@tailwindcss/postcss": "catalog:native",
     "@testing-library/react-native": "catalog:native",
     "@types/jest": "catalog:native",
     "@types/react": "catalog:native",
+    "@undugu/auth": "workspace:*",
     "@undugu/config": "workspace:*",
-    "@tailwindcss/postcss": "catalog:native",
     "babel-preset-expo": "catalog:native",
     "eslint": "catalog:",
     "jest": "catalog:native",
     "react-native-svg-transformer": "1.5.1",
     "tailwindcss": "catalog:native",
-    "typescript": "catalog:native",
-    "@undugu/auth": "workspace:*"
+    "typescript": "catalog:native"
   }
 }

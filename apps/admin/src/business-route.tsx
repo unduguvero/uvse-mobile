@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { useRouter, type Href } from "expo-router";
-import { MobileLoading } from "@undugu/ui-kit";
+import { LoadingScreen } from "@uvse/nativekit/components/feedback";
 import {
   MobileBusinessScreen,
   getAdminEntryRoute,
@@ -36,7 +36,7 @@ export function BusinessRoute({
         : getAdminEntryRoute(state);
     if (destination !== "/loading") router.replace(destination as Href);
   }, [authorized, state, audience, router]);
-  if (!authorized) return <MobileLoading label="Checking authorized session" />;
+  if (!authorized) return <LoadingScreen title="Checking authorized session" />;
   return (
     <MobileBusinessScreen
       audience="admin"
