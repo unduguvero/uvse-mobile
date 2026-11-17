@@ -13,12 +13,16 @@ export function useNativeKitTheme() {
   return {
     colors: {
       canvas: "#ffffff",
+      surface: "#ffffff",
       foreground: "#111111",
       inset: "#f5f5f5",
       muted: "#666666",
       primary: "#087f5b",
       onPrimary: "#ffffff",
-      onSecondary: "#111111",
+      secondary: "#234238",
+      onSecondary: "#184536",
+      accent: "#fac65f",
+      onAccent: "#0d3f33",
       border: "#dddddd",
       borderStrong: "#aaaaaa",
       overlay: "rgba(0, 0, 0, 0.4)",
@@ -27,6 +31,8 @@ export function useNativeKitTheme() {
     radius: { md: 12, lg: 16, xl: 20, full: 999 },
   };
 }
+
+export const useNativeKitMode = jest.fn(() => "light" as const);
 
 function NativeKitButton({
   accessibilityLabel,

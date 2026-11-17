@@ -23,6 +23,37 @@ supersedes their current-source/device status only for the listed items.
 | Screenshots | Recorded | The shared manifest now includes current aligned SDK-patch captures for Client Welcome/Home/Finance/Grow/Community/Settings and Admin Workspace/Finance/Grow/Community/Settings, with hashes and route limits. The previous aligned Welcome captures and warm-cache error are retained. XML and Admin process logcat are retained under `../../_local/device-qa/2026-11-17/`. |
 | Remaining acceptance | OPEN | Verify dark appearance on the aligned SDK-patch build; TalkBack/dynamic type, tablet/iOS, exact font-family verification, production signing/distribution, provider sandbox, legal/operations/security/support and other P0 gates also remain open. Latest aligned-binary authentication and selected-route checks are complete only for the listed routes and scoped reads. Production stays **NO-GO**. |
 
+## Visual comparison with the onboarding prototype — 2026-11-17
+
+Compared the rendered Client/Admin entry screens and the current product routes
+against the interactive [HTML prototype](../implementation/uvse_mobile_complete_onboarding.html).
+The complete mobile UI does **not** match the prototype yet. The screens use
+the same broad UVSE green/gold direction, but product layouts and navigation
+still differ.
+
+| Area | Result | What differs |
+| --- | --- | --- |
+| Client and Admin Welcome | CLOSE COMPOSITIONAL MATCH; physical-device verified with current JavaScript served by Metro | Both now show the illustrated hero, eyebrow, headline, supporting copy, benefit chips and primary/secondary actions. Client still offers community invitation entry; Admin keeps the staff-invitation destination. The prototype omits the app's Resume setup action and branded NativeKit header. This is not pixel-identical. |
+| Client Home | NOT A VISUAL MATCH | The app presents its live membership/workspace and wallet summary with scoped account actions. The prototype uses a demo greeting, fictional inflow/outflow, goal progress, activity and community summary. Do not copy the prototype figures or claim those fields are available from the API. |
+| Admin Workspace | NOT A VISUAL MATCH | The app presents the selected role's workspace and capability-aware states. The prototype shows broad community counts, approval queues and actions that are not available to every Admin scope. Preserve the current API scope boundaries and empty/unavailable states. |
+| Sign-in and onboarding | NOT A VISUAL MATCH; flows intentionally follow different authority | The app uses server-backed audience, invitation, legal-consent, identity, security and resume gates. The prototype's nine-screen walkthrough accepts illustrative OTP/KYC/authenticator input and shows demo success. Its screens must not replace backend gates or be presented as real account creation. |
+| Navigation | PARTIAL MATCH | Client has the same five main destinations. Admin's prototype navigation differs from the current capability-aware Admin destinations. |
+
+The Welcome adjustment is confirmed on Samsung SM-A165F / Android 16 using the
+installed SDK-patch debug containers and current Client/Admin JavaScript from
+Metro. Compact-phone sizing and safe-area padding keep the Resume setup control
+inside the visible content area. Captures include system bars and the Expo
+development-menu control; they do not certify production binaries or other
+screen sizes. Capture windows, source revision and image hashes are recorded in
+`../../_local/device-qa/2026-11-17/welcome-prototype-comparison.json`. Local
+image evidence and SHA-256 values are recorded in
+`../../_local/device-qa/2026-11-17/welcome-client-prototype-compare.png`
+(`cf82b56ca01d9c30885d36d7778d05a687b7d932977950c6f3ac6d1deb8a1124`) and
+`../../_local/device-qa/2026-11-17/welcome-admin-prototype-compare.png`
+(`65df89c3bba347a77f9da2890dc819cd28d2c526d5953e1da1d100aee46c4501`). The
+next visual alignment work should use prototype hierarchy only where current
+API data and role capabilities support it. Overall UI parity remains open.
+
 ## Baseline checks
 
 | Check | Environment | Result | Evidence boundary |
