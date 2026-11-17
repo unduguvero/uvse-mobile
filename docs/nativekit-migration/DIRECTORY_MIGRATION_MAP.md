@@ -18,7 +18,7 @@ Updated 2026-11-17. This is an execution register, not a claim of completed reti
 
 ## Current legacy visual import inventory
 
-Machine-generated source scan is the verification mechanism. Current output is `IMPORT_REMOVAL_REGISTER.md` (58 app routes, 2 shared app modules and 16 shared-runtime modules). Welcome, returning login, invitation/consent/profile/progress, KYC presentation, security setup, onboarding summary, completion recovery and route authorization/loading no longer import the legacy UI package directly. Seven shared-runtime modules remain legacy visual consumers. The register lists each remaining `@undugu/ui-kit` and `@undugu/design-tokens` consumer, public NativeKit exports and package/CSS dependencies; regenerate it with `node scripts/nativekit-migration-inventory.mjs --write`.
+Machine-generated source scan is the verification mechanism. Current output is `IMPORT_REMOVAL_REGISTER.md` (58 app routes, 2 shared app modules and 15 shared-runtime modules). Welcome, returning login, invitation/consent/profile/progress, KYC presentation, security setup, onboarding summary, completion recovery and route authorization/loading no longer import the legacy UI package directly. Six shared-runtime modules remain legacy visual consumers. The obsolete runtime `ui.tsx` re-export was removed after confirming there were no direct callers. The register lists each remaining `@undugu/ui-kit` and `@undugu/design-tokens` consumer, public NativeKit exports and package/CSS dependencies; regenerate it with `node scripts/nativekit-migration-inventory.mjs --write`.
 
 | Legacy dependency / pattern | Consumer | Replacement / evidence | State |
 | --- | --- | --- | --- |

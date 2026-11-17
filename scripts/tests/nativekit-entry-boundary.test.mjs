@@ -107,6 +107,14 @@ test("onboarding and invitation screens use only public NativeKit presentation c
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
 
+test("mobile runtime does not re-export the legacy UI kit", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/index.ts", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(source, /from ["']\.\/ui["']/);
+});
+
 test("app entry and authorization loading states use the NativeKit public feedback surface", () => {
   for (const path of [
     "apps/client/app/index.tsx",
@@ -172,7 +180,6 @@ test("app/runtime legacy visual imports stay within the reviewed migration allow
     ["packages/mobile-runtime/src/factor-recovery-screen.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/grow-screen.tsx", ["@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/invitation-management.tsx", ["@undugu/ui-kit"]],
-    ["packages/mobile-runtime/src/ui.tsx", ["@undugu/ui-kit"]],
   ]);
   const roots = ["apps/client/app", "apps/client/src", "apps/admin/app", "apps/admin/src", "packages/mobile-runtime/src"];
   const files = roots.flatMap((path) => sourceFiles(join(root, path))).sort();
