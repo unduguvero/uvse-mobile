@@ -5,13 +5,13 @@
 
 | Path / import removed | Consumer | Replacement / test evidence | State | Deletion commit |
 | --- | --- | --- | --- | --- |
-| `packages/ui-kit/**` / `@undugu/ui-kit` | Client, Admin and `@undugu/mobile-runtime` visual consumers | Public NativeKit primitives/compositions and domain composition in `mobile-runtime`; boundary scan, Client/Admin route tests, full test/typecheck/build | REMOVED in working tree | NOT_COMMITTED |
-| `packages/design-tokens/**` / `@undugu/design-tokens` | App/runtime palette, typography, NativeWind v4 CSS and font consumers | NativeKit semantic palette/theme; app-owned IBM Plex Sans, Inter and Fira Code assets; boundary tests and both web exports | REMOVED in working tree | NOT_COMMITTED |
-| `apps/client/package.json`, `apps/admin/package.json`, `packages/mobile-runtime/package.json` legacy UI/token dependencies | Both apps and shared runtime | All three consume the same immutable `@uvse/nativekit@0.2.0-alpha.6` archive; lockfile and `scripts/tests/nativekit-entry-boundary.test.mjs` | REMOVED | NOT_COMMITTED |
-| `packages/mobile-runtime/src/fonts.ts` and old font imports in app roots/config | Shared runtime and both app binaries | Font registration is app-owned; NativeKit theme maps semantic font roles | REMOVED; current source builds | NOT_COMMITTED |
-| `apps/*/global.native.css` old token CSS imports | Android/iOS app entrypoints | Tailwind v4 theme/utilities, NativeWind v5 and NativeKit shared/native stylesheets; packed Android smoke and web builds | MIGRATED; alpha.6 packed and current device checks show no app-native dropped CSS declarations; Expo LogBox third-party warnings remain | NOT_COMMITTED |
-| `apps/*/global.css` old token CSS imports | Web app entrypoints | Tailwind v4 web preflight/utilities plus NativeKit stylesheet | MIGRATED; Client/Admin web exports pass | NOT_COMMITTED |
-| `packages/ui-kit/assets/**` and launcher assets duplicated there | Client/Admin app identity | App-owned Client/Admin brand assets and Expo-owned launcher assets | REMOVED after asset references moved | NOT_COMMITTED |
+| `packages/ui-kit/**` / `@undugu/ui-kit` | Client, Admin and `@undugu/mobile-runtime` visual consumers | Public NativeKit primitives/compositions and domain composition in `mobile-runtime`; boundary scan, Client/Admin route tests, full test/typecheck/build | REMOVED | `cebc9d4` (pushed) |
+| `packages/design-tokens/**` / `@undugu/design-tokens` | App/runtime palette, typography, NativeWind v4 CSS and font consumers | NativeKit semantic palette/theme; app-owned IBM Plex Sans, Inter and Fira Code assets; boundary tests and both web exports | REMOVED | `cebc9d4` (pushed) |
+| `apps/client/package.json`, `apps/admin/package.json`, `packages/mobile-runtime/package.json` legacy UI/token dependencies | Both apps and shared runtime | All three consume the same immutable `@uvse/nativekit@0.2.0-alpha.6` archive; lockfile and `scripts/tests/nativekit-entry-boundary.test.mjs` | REMOVED | `cebc9d4` (pushed) |
+| `packages/mobile-runtime/src/fonts.ts` and old font imports in app roots/config | Shared runtime and both app binaries | Font registration is app-owned; NativeKit theme maps semantic font roles | REMOVED; current source builds | `cebc9d4` (pushed) |
+| `apps/*/global.native.css` old token CSS imports | Android/iOS app entrypoints | Tailwind v4 theme/utilities, NativeWind v5 and NativeKit shared/native stylesheets; packed Android smoke and web builds | MIGRATED; app CSS drop/remount warnings were not observed on current route smoke; Expo LogBox third-party warnings remain | `cebc9d4` (pushed) |
+| `apps/*/global.css` old token CSS imports | Web app entrypoints | Tailwind v4 web preflight/utilities plus NativeKit stylesheet | MIGRATED; Client/Admin web exports pass | `cebc9d4` (pushed) |
+| `packages/ui-kit/assets/**` and launcher assets duplicated there | Client/Admin app identity | App-owned Client/Admin brand assets and Expo-owned launcher assets | REMOVED after asset references moved | `cebc9d4` (pushed) |
 | NativeKit private-source imports | All app/runtime code | Only public `@uvse/nativekit` component/provider/theme subpaths; generated boundary scan and NativeKit package verification | ZERO FOUND | N/A |
 
 ## Current generated source inventory
@@ -23,11 +23,10 @@ The route hosts remain thin; NativeKit presentation is composed in
 `mobile-runtime`. The generated `IMPORT_REMOVAL_REGISTER.md` also lists the
 public NativeKit exports used by each route and shared module.
 
-The source and package cleanup is complete in this working tree. The required
-deletion commit field remains `NOT_COMMITTED` because no commit was created;
-the generated register must not invent a commit identifier. App/runtime UI
-parity is `CODE_COMPLETE`, while light mode, web accessibility, release
-signing and broader font/CSS acceptance remain open.
+The source and package cleanup is committed and pushed in `cebc9d4` on
+`codex/nativekit-full-cutover-2026-11-17`. App/runtime UI parity is
+`CODE_COMPLETE`, while light mode, web accessibility, release signing and
+broader font/CSS acceptance remain open.
 
 ## Evidence
 

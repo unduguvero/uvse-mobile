@@ -48,9 +48,9 @@ The following were run before product changes:
 | Fresh Android build/install/device acceptance | NOT RUN at baseline. |
 | API DB integration tests | BLOCKED / NOT RUN; no guarded `UVSE_TEST_DATABASE_URL`. |
 
-## Current source and verification addendum — 2026-11-17
+## Initial current-source checkpoint (superseded) — 2026-11-17
 
-This section supersedes the baseline only for current source/package/test observations; the initial clean-state and toolchain record above remains historical.
+This earlier checkpoint records the state before the full NativeKit cutover and device follow-ups below. The initial clean-state and toolchain record above remains historical.
 
 | Repository | Branch | HEAD at verification | Working-tree note |
 | --- | --- | --- | --- |
@@ -111,3 +111,27 @@ but the app preference was not inspected while system night mode was on.
 Earlier product-route evidence remains scoped to the earlier APK set. Light
 product-route, accessibility, tablet/iOS and production-signing checks remain
 open; production remains **NO-GO**.
+
+## Latest SDK-patch device route follow-up — 2026-11-17
+
+This follow-up supersedes the Welcome-only route status above. With the
+aligned Client/Admin arm64 debug APKs installed on Samsung SM-A165F, current
+JavaScript served by Metro, and the README-documented local E2E API available,
+both seeded accounts completed password/TOTP authentication; Admin selected
+its Foundation workspace. Client Home, Finance, Grow, Community and Settings
+and Admin Workspace, Finance, Grow, Community and Settings were opened. Their
+screenshots show a light visual surface while system night mode was enabled;
+the app appearance preference was not inspected. The observed post-auth requests were scoped GET reads; no
+app finance/provider mutation was submitted. Foundation Admin Grow showed the
+unsupported-scope state without requesting Branch/CBO/Group releases.
+
+The documented fixture startup seed funded one synthetic test wallet during
+this follow-up. It was fixture setup state, not an app action or provider
+transaction. The guarded pytest database URL remained unset and the reusable
+fixture was not supplied to pytest. The Admin process log contains no fatal
+exception, `AssetRegistry.getAssetByID` or `get NativeModules`; Metro continues
+to emit third-party Expo LogBox CSS declaration warnings. Current screenshots,
+hashes and route-level limits are in `QA_EVIDENCE.md` and the shared manifest.
+Confirming theme selection and intended dark behavior, TalkBack/dynamic type,
+tablet/iOS, release signing and production operations/provider/legal/security
+gates remain open.
