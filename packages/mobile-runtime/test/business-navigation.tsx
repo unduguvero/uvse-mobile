@@ -499,6 +499,32 @@ export function businessNavigation(
           invitations = [createdInvitation];
           return Response.json(createdInvitation, { status: 201 });
         }
+        if (
+          path === `/api/v1/admin/invitations/${createdInvitation.id}/resend` &&
+          init?.method === "POST"
+        ) {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(
+            /^[0-9a-f-]{36}$/i,
+          );
+          invitations = invitations.map((invitation) => ({
+            ...invitation,
+            revision: invitation.revision + 1,
+          }));
+          return Response.json(invitations[0]);
+        }
+        if (
+          path === `/api/v1/admin/invitations/${createdInvitation.id}/revoke` &&
+          init?.method === "POST"
+        ) {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(
+            /^[0-9a-f-]{36}$/i,
+          );
+          invitations = invitations.map((invitation) => ({
+            ...invitation,
+            state: "revoked",
+          }));
+          return Response.json(invitations[0]);
+        }
         if (path === "/api/v1/admin/organizations" && init?.method === "POST") {
           expect(JSON.parse(String(init.body))).toEqual({
             kind: "branch",
@@ -1891,6 +1917,26 @@ export function businessNavigation(
       );
       expect(requests).toContain("/api/v1/admin/invitations");
       expect(screen.queryByText(/invitation_proof|proof_token/i)).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Resend" }));
+      await waitFor(() =>
+        expect(screen.getByText("Invitation delivery queued.")).toBeTruthy(),
+      );
+      expect(requests).toContain(
+        "/api/v1/admin/invitations/00000000-0000-4000-8000-000000000030/resend",
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Revoke" }));
+      await waitFor(() => expect(screen.getByText(/member · revoked/)).toBeTruthy());
+      expect(requests).toContain(
+        "/api/v1/admin/invitations/00000000-0000-4000-8000-000000000030/revoke",
+      );
+    });
+
+    it("does not load Admin invitations inside a Client session", async () => {
+      const { screen, requests } = await mount("invite-member", "client");
+      await waitFor(() =>
+        expect(screen.getByText("Checking authorized session")).toBeTruthy(),
+      );
+      expect(requests).not.toContain("/api/v1/admin/invitations");
     });
 
     it("loads a member case, previews its private document, and confirms a revisioned review", async () => {

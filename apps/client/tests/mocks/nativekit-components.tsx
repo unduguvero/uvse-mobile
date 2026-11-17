@@ -254,6 +254,22 @@ export function LoadingScreen({ title }: { title?: string }) {
   );
 }
 
+export function StateCard({
+  message,
+  title,
+}: {
+  message?: string;
+  state: string;
+  title?: string;
+}) {
+  return (
+    <View>
+      {title ? <Text>{title}</Text> : null}
+      {message ? <Text>{message}</Text> : null}
+    </View>
+  );
+}
+
 export function NKText({
   children,
   ...props

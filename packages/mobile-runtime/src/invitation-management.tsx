@@ -6,17 +6,11 @@ import type {
   WorkspaceView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
-import {
-  MobileButton,
-  MobileFeatureState,
-  MobileField,
-  MobileHeading,
-  MobileLoading,
-  MobileNotice,
-  MobileSectionTitle,
-  MobileSurface,
-} from "@undugu/ui-kit";
+import { View } from "react-native";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
+import { TextField } from "@uvse/nativekit/components/inputs";
+import { Card, NKText } from "@uvse/nativekit/components/layouts";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
@@ -226,51 +220,65 @@ export function MobileInvitationManagement() {
 
   if (!authorized)
     return (
-      <MobileFeatureState
-        kind="unavailable"
+      <StateCard
+        state="unauthorized"
         title="Invitation management is not available for this account"
-        description="Use an Admin workspace with invitation creation access."
+        message="Use an Admin workspace with invitation creation access."
       />
     );
 
   if (!workspace && loading)
     return (
-      <MobileLoading label="Loading invitation scopes" />
+      <StateCard
+        state="loading"
+        title="Loading invitation scopes"
+        message="Checking your assigned organization scopes."
+      />
     );
 
   if (workspace && workspace.organizations.length === 0)
     return (
-      <MobileFeatureState
-        kind="empty"
+      <StateCard
+        state="empty"
         title="Create an organization first"
-        description="Create the organization scope on Home before inviting members or staff."
+        message="Create the organization scope on Home before inviting members or staff."
       />
     );
 
   return (
-    <View className="gap-4">
-      <MobileHeading
-        title="Invite a member or staff administrator"
-        subtitle="Invitations are scoped to an organization and sent by the FastAPI service."
-      />
-      <MobileSectionTitle title="Organization scope" />
-      {workspace?.organizations.map((organization) => (
-        <MobileButton
-          key={organization.id}
-          label={organization.name}
-          accessibilityLabel={organization.name}
-          disabled={busy}
-          variant={organization.id === organizationId ? "primary" : "secondary"}
-          onPress={() => {
-            const nextRole = roleOptions.find((option) =>
-              option.organizations.includes(organization.kind),
-            );
-            setRole(nextRole?.value ?? "member");
-            setOrganizationId(organization.id);
-          }}
-        />
-      ))}
-      <MobileField
+    <View style={{ gap: 20 }}>
+      <View style={{ gap: 8 }}>
+        <NKText accessibilityRole="header" variant="title">
+          Invite a member or staff administrator
+        </NKText>
+        <NKText tone="muted">
+          Invitations are scoped to an organization and sent by the FastAPI service.
+        </NKText>
+      </View>
+      <View style={{ gap: 8 }}>
+        <NKText accessibilityRole="header" variant="heading">
+          Organization scope
+        </NKText>
+        {workspace?.organizations.map((organization) => (
+          <Button
+            key={organization.id}
+            disabled={busy}
+            fullWidth
+            variant={organization.id === organizationId ? "primary" : "secondary"}
+            accessibilityState={{ selected: organization.id === organizationId }}
+            onPress={() => {
+              const nextRole = roleOptions.find((option) =>
+                option.organizations.includes(organization.kind),
+              );
+              setRole(nextRole?.value ?? "member");
+              setOrganizationId(organization.id);
+            }}
+          >
+            {organization.name}
+          </Button>
+        ))}
+      </View>
+      <TextField
         label="Invitee email address"
         autoCapitalize="none"
         autoCorrect={false}
@@ -280,78 +288,92 @@ export function MobileInvitationManagement() {
         onChangeText={setEmail}
         editable={!busy}
       />
-      <MobileSectionTitle title="Invitation role" />
-      <View className="flex-row flex-wrap gap-2">
+      <View style={{ gap: 8 }}>
+        <NKText accessibilityRole="header" variant="heading">
+          Invitation role
+        </NKText>
         {availableRoles.map((option) => (
-          <MobileButton
+          <Button
             key={option.value}
-            label={option.label}
             disabled={busy}
+            fullWidth
             variant={option.value === role ? "primary" : "secondary"}
+            accessibilityState={{ selected: option.value === role }}
             onPress={() => setRole(option.value)}
-          />
+          >
+            {option.label}
+          </Button>
         ))}
       </View>
-      <MobileButton
-        label="Create invitation"
+      <Button
         disabled={
           busy ||
           !selectedOrganization ||
           !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
         }
         loading={busy}
+        fullWidth
         onPress={() => {
           void createInvitation();
         }}
-      />
-      {notice ? <MobileNotice tone="success" message={notice} /> : null}
-      {error ? <MobileNotice tone="error" message={error} /> : null}
-      <MobileSectionTitle title="Invitations" />
+      >
+        Create invitation
+      </Button>
+      {notice ? <InlineAlert tone="success" message={notice} /> : null}
+      {error ? <InlineAlert tone="danger" message={error} /> : null}
+      <NKText accessibilityRole="header" variant="heading">
+        Invitations
+      </NKText>
       {loading ? (
-        <MobileFeatureState
-          kind="loading"
+        <StateCard
+          state="loading"
           title="Loading invitations"
-          description="Checking invitation status in this organization scope."
+          message="Checking invitation status in this organization scope."
         />
       ) : invitations.length === 0 ? (
-        <MobileFeatureState
-          kind="empty"
+        <StateCard
+          state="empty"
           title="No invitations yet"
-          description="New invitations for the selected organization will appear here."
+          message="New invitations for the selected organization will appear here."
         />
       ) : (
         invitations.map((invitation) => (
-          <MobileSurface key={invitation.id}>
-            <Text className="text-base font-bold text-blindForest dark:text-ivory">
-              {invitation.recipient_email}
-            </Text>
-            <Text className="text-sm text-basaltBlack dark:text-ivory">
-              {`${invitation.target_role.replaceAll("_", " ")} · ${invitation.state.replaceAll("_", " ")}`}
-            </Text>
-            <Text className="text-sm text-basaltBlack dark:text-ivory">
-              {`Delivery: ${invitation.delivery?.state.replaceAll("_", " ") ?? "not queued"}`}
-            </Text>
-            {invitation.state === "pending" ? (
-              <View className="flex-row gap-2">
-                <MobileButton
-                  label="Resend"
-                  variant="secondary"
-                  disabled={busy || invitationActionId !== null}
-                  loading={invitationActionId === invitation.id}
-                  onPress={() => void changeInvitation(invitation.id, "resend")}
-                />
-                <MobileButton
-                  label="Revoke"
-                  variant="secondary"
-                  disabled={busy || invitationActionId !== null}
-                  onPress={() => void changeInvitation(invitation.id, "revoke")}
-                />
-              </View>
-            ) : null}
-          </MobileSurface>
+          <Card key={invitation.id} padding="md" variant="outlined">
+            <View style={{ gap: 8 }}>
+              <NKText variant="label">{invitation.recipient_email}</NKText>
+              <NKText tone="muted">
+                {`${invitation.target_role.replaceAll("_", " ")} · ${invitation.state.replaceAll("_", " ")}`}
+              </NKText>
+              <NKText variant="caption" tone="muted">
+                {`Delivery: ${invitation.delivery?.state.replaceAll("_", " ") ?? "not queued"}`}
+              </NKText>
+              {invitation.state === "pending" ? (
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Button
+                    variant="secondary"
+                    disabled={busy || invitationActionId !== null}
+                    loading={invitationActionId === invitation.id}
+                    onPress={() => void changeInvitation(invitation.id, "resend")}
+                  >
+                    Resend
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busy || invitationActionId !== null}
+                    onPress={() => void changeInvitation(invitation.id, "revoke")}
+                  >
+                    Revoke
+                  </Button>
+                </View>
+              ) : null}
+            </View>
+          </Card>
         ))
       )}
-      <MobileNotice message="Invitation proofs are sent privately by email and are never shown in this app." />
+      <InlineAlert
+        tone="info"
+        message="Invitation proofs are sent privately by email and are never shown in this app."
+      />
     </View>
   );
 }

@@ -46,7 +46,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/approvals` | Approvals and escrow | Escrow Approvals | NOT_STARTED |
 | Admin | `/grow` | Grow operations | Grow | NOT_STARTED |
 | Admin | `/community` | Organizations and people | People & Groups | NOT_STARTED |
-| Admin | `/invite-member` | Member invitation | Invitations | NOT_STARTED |
+| Admin | `/invite-member` | Member invitation | Invitations | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/kyc-review` | Scoped KYC review | Not shown | NOT_STARTED |
 | Admin | `/audit` | Audit search | Not shown | NOT_STARTED |
 | Admin | `/notifications` | Inbox/operations | Notifications | NOT_STARTED |
