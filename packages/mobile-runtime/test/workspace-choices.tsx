@@ -192,13 +192,18 @@ export function workspaceChoices(audience: "admin" | "client") {
         </MobileSessionProvider>,
       );
       await waitFor(() => expect(workspaceReads).toBe(1));
-      await waitFor(() =>
+      await waitFor(() => {
+        if (audience === "admin")
+          expect(
+            screen.getByText(role.replaceAll("_", " "), { exact: true }),
+          ).toBeTruthy();
         expect(
-          screen.getByText(
-            `${role.replaceAll("_", " ")} · ${business.organization_name ?? "Platform administration"}`,
-          ),
-        ).toBeTruthy(),
-      );
+          screen.getAllByText(
+            business.organization_name ?? "Platform administration",
+            { exact: true },
+          ).length,
+        ).toBeGreaterThan(0);
+      });
       async function reload(
         next: WorkspaceView["organizations"],
         nextCapabilities = capabilities,
@@ -283,6 +288,13 @@ export function workspaceChoices(audience: "admin" | "client") {
         screen.queryByRole("button", { name: "Create organization" }),
       ).toBeNull();
       expect(requests).toEqual([]);
+    });
+
+    it("shows an explicit empty action state when the session has no shortcuts", async () => {
+      const { screen } = await mount("branch_admin", [branch], []);
+      expect(screen.getByText("No quick actions for this scope")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Invite staff/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /KYC review/ })).toBeNull();
     });
 
     it("shows a bounded notice when no visible parent supports creation", async () => {

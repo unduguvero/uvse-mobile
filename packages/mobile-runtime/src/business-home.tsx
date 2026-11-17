@@ -43,6 +43,13 @@ export type MobileBusinessScreenName =
 export type MobileBusinessDestination =
   MobileBusinessScreenName;
 
+type HomeAction = {
+  destination: MobileBusinessScreenName;
+  description: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+};
+
 export function MobileWalletPinSecurity() {
   const session = useMobileSession();
   const [code, setCode] = useState("");
@@ -432,6 +439,78 @@ function BusinessHomeContent({
       workspace?.organizations.some(
         (org) => org.id === parent && org.kind === parentKind[kind],
       ));
+  const adminCapabilities = workspace?.session.capabilities ?? [];
+  const homeActions: HomeAction[] =
+    session.audience === "client"
+      ? [
+          {
+            label: "Send",
+            description: "Open the supported transfer flow.",
+            destination: "finance",
+            icon: "arrow-up-outline",
+          },
+          {
+            label: "Withdraw",
+            description: "Review withdrawal options.",
+            destination: "finance",
+            icon: "arrow-down-outline",
+          },
+          {
+            label: "My goals",
+            description: "View your goals and contributions.",
+            destination: "grow",
+            icon: "trending-up-outline",
+          },
+          {
+            label: "My group",
+            description: "Open your community workspace.",
+            destination: "community",
+            icon: "people-outline",
+          },
+        ]
+      : [
+          ...(adminCapabilities.includes("organizations.read")
+            ? [
+                {
+                  label: "People and groups",
+                  description: "Browse your authorized community.",
+                  destination: "community" as const,
+                  icon: "people-outline" as const,
+                },
+              ]
+            : []),
+          ...(adminCapabilities.includes("invitations.create")
+            ? [
+                {
+                  label: "Invite staff",
+                  description: "Create an authorized staff invitation.",
+                  destination: "invite-member" as const,
+                  icon: "mail-outline" as const,
+                },
+              ]
+            : []),
+          ...(financeRole === "cbo_admin" || financeRole === "group_leader"
+            ? [
+                {
+                  label: "Finance approvals",
+                  description: "Review requests in your assigned scope.",
+                  destination: "finance" as const,
+                  icon: "checkmark-circle-outline" as const,
+                },
+              ]
+            : []),
+          ...(adminCapabilities.includes("kyc.review")
+            ? [
+                {
+                  label: "KYC review",
+                  description: "Review assigned identity cases.",
+                  destination: "kyc-review" as const,
+                  icon: "shield-checkmark-outline" as const,
+                },
+              ]
+            : []),
+        ];
+  const clientFirstName = workspace?.profile?.first_name?.trim();
   async function create() {
     if (
       !mounted.current ||
@@ -498,7 +577,13 @@ function BusinessHomeContent({
         />
       }
       onNavigate={onNavigate}
-      title={session.audience === "client" ? "Welcome back" : "Workspace overview"}
+      title={
+        session.audience === "client"
+          ? clientFirstName
+            ? `Welcome back, ${clientFirstName}`
+            : "Welcome back"
+          : "Workspace overview"
+      }
       subtitle={
         session.audience === "client"
           ? "Your personal account and community in one place."
@@ -509,35 +594,41 @@ function BusinessHomeContent({
         <>
           <Card tone="success" padding="lg">
             <View style={{ gap: 12 }}>
-              <NKText variant="label" tone="success">
-                {session.audience === "client" ? "Member home" : "Admin workspace"}
-              </NKText>
-              {workspace.profile ? (
-                <NKText variant="title">
-                  {[
-                    workspace.profile.first_name,
-                    workspace.profile.middle_name,
-                    workspace.profile.last_name,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                </NKText>
-              ) : null}
-              <NKText tone="muted">
-                {`${workspace.session.role.replaceAll("_", " ")} · ${workspace.session.organization_name ?? "Platform administration"}`}
-              </NKText>
               {session.audience === "client" ? (
-                <MetricCard
-                  label="Personal wallet"
-                  value={
-                    financeOverview
+                <>
+                  <NKText variant="label" tone="success">
+                    Available wallet balance
+                  </NKText>
+                  <NKText variant="display">
+                    {financeOverview
                       ? formatHomeKes(financeOverview.wallet.available_minor)
-                      : financeLoading
-                        ? "Loading balance"
-                        : "Balance unavailable"
-                  }
-                />
-              ) : null}
+                      : financeUnavailable
+                        ? "Balance unavailable"
+                        : "Loading balance"}
+                  </NKText>
+                  <NKText variant="caption" tone="muted">
+                    Personal wallet
+                  </NKText>
+                  <NKText variant="label">
+                    {workspace.session.organization_name ?? "Member account"}
+                  </NKText>
+                </>
+              ) : (
+                <>
+                  <NKText variant="label" tone="success">
+                    Current workspace
+                  </NKText>
+                  <NKText variant="title">
+                    {workspace.session.organization_name ?? "Platform administration"}
+                  </NKText>
+                  <NKText variant="caption" tone="muted">
+                    {workspace.session.role.replaceAll("_", " ")}
+                  </NKText>
+                  <NKText variant="label">
+                    {`${workspace.organizations.length} ${workspace.organizations.length === 1 ? "organization" : "organizations"} in this workspace`}
+                  </NKText>
+                </>
+              )}
             </View>
           </Card>
 
@@ -547,58 +638,59 @@ function BusinessHomeContent({
                 title={session.audience === "client" ? "Your money" : "Organization finances"}
               />
               {financeOverview ? (
-                <Surface padding="lg">
+                <View style={{ gap: 12 }}>
                   {session.audience === "admin" ? (
                     <MetricCard
                       label="Available balance"
                       value={formatHomeKes(financeOverview.wallet.available_minor)}
                     />
                   ) : null}
-                  <View style={{ gap: 12, marginTop: 12 }}>
-                    <MetricCard
-                      label="Posted"
-                      value={formatHomeKes(financeOverview.wallet.posted_minor)}
-                      helper="Cleared funds"
-                    />
-                    <MetricCard
-                      label="Reserved"
-                      value={formatHomeKes(financeOverview.wallet.held_minor)}
-                      helper="Held for pending requests"
-                    />
-                  </View>
-                  <NKText variant="caption" tone="muted" style={{ marginTop: 12 }}>
-                    Past {financeOverview.metrics.period_days} days · In {formatHomeKes(financeOverview.metrics.inflow_minor)} · Out {formatHomeKes(financeOverview.metrics.outflow_minor)}
+                  <NKText variant="caption" tone="muted">
+                    Past {financeOverview.metrics.period_days} days
                   </NKText>
-                  {financeOverview.items.length ? (
-                    <View style={{ gap: 8, marginTop: 16 }}>
-                      <HomeSectionTitle title="Recent activity" />
-                      {financeOverview.items.slice(0, 3).map((item) => (
-                        <Card key={item.entry_id} variant="flat" padding="md">
-                          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                            <View style={{ flex: 1, gap: 2 }}>
-                              <NKText variant="label">
-                                {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
-                              </NKText>
-                              <NKText variant="caption" tone="muted">
-                                {item.direction === "credit" ? "Money in" : "Money out"}
-                              </NKText>
-                            </View>
-                            <NKText variant="label">
-                              {item.direction === "credit" ? "+" : "−"}{formatHomeKes(item.amount_minor)}
-                            </NKText>
-                          </View>
-                        </Card>
-                      ))}
+                  <View style={{ flexDirection: "row", gap: 12 }}>
+                    <View style={{ flex: 1 }}>
+                      <MetricCard
+                        label="Money in"
+                        value={`+ ${formatHomeKes(financeOverview.metrics.inflow_minor)}`}
+                        helper="Received"
+                      />
                     </View>
-                  ) : null}
-                  <Button
-                    fullWidth
-                    variant="secondary"
-                    onPress={() => onNavigate?.("finance")}
-                  >
-                    View all finance activity
-                  </Button>
-                </Surface>
+                    <View style={{ flex: 1 }}>
+                      <MetricCard
+                        label="Money out"
+                        value={`− ${formatHomeKes(financeOverview.metrics.outflow_minor)}`}
+                        helper="Spent"
+                      />
+                    </View>
+                  </View>
+                  <Surface padding="md">
+                    <View style={{ flexDirection: "row", gap: 16 }}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <NKText variant="caption" tone="muted">
+                          Posted
+                        </NKText>
+                        <NKText variant="label">
+                          {formatHomeKes(financeOverview.wallet.posted_minor)}
+                        </NKText>
+                        <NKText variant="caption" tone="muted">
+                          Cleared funds
+                        </NKText>
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <NKText variant="caption" tone="muted">
+                          Reserved
+                        </NKText>
+                        <NKText variant="label">
+                          {formatHomeKes(financeOverview.wallet.held_minor)}
+                        </NKText>
+                        <NKText variant="caption" tone="muted">
+                          Held for pending requests
+                        </NKText>
+                      </View>
+                    </View>
+                  </Surface>
+                </View>
               ) : financeUnavailable ? (
                 <StateCard
                   state="error"
@@ -625,45 +717,50 @@ function BusinessHomeContent({
 
           <View style={{ gap: 12 }}>
             <HomeSectionTitle
-              title={session.audience === "client" ? "Quick actions" : "Management actions"}
+              title={session.audience === "client" ? "Quick access" : "Quick actions"}
             />
-            {session.audience === "client" ? (
-              <View style={{ gap: 10 }}>
-                <Button
-                  fullWidth
-                  leading={<Ionicons color={theme.colors.primary} name="arrow-up-outline" size={20} />}
-                  variant="secondary"
-                  onPress={() => onNavigate?.("finance")}
-                >
-                  Send
-                </Button>
-                <Button
-                  fullWidth
-                  leading={<Ionicons color={theme.colors.primary} name="remove-outline" size={20} />}
-                  variant="secondary"
-                  onPress={() => onNavigate?.("finance")}
-                >
-                  Withdraw
-                </Button>
-              </View>
-            ) : session.audience === "admin" &&
-              (financeRole === "cbo_admin" || financeRole === "group_leader") ? (
+            <HomeActionGrid actions={homeActions} onNavigate={onNavigate} />
+          </View>
+
+          {canReadHomeFinance && financeOverview ? (
+            <View style={{ gap: 12 }}>
+              <HomeSectionTitle title="Recent activity" />
+              {financeOverview.items.length ? (
+                <View style={{ gap: 8 }}>
+                  {financeOverview.items.slice(0, 3).map((item) => (
+                    <Card key={item.entry_id} variant="flat" padding="md">
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <NKText variant="label">
+                            {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
+                          </NKText>
+                          <NKText variant="caption" tone="muted">
+                            {item.direction === "credit" ? "Money in" : "Money out"}
+                          </NKText>
+                        </View>
+                        <NKText variant="label">
+                          {item.direction === "credit" ? "+" : "−"}{formatHomeKes(item.amount_minor)}
+                        </NKText>
+                      </View>
+                    </Card>
+                  ))}
+                </View>
+              ) : (
+                <StateCard
+                  state="empty"
+                  title="No recent activity"
+                  message="Posted wallet activity will appear here."
+                />
+              )}
               <Button
                 fullWidth
-                leading={<Ionicons color={theme.colors.primary} name="checkmark-circle-outline" size={20} />}
                 variant="secondary"
                 onPress={() => onNavigate?.("finance")}
               >
-                Finance approvals
+                View all finance activity
               </Button>
-            ) : !canCreate ? (
-              <StateCard
-                state="empty"
-                title="No quick actions for this scope"
-                message="Available management actions depend on your assigned role and workspace."
-              />
-            ) : null}
-          </View>
+            </View>
+          ) : null}
 
           <View style={{ gap: 12 }}>
             <HomeSectionTitle
@@ -786,6 +883,68 @@ function BusinessHomeContent({
 
 function HomeSectionTitle({ title }: { title: string }) {
   return <HomeSectionHeader title={title} />;
+}
+
+function HomeActionGrid({
+  actions,
+  onNavigate,
+}: {
+  actions: HomeAction[];
+  onNavigate?: (screen: MobileBusinessScreenName) => void;
+}) {
+  const theme = useNativeKitTheme();
+  const rows: HomeAction[][] = [];
+  for (let index = 0; index < actions.length; index += 2) {
+    rows.push(actions.slice(index, index + 2));
+  }
+
+  if (!rows.length)
+    return (
+      <StateCard
+        state="empty"
+        title="No quick actions for this scope"
+        message="Available actions depend on your assigned role and workspace."
+      />
+    );
+
+  return (
+    <View style={{ gap: 12 }}>
+      {rows.map((row, index) => (
+        <View key={`home-actions-${index}`} style={{ flexDirection: "row", gap: 12 }}>
+          {row.map((action) => (
+            <View key={action.label} style={{ flex: 1 }}>
+              <Card
+                accessibilityHint={action.description}
+                accessibilityLabel={action.label}
+                onPress={
+                  onNavigate
+                    ? () => onNavigate(action.destination)
+                    : undefined
+                }
+                padding="md"
+                variant="interactive"
+              >
+                <View style={{ gap: 10, minHeight: 92 }}>
+                  <Ionicons
+                    color={theme.colors.primary}
+                    name={action.icon}
+                    size={20}
+                  />
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="label">{action.label}</NKText>
+                    <NKText variant="caption" tone="muted">
+                      {action.description}
+                    </NKText>
+                  </View>
+                </View>
+              </Card>
+            </View>
+          ))}
+          {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function HomeSectionHeader({

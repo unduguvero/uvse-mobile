@@ -34,8 +34,8 @@ still differ.
 | Area | Result | What differs |
 | --- | --- | --- |
 | Client and Admin Welcome | CLOSE COMPOSITIONAL MATCH; physical-device verified with current JavaScript served by Metro | Both now show the illustrated hero, eyebrow, headline, supporting copy, benefit chips and primary/secondary actions. Client still offers community invitation entry; Admin keeps the staff-invitation destination. The prototype omits the app's Resume setup action and branded NativeKit header. This is not pixel-identical. |
-| Client Home | NOT A VISUAL MATCH | The app presents its live membership/workspace and wallet summary with scoped account actions. The prototype uses a demo greeting, fictional inflow/outflow, goal progress, activity and community summary. Do not copy the prototype figures or claim those fields are available from the API. |
-| Admin Workspace | NOT A VISUAL MATCH | The app presents the selected role's workspace and capability-aware states. The prototype shows broad community counts, approval queues and actions that are not available to every Admin scope. Preserve the current API scope boundaries and empty/unavailable states. |
+| Client Home | PARTIAL HIERARCHY MATCH; physical-device verified on current Metro source | The signed-in Home shows the API-backed wallet balance, 30-day money in/out, posted/reserved summary, quick access and recent activity. This follows the prototype's broad information order, but uses NativeKit styling and a dynamic “Welcome back” greeting. Prototype deposit controls, invitation/statements shortcuts and sample savings content are not part of this route. |
+| Admin Workspace | PARTIAL HIERARCHY MATCH; physical-device verified on current Metro source | The Foundation Admin Home shows the selected workspace, assigned role and authorized organization count. People/groups, staff invitations and KYC review shortcuts follow returned capabilities. The prototype's Admin example is a Delphi Branch dashboard with illustrative totals and approval queues, so its figures are not comparable to this Foundation workspace. |
 | Sign-in and onboarding | NOT A VISUAL MATCH; flows intentionally follow different authority | The app uses server-backed audience, invitation, legal-consent, identity, security and resume gates. The prototype's nine-screen walkthrough accepts illustrative OTP/KYC/authenticator input and shows demo success. Its screens must not replace backend gates or be presented as real account creation. |
 | Navigation | PARTIAL MATCH | Client has the same five main destinations. Admin's prototype navigation differs from the current capability-aware Admin destinations. |
 
@@ -54,7 +54,52 @@ image evidence and SHA-256 values are recorded in
 next visual alignment work should use prototype hierarchy only where current
 API data and role capabilities support it. Overall UI parity remains open.
 
-Post-change automated verification passed on 2026-11-17: `pnpm test` (21
+The post-change Home/Workspace check was captured on the same device and
+installed APKs listed above, with the current working-tree JavaScript served by
+Metro on branch `codex/nativekit-full-cutover-2026-11-17` (base revision
+`c05b4a323baa2a36689ac1326a66a0db87f3d9c3`). Seeded Persephone Client and Hera
+Foundation Admin accounts completed password/TOTP authentication and opened
+their Home routes. No finance operation was submitted. Screenshots include
+system bars and the Expo development-menu control; the local captures and hashes
+are:
+
+- Admin workspace: `../../_local/device-qa/2026-11-17/admin-home-workspace-alignment.png`
+  (`36365a4c2a640571bd28d18ee2421cd17830d4a75d27f915592cc1452443d19f`).
+- Client Home: `../../_local/device-qa/2026-11-17/client-home-workspace-alignment.png`
+  (`c6ecca90135b01aff35a63010d75fb6112a4f805c85006204423b740a506e0af`).
+- Client quick access: `../../_local/device-qa/2026-11-17/client-home-quick-access.png`
+  (`a3fcfce5c55e601454f6cd44a65a9513de833d74377525b921db8ff9771b6660`).
+- Client recent activity: `../../_local/device-qa/2026-11-17/client-home-activity.png`
+  (`3b0210b6e20da52c2552c6908fb7212e5a94f086753ad6888e529b3ce0c78cb3`).
+
+## Home and Workspace alignment slice — 2026-11-17
+
+The shared Home composition now uses a prominent Client wallet balance or
+Admin workspace summary, two compact API-backed money-flow cards, a two-column
+quick-action grid and a separate recent-activity section. Client routes open
+the existing Finance, Grow and Community screens. Admin shortcuts use the
+returned organization/invitation/KYC capabilities and the existing finance
+role gate. The scope list, security controls, creation form and finance error,
+loading and empty states remain in place. No new API calls or business
+operations were added.
+
+Targeted Client/Admin route tests cover the new actions and summaries, and
+regressions reject the prototype's sample balances, counts and savings goal.
+The post-change Home/Workspace composition is now physical-device verified as
+described above. It is a partial hierarchy match, not pixel parity: NativeKit
+typography and cards differ from the HTML, and illustrative prototype actions
+and savings data remain absent. The reusable E2E database was used only for
+seeded login and read-only Home data; the persistent database volume remains
+intact.
+
+Automated verification after this slice passed: `corepack pnpm contracts:check`,
+`corepack pnpm test` (21 NativeKit boundary checks; Client 15 suites / 112
+tests; Admin 13 suites / 103 tests; runtime 10 suites / 67 tests; API client 71
+tests; auth 64 tests; contracts 4 tests), `corepack pnpm lint`,
+`corepack pnpm typecheck`, `corepack pnpm build` (Client and Admin web exports),
+and `git diff --check`.
+
+The prior Welcome-slice automated verification on 2026-11-17 passed: `pnpm test` (21
 NativeKit boundary checks; Client 15 suites / 112 tests; Admin 13 suites / 102
 tests; mobile-runtime 10 suites / 67 tests; API client 71 tests; auth 64 tests;
 contracts 4 tests), `pnpm lint`, `pnpm typecheck` and `pnpm build` (Client and

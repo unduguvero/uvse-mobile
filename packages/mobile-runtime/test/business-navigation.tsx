@@ -1225,15 +1225,26 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getAllByText("KES 200.00")).toHaveLength(1),
       );
-      expect(screen.getByText(/Past 30 days/)).toBeTruthy();
+      expect(screen.getAllByText("Money in")).toHaveLength(2);
+      expect(screen.getByText("Money out")).toBeTruthy();
+      expect(screen.getByText("Posted")).toBeTruthy();
+      expect(screen.getByText("Reserved")).toBeTruthy();
       expect(screen.getByText(/internal transfer settled/)).toBeTruthy();
       expect(screen.getAllByText(/KES 23.00/)).toHaveLength(2);
       expect(screen.getByRole("button", { name: /Send/ })).toBeEnabled();
       expect(screen.getByRole("button", { name: /Withdraw/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /My goals/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /My group/ })).toBeEnabled();
+      expect(screen.queryByText("School fees savings")).toBeNull();
+      expect(screen.queryByText("12,450")).toBeNull();
       expect(screen.queryByRole("button", { name: /Top up/ })).toBeNull();
 
       await fireEvent.press(screen.getByRole("button", { name: /Send/ }));
       expect(replace).toHaveBeenLastCalledWith("/finance");
+      await fireEvent.press(screen.getByRole("button", { name: /My goals/ }));
+      expect(replace).toHaveBeenLastCalledWith("/grow");
+      await fireEvent.press(screen.getByRole("button", { name: /My group/ }));
+      expect(replace).toHaveBeenLastCalledWith("/community");
     });
 
     it("does not invent a zero balance when the Client finance summary is unavailable", async () => {
@@ -1506,6 +1517,19 @@ export function businessNavigation(
       expect(
         screen.queryByRole("button", { name: /Finance approvals/ }),
       ).toBeNull();
+      expect(screen.getByText("2 organizations in this workspace")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /People and groups/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /Invite staff/ })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /KYC review/ })).toBeEnabled();
+      expect(screen.queryByText("1,248")).toBeNull();
+      expect(screen.queryByText("2.4M")).toBeNull();
+
+      await fireEvent.press(screen.getByRole("button", { name: /Invite staff/ }));
+      expect(replace).toHaveBeenLastCalledWith("/invite-member");
+      await fireEvent.press(screen.getByRole("button", { name: /KYC review/ }));
+      expect(replace).toHaveBeenLastCalledWith("/kyc-review");
+      await fireEvent.press(screen.getByRole("button", { name: /People and groups/ }));
+      expect(replace).toHaveBeenLastCalledWith("/community");
     });
   }
 
