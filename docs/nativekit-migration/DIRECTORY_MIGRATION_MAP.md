@@ -18,14 +18,15 @@ Updated 2026-11-17. This is an execution register, not a claim of completed reti
 
 ## Current legacy visual import inventory
 
-Machine-generated source scan is the verification mechanism. Current output is `IMPORT_REMOVAL_REGISTER.md` (58 app routes, 2 shared app modules and 16 shared-runtime modules). Welcome, returning login, KYC presentation and route authorization/loading no longer import the legacy UI package directly. The register lists each remaining `@undugu/ui-kit` and `@undugu/design-tokens` consumer, public NativeKit exports and package/CSS dependencies; regenerate it with `node scripts/nativekit-migration-inventory.mjs --write`.
+Machine-generated source scan is the verification mechanism. Current output is `IMPORT_REMOVAL_REGISTER.md` (58 app routes, 2 shared app modules and 16 shared-runtime modules). Welcome, returning login, KYC presentation, security setup and route authorization/loading no longer import the legacy UI package directly. Ten shared-runtime modules remain legacy visual consumers. The register lists each remaining `@undugu/ui-kit` and `@undugu/design-tokens` consumer, public NativeKit exports and package/CSS dependencies; regenerate it with `node scripts/nativekit-migration-inventory.mjs --write`.
 
 | Legacy dependency / pattern | Consumer | Replacement / evidence | State |
 | --- | --- | --- | --- |
 | `@undugu/ui-kit` `MobileWelcome` | Client and Admin `/welcome` | `@undugu/mobile-runtime` entry component; NativeKit `WelcomeScreen` and `Button`; Client light screenshot and audience/destination tests | DEVICE_VERIFIED (Client light); Admin CODE_COMPLETE |
 | `@undugu/ui-kit` login visuals | Client/Admin via shared returning-login workflow | NativeKit `TextField`, `PasswordField`, `OTPInput`, `Button`, `NKText`, `Card`/`Surface`; preserve existing auth API test | CODE_COMPLETE; Client form light-captured |
 | `@undugu/ui-kit` optional KYC visuals | Client/Admin onboarding KYC | NativeKit `Surface`, `NKText`, `Button`, `InlineAlert`; KYC tests preserve API/private upload behavior | CODE_COMPLETE; device NOT_VERIFIED |
-| `@undugu/ui-kit` remaining generic form/screen/brand components | Onboarding, account, security and recovery routes | NativeKit inputs, layouts, feedback; host-owned product identity | IN_PROGRESS; per-file inventory remains |
+| `@undugu/ui-kit` security setup visuals | Client/Admin TOTP, recovery acknowledgement and Wallet PIN setup | NativeKit `Button`, `InlineAlert`, `CheckboxField`, `OTPInput`, `TextField`, `NKText`; existing session/API behavior retained | CODE_COMPLETE; 13 focused tests per app; device NOT_VERIFIED |
+| `@undugu/ui-kit` remaining generic form/screen/brand components | Onboarding, account, security reentry and recovery routes | NativeKit inputs, layouts, feedback; host-owned product identity | IN_PROGRESS; per-file inventory remains |
 | `@undugu/ui-kit` Home/Finance/Grow/Community/settings widgets | Product routes | NativeKit semantic composition based on actual API state | NOT_STARTED |
 | `@undugu/design-tokens` typography/theme/palette | Legacy screen styles and provider bridge | `@uvse/nativekit/theme` and app-installed font assets | NOT_STARTED |
 | Ionicons font and direct icon imports | Legacy UI and login widgets | NativeKit icon primitive where public, or Expo app asset with registered font; runtime proof required | NOT_STARTED |

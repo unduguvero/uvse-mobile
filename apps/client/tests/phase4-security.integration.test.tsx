@@ -495,6 +495,11 @@ it("exports codes.txt across the native folder picker, hides plaintext, then ack
       screen.getByRole("button", { name: "Download codes.txt" }),
     );
     await waitFor(() => expect(mockChooseRecoveryFolder).toHaveBeenCalled());
+    expect(
+      screen.getByRole("checkbox", {
+        name: "I saved these recovery codes somewhere safe",
+      }).props.accessibilityState,
+    ).toEqual({ checked: false, disabled: true });
     await act(async () => {
       for (const listener of listeners) listener("background");
     });

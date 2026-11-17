@@ -22,7 +22,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Client | `/notifications` | Inbox | Notifications | NOT_STARTED |
 | Client | `/settings` | Preferences | Settings | NOT_STARTED |
 | Client | `/security` | Security overview | Security | NOT_STARTED |
-| Client | `/security-setup` | TOTP setup | Full onboarding, Security | NOT_STARTED |
+| Client | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/security-reentry` | Step-up/reentry | Not shown | NOT_STARTED |
 | Client | `/factor-recovery` | Lost-factor recovery | Not shown | NOT_STARTED |
 | Client | `/wallet-pin` | Wallet PIN setup/verification | Full onboarding, Security | NOT_STARTED |
@@ -52,7 +52,7 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. â€œLegacyâ€
 | Admin | `/notifications` | Inbox/operations | Notifications | NOT_STARTED |
 | Admin | `/settings` | Preferences | Settings | NOT_STARTED |
 | Admin | `/security` | Security overview | Security | NOT_STARTED |
-| Admin | `/security-setup` | TOTP setup | Full onboarding, Security | NOT_STARTED |
+| Admin | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/security-reentry` | Step-up/reentry | Not shown | NOT_STARTED |
 | Admin | `/factor-recovery` | Lost-factor recovery | Not shown | NOT_STARTED |
 | Admin | `/wallet-pin` | Wallet PIN | Not shown | NOT_STARTED |

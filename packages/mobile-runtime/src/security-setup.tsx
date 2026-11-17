@@ -1,15 +1,15 @@
 import { ApiError } from "@undugu/api";
-import { typography } from "@undugu/design-tokens";
 import type { EnrollmentView, RecoveryView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { AppState, View } from "react-native";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import {
-  MobileButton,
-  MobileField,
-  MobileHeading,
-  MobileNotice,
-  useMobileTheme,
-} from "@undugu/ui-kit";
+  CheckboxField,
+  OTPInput,
+  TextField,
+} from "@uvse/nativekit/components/inputs";
+import { NKText } from "@uvse/nativekit/components/layouts";
 import { useMobileSession } from "./session";
 import {
   copySecurityMaterial,
@@ -18,10 +18,20 @@ import {
   SecurityMaterialError,
 } from "./security-material";
 
+function SecurityHeading({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <NKText accessibilityRole="header" variant="title">
+        {title}
+      </NKText>
+      <NKText tone="muted">{subtitle}</NKText>
+    </View>
+  );
+}
+
 /** One-time security material stays in this mounted setup view, never persisted. */
 export function MobileSecuritySetup() {
   const session = useMobileSession();
-  const theme = useMobileTheme();
   const status =
     session.state.kind === "continuation" ? session.state.status : null;
   const [enrollment, setEnrollment] = useState<EnrollmentView | null>(null);
@@ -160,91 +170,78 @@ export function MobileSecuritySetup() {
     }
   }
   const codeField = (
-    <MobileField
+    <OTPInput
       label="Authenticator code"
       value={code}
-      onChangeText={(value) =>
+      onChange={(value) =>
         setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
       }
-      keyboardType="number-pad"
-      autoComplete="off"
-      autoCorrect={false}
-      maxLength={6}
-      editable={!busy}
+      disabled={busy}
+      length={6}
     />
   );
   return (
     <View style={{ gap: 20 }}>
       {recovery ? (
         <>
-          <MobileHeading
+          <SecurityHeading
             title="Save your recovery codes"
             subtitle="Each code can be used once. Store these somewhere private before continuing. These codes are shown only in this view."
           />
           {recovery.codes.map((value) => (
-            <Text
+            <NKText
               key={value}
               selectable
-              style={{
-                color: theme.colors.text,
-                fontFamily: typography.fonts.mono,
-              }}
+              variant="mono"
             >
               {value}
-            </Text>
+            </NKText>
           ))}
           {recovery.codes.length ? (
             <View style={{ flexDirection: "row", gap: 12 }}>
               <View style={{ flex: 1 }}>
-                <MobileButton
-                  label="Copy recovery codes"
+                <Button
+                  fullWidth
                   variant="secondary"
                   disabled={busy}
                   onPress={() => {
                     void handoffRecovery(false);
                   }}
-                />
+                >
+                  Copy recovery codes
+                </Button>
               </View>
               <View style={{ flex: 1 }}>
-                <MobileButton
-                  label="Download codes.txt"
+                <Button
+                  fullWidth
                   variant="secondary"
                   disabled={busy}
                   onPress={() => {
                     void handoffRecovery(true);
                   }}
-                />
+                >
+                  Download codes.txt
+                </Button>
               </View>
             </View>
           ) : (
-            <MobileNotice message="Codes are hidden after leaving the app. If you saved them, verify your authenticator and acknowledge below. Otherwise, replace them after verification." />
+            <InlineAlert message="Codes are hidden after leaving the app. If you saved them, verify your authenticator and acknowledge below. Otherwise, replace them after verification." />
           )}
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityLabel="I saved these recovery codes somewhere safe"
-            accessibilityState={{ checked: savedCodes, disabled: busy }}
+          <CheckboxField
+            checked={savedCodes}
+            label="I saved these recovery codes somewhere safe"
+            description="Keep the codes somewhere private. Each can only be used once."
             disabled={busy}
-            onPress={() => setSavedCodes((value) => !value)}
-            style={{
-              padding: 16,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              borderRadius: 12,
-            }}
-          >
-            <Text style={{ color: theme.colors.text }}>
-              {savedCodes ? "✓ " : "☐ "}I saved these recovery codes somewhere
-              safe
-            </Text>
-          </Pressable>
+            onChange={setSavedCodes}
+          />
           {!fresh ? (
             <>
-              <MobileNotice message="Enter a new authenticator code to continue. Your recovery codes remain available in this view." />
+              <InlineAlert message="Enter a new authenticator code to continue. Your recovery codes remain available in this view." />
               {codeField}
-              <MobileButton
-                label="Verify authenticator"
+              <Button
                 disabled={!/^[0-9]{6}$/.test(code)}
                 loading={busy}
+                fullWidth
                 onPress={() => {
                   void run(async (isCurrent) => {
                     const result = await session.proveTotp(code);
@@ -254,13 +251,15 @@ export function MobileSecuritySetup() {
                     }
                   });
                 }}
-              />
+              >
+                Verify authenticator
+              </Button>
             </>
           ) : null}
           {!recovery.codes.length ? (
-            <MobileButton
-              label="Replace recovery codes"
+            <Button
               variant="secondary"
+              fullWidth
               disabled={!fresh || busy}
               onPress={() => {
                 void run(async (isCurrent) => {
@@ -272,12 +271,14 @@ export function MobileSecuritySetup() {
                   }
                 });
               }}
-            />
+            >
+              Replace recovery codes
+            </Button>
           ) : null}
-          <MobileButton
-            label="Continue to Wallet PIN"
+          <Button
             disabled={!savedCodes || !fresh}
             loading={busy}
+            fullWidth
             onPress={() => {
               void run(async (isCurrent) => {
                 await session.acknowledgeRecovery(recovery.bundle_id);
@@ -287,34 +288,38 @@ export function MobileSecuritySetup() {
                 }
               });
             }}
-          />
+          >
+            Continue to Wallet PIN
+          </Button>
         </>
       ) : !configured ? (
         <>
-          <MobileHeading
+          <SecurityHeading
             title="Secure your account"
             subtitle="Use an authenticator app to generate your sign-in codes. Email verification codes cannot replace authenticator codes."
           />
           {!enrollment ? (
-            <MobileButton
-              label="Set up authenticator"
+            <Button
               loading={busy}
+              fullWidth
               onPress={() => {
                 void run(async (isCurrent) => {
                   const result = await session.startTotp();
                   if (result && isCurrent()) setEnrollment(result);
                 });
               }}
-            />
+            >
+              Set up authenticator
+            </Button>
           ) : (
             <>
-              <MobileNotice message="Add this setup key manually in your authenticator app. Never share it." />
-              <Text selectable style={{ color: theme.colors.text }}>
+              <InlineAlert message="Add this setup key manually in your authenticator app. Never share it." />
+              <NKText variant="mono" selectable>
                 {enrollment.secret}
-              </Text>
-              <MobileButton
-                label="Copy setup key"
+              </NKText>
+              <Button
                 variant="secondary"
+                fullWidth
                 disabled={busy || Date.parse(enrollment.expires_at) <= now}
                 onPress={() => {
                   void run(async (isCurrent) => {
@@ -328,18 +333,20 @@ export function MobileSecuritySetup() {
                       setMaterialNotice("Setup key copied. Keep it private.");
                   });
                 }}
-              />
-              <MobileNotice
+              >
+                Copy setup key
+              </Button>
+              <InlineAlert
                 message={`Setup expires at ${new Date(enrollment.expires_at).toLocaleTimeString()}.`}
               />
               {codeField}
-              <MobileButton
-                label="Verify authenticator"
+              <Button
                 disabled={
                   !/^[0-9]{6}$/.test(code) ||
                   Date.parse(enrollment.expires_at) <= now
                 }
                 loading={busy}
+                fullWidth
                 onPress={() => {
                   void run(async (isCurrent) => {
                     const result = await session.confirmTotp(
@@ -355,10 +362,12 @@ export function MobileSecuritySetup() {
                     }
                   });
                 }}
-              />
-              <MobileButton
-                label="Cancel authenticator setup"
+              >
+                Verify authenticator
+              </Button>
+              <Button
                 variant="secondary"
+                fullWidth
                 disabled={busy}
                 onPress={() => {
                   void run(async (isCurrent) => {
@@ -369,7 +378,9 @@ export function MobileSecuritySetup() {
                     }
                   });
                 }}
-              />
+              >
+                Cancel authenticator setup
+              </Button>
             </>
           )}
         </>
@@ -377,15 +388,15 @@ export function MobileSecuritySetup() {
         (!status.gates.recovery_codes_acknowledged ||
           !status.gates.wallet_pin_configured) ? (
         <>
-          <MobileHeading
+          <SecurityHeading
             title="Verify your authenticator"
             subtitle="Enter a new code from your authenticator before continuing security setup. A previously used code cannot be reused."
           />
           {codeField}
-          <MobileButton
-            label="Verify authenticator"
+          <Button
             disabled={!/^[0-9]{6}$/.test(code)}
             loading={busy}
+            fullWidth
             onPress={() => {
               void run(async (isCurrent) => {
                 const result = await session.proveTotp(code);
@@ -395,17 +406,19 @@ export function MobileSecuritySetup() {
                 }
               });
             }}
-          />
+          >
+            Verify authenticator
+          </Button>
         </>
       ) : !status.gates.recovery_codes_acknowledged ? (
         <>
-          <MobileHeading
+          <SecurityHeading
             title="Recovery codes need your acknowledgement"
             subtitle="If you lost the one-time code view, generate a replacement bundle. Earlier recovery codes will stop working."
           />
-          <MobileButton
-            label="Generate replacement recovery codes"
+          <Button
             loading={busy}
+            fullWidth
             onPress={() => {
               void run(async (isCurrent) => {
                 const result = await session.regenerateRecovery();
@@ -415,16 +428,18 @@ export function MobileSecuritySetup() {
                 }
               });
             }}
-          />
+          >
+            Generate replacement recovery codes
+          </Button>
         </>
       ) : !status.gates.wallet_pin_configured &&
         status.capabilities?.wallet_pin ? (
         <>
-          <MobileHeading
+          <SecurityHeading
             title="Set your Wallet PIN"
             subtitle="Choose a six-digit PIN. You must set this PIN to complete your account setup."
           />
-          <MobileField
+          <TextField
             label="Wallet PIN (6 digits)"
             value={pin}
             onChangeText={(value) =>
@@ -435,8 +450,9 @@ export function MobileSecuritySetup() {
             autoComplete="off"
             maxLength={6}
             editable={!busy}
+            accessibilityLabel="Wallet PIN (6 digits)"
           />
-          <MobileField
+          <TextField
             label="Confirm Wallet PIN"
             value={confirmation}
             onChangeText={(value) =>
@@ -447,11 +463,12 @@ export function MobileSecuritySetup() {
             autoComplete="off"
             maxLength={6}
             editable={!busy}
+            accessibilityLabel="Confirm Wallet PIN"
           />
-          <MobileButton
-            label="Save Wallet PIN"
+          <Button
             disabled={!/^[0-9]{6}$/.test(pin) || pin !== confirmation}
             loading={busy}
+            fullWidth
             onPress={() => {
               void run(async (isCurrent) => {
                 try {
@@ -464,15 +481,17 @@ export function MobileSecuritySetup() {
                 }
               });
             }}
-          />
+          >
+            Save Wallet PIN
+          </Button>
         </>
       ) : (
         <>
-          <MobileHeading
+          <SecurityHeading
             title="Security setup saved"
             subtitle="Your authenticator, recovery acknowledgement and Wallet PIN are saved."
           />
-          <MobileNotice
+          <InlineAlert
             message={
               status.capabilities.complete
                 ? "Security setup is complete. Review your account details below to activate it."
@@ -481,21 +500,23 @@ export function MobileSecuritySetup() {
           />
         </>
       )}
-      {materialNotice ? <MobileNotice message={materialNotice} /> : null}
+      {materialNotice ? <InlineAlert message={materialNotice} /> : null}
       {error && error !== session.error ? (
-        <MobileNotice tone="error" message={error} />
+        <InlineAlert tone="danger" message={error} />
       ) : null}
       {error || session.error ? (
-        <MobileButton
-          label="Retry security setup"
+        <Button
           variant="secondary"
           loading={busy}
+          fullWidth
           onPress={() => {
             void run(async () => {
               await session.refresh();
             });
           }}
-        />
+        >
+          Retry security setup
+        </Button>
       ) : null}
     </View>
   );

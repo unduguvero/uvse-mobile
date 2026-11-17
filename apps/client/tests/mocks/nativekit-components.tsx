@@ -4,6 +4,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextProps,
   type TextInputProps,
   type ViewProps,
 } from "react-native";
@@ -106,6 +107,7 @@ export function PasswordField({
 }
 
 export function OTPInput({
+  disabled,
   label,
   onChange,
   value,
@@ -121,7 +123,9 @@ export function OTPInput({
       <Text>{label}</Text>
       <TextInput
         accessibilityLabel={label}
+        editable={!disabled}
         keyboardType="number-pad"
+        maxLength={6}
         onChangeText={onChange}
         value={value}
       />
@@ -161,11 +165,13 @@ export function RadioGroup({
 export function CheckboxField({
   checked,
   description,
+  disabled,
   label,
   onChange,
 }: {
   checked: boolean;
   description?: string;
+  disabled?: boolean;
   label: string;
   onChange: (checked: boolean) => void;
 }) {
@@ -173,7 +179,8 @@ export function CheckboxField({
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
       onPress={() => onChange(!checked)}
     >
       <Text>{label}</Text>
@@ -217,11 +224,10 @@ export function NKText({
   children,
   ...props
 }: {
-  accessibilityRole?: "header" | "text";
   children: ReactNode;
   tone?: string;
   variant?: string;
-}) {
+} & TextProps) {
   return <Text {...props}>{children}</Text>;
 }
 

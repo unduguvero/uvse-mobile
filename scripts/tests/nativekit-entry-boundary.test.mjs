@@ -49,6 +49,18 @@ test("optional private KYC presentation uses public NativeKit components", () =>
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
 });
 
+test("security setup uses only public NativeKit presentation components", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/security-setup.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/buttons/);
+  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+});
+
 test("app entry and authorization loading states use the NativeKit public feedback surface", () => {
   for (const path of [
     "apps/client/app/index.tsx",
@@ -116,7 +128,6 @@ test("app/runtime legacy visual imports stay within the reviewed migration allow
     ["packages/mobile-runtime/src/grow-screen.tsx", ["@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/invitation-management.tsx", ["@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/onboarding-screens.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
-    ["packages/mobile-runtime/src/security-setup.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/summary-setup.tsx", ["@undugu/design-tokens", "@undugu/ui-kit"]],
     ["packages/mobile-runtime/src/ui.tsx", ["@undugu/ui-kit"]],
   ]);
