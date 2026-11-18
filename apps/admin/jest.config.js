@@ -7,6 +7,18 @@ module.exports = {
       "<rootDir>/../client/tests/mocks/nativekit-components.tsx",
     "^@uvse/nativekit/providers$":
       "<rootDir>/../client/tests/mocks/nativekit-components.tsx",
+    "^@uvse/nativekit/components/motion$":
+      "<rootDir>/../client/tests/mocks/nativekit-components.tsx",
+    "^@uvse/nativekit-charts$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/nativekit-optional.tsx",
+    "^@uvse/nativekit-patterns$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/nativekit-optional.tsx",
+    "^@uvse/nativekit-brand-uvse$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/nativekit-optional.tsx",
+    "^@uvse/nativekit-icons$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/nativekit-optional.tsx",
+    "^lucide-react-native$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/lucide-react-native.js",
     "\\.svg$": "<rootDir>/../../packages/mobile-runtime/test/mocks/svg.js",
     "\\.ttf$":
       "<rootDir>/../../packages/mobile-runtime/test/mocks/font-asset.js",

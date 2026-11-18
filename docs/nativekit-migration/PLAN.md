@@ -1,6 +1,6 @@
 # NativeKit Migration Execution Plan
 
-**Updated:** 2026-11-17 (Africa/Nairobi)
+**Updated:** 2026-11-18 (Africa/Nairobi)
 **Baseline:** mobile `13f5741ff07b825a2f3134d14c5be16437abcdcc`; NativeKit `afe9a195ecc55c1672d93378fb5cc151092f7da1`; API `9bfffcc892a0ef18b9cded4d9f6b346ccbf5b0be`.
 
 The master prompt at `docs/implementation/UVSE_NATIVEKIT_FULL_UI_AND_PRODUCTION_READINESS_CODEX_MASTER_PROMPT.md` is the product and release authority. NativeKit owns reusable visual primitives, themes, typography semantics and generic navigation. Mobile owns API transport, audience boundaries, screen orchestration and domain flows. FastAPI remains authoritative for identity, authorization, consent, money, ledger, audit and persistent state.
@@ -12,9 +12,9 @@ The master prompt at `docs/implementation/UVSE_NATIVEKIT_FULL_UI_AND_PRODUCTION_
 | 0. Repository and runtime baseline | COMPLETE FOR CURRENT DEVICE SMOKE | Expo SDK patch versions are aligned and both apps pass `expo install --check`; the aligned Client/Admin debug APKs completed seeded sign-in and opened the selected routes recorded in `QA_EVIDENCE.md` on Samsung SM-A165F. Accessibility and release acceptance remain open. |
 | 1. NativeKit P0 integration and native warnings | PARTIALLY VERIFIED | Both apps consume alpha.6, SHA-256 `54f6ddd718d731bbdffc83e8a36d5e3452dc14170beacc4848e03e1d463c44a2`; packed smoke passes, and device app CSS/remount warnings are absent. Expo LogBox third-party CSS warnings and broader theme/font/a11y coverage remain open. |
 | 2. Entry and onboarding/security | CODE_COMPLETE | Welcome/login, invite/consent/profile/progress, optional KYC, TOTP, recovery, Wallet PIN, summary, completion recovery and factor recovery render through NativeKit. Unsupported password-reset/re-entry routes use an explicit unavailable state. |
-| 3. Shared shell and responsive navigation | CODE_COMPLETE | NativeKit shell, exact Client tab order, featured Grow destination and capability-aware Admin shell are implemented; device/theme/responsive acceptance remains open. |
-| 4. Client Home, Finance, Grow, Community, Settings | CODE_COMPLETE | Current Client route source and existing API-backed tests use NativeKit; current aligned SDK-patch device smoke opened all five selected routes. Unavailable Investments remains disabled. Light-mode and accessibility evidence remain open. |
-| 5. Admin workspace, hierarchy, Finance, approvals, compliance | CODE_COMPLETE presentation | Admin route compositions use NativeKit and preserve existing API calls. Current aligned SDK-patch device smoke opened Workspace, Finance, Grow, Community and Settings. `/approvals` is explicitly unavailable; this does not implement escrow workflows. |
+| 3. Shared shell and responsive navigation | CODE_COMPLETE | NativeKit shell, exact Client tab order, featured Grow destination, workspace/notification/profile header and capability-aware Admin shell are implemented. Samsung current-source Light/Dark screenshots verify the header and profile initials; tablet and accessibility acceptance remain open. |
+| 4. Client Home, Finance, Grow, Community, Settings | CODE_COMPLETE | Current Client route source and API-backed tests use NativeKit. Samsung current-source screenshots cover Home, Finance, Community, Settings and all four icon-over-label Grow states in Light/Dark; Security Center is captured in Light. Deposit/Send/Withdraw open stepper sheets; Investments opens an unavailable state. No financial write was submitted. |
+| 5. Admin workspace, hierarchy, Finance, approvals, compliance | CODE_COMPLETE presentation | Admin route compositions use NativeKit and preserve existing API calls. Samsung current-source screenshots cover Home, Finance, Grow, Community, Settings and Action menu in Light/Dark under the Foundation account. Foundation Grow shows its unsupported-scope state; Branch/CBO/Group workflows remain test-covered. `/approvals` is explicitly unavailable. |
 | 6. Legacy UI retirement | COMMITTED AND PUSHED | Zero app/runtime legacy visual imports/dependencies; `packages/ui-kit` and `packages/design-tokens` are removed. The cutover is in mobile commit `cebc9d4`. |
 | 7. Production readiness | IN_PROGRESS | Readiness registers exist; P0 owners/provider/operations/security evidence remain open. |
 | 8. Release rehearsal and decision | IN PROGRESS | SDK-patch Client/Admin debug APKs are installed; seeded authentication and selected product-route reads are verified with current JS served by Metro. Local all-ABI release-variant APKs built but not installed. Signing/distribution review, accessibility and stakeholder approval remain open. Default remains NO-GO. |
@@ -78,3 +78,63 @@ visual behavior on the aligned SDK-patch builds remains open. TalkBack, dynamic 
 legal/operations/provider/security gates also remain open. The
 NativeKit and legacy package removals are committed in `cebc9d4` and pushed.
 Production remains **NO-GO**.
+
+## HTML prototype parity planning baseline — 2026-11-17 (superseded below)
+
+**State: IN_PROGRESS.** The user asked to align the actual Client and Admin
+screens with `docs/implementation/uvse_mobile_complete_onboarding.html`, with
+special attention to the shared top bar, Home, Finance, Community, Grow,
+Settings and onboarding. The HTML file was committed and pushed as
+`0d2b52d` on `codex/nativekit-full-cutover-2026-11-17` before this continuation.
+
+The interactive prototype was captured at a 1600×1500 browser viewport, with
+each 389×803 CSS-pixel `.device` preview saved independently. The capture set
+covers both roles and light/dark themes, all listed navigation screens, the
+Client Finance and Grow tabs, Admin People and Escrow tabs, all nine onboarding
+states (including recovery-code preview), and the workspace, invitation,
+finance, Grow and approval dialogs. The 139-image SHA-256 manifest is
+`HTML_REFERENCE_CAPTURE_MANIFEST.csv`; ignored image evidence is under
+`../../_local/evidence/screenshots/mobile/2026-11-17-html-reference/complete-screen-capture/`.
+These are prototype captures, not app or device acceptance evidence. Prototype
+figures, people and demo success states remain illustrative.
+
+| Slice | Planned alignment | Guardrail / exit evidence |
+| --- | --- | --- |
+| Shared shell | Match the compact UVSE mark, role/workspace identity, workspace switch, notifications, profile action and Client five-tab order; retain capability-aware Admin destinations and tablet rail. | Real workspace/session values, public NativeKit exports, light/dark and device captures; no sample identity or tenant fallback presented as current account data. |
+| Home and wallet card | Put the API-backed wallet/workspace summary, safe contextual shortcuts, inflow/outflow and recent activity in the prototype's visual hierarchy. | Values only from current authorized reads; unavailable, loading and empty states remain explicit. Home Deposit/Send/Withdraw navigate into Finance with the selected action sheet open. |
+| Finance actions | Start Deposit, Send/Transfer, Withdraw and any supported Admin transfer from a NativeKit bottom-sheet stepper. | Opening is read-only; quotes, security proof, explicit final submission and pending/reconciliation are retained from existing FastAPI contracts. No provider request is sent until the final confirmation action. |
+| Community, Grow, Settings | Recompose current API-backed membership, Grow and settings routes into the prototype's scan order and tabs. | Keep scope, capability and unavailable states. Investments is selectable for visual parity but remains an explicit unavailable state without a real contract. |
+| Entry/onboarding | Align visual hierarchy and progress surfaces while preserving the distinct real Client/Admin invitation, consent, profile, KYC, TOTP, recovery, Wallet PIN and activation routes. | Do not implement the HTML's demo OTP, fake KYC upload, or demo success as an account flow; real route journeys and tests remain API-authoritative. |
+| NativeKit visuals | Consume versioned public NativeKit icon, chart/gradient, pattern and motion components where compatible with the current Expo host. | Pin immutable local artifacts and hashes; do not import NativeKit private source. Honor semantic palette, reduced motion, contrast and native dependency boundaries. |
+
+This was the queued implementation sequence on 2026-11-17. The latest source,
+device evidence and remaining parity work are recorded below.
+
+## Current HTML parity update — 2026-11-18
+
+The interactive HTML preview has 139 individually captured and checksummed
+states. Current-source Client screenshots now cover Home, Finance, Community,
+Settings, Security Center and Programs/Goals/Rotations/Investments in both
+themes except Security Center, which is captured in Light. Admin screenshots
+cover Home, Finance, Community, Settings, Action menu and the Foundation Grow
+unsupported-scope view in both themes. Device PNGs are ignored under
+`../../../_local/evidence/screenshots/mobile/2026-11-17-device/`; their route,
+theme, fixture and safety limits are documented in `QA_EVIDENCE.md`.
+
+The compact header displays the NativeKit UVSE mark, current role and
+workspace, workspace switch action, notification button and profile initials
+derived from the full account name. Client Grow uses four equal-width vertical
+icon tabs to keep the full labels visible on the Samsung. Finance actions open
+read-only stepper sheets. Home wallet and activity, Finance, Grow, Community
+and Admin views continue to use current authorized API data; illustrative HTML
+names, balances, activity and success states were not copied into product
+state. The selected Finance stepper screens were opened and canceled without
+submitting.
+
+Full mobile verification passed after this source change; the 2026-11-18
+command results are recorded in `MIGRATION_STATUS.md` and `QA_EVIDENCE.md`.
+HTML visual parity remains `IN_PROGRESS`:
+on-device onboarding and recovery submissions, pixel-measured typography and
+spacing, TalkBack/dynamic type, tablet/iOS, Admin Branch Grow on device, and
+all independent P0 readiness evidence remain open. Production remains
+**NO-GO**.

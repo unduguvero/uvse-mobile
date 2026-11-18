@@ -1,13 +1,18 @@
 import { useCallback, useEffect } from "react";
-import { useRouter, type Href } from "expo-router";
+import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { LoadingScreen } from "@uvse/nativekit/components/feedback";
 import {
   MobileBusinessScreen,
   getAdminEntryRoute,
   useMobileSession,
-  type MobileBusinessDestination,
+  type MobileBusinessNavigation,
+  type MobileFinanceAction,
   type MobileBusinessScreenName,
 } from "@undugu/mobile-runtime";
+
+function isFinanceAction(value: string | undefined): value is MobileFinanceAction {
+  return value === "deposit" || value === "transfer" || value === "withdrawal";
+}
 
 /** The app owns paths; shared screens request destinations through callbacks. */
 export function BusinessRoute({
@@ -16,16 +21,30 @@ export function BusinessRoute({
   screen: MobileBusinessScreenName;
 }) {
   const router = useRouter();
+  const params = useLocalSearchParams<{ financeAction?: string }>();
   const { state, audience } = useMobileSession();
+  const financeAction = Array.isArray(params.financeAction)
+    ? params.financeAction[0]
+    : params.financeAction;
+  const initialFinanceAction = isFinanceAction(financeAction)
+    ? financeAction
+    : undefined;
   const authorized =
     audience === "admin" &&
     state.kind === "business" &&
     state.audience === "admin" &&
     state.session?.audience === "admin";
   const navigate = useCallback(
-    (next: MobileBusinessDestination) => {
+    ((next, options) => {
+      if (options?.financeAction) {
+        router.replace({
+          pathname: "/finance",
+          params: { financeAction: options.financeAction },
+        } as Href);
+        return;
+      }
       router.replace((next === "home" ? "/workspace" : `/${next}`) as Href);
-    },
+    }) satisfies MobileBusinessNavigation,
     [router],
   );
   useEffect(() => {
@@ -41,6 +60,7 @@ export function BusinessRoute({
     <MobileBusinessScreen
       audience="admin"
       screen={screen}
+      initialFinanceAction={screen === "finance" ? initialFinanceAction : undefined}
       onNavigate={navigate}
     />
   );

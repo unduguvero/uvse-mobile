@@ -5,11 +5,12 @@ import type {
   WorkspaceView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { GradientBackground } from "@uvse/nativekit-charts";
+import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import {
   Button,
-  IconButton,
   ToggleGroup,
 } from "@uvse/nativekit/components/buttons";
 import { MetricCard } from "@uvse/nativekit/components/data-display";
@@ -43,9 +44,16 @@ export type MobileBusinessScreenName =
 export type MobileBusinessDestination =
   MobileBusinessScreenName;
 
+export type MobileFinanceAction = "deposit" | "transfer" | "withdrawal";
+export type MobileBusinessNavigation = (
+  screen: MobileBusinessScreenName,
+  options?: { financeAction: MobileFinanceAction },
+) => void;
+
 type HomeAction = {
   destination: MobileBusinessScreenName;
   description: string;
+  financeAction?: MobileFinanceAction;
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
 };
@@ -268,7 +276,7 @@ export function MobileWalletPinSecurity() {
 export function MobileBusinessHome({
   onNavigate,
 }: {
-  onNavigate?: (screen: MobileBusinessScreenName) => void;
+  onNavigate?: MobileBusinessNavigation;
 } = {}) {
   const { state, audience } = useMobileSession();
   if (
@@ -288,7 +296,7 @@ export function MobileBusinessHome({
 function BusinessHomeContent({
   onNavigate,
 }: {
-  onNavigate?: (screen: MobileBusinessScreenName) => void;
+  onNavigate?: MobileBusinessNavigation;
 }) {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
@@ -302,6 +310,7 @@ function BusinessHomeContent({
   const [busy, setBusy] = useState(false);
   const [showKyc, setShowKyc] = useState(false);
   const [showSecurity, setShowSecurity] = useState(false);
+  const [showBalance, setShowBalance] = useState(true);
   const [kind, setKind] = useState<OrganizationKind>("foundation");
   const [name, setName] = useState("");
   const [parent, setParent] = useState<string | null>(null);
@@ -444,28 +453,49 @@ function BusinessHomeContent({
     session.audience === "client"
       ? [
           {
-            label: "Send",
-            description: "Open the supported transfer flow.",
-            destination: "finance",
-            icon: "arrow-up-outline",
-          },
-          {
-            label: "Withdraw",
-            description: "Review withdrawal options.",
-            destination: "finance",
-            icon: "arrow-down-outline",
-          },
-          {
             label: "My goals",
             description: "View your goals and contributions.",
             destination: "grow",
-            icon: "trending-up-outline",
+            icon: "radio-button-on-outline",
           },
           {
             label: "My group",
             description: "Open your community workspace.",
             destination: "community",
             icon: "people-outline",
+          },
+          {
+            label: "Invitations",
+            description: "Review your group invitations.",
+            destination: "community",
+            icon: "mail-outline",
+          },
+          {
+            label: "Statements",
+            description: "Review wallet activity and statements.",
+            destination: "finance",
+            icon: "document-text-outline",
+          },
+          {
+            label: "Deposit",
+            description: "Add money with a secure M-Pesa prompt.",
+            destination: "finance",
+            financeAction: "deposit",
+            icon: "add-outline",
+          },
+          {
+            label: "Send",
+            description: "Review and send a wallet transfer.",
+            destination: "finance",
+            financeAction: "transfer",
+            icon: "send-outline",
+          },
+          {
+            label: "Withdraw",
+            description: "Review withdrawal details and fees.",
+            destination: "finance",
+            financeAction: "withdrawal",
+            icon: "arrow-up-outline",
           },
         ]
       : [
@@ -510,7 +540,27 @@ function BusinessHomeContent({
               ]
             : []),
         ];
+  const quickAccessActions = homeActions.filter(
+    (action) => action.financeAction === undefined,
+  );
+  const clientFinanceActions = homeActions.filter(
+    (action) => action.financeAction !== undefined,
+  );
   const clientFirstName = workspace?.profile?.first_name?.trim();
+  const adminFirstName = workspace?.profile?.first_name?.trim();
+  const adminWorkspaceKind = workspace?.organizations.find(
+    (organization) => organization.id === workspace.session.organization_id,
+  )?.kind ?? workspace?.organizations[0]?.kind;
+  const adminWorkspaceEyebrow = workspace
+    ? `${workspace.session.organization_name?.toUpperCase() ?? "YOUR ORGANIZATION"} · ${adminWorkspaceKind?.toUpperCase() ?? "PLATFORM"} WORKSPACE`
+    : "HOME · WORKSPACE";
+  const clientProfileName = [
+    workspace?.profile?.first_name,
+    workspace?.profile?.middle_name,
+    workspace?.profile?.last_name,
+  ]
+    .filter((name): name is string => Boolean(name?.trim()))
+    .join(" ");
   async function create() {
     if (
       !mounted.current ||
@@ -568,75 +618,75 @@ function BusinessHomeContent({
     <MobileBusinessShell
       activeTab="home"
       audience={session.audience}
-      headerAccessory={
-        <IconButton
-          accessibilityLabel="Open notifications"
-          icon={<Ionicons color={theme.colors.primary} name="notifications-outline" size={20} />}
-          onPress={onNavigate ? () => onNavigate("notifications") : undefined}
-          variant="ghost"
-        />
+      workspaceName={
+        workspace?.session.organization_name ??
+        session.state.session?.organization_name
       }
+      profileName={clientProfileName || undefined}
       onNavigate={onNavigate}
       title={
         session.audience === "client"
-          ? clientFirstName
-            ? `Welcome back, ${clientFirstName}`
-            : "Welcome back"
-          : "Workspace overview"
+          ? `Good morning,\n${clientFirstName || "there"} 👋`
+          : `You're making an impact, ${adminFirstName || "there"}.`
       }
       subtitle={
         session.audience === "client"
-          ? "Your personal account and community in one place."
-          : "Manage your organization within your assigned role and workspace."
+          ? "Here's what's happening with your money and community."
+          : "An at-a-glance view of your people, funds and approvals."
       }
+      eyebrow={session.audience === "client" ? clientHomeDateLabel() : adminWorkspaceEyebrow}
     >
       {workspace ? (
         <>
-          <Card tone="success" padding="lg">
-            <View style={{ gap: 12 }}>
-              {session.audience === "client" ? (
-                <>
-                  <NKText variant="label" tone="success">
-                    Available wallet balance
+          {session.audience === "client" ? (
+            <ClientWalletCard
+              balance={financeOverview?.wallet.available_minor}
+              financeUnavailable={financeUnavailable}
+              onNavigate={onNavigate}
+              actions={clientFinanceActions}
+              workspaceName={workspace.session.organization_name ?? "Member account"}
+            />
+          ) : (
+            <GradientBackground
+              colors={["#194F42", "#123A34"]}
+              radius={24}
+              style={{ minHeight: 168, padding: 18, overflow: "hidden" }}
+            >
+              <PatternBackdrop
+                pattern="topographic"
+                intensity="ambient"
+                opacity={0.035}
+                colors={["#7FAF9D"]}
+                mode="inherit"
+                style={{ borderRadius: 24 }}
+              />
+              <View style={{ gap: 6 }}>
+                <NKText
+                  variant="label"
+                  style={{ color: "#D5E9DD", letterSpacing: 1, textTransform: "uppercase" }}
+                >
+                  Community overview
+                </NKText>
+                <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+                  <NKText variant="title" style={{ color: "#FFFFFF", fontSize: 34, lineHeight: 40 }}>
+                    {workspace.organizations.length}
                   </NKText>
-                  <NKText variant="display">
-                    {financeOverview
-                      ? formatHomeKes(financeOverview.wallet.available_minor)
-                      : financeUnavailable
-                        ? "Balance unavailable"
-                        : "Loading balance"}
+                  <NKText variant="label" style={{ color: "#E5F2EB" }}>
+                    {workspace.organizations.length === 1 ? "organization" : "organizations"}
                   </NKText>
-                  <NKText variant="caption" tone="muted">
-                    Personal wallet
-                  </NKText>
-                  <NKText variant="label">
-                    {workspace.session.organization_name ?? "Member account"}
-                  </NKText>
-                </>
-              ) : (
-                <>
-                  <NKText variant="label" tone="success">
-                    Current workspace
-                  </NKText>
-                  <NKText variant="title">
-                    {workspace.session.organization_name ?? "Platform administration"}
-                  </NKText>
-                  <NKText variant="caption" tone="muted">
-                    {workspace.session.role.replaceAll("_", " ")}
-                  </NKText>
-                  <NKText variant="label">
-                    {`${workspace.organizations.length} ${workspace.organizations.length === 1 ? "organization" : "organizations"} in this workspace`}
-                  </NKText>
-                </>
-              )}
-            </View>
-          </Card>
+                </View>
+                <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                  in your authorized scope
+                </NKText>
+              </View>
+            </GradientBackground>
+          )}
 
           {canReadHomeFinance ? (
             <View style={{ gap: 12 }}>
-              <HomeSectionTitle
-                title={session.audience === "client" ? "Your money" : "Organization finances"}
-              />
+              {session.audience === "admin" ? (
+                <HomeSectionTitle title="Organization finances" />
+              ) : null}
               {financeOverview ? (
                 <View style={{ gap: 12 }}>
                   {session.audience === "admin" ? (
@@ -645,51 +695,39 @@ function BusinessHomeContent({
                       value={formatHomeKes(financeOverview.wallet.available_minor)}
                     />
                   ) : null}
-                  <NKText variant="caption" tone="muted">
-                    Past {financeOverview.metrics.period_days} days
-                  </NKText>
-                  <View style={{ flexDirection: "row", gap: 12 }}>
-                    <View style={{ flex: 1 }}>
-                      <MetricCard
-                        label="Money in"
-                        value={`+ ${formatHomeKes(financeOverview.metrics.inflow_minor)}`}
-                        helper="Received"
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <MetricCard
-                        label="Money out"
-                        value={`− ${formatHomeKes(financeOverview.metrics.outflow_minor)}`}
-                        helper="Spent"
-                      />
-                    </View>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {session.audience === "client" ? (
+                      <>
+                        <HomeFlowMetric
+                          label="Money in"
+                          value={`+ ${formatHomeKes(financeOverview.metrics.inflow_minor)}`}
+                          direction="in"
+                        />
+                        <HomeFlowMetric
+                          label="Money out"
+                          value={`− ${formatHomeKes(financeOverview.metrics.outflow_minor)}`}
+                          direction="out"
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <View style={{ flex: 1 }}>
+                          <MetricCard
+                            label="Money in"
+                            value={`+ ${formatHomeKes(financeOverview.metrics.inflow_minor)}`}
+                            helper="Received"
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <MetricCard
+                            label="Money out"
+                            value={`− ${formatHomeKes(financeOverview.metrics.outflow_minor)}`}
+                            helper="Spent"
+                          />
+                        </View>
+                      </>
+                    )}
                   </View>
-                  <Surface padding="md">
-                    <View style={{ flexDirection: "row", gap: 16 }}>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <NKText variant="caption" tone="muted">
-                          Posted
-                        </NKText>
-                        <NKText variant="label">
-                          {formatHomeKes(financeOverview.wallet.posted_minor)}
-                        </NKText>
-                        <NKText variant="caption" tone="muted">
-                          Cleared funds
-                        </NKText>
-                      </View>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <NKText variant="caption" tone="muted">
-                          Reserved
-                        </NKText>
-                        <NKText variant="label">
-                          {formatHomeKes(financeOverview.wallet.held_minor)}
-                        </NKText>
-                        <NKText variant="caption" tone="muted">
-                          Held for pending requests
-                        </NKText>
-                      </View>
-                    </View>
-                  </Surface>
                 </View>
               ) : financeUnavailable ? (
                 <StateCard
@@ -719,7 +757,11 @@ function BusinessHomeContent({
             <HomeSectionTitle
               title={session.audience === "client" ? "Quick access" : "Quick actions"}
             />
-            <HomeActionGrid actions={homeActions} onNavigate={onNavigate} />
+            <HomeActionGrid
+              actions={quickAccessActions}
+              onNavigate={onNavigate}
+              compact={session.audience === "client"}
+            />
           </View>
 
           {canReadHomeFinance && financeOverview ? (
@@ -885,17 +927,131 @@ function HomeSectionTitle({ title }: { title: string }) {
   return <HomeSectionHeader title={title} />;
 }
 
+function ClientWalletCard({
+  actions,
+  balance,
+  financeUnavailable,
+  onNavigate,
+  workspaceName,
+}: {
+  actions: HomeAction[];
+  balance?: string;
+  financeUnavailable: boolean;
+  onNavigate?: MobileBusinessNavigation;
+  workspaceName: string;
+}) {
+  const theme = useNativeKitTheme();
+  const [visible, setVisible] = useState(true);
+  return (
+    <GradientBackground
+      colors={["#194F42", "#123A34"]}
+      radius={24}
+      style={{ minHeight: 210, padding: 18, overflow: "hidden" }}
+    >
+      <PatternBackdrop
+        pattern="topographic"
+        intensity="ambient"
+        opacity={0.035}
+        colors={["#7FAF9D"]}
+        mode="inherit"
+        style={{ borderRadius: 24 }}
+      />
+      <View style={{ gap: 15 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Ionicons color="#E5F2EB" name="wallet-outline" size={17} />
+            <NKText variant="label" style={{ color: "#E5F2EB", fontSize: 12 }}>
+              Total wallet balance
+            </NKText>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={visible ? "Hide wallet balance" : "Show wallet balance"}
+            onPress={() => setVisible((current) => !current)}
+            style={{ minWidth: 44, minHeight: 40, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#FFFFFF20" }}
+          >
+            <Ionicons color="#F1FBF5" name={visible ? "eye-outline" : "eye-off-outline"} size={18} />
+          </Pressable>
+        </View>
+        <View style={{ gap: 2 }}>
+          <NKText variant="display" style={{ color: "#FFFFFF", fontSize: 31 }}>
+            {visible
+              ? balance
+                ? formatHomeKes(balance)
+                : financeUnavailable
+                  ? "Balance unavailable"
+                  : "Loading balance"
+              : "••••••••"}
+          </NKText>
+          <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+            Personal wallet · {workspaceName}
+          </NKText>
+        </View>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {actions.map((action) => {
+            if (!action.financeAction) return null;
+            const primary = action.label === "Deposit";
+            return (
+              <Pressable
+                key={action.label}
+                accessibilityRole="button"
+                accessibilityLabel={`${action.label}. ${action.description}`}
+                onPress={() =>
+                  onNavigate?.(action.destination, {
+                    financeAction: action.financeAction!,
+                  })
+                }
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: 48,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 5,
+                  borderRadius: 13,
+                  borderWidth: primary ? 0 : 1,
+                  borderColor: "#FFFFFF40",
+                  backgroundColor: primary ? "#FBC65F" : "#FFFFFF1D",
+                  opacity: pressed ? 0.78 : 1,
+                })}
+              >
+                <Ionicons
+                  color={primary ? "#143E34" : "#FFFFFF"}
+                  name={action.icon}
+                  size={16}
+                />
+                <NKText
+                  variant="label"
+                  style={{
+                    color: primary ? "#143E34" : "#FFFFFF",
+                    fontSize: 11,
+                  }}
+                >
+                  {action.label}
+                </NKText>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </GradientBackground>
+  );
+}
+
 function HomeActionGrid({
+  compact = false,
   actions,
   onNavigate,
 }: {
   actions: HomeAction[];
-  onNavigate?: (screen: MobileBusinessScreenName) => void;
+  compact?: boolean;
+  onNavigate?: MobileBusinessNavigation;
 }) {
   const theme = useNativeKitTheme();
   const rows: HomeAction[][] = [];
-  for (let index = 0; index < actions.length; index += 2) {
-    rows.push(actions.slice(index, index + 2));
+  const columns = compact ? 4 : 2;
+  for (let index = 0; index < actions.length; index += columns) {
+    rows.push(actions.slice(index, index + columns));
   }
 
   if (!rows.length)
@@ -910,7 +1066,7 @@ function HomeActionGrid({
   return (
     <View style={{ gap: 12 }}>
       {rows.map((row, index) => (
-        <View key={`home-actions-${index}`} style={{ flexDirection: "row", gap: 12 }}>
+        <View key={`home-actions-${index}`} style={{ flexDirection: "row", gap: compact ? 6 : 12 }}>
           {row.map((action) => (
             <View key={action.label} style={{ flex: 1 }}>
               <Card
@@ -921,21 +1077,25 @@ function HomeActionGrid({
                     ? () => onNavigate(action.destination)
                     : undefined
                 }
-                padding="md"
+                padding={compact ? "xs" : "md"}
                 variant="interactive"
               >
-                <View style={{ gap: 10, minHeight: 92 }}>
-                  <Ionicons
-                    color={theme.colors.primary}
-                    name={action.icon}
-                    size={20}
-                  />
-                  <View style={{ gap: 4 }}>
-                    <NKText variant="label">{action.label}</NKText>
+                <View style={compact ? { minHeight: 54, alignItems: "center", justifyContent: "center", gap: 4 } : { gap: 10, minHeight: 92 }}>
+                  <View style={compact ? { width: 38, height: 38, borderRadius: 13, backgroundColor: theme.colors.inset, alignItems: "center", justifyContent: "center" } : undefined}>
+                    <Ionicons
+                      color={theme.colors.primary}
+                      name={action.icon}
+                      size={20}
+                    />
+                  </View>
+                  <NKText variant="label" numberOfLines={1} style={compact ? { fontSize: 10 } : undefined}>
+                    {action.label}
+                  </NKText>
+                  {!compact ? (
                     <NKText variant="caption" tone="muted">
                       {action.description}
                     </NKText>
-                  </View>
+                  ) : null}
                 </View>
               </Card>
             </View>
@@ -943,6 +1103,52 @@ function HomeActionGrid({
           {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
         </View>
       ))}
+    </View>
+  );
+}
+
+function HomeFlowMetric({
+  direction,
+  label,
+  value,
+}: {
+  direction: "in" | "out";
+  label: string;
+  value: string;
+}) {
+  const incoming = direction === "in";
+  const iconColor = incoming ? "#236753" : "#B76B32";
+  const iconBackground = incoming ? "#DDEFE5" : "#FDE9DA";
+  return (
+    <View style={{ flex: 1 }}>
+      <Card variant="flat" padding="sm">
+        <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 11,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: iconBackground,
+            }}
+          >
+            <Ionicons
+              color={iconColor}
+              name={incoming ? "arrow-down-outline" : "arrow-up-outline"}
+              size={17}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+            <NKText variant="caption" numberOfLines={1} tone="muted" style={{ fontSize: 10 }}>
+              {label}
+            </NKText>
+            <NKText variant="label" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 11 }}>
+              {value.replace("KES ", "")}
+            </NKText>
+          </View>
+        </View>
+      </Card>
     </View>
   );
 }
@@ -969,4 +1175,15 @@ function formatHomeKes(value: string): string {
   const whole = (amount / 100n).toLocaleString("en-KE");
   const fraction = String(amount % 100n).padStart(2, "0");
   return `KES ${whole}.${fraction}`;
+}
+
+function clientHomeDateLabel(): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).formatToParts(new Date());
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("weekday")} · ${value("day")} ${value("month")}`.toUpperCase();
 }

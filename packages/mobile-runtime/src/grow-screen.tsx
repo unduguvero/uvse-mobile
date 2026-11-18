@@ -14,13 +14,14 @@ import type {
 } from "@undugu/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { RefreshCw, Sparkles, Target, TrendingUp } from "lucide-react-native";
 import {
   Button,
   FloatingActionMenu,
 } from "@uvse/nativekit/components/buttons";
-import { Dialog } from "@uvse/nativekit/components/overlays";
+import { BottomSheet, Dialog } from "@uvse/nativekit/components/overlays";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { TextField } from "@uvse/nativekit/components/inputs";
 import {
@@ -29,7 +30,11 @@ import {
   Surface,
 } from "@uvse/nativekit/components/layouts";
 import { Tabs } from "@uvse/nativekit/components/navigation";
+import { AnimatedProgressBar } from "@uvse/nativekit/components/motion";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
+import { GradientBackground } from "@uvse/nativekit-charts";
+import { Icon } from "@uvse/nativekit-icons";
+import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { formatGrowKes, parseGrowKesMinor } from "./grow-money";
 import { useMobileSession } from "./session";
@@ -47,6 +52,24 @@ function deadlineForDate(value: string): string | null {
 
 function supportsAdminGrowWorkspace(kind: OrganizationKind | null) {
   return kind === "branch" || kind === "cbo" || kind === "group";
+}
+
+const clientGrowTabIcons = {
+  programs: Sparkles,
+  goals: Target,
+  rotations: RefreshCw,
+  investments: TrendingUp,
+};
+
+function goalProgressPercent(collectedMinor: string, targetMinor: string) {
+  const target = BigInt(targetMinor);
+  if (target <= 0n) return 0;
+  return Math.min(100, Number((BigInt(collectedMinor) * 100n) / target));
+}
+
+function goalRemainingMinor(collectedMinor: string, targetMinor: string) {
+  const remaining = BigInt(targetMinor) - BigInt(collectedMinor);
+  return remaining > 0n ? remaining.toString() : "0";
 }
 
 function GrowSectionTitle({
@@ -95,6 +118,7 @@ export function MobileGrowScreen({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("goals");
+  const [proposalOpen, setProposalOpen] = useState(false);
   const [refundConfirmation, setRefundConfirmation] = useState<ProgramView | null>(null);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState("");
@@ -144,6 +168,7 @@ export function MobileGrowScreen({
               setActiveTab("goals");
               setProposalType("personal_goal");
               setStep(1);
+              setProposalOpen(true);
             },
           },
           {
@@ -155,11 +180,10 @@ export function MobileGrowScreen({
           },
           {
             id: "investments",
-            label: "Investments (coming soon)",
+            label: "Investments",
             description: "Investment features are not available yet.",
             icon: <Ionicons color={theme.colors.muted} name="trending-up-outline" size={20} />,
-            disabled: true,
-            onPress: () => undefined,
+            onPress: () => setActiveTab("investments"),
           },
         ]}
       />
@@ -276,8 +300,14 @@ export function MobileGrowScreen({
   }, [authorized, adminCanManage, session.services, session.audience]);
 
   useEffect(() => {
-    setActiveTab(session.audience === "client" ? "goals" : "programs");
-  }, [session.audience]);
+    setActiveTab(
+      session.audience === "client"
+        ? "goals"
+        : workspaceKind === "branch"
+          ? "escrow"
+          : "programs",
+    );
+  }, [session.audience, workspaceKind]);
 
   async function createProgram() {
     if (!scopeId) return;
@@ -324,6 +354,7 @@ export function MobileGrowScreen({
       setRecurrence(null);
       setProposalType("personal_goal");
       setStep(1);
+      setProposalOpen(false);
       setNotice("Your goal was submitted for Admin review.");
       await load();
     } catch (failure) {
@@ -864,142 +895,151 @@ export function MobileGrowScreen({
         { id: "programs", label: "Programs", count: items.filter((item) => item.program_type === "organization_goal").length },
         { id: "goals", label: "Goals", count: items.filter((item) => item.program_type === "personal_goal").length },
         { id: "rotations", label: "Rotations", count: items.filter((item) => item.program_type === "merry_go_round").length },
-        { id: "invitations", label: "Invitations", count: invitations.length },
-        { id: "investments", label: "Investments (coming soon)", count: 0, disabled: true },
+        { id: "investments", label: "Investments", count: 0 },
       ]
-    : workspaceKind === "branch"
-      ? [{ id: "escrow", label: "Escrow", count: releaseQueue?.items.length ?? 0 }]
-      : [
-          { id: "programs", label: "Programs", count: items.length },
-          { id: "invitations", label: "Invitations", count: invitations.length },
-          { id: "escrow", label: "Escrow", count: releaseQueue?.items.length ?? 0 },
-        ];
-  const selectedTab = tabs.some((tab) => tab.id === activeTab && !tab.disabled)
+    : [
+        { id: "programs", label: "Programs", count: items.length },
+        { id: "participation", label: "Participation", count: invitations.length },
+        { id: "escrow", label: "Escrow", count: releaseQueue?.items.length ?? 0 },
+      ];
+  const selectedTab = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
-    : tabs.find((tab) => !tab.disabled)!.id;
+    : tabs[0]?.id ?? "programs";
   const displayedPrograms = items.filter((program) => {
     if (session.audience === "client") {
       if (selectedTab === "rotations") return program.program_type === "merry_go_round";
       if (selectedTab === "programs") return program.program_type === "organization_goal";
       return selectedTab === "goals" && program.program_type === "personal_goal";
     }
-    return selectedTab === "programs" || selectedTab === "escrow";
+    return selectedTab === "programs" || selectedTab === "participation";
   });
 
   return (
     <View style={{ gap: 20 }}>
       {error ? <InlineAlert message={error} tone="danger" /> : null}
       {notice ? <InlineAlert message={notice} tone="success" /> : null}
-      <Tabs
-        items={tabs.map((tab) => ({
-          key: tab.id,
-          label: `${tab.label}${tab.count > 0 ? ` · ${tab.count}` : ""}`,
-          disabled: tab.disabled,
-        }))}
-        value={selectedTab}
-        variant="segmented"
-        onChange={setActiveTab}
-      />
+      {session.audience === "client" ? (
+        <View
+          accessibilityRole="tablist"
+          style={{
+            flexDirection: "row",
+            alignItems: "stretch",
+            gap: 4,
+            padding: 4,
+            borderRadius: 18,
+            backgroundColor: theme.colors.inset,
+          }}
+        >
+          {tabs.map((tab) => {
+            const selected = selectedTab === tab.id;
+            const icon = clientGrowTabIcons[tab.id as keyof typeof clientGrowTabIcons];
+            return (
+              <Pressable
+                key={tab.id}
+                accessibilityRole="tab"
+                accessibilityLabel={tab.label}
+                accessibilityState={{ selected }}
+                onPress={() => setActiveTab(tab.id)}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 58,
+                  paddingHorizontal: 2,
+                  paddingVertical: 6,
+                  borderRadius: 14,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 3,
+                  backgroundColor: selected ? theme.colors.surface : "transparent",
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
+                <Icon
+                  component={icon}
+                  color={selected ? theme.colors.primary : theme.colors.muted}
+                  size={17}
+                />
+                <NKText
+                  variant="caption"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={{
+                    color: selected ? theme.colors.primary : theme.colors.muted,
+                    fontSize: 10,
+                    fontWeight: selected ? "700" : "600",
+                    lineHeight: 12,
+                    textAlign: "center",
+                  }}
+                >
+                  {tab.label}
+                </NKText>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <Tabs
+          items={tabs.map((tab) => ({
+            key: tab.id,
+            label: tab.label,
+          }))}
+          value={selectedTab}
+          variant="segmented"
+          size="sm"
+          density="compact"
+          onChange={setActiveTab}
+        />
+      )}
       {session.audience === "client" ? (
         <>
-          {selectedTab === "goals" ? <>
-          <GrowSectionTitle title={proposalType === "merry_go_round" ? "Propose a merry-go-round" : "Start a personal goal"} action={`Step ${step} of 3`} />
-          <Surface style={{ gap: theme.spacing.md }}>
-            {step === 1 ? (
-              <>
-                <NKText variant="label">What would you like to start?</NKText>
-                <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
-                  <View style={{ flex: 1 }}>
-                    <Button variant={proposalType === "personal_goal" ? "primary" : "secondary"} onPress={() => { setProposalType("personal_goal"); setRecurrence(null); }}>{"Personal goal"}</Button>
-                  </View>
-                  {clientExecutiveOffice ? <View style={{ flex: 1 }}><Button variant={proposalType === "merry_go_round" ? "primary" : "secondary"} disabled={workspaceKind !== "group"} onPress={() => { setProposalType("merry_go_round"); setRecurrence("monthly"); }}>{"Merry-go-round"}</Button></View> : null}
-                </View>
-                {proposalType === "merry_go_round" ? <InlineAlert message="A Group Executive can propose a recurring rotation. Members request or accept invitations first; the Group Leader approves the roster and equal per-round amount." /> : null}
-                <TextField
-                  label={proposalType === "merry_go_round" ? "Rotation name" : "Goal name"}
-                  value={title}
-                  onChangeText={setTitle}
-                  maxLength={160}
-                  placeholder="For example, school fees"
-                />
-                <TextField
-                  label="What are you saving toward?"
-                  value={description}
-                  onChangeText={setDescription}
-                  maxLength={2000}
-                  multiline
-                  placeholder="Add a short description"
-                />
+          {selectedTab === "goals" ? (
+            <>
+              <GrowSectionTitle title="Your personal goals" action={`${displayedPrograms.length} goals`} />
+              {displayedPrograms.length === 0 ? (
                 <Button
-                  disabled={title.trim().length < 3}
-                  onPress={() => setStep(2)}>{"Next"}</Button>
-              </>
-            ) : null}
-            {step === 2 ? (
-              <>
-                <TextField
-                  label={proposalType === "merry_go_round" ? "Proposed amount per member (KES)" : "Target amount (KES)"}
-                  value={targetAmount}
-                  onChangeText={setTargetAmount}
-                  keyboardType="decimal-pad"
-                  placeholder="0.00"
+                  onPress={() => {
+                    setProposalType("personal_goal");
+                    setStep(1);
+                    setProposalOpen(true);
+                  }}
+                >
+                  Start a personal goal
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+          {selectedTab === "investments" ? (
+            <>
+              <GradientBackground
+                colors={["#23614F", "#123A34"]}
+                radius={22}
+                style={{ gap: theme.spacing.md, overflow: "hidden", padding: theme.spacing.lg }}
+              >
+                <PatternBackdrop
+                  pattern="topographic"
+                  intensity="ambient"
+                  opacity={0.035}
+                  colors={["#7FAF9D"]}
+                  mode="inherit"
+                  style={{ borderRadius: 22 }}
                 />
-                <TextField
-                  label="Deadline (YYYY-MM-DD)"
-                  value={dueDate}
-                  onChangeText={setDueDate}
-                  placeholder="YYYY-MM-DD"
-                />
-                <View style={{ gap: theme.spacing.sm }}>
-                  <NKText variant="label">Repeat this goal</NKText>
-                  <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
-                    {proposalType === "personal_goal" ? <View style={{ flex: 1 }}><Button variant={recurrence === null ? "primary" : "secondary"} onPress={() => setRecurrence(null)}>{"No repeat"}</Button></View> : null}
-                    <View style={{ flex: 1 }}>
-                      <Button variant={recurrence === "weekly" ? "primary" : "secondary"} onPress={() => setRecurrence("weekly")}>{"Weekly"}</Button>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Button variant={recurrence === "monthly" ? "primary" : "secondary"} onPress={() => setRecurrence("monthly")}>{"Monthly"}</Button>
-                    </View>
-                  </View>
-                  {recurrence ? <InlineAlert message={proposalType === "merry_go_round" ? `The recipient rotation repeats ${recurrence}. The Group Leader schedules each round after review.` : `A new cycle is prepared ${recurrence}. An Admin confirms it before it opens.`} /> : null}
+                <View style={{ gap: theme.spacing.md }}>
+                  <NKText variant="label" style={{ color: "#D5E9DD", letterSpacing: 1.1 }}>INVESTMENTS</NKText>
+                  <NKText variant="heading" style={{ color: "#FFFFFF", fontSize: 22, lineHeight: 28 }}>Build toward what matters.</NKText>
+                  <NKText variant="body" style={{ color: "#D5E9DD" }}>Investment features are not available yet. No offers or transactions are available here.</NKText>
+                  <Ionicons color="#F6C453" name="trending-up-outline" size={40} />
                 </View>
-                <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
-                  <View style={{ flex: 1 }}>
-                    <Button variant="secondary" onPress={() => setStep(1)}>{"Back"}</Button>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      disabled={!parseGrowKesMinor(targetAmount) || !deadlineForDate(dueDate)}
-                      onPress={() => setStep(3)}>{"Review"}</Button>
-                  </View>
-                </View>
-              </>
-            ) : null}
-            {step === 3 ? (
-              <>
-                <NKText variant="subtitle">{title}</NKText>
-                <NKText variant="body" tone="muted">{description || (proposalType === "merry_go_round" ? "Member rotation" : "Personal goal")}</NKText>
-                <NKText variant="body">{proposalType === "merry_go_round" ? "Proposed amount per member:" : "Target:"} {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</NKText>
-                <NKText variant="body">Deadline: {dueDate}</NKText>
-                {recurrence ? <NKText variant="body">Repeats: {recurrence}</NKText> : null}
-                <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
-                <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
-                  <View style={{ flex: 1 }}>
-                    <Button variant="secondary" disabled={busyId !== null} onPress={() => setStep(2)}>{"Back"}</Button>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Button loading={busyId === "create"} disabled={busyId !== null} onPress={() => void createProgram()}>{"Submit goal"}</Button>
-                  </View>
-                </View>
-              </>
-            ) : null}
-          </Surface>
-          {!clientExecutiveOffice ? <InlineAlert message="Merry-go-round proposals are available to the appointed Group Executives. Ask your Group Admin to assign an Executive office if you should have this responsibility." /> : null}
-          </> : null}
-          {selectedTab === "invitations" ? (
+              </GradientBackground>
+              <Surface style={{ gap: theme.spacing.sm, backgroundColor: theme.colors.secondary }}>
+                <NKText variant="subtitle">Review before participating</NKText>
+                <NKText variant="body" tone="muted">Investment products require eligibility, disclosures, and provider integration.</NKText>
+              </Surface>
+            </>
+          ) : null}
+          {selectedTab === "programs" && invitations.length > 0 ? (
             <>
               <GrowSectionTitle title="Contribution invitations" action={`${invitations.length} pending`} />
-              {invitations.length === 0 ? <InlineAlert message="Invitations addressed to you will appear here." /> : null}
               {invitations.map((invitation) => (
                 <Surface key={invitation.participation_id} style={{ gap: theme.spacing.md }}>
                   <NKText variant="subtitle">{invitation.title}</NKText>
@@ -1015,9 +1055,11 @@ export function MobileGrowScreen({
         </>
       ) : adminCanManage ? (
         <>
-          {selectedTab === "programs" || selectedTab === "escrow" ? <>
-            <GrowSectionTitle title={workspaceKind === "branch" ? "Branch release workspace" : selectedTab === "escrow" ? "Escrow and releases" : "Scoped goal review"} />
-            <InlineAlert message={workspaceKind === "branch" ? "Review payout and refund custody for CBOs and Groups in this Branch. Goal proposals remain with their owner Admins." : "Goal review follows your active CBO or Group assignment. Branch Admins review release custody in their Branch workspace."} />
+          {workspaceKind === "branch" && selectedTab !== "escrow" ? (
+            <InlineAlert message={selectedTab === "programs" ? "Goal programs are managed by their CBO or Group Admin. Use Escrow to review Branch release custody." : "Participation is managed by the assigned CBO or Group Admin. Use Escrow to review Branch release custody."} />
+          ) : selectedTab === "programs" || selectedTab === "participation" || selectedTab === "escrow" ? <>
+            <GrowSectionTitle title={selectedTab === "escrow" ? (workspaceKind === "branch" ? "Branch release workspace" : "Escrow and releases") : selectedTab === "participation" ? "Community participation" : "Scoped goal review"} />
+            {selectedTab !== "escrow" ? <InlineAlert message="Goal review and participant access follow your active CBO or Group assignment. Branch Admins review release custody in their Branch workspace." /> : null}
           </> : null}
         </>
       ) : (
@@ -1028,7 +1070,7 @@ export function MobileGrowScreen({
         />
       )}
 
-      {session.audience === "admin" && selectedTab === "invitations" ? (
+      {session.audience === "admin" && selectedTab === "participation" ? (
         <>
           <GrowSectionTitle title="Organization invitations" action={`${invitations.length} pending`} />
           {workspaceKind !== "group" ? (
@@ -1077,28 +1119,79 @@ export function MobileGrowScreen({
 
       {displayedPrograms.length ? (
         <>
-          <GrowSectionTitle
-            title={
-              session.audience === "admin"
-                ? "Programs in this scope"
-                : selectedTab === "rotations"
-                  ? "Merry-go-rounds"
-                  : selectedTab === "programs"
-                    ? "Community programs"
-                    : "Your personal goals"
-            }
-          />
+          {!(session.audience === "client" && selectedTab === "goals") ? (
+            <GrowSectionTitle
+              title={
+                session.audience === "admin"
+                  ? "Programs in this scope"
+                  : selectedTab === "rotations"
+                    ? "Merry-go-rounds"
+                    : "Community programs"
+              }
+            />
+          ) : null}
           {displayedPrograms.map((program) => (
             <Surface key={program.program_id} style={{ gap: theme.spacing.md }}>
-              <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: theme.spacing.md }}>
-                <View style={{ flex: 1, gap: theme.spacing.xs }}>
-                  <NKText variant="subtitle">{program.title}</NKText>
-                  <NKText variant="body" tone="muted">{formatGrowKes(program.target_minor)} · due {program.due_at.slice(0, 10)}</NKText>
-                  <NKText variant="body" tone="muted">Collected {formatGrowKes(program.collected_minor)}</NKText>
-                  <NKText variant="body" tone="muted">{program.state.replaceAll("_", " ")}</NKText>
-                  {program.recurrence ? <NKText variant="body" tone="muted">Cycle {program.cycle_number ?? 1} · repeats {program.recurrence}</NKText> : null}
+              {session.audience === "client" && selectedTab === "goals" && program.program_type === "personal_goal" ? (
+                <GradientBackground
+                  colors={["#194F42", "#123A34"]}
+                  radius={22}
+                  style={{ gap: theme.spacing.md, overflow: "hidden", padding: theme.spacing.lg }}
+                >
+                  <PatternBackdrop
+                    pattern="topographic"
+                    intensity="ambient"
+                    opacity={0.035}
+                    colors={["#7FAF9D"]}
+                    mode="inherit"
+                    style={{ borderRadius: 22 }}
+                  />
+                  <View style={{ gap: theme.spacing.md }}>
+                    <View style={{ gap: theme.spacing.xs }}>
+                      <NKText variant="label" style={{ color: "#D5E9DD", letterSpacing: 1.1 }}>
+                        MY SAVINGS GOAL
+                      </NKText>
+                      <NKText variant="heading" style={{ color: "#FFFFFF", fontSize: 22, lineHeight: 28 }}>
+                        {program.title}
+                      </NKText>
+                      <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                        {program.state.replaceAll("_", " ")} · target by {program.due_at.slice(0, 10)}
+                      </NKText>
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "baseline", gap: theme.spacing.xs }}>
+                      <NKText variant="display" style={{ color: "#FFFFFF", fontSize: 25 }}>
+                        {formatGrowKes(program.collected_minor)}
+                      </NKText>
+                      <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                        of {formatGrowKes(program.target_minor)}
+                      </NKText>
+                    </View>
+                    <AnimatedProgressBar
+                      value={goalProgressPercent(program.collected_minor, program.target_minor)}
+                      max={100}
+                      accessibilityLabel={`${program.title}, ${goalProgressPercent(program.collected_minor, program.target_minor)} percent achieved`}
+                    />
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
+                      <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                        {`${goalProgressPercent(program.collected_minor, program.target_minor)}% achieved`}
+                      </NKText>
+                      <NKText variant="caption" numberOfLines={1} style={{ color: "#D5E9DD", flexShrink: 1, textAlign: "right" }}>
+                        {`${formatGrowKes(goalRemainingMinor(program.collected_minor, program.target_minor))} to go`}
+                      </NKText>
+                    </View>
+                  </View>
+                </GradientBackground>
+              ) : (
+                <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: theme.spacing.md }}>
+                  <View style={{ flex: 1, gap: theme.spacing.xs }}>
+                    <NKText variant="subtitle">{program.title}</NKText>
+                    <NKText variant="body" tone="muted">{formatGrowKes(program.target_minor)} · due {program.due_at.slice(0, 10)}</NKText>
+                    <NKText variant="body" tone="muted">Collected {formatGrowKes(program.collected_minor)}</NKText>
+                    <NKText variant="body" tone="muted">{program.state.replaceAll("_", " ")}</NKText>
+                    {program.recurrence ? <NKText variant="body" tone="muted">Cycle {program.cycle_number ?? 1} · repeats {program.recurrence}</NKText> : null}
+                  </View>
                 </View>
-              </View>
+              )}
               {session.audience === "admin" && program.state === "proposed" && program.program_type !== "merry_go_round" ? (
                 <Button
                   loading={busyId === program.program_id}
@@ -1390,7 +1483,10 @@ export function MobileGrowScreen({
           ))}
         </>
       ) : null}
-      {displayedPrograms.length === 0 && ((session.audience === "client" && selectedTab !== "invitations") || (adminCanManage && workspaceKind !== "branch" && selectedTab !== "invitations")) ? (
+      {displayedPrograms.length === 0 && (
+        (session.audience === "client" && selectedTab !== "investments" && !(selectedTab === "programs" && invitations.length > 0)) ||
+        (adminCanManage && workspaceKind !== "branch" && selectedTab !== "participation" && selectedTab !== "escrow")
+      ) ? (
         <InlineAlert
           message={
             session.audience === "admin"
@@ -1403,6 +1499,103 @@ export function MobileGrowScreen({
           }
         />
       ) : null}
+      <BottomSheet
+        visible={proposalOpen}
+        title={proposalType === "merry_go_round" ? "Propose a merry-go-round" : "Create a personal goal"}
+        onClose={() => setProposalOpen(false)}
+        size="large"
+      >
+        <ScrollView
+          style={{ maxHeight: 560 }}
+          contentContainerStyle={{ gap: theme.spacing.md, paddingBottom: theme.spacing.sm }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={{ gap: theme.spacing.xs }}>
+            <NKText variant="caption" tone="muted">{`Step ${step} of 3`}</NKText>
+            <NKText variant="label" tone="muted">{step === 1 ? "Your goal" : step === 2 ? "Target and deadline" : "Review"}</NKText>
+            <AnimatedProgressBar value={step} max={3} accessibilityLabel={`Goal setup, step ${step} of 3`} />
+          </View>
+          {step === 1 ? (
+            <>
+              <NKText variant="label">What would you like to start?</NKText>
+              <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Button variant={proposalType === "personal_goal" ? "primary" : "secondary"} onPress={() => { setProposalType("personal_goal"); setRecurrence(null); }}>Personal goal</Button>
+                </View>
+                {clientExecutiveOffice ? (
+                  <View style={{ flex: 1 }}>
+                    <Button variant={proposalType === "merry_go_round" ? "primary" : "secondary"} disabled={workspaceKind !== "group"} onPress={() => { setProposalType("merry_go_round"); setRecurrence("monthly"); }}>Merry-go-round</Button>
+                  </View>
+                ) : null}
+              </View>
+              {proposalType === "merry_go_round" ? <InlineAlert message="A Group Executive can propose a recurring rotation. Members request or accept invitations first; the Group Leader approves the roster and equal per-round amount." /> : null}
+              <TextField
+                label={proposalType === "merry_go_round" ? "Rotation name" : "Goal name"}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={160}
+                placeholder="For example, school fees"
+              />
+              <TextField
+                label="What are you saving toward?"
+                value={description}
+                onChangeText={setDescription}
+                maxLength={2000}
+                multiline
+                placeholder="Add a short description"
+              />
+              <Button disabled={title.trim().length < 3} onPress={() => setStep(2)}>Next</Button>
+            </>
+          ) : null}
+          {step === 2 ? (
+            <>
+              <TextField
+                label={proposalType === "merry_go_round" ? "Proposed amount per member (KES)" : "Target amount (KES)"}
+                value={targetAmount}
+                onChangeText={setTargetAmount}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+              />
+              <TextField
+                label="Deadline (YYYY-MM-DD)"
+                value={dueDate}
+                onChangeText={setDueDate}
+                placeholder="YYYY-MM-DD"
+              />
+              <View style={{ gap: theme.spacing.sm }}>
+                <NKText variant="label">Repeat this goal</NKText>
+                <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                  {proposalType === "personal_goal" ? <View style={{ flex: 1 }}><Button variant={recurrence === null ? "primary" : "secondary"} onPress={() => setRecurrence(null)}>No repeat</Button></View> : null}
+                  <View style={{ flex: 1 }}><Button variant={recurrence === "weekly" ? "primary" : "secondary"} onPress={() => setRecurrence("weekly")}>Weekly</Button></View>
+                  <View style={{ flex: 1 }}><Button variant={recurrence === "monthly" ? "primary" : "secondary"} onPress={() => setRecurrence("monthly")}>Monthly</Button></View>
+                </View>
+                {recurrence ? <InlineAlert message={proposalType === "merry_go_round" ? `The recipient rotation repeats ${recurrence}. The Group Leader schedules each round after review.` : `A new cycle is prepared ${recurrence}. An Admin confirms it before it opens.`} /> : null}
+              </View>
+              <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
+                <View style={{ flex: 1 }}><Button variant="secondary" onPress={() => setStep(1)}>Back</Button></View>
+                <View style={{ flex: 1 }}>
+                  <Button disabled={!parseGrowKesMinor(targetAmount) || !deadlineForDate(dueDate)} onPress={() => setStep(3)}>Review</Button>
+                </View>
+              </View>
+            </>
+          ) : null}
+          {step === 3 ? (
+            <>
+              <NKText variant="subtitle">{title}</NKText>
+              <NKText variant="body" tone="muted">{description || (proposalType === "merry_go_round" ? "Member rotation" : "Personal goal")}</NKText>
+              <NKText variant="body">{proposalType === "merry_go_round" ? "Proposed amount per member:" : "Target:"} {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</NKText>
+              <NKText variant="body">Deadline: {dueDate}</NKText>
+              {recurrence ? <NKText variant="body">Repeats: {recurrence}</NKText> : null}
+              <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
+              <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
+                <View style={{ flex: 1 }}><Button variant="secondary" disabled={busyId !== null} onPress={() => setStep(2)}>Back</Button></View>
+                <View style={{ flex: 1 }}><Button loading={busyId === "create"} disabled={busyId !== null} onPress={() => void createProgram()}>Submit goal</Button></View>
+              </View>
+            </>
+          ) : null}
+          {!clientExecutiveOffice ? <InlineAlert message="Merry-go-round proposals are available to the appointed Group Executives. Ask your Group Admin to assign an Executive office if you should have this responsibility." /> : null}
+        </ScrollView>
+      </BottomSheet>
       <Dialog
         visible={refundConfirmation !== null}
         title="Request member refunds?"

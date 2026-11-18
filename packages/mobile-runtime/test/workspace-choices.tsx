@@ -193,13 +193,9 @@ export function workspaceChoices(audience: "admin" | "client") {
       );
       await waitFor(() => expect(workspaceReads).toBe(1));
       await waitFor(() => {
-        if (audience === "admin")
-          expect(
-            screen.getByText(role.replaceAll("_", " "), { exact: true }),
-          ).toBeTruthy();
         expect(
           screen.getAllByText(
-            business.organization_name ?? "Platform administration",
+            business.organization_name ?? "Choose workspace",
             { exact: true },
           ).length,
         ).toBeGreaterThan(0);

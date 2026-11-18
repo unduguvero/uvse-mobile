@@ -1,20 +1,57 @@
 # NativeKit Route Migration Status
 
-**Updated:** 2026-11-17 (Africa/Nairobi). This is current-source status, not
+**Updated:** 2026-11-18 (Africa/Nairobi). This is current-source status, not
 release acceptance. `CODE_COMPLETE` means presentation and existing client
 behavior are represented in source and automated tests. It does not mean the
 route passed on a device or that every backend capability exists.
+
+## Requested HTML visual parity — IN_PROGRESS (2026-11-18)
+
+The source reference is `../implementation/uvse_mobile_complete_onboarding.html`.
+Its 139 interactive captures (Client/Admin, light/dark, onboarding steps, tabs
+and dialogs) and SHA-256 manifest are linked from `QA_EVIDENCE.md`. Those images
+are prototype evidence only. The existing mobile route matrix below continues
+to describe API-backed application behavior; this parity track does not replace
+or relax its scope, audience, consent, KYC, PIN or finance requirements.
+
+Current implementation now uses the compact shared NativeKit workspace header,
+notification and full-name profile avatar, and the five Client destinations in
+the reference order. Home/Finance cards use the current authorized wallet and
+activity reads with NativeKit gradients and patterns. Client Deposit, Send and
+Withdraw open read-only NativeKit stepper sheets. Client Grow uses four
+icon-over-label destinations; Investments opens an explicit unavailable state
+until an authorized API contract exists. Admin Grow keeps Programs,
+Participation and Escrow surfaces capability-gated; the Foundation test
+workspace shows its unsupported-scope state. The live money, invitation,
+security and scope transitions remain FastAPI-authoritative.
+
+The 139 reference states are captured and hashed. Current-source Samsung
+screenshots show Client Home, Finance, all four Grow tabs, Community and
+Settings in Light and Dark, plus Client Security Center in Light. Admin Home,
+Finance, Community, Foundation Grow, Settings and Action menu are captured in
+Light and Dark. Finance stepper entry states were opened and canceled without
+submitting. Screenshots and the HTML manifest are described in
+`QA_EVIDENCE.md`; local PNGs remain ignored under `_local`.
+
+**Stage: IN_PROGRESS.** This is visual and route progress, not a pixel-level
+acceptance claim. On-device onboarding and recovery were not submitted because
+they require real invitation, consent, KYC, authenticator or Wallet PIN state;
+their current journey tests remain the app evidence. Typography/spacing have
+not been quantitatively compared across device sizes, the Admin device used a
+Foundation workspace rather than a Branch example, and TalkBack, dynamic type,
+tablet/iOS and production release checks remain open. The HTML's people,
+balances, activity and success messages remain illustrative.
 
 ## Current route matrix
 
 | App | Route family | NativeKit presentation | API contract / authority | Stage | Visual light/dark | Automated evidence | Physical device | Legacy imports removed | Owner / evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Client | `/`, `/welcome`, `/login`, `/factor-recovery` | `LoadingScreen`, `WelcomeScreen`, NativeKit inputs/buttons/feedback and brand | Client audience login, TOTP, session and recovery contracts remain FastAPI-owned | CODE_COMPLETE | Saved Light preference; Android system night mode enabled; aligned-build dark visual not verified | Client route, login, factor-recovery and session tests; reusable E2E verifier covers synthetic auth and scoped reads | PARTIAL — aligned SDK-patch APK completed seeded password/TOTP login | YES | Current JavaScript served by Metro; no onboarding, consent or recovery mutation was submitted. |
-| Admin | `/`, `/welcome`, `/login`, `/factor-recovery` | `LoadingScreen`, `WelcomeScreen`, NativeKit inputs/buttons/feedback and brand | Admin staff audience and scoped session/recovery contracts remain FastAPI-owned | CODE_COMPLETE | Saved Light preference; Android system night mode enabled; aligned-build dark visual not verified | Admin route, login, factor-recovery and session tests; reusable E2E verifier covers synthetic auth and scoped reads | PARTIAL — aligned SDK-patch APK completed seeded password/TOTP/workspace login | YES | Current JavaScript served by Metro; the historical AssetRegistry error was not observed. |
+| Client | `/`, `/welcome`, `/login`, `/factor-recovery` | `LoadingScreen`, `WelcomeScreen`, NativeKit inputs/buttons/feedback and brand | Client audience login, TOTP, session and recovery contracts remain FastAPI-owned | CODE_COMPLETE | Entry routes: prior Light evidence; current dark appearance captured on product shell only | Client route, login, factor-recovery and session tests; reusable E2E verifier covers synthetic auth and scoped reads | PARTIAL — seeded password/TOTP login; current product shell checked in Light and Dark | YES | Onboarding/recovery mutation was not submitted; product screenshots use current Metro source. |
+| Admin | `/`, `/welcome`, `/login`, `/factor-recovery` | `LoadingScreen`, `WelcomeScreen`, NativeKit inputs/buttons/feedback and brand | Admin staff audience and scoped session/recovery contracts remain FastAPI-owned | CODE_COMPLETE | Entry routes: prior Light evidence; current dark appearance captured on product shell only | Admin route, login, factor-recovery and session tests; reusable E2E verifier covers synthetic auth and scoped reads | PARTIAL — seeded password/TOTP/workspace login; current product shell checked in Light and Dark | YES | Current source displayed `HF` in the workspace header; no onboarding or recovery mutation was submitted. |
 | Client | `/join`, `/invitation-code`, `/onboarding`, `/kyc-setup`, `/security-setup`, `/onboarding-summary`, `/resume-setup` | NativeKit forms, consent accordion, progress, KYC, TOTP, recovery acknowledgement and confirmation surfaces | Invitation, exact legal tuple, profile revision, optional private KYC, TOTP, Wallet PIN and server activation remain API-authoritative | CODE_COMPLETE | NOT_RUN on current source | Invitation consent, onboarding steps, KYC, security and completion journeys | NOT_VERIFIED | YES | No consent, activation or recovery authority moved to the UI. |
 | Admin | `/join`, `/invitation-code`, `/staff-onboarding`, `/kyc-setup`, `/security-setup`, `/onboarding-summary`, `/resume-setup` | Same shared NativeKit onboarding components with Admin copy and audience | Admin invitation proof, legal tuple, staff profile, KYC, TOTP, Wallet PIN and activation remain API-authoritative | CODE_COMPLETE | NOT_RUN on current source | Admin invitation consent, onboarding steps, KYC, security and completion journeys | NOT_VERIFIED | YES | No Client/Admin audience fallback was introduced. |
-| Client | `/member`, `/finance`, `/grow`, `/community`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, Home/Finance/Grow/Community compositions, accessible Grow action menu, forms, inbox, settings and security controls | Existing Client wallet, activity, Grow, community, invitation, inbox, profile, session and Wallet PIN contracts remain API-authoritative | CODE_COMPLETE | Saved Light preference; Android system night mode enabled; aligned-build dark visual not verified | Client `business-navigation`, workspace, consent, PIN and Grow journeys | PARTIAL — aligned SDK-patch APK opened Home, Finance, Grow, Community and Settings | YES | Current JavaScript served by Metro; Home/Finance/Grow/Community used fixture-backed reads. Investments remains disabled where unavailable. |
-| Admin | `/workspace`, `/finance`, `/grow`, `/community`, `/invite-member`, `/kyc-review`, `/audit`, `/approvals`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, organization/community, finance/grow, invitation, KYC, audit, inbox, settings and security compositions | Existing FastAPI scope, capability, revision and finance contracts remain authoritative | CODE_COMPLETE presentation | Saved Light preference; Android system night mode enabled; aligned-build dark visual not verified | Admin `business-navigation`, workspace choices, invitation, session, KYC and Wallet PIN journeys; E2E verifier confirms scoped reads and expected Group Leader denial | PARTIAL — aligned SDK-patch APK opened Workspace, Finance, Grow, Community and Settings | YES | Current JavaScript served by Metro; Foundation Grow displays unsupported-scope state without calling release endpoints; `/approvals` remains unavailable. |
+| Client | `/member`, `/finance`, `/grow`, `/community`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, Home/Finance/Grow/Community compositions, accessible Grow action menu, forms, inbox, settings and security controls | Existing Client wallet, activity, Grow, community, invitation, inbox, profile, session and Wallet PIN contracts remain API-authoritative | CODE_COMPLETE | Current-source Home/Finance/Grow/Community/Settings in Light and Dark; Security Center in Light | Client `business-navigation`, workspace, consent, PIN and Grow journeys | PARTIAL — Samsung SM-A165F; scoped product reads; Finance stepper entry sheets opened then canceled | YES | Investments is selectable but unavailable without a real contract; no financial write was submitted. |
+| Admin | `/workspace`, `/finance`, `/grow`, `/community`, `/invite-member`, `/kyc-review`, `/audit`, `/approvals`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, organization/community, finance/grow, invitation, KYC, audit, inbox, settings and security compositions | Existing FastAPI scope, capability, revision and finance contracts remain authoritative | CODE_COMPLETE presentation | Current-source Home/Finance/Grow/Community/Settings/Action menu in Light and Dark | Admin `business-navigation`, workspace choices, invitation, session, KYC and Wallet PIN journeys; E2E verifier confirms scoped reads and expected Group Leader denial | PARTIAL — Samsung SM-A165F, Hera Foundation scope; no app finance write | YES | Foundation Grow displays its unsupported-scope state; Branch/CBO/Group screens remain covered by tests; `/approvals` remains unavailable. |
 | Client and Admin | `/password-reset`, `/security-reentry`, `/push-approval`, `/account-deletion/cancel` | NativeKit unavailable-state presentation | These workflows are not implemented as active mobile/API journeys | CODE_COMPLETE fallback only | NOT_RUN | Route boundary and existing feature-state coverage; no workflow acceptance claimed | NOT_VERIFIED | YES | Product capability remains unavailable; the screen must not imply a completed recovery, approval or deletion action. |
 | Client and Admin | `/nativekit-probe` | Development-only NativeKit integration probe | No business contract | PROBE ONLY | NOT_RUN on current source | NativeKit boundary and packed-consumer smoke | NOT_VERIFIED | YES | Hidden outside development; not part of user route acceptance. |
 
@@ -26,6 +63,17 @@ route passed on a device or that every backend capability exists.
 | Legacy UI and tokens | No app/runtime import or dependency remains; `packages/ui-kit` and `packages/design-tokens` are removed. | Generated `IMPORT_REMOVAL_REGISTER.md`; 58 routes, 2 app modules and 16 runtime modules scanned; no legacy visual imports. | Cutover commit `cebc9d4` is pushed on `codex/nativekit-full-cutover-2026-11-17`. |
 | Native provider and typography | One NativeKit UI provider per app; approved IBM Plex Sans, Inter and Fira Code assets are host-registered. | App source, app config and current Client/Admin Android debug launches; no AssetRegistry error | Verify exact font family, fallback and dynamic type visually. |
 | Native CSS | Native and web CSS entrypoints are separate and old token CSS is gone. | Both Expo web exports and alpha.6 packed Android consumer export pass; device run has no app CSS drop or remount warning. | Light-mode, TalkBack and broader device checks; Expo LogBox third-party CSS warnings remain during Metro compile. |
+
+## Verification after HTML parity changes — 2026-11-18
+
+- `corepack pnpm install --frozen-lockfile` — PASS.
+- `corepack pnpm contracts:check` — PASS.
+- `corepack pnpm lint` — PASS, 7 tasks.
+- `corepack pnpm typecheck` — PASS, 12 tasks.
+- `corepack pnpm test` — PASS: 21 NativeKit boundary checks; Client 15 suites / 114 tests; Admin 13 suites / 105 tests; mobile runtime 10 suites / 67 tests; API client 71 tests; auth 64 tests; contracts 4 tests; all 12 Turbo tasks.
+- `corepack pnpm build` — PASS, 7 tasks; Client and Admin Expo web exports.
+- `git diff --check` — PASS.
+- These are source, automated-test and web-build checks. No new native APK was built after the current JavaScript edits, and these checks do not close the remaining device, accessibility, release-signing or P0 readiness gates. Production remains **NO-GO**.
 
 ## Verification recorded on 2026-11-17
 

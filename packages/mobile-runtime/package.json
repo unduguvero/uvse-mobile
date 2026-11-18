@@ -17,6 +17,10 @@
   },
   "dependencies": {
     "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.6.tgz",
+    "@uvse/nativekit-brand-uvse": "file:../../vendor/uvse-nativekit-brand-uvse-0.2.0-alpha.1.tgz",
+    "@uvse/nativekit-charts": "file:../../vendor/uvse-nativekit-charts-0.2.0-alpha.1.tgz",
+    "@uvse/nativekit-icons": "file:../../vendor/uvse-nativekit-icons-0.2.0-alpha.1.tgz",
+    "@uvse/nativekit-patterns": "file:../../vendor/uvse-nativekit-patterns-0.2.0-alpha.1.tgz",
     "@expo/vector-icons": "catalog:native",
     "@react-native-async-storage/async-storage": "catalog:native",
     "@undugu/api": "workspace:*",
@@ -38,6 +42,7 @@
     "react": "catalog:native",
     "react-native": "catalog:native",
     "nativewind": "catalog:native",
+    "lucide-react-native": "catalog:native",
     "react-native-css": "catalog:native",
     "react-native-safe-area-context": "catalog:native",
     "react-native-passkey": "3.6.2"

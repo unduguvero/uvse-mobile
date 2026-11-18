@@ -121,6 +121,9 @@ catalogs:
     jest:
       specifier: 30.5.2
       version: 30.5.2
+    lucide-react-native:
+      specifier: 1.70.0
+      version: 1.70.0
     nativewind:
       specifier: 5.0.0-rc.1
       version: 5.0.0-rc.1
@@ -559,6 +562,18 @@ importers:
       '@uvse/nativekit':
         specifier: file:../../vendor/uvse-nativekit-0.2.0-alpha.6.tgz
         version: file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23)
+      '@uvse/nativekit-brand-uvse':
+        specifier: file:../../vendor/uvse-nativekit-brand-uvse-0.2.0-alpha.1.tgz
+        version: file:vendor/uvse-nativekit-brand-uvse-0.2.0-alpha.1.tgz(@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23))(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      '@uvse/nativekit-charts':
+        specifier: file:../../vendor/uvse-nativekit-charts-0.2.0-alpha.1.tgz
+        version: file:vendor/uvse-nativekit-charts-0.2.0-alpha.1.tgz(@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23))(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      '@uvse/nativekit-icons':
+        specifier: file:../../vendor/uvse-nativekit-icons-0.2.0-alpha.1.tgz
+        version: file:vendor/uvse-nativekit-icons-0.2.0-alpha.1.tgz(03d8d3234d57f9300106b845418d515e)
+      '@uvse/nativekit-patterns':
+        specifier: file:../../vendor/uvse-nativekit-patterns-0.2.0-alpha.1.tgz
+        version: file:vendor/uvse-nativekit-patterns-0.2.0-alpha.1.tgz(@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23))(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-application:
         specifier: catalog:native
         version: 58.1.2(expo@58.0.26)
@@ -598,6 +613,9 @@ importers:
       expo-sharing:
         specifier: catalog:native
         version: 58.0.21(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      lucide-react-native:
+        specifier: catalog:native
+        version: 1.70.0(@types/react@19.3.0)(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       nativewind:
         specifier: catalog:native
         version: 5.0.0-rc.1(react-native-css@3.1.0-rc.1(@expo/metro-config@58.0.23(expo@58.0.26)(supports-color@8.1.1)(typescript@5.9.3))(lightningcss@1.30.1)(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(tailwindcss@4.1.12)
@@ -2970,6 +2988,47 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@uvse/nativekit-brand-uvse@file:vendor/uvse-nativekit-brand-uvse-0.2.0-alpha.1.tgz':
+    resolution: {integrity: sha512-K1YPmddx5zSl7V15tsuNz4Yl+fO24aykqEXfIDY01sOY8mhv48tKZFwgKZYfQm4sVbp4g7rX1MeAkgb9MS3iAg==, tarball: file:vendor/uvse-nativekit-brand-uvse-0.2.0-alpha.1.tgz}
+    version: 0.2.0-alpha.1
+    peerDependencies:
+      '@uvse/nativekit': '>=0.2.0-alpha.1 <1.0.0'
+      react: '>=19.0.0'
+      react-native: '>=0.80.0'
+      react-native-svg: '>=15.0.0'
+
+  '@uvse/nativekit-charts@file:vendor/uvse-nativekit-charts-0.2.0-alpha.1.tgz':
+    resolution: {integrity: sha512-KoWPcvFGl8Z0eNj+x7LM8XV/0GJun4Z2ph117D5MTYzdzFzvKE5TDq9CjnRxA20rrf5RYYcyW1lttBbxO5syoQ==, tarball: file:vendor/uvse-nativekit-charts-0.2.0-alpha.1.tgz}
+    version: 0.2.0-alpha.1
+    peerDependencies:
+      '@uvse/nativekit': '>=0.2.0-alpha.1 <1.0.0'
+      react: '>=19.0.0'
+      react-native: '>=0.80.0'
+      react-native-svg: '>=15.0.0'
+
+  '@uvse/nativekit-icons@file:vendor/uvse-nativekit-icons-0.2.0-alpha.1.tgz':
+    resolution: {integrity: sha512-LjNmw4OoS4kZOBOLcFmYPz3OcAXIUQ45Zn2LCannhtZ1JK6tZ0PqLx7JWyQMlUM2B9eKUF0Zb/OwlES8FCJwoQ==, tarball: file:vendor/uvse-nativekit-icons-0.2.0-alpha.1.tgz}
+    version: 0.2.0-alpha.1
+    peerDependencies:
+      '@react-native-vector-icons/ionicons': ^14.0.0
+      '@uvse/nativekit': '>=0.2.0-alpha.1 <1.0.0'
+      lucide-react-native: '>=0.450.0'
+      react: '>=19.0.0'
+      react-native: '>=0.80.0'
+      react-native-svg: '>=15.0.0'
+    peerDependenciesMeta:
+      '@react-native-vector-icons/ionicons':
+        optional: true
+
+  '@uvse/nativekit-patterns@file:vendor/uvse-nativekit-patterns-0.2.0-alpha.1.tgz':
+    resolution: {integrity: sha512-kJ5syVtlF15jm5q9Jt4jw2gnSqb1g4Hk1uz+gPviuhKTGsmvamgsn9Wf/bsrftV+Wp+bRJvEOXc+AZUfsDG3Vw==, tarball: file:vendor/uvse-nativekit-patterns-0.2.0-alpha.1.tgz}
+    version: 0.2.0-alpha.1
+    peerDependencies:
+      '@uvse/nativekit': '>=0.2.0-alpha.1 <1.0.0'
+      react: '>=19.0.0'
+      react-native: '>=0.80.0'
+      react-native-svg: '>=15.0.0'
+
   '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz':
     resolution: {integrity: sha512-2ZCaSp4riy9Divak2GKSKKOjolCmf7sIgFk7RNZdIehaxcbLY44Wj1YhGPJSA9z1BSYHNA5khvxg9XeKLV5vQw==, tarball: file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz}
     version: 0.2.0-alpha.6
@@ -4650,6 +4709,17 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
+
+  lucide-react-native@1.70.0:
+    resolution: {integrity: sha512-bMzx3uFYTeylYdV9PNAzwfHxzzWEKP8FCiNcTTMwA4LsYMoRbtH2DiIjMHFuFCFXlVWumQjBNFG7/Stssn7Z7A==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-native: '*'
+      react-native-svg: ^12.0.0 || ^13.0.0 || ^14.0.0 || ^15.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -8990,6 +9060,35 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.12.2':
     optional: true
 
+  '@uvse/nativekit-brand-uvse@file:vendor/uvse-nativekit-brand-uvse-0.2.0-alpha.1.tgz(@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23))(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
+    dependencies:
+      '@uvse/nativekit': file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
+      react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+
+  '@uvse/nativekit-charts@file:vendor/uvse-nativekit-charts-0.2.0-alpha.1.tgz(@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23))(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
+    dependencies:
+      '@uvse/nativekit': file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
+      react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+
+  '@uvse/nativekit-icons@file:vendor/uvse-nativekit-icons-0.2.0-alpha.1.tgz(03d8d3234d57f9300106b845418d515e)':
+    dependencies:
+      '@uvse/nativekit': file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23)
+      lucide-react-native: 1.70.0(@types/react@19.3.0)(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
+      react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+
+  '@uvse/nativekit-patterns@file:vendor/uvse-nativekit-patterns-0.2.0-alpha.1.tgz(@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23))(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)':
+    dependencies:
+      '@uvse/nativekit': file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
+      react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+
   '@uvse/nativekit@file:vendor/uvse-nativekit-0.2.0-alpha.6.tgz(1553d8fcc3e15a737b2519c2e761ff23)':
     dependencies:
       '@expo/html-elements': 0.12.5
@@ -11129,6 +11228,14 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lucide-react-native@1.70.0(@types/react@19.3.0)(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+    dependencies:
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
+      react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+    optionalDependencies:
+      '@types/react': 19.3.0
 
   magic-string@0.30.21:
     dependencies:

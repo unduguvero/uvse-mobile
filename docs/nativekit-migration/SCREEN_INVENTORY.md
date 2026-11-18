@@ -1,6 +1,43 @@
 # Expo Route and Screen Inventory
 
-Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. `CODE_COMPLETE` describes source UI only and does not prove backend feature parity or full device acceptance. Rows marked as partial device smoke reflect only the current route/theme/state described; evidence is linked from `QA_EVIDENCE.md`. The `nativekit-probe` route is a development integration probe, not product UI.
+Routes were enumerated from `apps/{client,admin}/app` on 2026-11-18. `CODE_COMPLETE` describes source UI only and does not prove backend feature parity or full device acceptance. Rows marked as partial device smoke reflect only the current route/theme/state described; evidence is linked from `QA_EVIDENCE.md`. The `nativekit-probe` route is a development integration probe, not product UI.
+
+## HTML prototype parity map — 2026-11-18
+
+The user-requested interactive reference is
+`../implementation/uvse_mobile_complete_onboarding.html`. Its captures are
+catalogued in `HTML_REFERENCE_CAPTURE_MANIFEST.csv`; the PNGs themselves are
+ignored local evidence in
+`../../../_local/evidence/screenshots/mobile/2026-11-17-html-reference/complete-screen-capture/`.
+The 139 screenshots cover the prototype's route and sub-tab states in Client
+and Admin light/dark themes, plus onboarding and contextual dialogs. They do
+not show the mobile app and do not certify route behavior. Current-source
+Samsung captures are separately recorded under ignored `_local` evidence.
+
+| Prototype surface | Client app route(s) | Admin app route(s) | Parity notes |
+| --- | --- | --- | --- |
+| Home / Dashboard | `/member` | `/workspace` | Use current workspace/session and finance API data. The reference's names, balances, dates, counts and activities are not product data. |
+| Finance & wallet | `/finance` | `/finance` | Client Activity/Savings/Insights prototype tabs map to real activity and finance capabilities only where available. Admin wallet/approval features remain role and scope gated. |
+| Community / People & groups | `/community` | `/community` | Preserve privacy-filtered directory and organization scope. Invitations stay on the existing invite routes. |
+| Grow | `/grow` | `/grow` | Client Programs/Goals/Rotations/Investments and Admin Programs/Participation/Escrow are capability-aware. Client Investments is a selectable NativeKit view with an explicit unavailable state until a supported API contract exists. Foundation Admin keeps its unsupported-scope state; Branch/CBO/Group capabilities remain covered by route tests. |
+| Invitations | `/community` and invitation join routes | `/invite-member` | Client invitation acceptance uses the real invitation-proof and onboarding flow; Admin invitation creation stays FastAPI-authoritative. |
+| Escrow approvals | Not applicable | `/approvals` | Current route is an explicit unavailable state. The prototype is not evidence that an escrow endpoint or permission exists. |
+| Notifications | `/notifications` | `/notifications` | Use the existing audience-scoped inbox contract. |
+| Settings / profile | `/settings`, `/account`, `/workspace-switcher` | `/settings`, `/account`, `/workspace-switcher` | Header workspace/profile actions must route through current authenticated session boundaries. |
+| Security | `/security`, `/wallet-pin`, `/factor-recovery` | `/security`, `/wallet-pin`, `/factor-recovery` | Existing proof, PIN, session and recovery gates remain unchanged. |
+| Welcome / sign in / onboarding | `/welcome`, `/login`, `/join`, `/invitation-code`, `/onboarding`, `/kyc-setup`, `/security-setup`, `/wallet-pin`, `/onboarding-summary`, `/resume-setup` | `/welcome`, `/login`, `/join`, `/invitation-code`, `/staff-onboarding`, `/kyc-setup`, `/security-setup`, `/wallet-pin`, `/onboarding-summary`, `/resume-setup` | The HTML nine-state walkthrough is a visual map only. API state/order, legal consent, private KYC, real TOTP, recovery acknowledgement, Wallet PIN and activation remain authoritative. |
+
+### Current-source visual coverage — 2026-11-18
+
+| Surface | Samsung current-source capture | Notes |
+| --- | --- | --- |
+| Client Home, Finance, Community, Settings | Light and Dark | Current workspace/profile header; fixture-backed reads. |
+| Client Grow | Programs, Goals, Rotations and Investments in Light and Dark | Four labels and NativeKit icons fit the compact tab strip; Investments clearly reports unavailable capability. |
+| Client Security Center | Light | Read-only account-security view. Dark route is not captured. |
+| Client finance actions | Deposit, Send and Withdraw initial step in Light | Sheets were opened and canceled. No finance write or provider request was submitted. |
+| Admin Home, Finance, Community, Settings, Action menu | Light and Dark | Hera Foundation synthetic account; current header initials show `HF`. |
+| Admin Grow | Light and Dark | Foundation account displays the unsupported-scope state. No Branch/CBO/Group Grow device screenshot was captured in this run. |
+| Onboarding and recovery | HTML reference states captured; app journeys automated-test covered | No current-source device onboarding, KYC, consent, recovery or Wallet PIN submission was made. |
 
 | App | Route | Route role | Prototype coverage | Current migration state |
 | --- | --- | --- | --- | --- |
@@ -15,13 +52,13 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. `CODE_COMPL
 | Client | `/password-reset` | Recovery | Security | CODE_COMPLETE fallback; API/product workflow unavailable; device NOT_VERIFIED |
 | Client | `/account` | Profile/account | Settings | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/workspace-switcher` | Context switch | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
-| Client | `/member` | Member home | Home | CODE_COMPLETE; PARTIAL current-source device smoke in system dark mode with API-backed synthetic reads |
-| Client | `/finance` | Wallet and activity | Finance | CODE_COMPLETE; PARTIAL current-source device smoke in system dark mode with API-backed scoped reads |
-| Client | `/grow` | Grow products | Grow | CODE_COMPLETE; device NOT_VERIFIED |
-| Client | `/community` | People/community | Community, invitations | CODE_COMPLETE; device NOT_VERIFIED |
+| Client | `/member` | Member home | Home | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark with scoped synthetic reads |
+| Client | `/finance` | Wallet and activity | Finance | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark; Deposit/Send/Withdraw initial sheets opened in Light |
+| Client | `/grow` | Grow products | Grow | CODE_COMPLETE; PARTIAL current-source Metro screenshots in Light and Dark for all four tabs; Investments unavailable state |
+| Client | `/community` | People/community | Community, invitations | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark with scoped synthetic reads |
 | Client | `/notifications` | Inbox | Notifications | CODE_COMPLETE; device NOT_VERIFIED |
-| Client | `/settings` | Preferences | Settings | CODE_COMPLETE; device NOT_VERIFIED |
-| Client | `/security` | Security overview | Security | CODE_COMPLETE; device NOT_VERIFIED |
+| Client | `/settings` | Preferences | Settings | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark |
+| Client | `/security` | Security overview | Security | CODE_COMPLETE; PARTIAL current-source Metro device screenshot in Light |
 | Client | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/security-reentry` | Step-up/reentry | Not shown | CODE_COMPLETE fallback; API/product workflow unavailable; device NOT_VERIFIED |
 | Client | `/factor-recovery` | Lost-factor recovery | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
@@ -40,17 +77,17 @@ Routes were enumerated from `apps/{client,admin}/app` on 2026-11-17. `CODE_COMPL
 | Admin | `/resume-setup` | Resume setup | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/password-reset` | Recovery | Security | CODE_COMPLETE fallback; API/product workflow unavailable; device NOT_VERIFIED |
 | Admin | `/account` | Profile/account | Settings | CODE_COMPLETE; device NOT_VERIFIED |
-| Admin | `/workspace` | Staff workspace | Dashboard | CODE_COMPLETE; PARTIAL current-source device smoke in system dark mode with scoped reads |
+| Admin | `/workspace` | Staff workspace | Dashboard | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark with scoped reads |
 | Admin | `/workspace-switcher` | Context switch | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
-| Admin | `/finance` | Organization finance | Organization Finance | CODE_COMPLETE; PARTIAL current-source device smoke in system dark mode with scoped reads |
+| Admin | `/finance` | Organization finance | Organization Finance | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark with scoped reads |
 | Admin | `/approvals` | Approvals and escrow | Escrow Approvals | CODE_COMPLETE fallback; escrow workflow unavailable; device NOT_VERIFIED |
-| Admin | `/grow` | Grow operations | Grow | CODE_COMPLETE; PARTIAL device smoke for Foundation unsupported-scope state in system dark mode; Branch/CBO/Group runtime not verified |
-| Admin | `/community` | Organizations and people | People & Groups | CODE_COMPLETE; PARTIAL current-source device smoke in system dark mode with scoped reads |
+| Admin | `/grow` | Grow operations | Grow | CODE_COMPLETE; PARTIAL current-source Metro screenshots in Light and Dark for Foundation unsupported-scope state; Branch/CBO/Group runtime not device-verified |
+| Admin | `/community` | Organizations and people | People & Groups | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark with scoped reads |
 | Admin | `/invite-member` | Member invitation | Invitations | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/kyc-review` | Scoped KYC review | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/audit` | Audit search | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/notifications` | Inbox/operations | Notifications | CODE_COMPLETE; device NOT_VERIFIED |
-| Admin | `/settings` | Preferences | Settings | CODE_COMPLETE; PARTIAL current-source device smoke in system dark mode |
+| Admin | `/settings` | Preferences | Settings | CODE_COMPLETE; PARTIAL current-source Metro device screenshots in Light and Dark |
 | Admin | `/security` | Security overview | Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/security-setup` | TOTP setup | Full onboarding, Security | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/security-reentry` | Step-up/reentry | Not shown | CODE_COMPLETE fallback; API/product workflow unavailable; device NOT_VERIFIED |

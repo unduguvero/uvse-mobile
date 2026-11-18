@@ -1,9 +1,89 @@
 # NativeKit Migration QA Evidence
 
-**Updated:** 2026-11-17. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual.
+**Updated:** 2026-11-18. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual.
+
+## Interactive HTML reference captures — 2026-11-17
+
+Captured the HTML prototype at
+`../implementation/uvse_mobile_complete_onboarding.html` through its own
+interactive screen, role and theme controls. Each image is the centered
+`.device` preview (389×803 CSS pixels) from a 1600×1500 browser viewport; it is
+not a mobile app screenshot. The 139 files cover Client/Admin light and dark
+route screens, tab variants, all nine onboarding states plus recovery-code
+preview, and workspace/invitation/finance/Grow/approval dialogs. The matching
+filename, screen state, byte length and SHA-256 values are in
+`HTML_REFERENCE_CAPTURE_MANIFEST.csv`. Image files remain ignored under
+`../../../_local/evidence/screenshots/mobile/2026-11-17-html-reference/complete-screen-capture/`.
+
+All values and names in this HTML are illustrative. The prototype's one-form
+Deposit/Send/Withdraw dialogs do not implement production finance behavior or
+the requested stepper. No API or financial operation was triggered by these
+captures. Mobile visual parity work is still **IN_PROGRESS**; these files are
+design references and must not be counted as app route, test or device
+acceptance evidence.
+
+## Current mobile app parity and device verification — 2026-11-18
+
+Current-source Android checks used Samsung SM-A165F (Android 16, arm64-v8a)
+with the previously installed Expo-aligned Client/Admin debug containers and
+the working-tree JavaScript served by Metro on ports 8081/8082. The local
+guarded API was reachable through ADB reverse on port 8100. No new native APK
+was built after this JS source edit. Device images remain ignored under
+`../../../_local/evidence/screenshots/mobile/2026-11-17-device/`.
+
+| App and state | Capture names | Result and boundary |
+| --- | --- | --- |
+| Client Home, Finance, Community, Settings | `client-{home,finance,community,settings}-current-source-{light,dark}.png` | All four routes were opened in both app themes. UI-tree checks found the workspace switch action and profile initials `PM` on each route. The screenshots show current fixture-backed reads. |
+| Client Grow | `client-grow-{programs,goals,rotations,investments}-current-source-{light,dark}.png` | All four selectable tab states were captured in both themes. The full labels fit on the device with NativeKit icons above them. Investments explains that the feature is unavailable; no offer or investment action is fabricated. |
+| Client Security Center | `client-security-center-current-source-light.png` | Current-source, read-only settings/security view in Light. Dark Security Center was not captured. |
+| Client finance stepper entry | `client-finance-{deposit,send,withdraw}-stepper-current-source-light.png` | Each sheet opened to its first step. Each was canceled without continuing or submitting; no finance write/provider request was sent. |
+| Admin Home, Finance, Community, Settings, Action menu | `admin-{home,finance,community,settings,action-menu}-current-source-{light,dark}.png` | Routes were opened in both app themes with Hera's Foundation workspace. Route checks found profile initials `HF`. Action menu was opened for capture only. |
+| Admin Grow | `admin-grow-foundation-current-source-{light,dark}.png` | Foundation correctly displays the unsupported-scope state. Branch/CBO/Group behavior remains represented in automated tests; those Admin scopes were not exercised on device in this run. `/approvals` remains unavailable. |
+
+The current implementation corrects the shell avatar to use the full account
+name, matching `PM` and `HF`, and presents Client Grow as four compact
+icon-over-label tabs. The selected workspace, wallet and activity data came
+from the signed-in synthetic accounts and scoped API reads. The HTML's
+illustrative balances, people, activity and success states were not copied
+into application or database state. No account, consent, KYC, invitation,
+Wallet PIN, transfer, deposit, withdrawal, approval or provider mutation was
+submitted in this device pass. Client appearance was restored to Dark and
+Admin appearance to Light; Android system appearance was not changed.
+
+Expo's development `Tools` overlay remains visible in these debug screenshots
+and can cover lower-page content; it was moved clear of the top header. The
+initial Admin launch showed a blank surface while Metro compiled its bundle;
+the route rendered after bundling completed. Startup logcat recorded
+`WindowManager.BadTokenException` and a ReactHost context-not-ready soft
+exception before the screen became interactive. A fresh release binary was
+not used to decide whether these startup messages reproduce. TalkBack, font
+scaling beyond the device's default, tablet/iOS layouts and release signing
+remain unverified. These screenshots support partial current-source route
+verification and do not establish pixel-perfect parity or production
+acceptance.
+
+The HTML reference screenshot images and manifest are separate from the app
+captures above. All 139 prototype PNGs are checksummed in
+`HTML_REFERENCE_CAPTURE_MANIFEST.csv`; local PNGs are not committed.
 
 The earlier rows below record dated migration checkpoints. This latest section
 supersedes their current-source/device status only for the listed items.
+
+## Mobile verification after HTML parity changes — 2026-11-18
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| Frozen dependency install | PASS: `corepack pnpm install --frozen-lockfile` | Lockfile and local NativeKit artifacts resolve without changing the dependency graph. |
+| Contracts | PASS: `corepack pnpm contracts:check` | Generated mobile API contract consistency; no API source was changed. |
+| Lint and typecheck | PASS: `corepack pnpm lint` (7 tasks); `corepack pnpm typecheck` (12 tasks) | Current mobile working tree, including the Client Grow tab implementation and tests. |
+| Full tests | PASS: `corepack pnpm test` (21 NativeKit boundary checks; Client 15 suites / 114 tests; Admin 13 suites / 105 tests; runtime 10 suites / 67 tests; API client 71 tests; auth 64 tests; contracts 4 tests; 12 Turbo tasks) | Mocked UI journeys, package contracts and import boundaries; not a provider or production verification. |
+| Web builds | PASS: `corepack pnpm build` (7 tasks) | Client and Admin Expo web exports; no new Android APK was built after these JavaScript edits. |
+| Whitespace | PASS: `git diff --check` | Working-tree whitespace check. |
+
+Production remains **NO-GO**. On-device onboarding/recovery, accessibility,
+larger font scales, tablet/iOS, Admin Branch/CBO/Group Grow screenshots,
+pixel-measured design comparison, release signing and independent P0 readiness
+evidence remain open.
 
 ## Latest current-source and device verification — 2026-11-17
 

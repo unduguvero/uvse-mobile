@@ -13,8 +13,10 @@ import audit from "../app/audit";
 import inviteMember from "../app/invite-member";
 import workspaceSwitcher from "../app/workspace-switcher";
 const mockReplace = jest.fn();
+const mockRouteParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: mockReplace }),
+  useLocalSearchParams: () => mockRouteParams,
 }));
 jest.mock("expo-crypto", () => ({
   randomUUID: jest.fn(() => "10000000-0000-4000-8000-000000000001"),
@@ -42,4 +44,8 @@ businessNavigation(
     "workspace-switcher": workspaceSwitcher,
   },
   mockReplace,
+  (params) => {
+    Object.keys(mockRouteParams).forEach((key) => delete mockRouteParams[key]);
+    Object.assign(mockRouteParams, params);
+  },
 );

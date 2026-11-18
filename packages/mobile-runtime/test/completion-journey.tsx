@@ -308,13 +308,13 @@ export function completionJourney(audience: "client" | "admin") {
         expect(
           screen.getByText(
             audience === "client"
-              ? "Available wallet balance"
-              : "Current workspace",
+              ? "Total wallet balance"
+              : "Community overview",
           ),
         ).toBeTruthy(),
       );
       if (audience === "client")
-        expect(screen.getByText("Welcome back, Amina")).toBeTruthy();
+        expect(screen.getByText(/Good morning,/)).toBeTruthy();
       expect(await storage.get()).toMatchObject({
         purpose: "business",
         access_token: business.access_token,
@@ -335,8 +335,8 @@ export function completionJourney(audience: "client" | "admin") {
         expect(
           screen.getByText(
             audience === "client"
-              ? "Available wallet balance"
-              : "Current workspace",
+              ? "Total wallet balance"
+              : "Community overview",
           ),
         ).toBeTruthy(),
       );
@@ -436,8 +436,8 @@ export function completionJourney(audience: "client" | "admin") {
         expect(
           restored.getByText(
             audience === "client"
-              ? "Available wallet balance"
-              : "Current workspace",
+              ? "Total wallet balance"
+              : "Community overview",
           ),
         ).toBeTruthy(),
       );

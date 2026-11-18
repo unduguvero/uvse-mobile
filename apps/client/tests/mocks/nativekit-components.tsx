@@ -96,6 +96,30 @@ export function IconButton({
   );
 }
 
+export function Avatar({
+  accessibilityLabel,
+  name,
+}: {
+  accessibilityLabel?: string;
+  name: string;
+  size?: number;
+  shape?: string;
+  tone?: string;
+}) {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.slice(0, 1))
+    .join("")
+    .toLocaleUpperCase();
+  return (
+    <View accessibilityLabel={accessibilityLabel} accessibilityRole="image">
+      <Text>{initials}</Text>
+    </View>
+  );
+}
+
 export function ListItem({
   disabled,
   leading,
@@ -266,6 +290,47 @@ export function NavigationBar({
       ))}
     </View>
   );
+}
+
+export function BottomSheet({
+  children,
+  title,
+  visible,
+}: {
+  children: ReactNode;
+  title?: string;
+  visible: boolean;
+  onClose: () => void;
+}) {
+  if (!visible) return null;
+  return (
+    <View accessibilityViewIsModal accessibilityLabel={title}>
+      {title ? <Text>{title}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
+export function AnimatedProgressBar({
+  accessibilityLabel,
+  max = 100,
+  value,
+}: {
+  accessibilityLabel?: string;
+  max?: number;
+  value: number;
+}) {
+  return (
+    <View
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max, now: value }}
+    />
+  );
+}
+
+export function SlideIn({ children }: { children: ReactNode }) {
+  return <View>{children}</View>;
 }
 
 export function MetricCard({
