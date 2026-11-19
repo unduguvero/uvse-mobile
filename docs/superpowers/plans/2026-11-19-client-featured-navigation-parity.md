@@ -75,4 +75,4 @@
 - [x] Build and install fresh Client and Admin Android APKs sequentially on Samsung SM-A165F.
 - [x] Capture and inspect Client Home/Grow and Admin Home plus shared Finance/Community/Settings navigation in light and dark modes; open and cancel the existing finance entry sheets without submitting.
 - [x] Record device, route, theme, APK hash, screenshot hash, and verification limits in QA docs.
-- [ ] Commit each repository's tested feature branch; merge the completed feature branches to main and push/sync the authorized changes.
+- [x] Commit and push both tested feature branches; fast-forward and push Mobile and NativeKit `main`, then verify local/remote synchronization.
