@@ -41,12 +41,12 @@ pnpm build
 ```
 
 The shared packages contain API transport, secure continuation storage,
-API-owned generated contracts and runtime screens. NativeKit is the new reusable
-visual foundation. Its immutable local alpha archive is integrated into both
-apps; Welcome and returning Login use public NativeKit exports. The remaining
-onboarding, business and Admin routes still have legacy visual consumers. Track
-each route in `docs/nativekit-migration/MIGRATION_STATUS.md` and regenerate the
-actual source import register with
+API-owned generated contracts and runtime screens. NativeKit is the reusable
+visual foundation used across the Client/Admin entry, onboarding, business and
+administration routes. Both apps and the shared runtime pin the same immutable
+`@uvse/nativekit@0.2.0-alpha.8` archive. Track per-route visual and device
+evidence in `docs/nativekit-migration/MIGRATION_STATUS.md`; regenerate the
+source import register with
 `node scripts/nativekit-migration-inventory.mjs --write`. Authentication,
 finance and organization policy stay in `uvse-mobile` and `uvse-api`.
 Light/dark/system appearance preferences remain local.

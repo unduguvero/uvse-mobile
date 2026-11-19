@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const nativeKitVersion = "0.2.0-alpha.6";
+const nativeKitVersion = "0.2.0-alpha.8";
 const archiveName = `uvse-nativekit-${nativeKitVersion}.tgz`;
 const archivePath = join(root, "vendor", archiveName);
 

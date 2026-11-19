@@ -265,29 +265,41 @@ export function AdaptiveShell({
 
 export function NavigationBar({
   featuredKey,
+  featuredTone = "primary",
   items,
   onChange,
   value,
 }: {
-  items: readonly { key: string; label: string }[];
+  items: readonly {
+    key: string;
+    label: string;
+    icon?: ReactNode | ((active: boolean) => ReactNode);
+  }[];
   featuredKey?: string;
+  featuredTone?: "primary" | "accent";
   onChange: (value: string) => void;
   value: string;
 }) {
-  void featuredKey;
   return (
     <View accessibilityRole="tablist">
-      {items.map((item) => (
-        <Pressable
-          accessibilityLabel={item.label}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: item.key === value }}
-          key={item.key}
-          onPress={() => onChange(item.key)}
-        >
-          <Text>{item.label}</Text>
-        </Pressable>
-      ))}
+      {items.map((item) => {
+        const selected = item.key === value;
+        const featured = item.key === featuredKey;
+        const icon = typeof item.icon === "function" ? item.icon(selected) : item.icon;
+        return (
+          <Pressable
+            accessibilityLabel={item.label}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            key={item.key}
+            onPress={() => onChange(item.key)}
+            testID={featured ? `navigation-feature-${featuredTone}` : undefined}
+          >
+            {icon}
+            <Text>{item.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

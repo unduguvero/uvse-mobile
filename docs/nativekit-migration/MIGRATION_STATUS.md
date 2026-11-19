@@ -1,11 +1,11 @@
 # NativeKit Route Migration Status
 
-**Updated:** 2026-11-18 (Africa/Nairobi). This is current-source status, not
+**Updated:** 2026-11-19 (Africa/Nairobi). This is current-source status, not
 release acceptance. `CODE_COMPLETE` means presentation and existing client
 behavior are represented in source and automated tests. It does not mean the
 route passed on a device or that every backend capability exists.
 
-## Requested HTML visual parity — IN_PROGRESS (2026-11-18)
+## Requested HTML visual parity — IN_PROGRESS (2026-11-19)
 
 The source reference is `../implementation/uvse_mobile_complete_onboarding.html`.
 Its 139 interactive captures (Client/Admin, light/dark, onboarding steps, tabs
@@ -21,17 +21,19 @@ activity reads with NativeKit gradients and patterns. Client Deposit, Send and
 Withdraw open read-only NativeKit stepper sheets. Client Grow uses four
 icon-over-label destinations; Investments opens an explicit unavailable state
 until an authorized API contract exists. Admin Grow keeps Programs,
-Participation and Escrow surfaces capability-gated; the Foundation test
-workspace shows its unsupported-scope state. The live money, invitation,
-security and scope transitions remain FastAPI-authoritative.
+Participation and Escrow surfaces remain capability-gated; the current device
+capture uses the seeded Athena Branch workspace. Other scope behavior remains
+covered by automated tests. Live money, invitation, security and scope
+transitions remain FastAPI-authoritative.
 
-The 139 reference states are captured and hashed. Current-source Samsung
-screenshots show Client Home, Finance, all four Grow tabs, Community and
-Settings in Light and Dark, plus Client Security Center in Light. Admin Home,
-Finance, Community, Foundation Grow, Settings and Action menu are captured in
-Light and Dark. Finance stepper entry states were opened and canceled without
-submitting. Screenshots and the HTML manifest are described in
-`QA_EVIDENCE.md`; local PNGs remain ignored under `_local`.
+NativeKit alpha.8 adds a semantic featured tone. Client Grow uses the accent
+circle and a readable foreground label in both themes; Admin Action retains the
+primary circle. Current-source Samsung screenshots cover Client Home, Finance,
+Grow, Community and Settings, and Admin Home, Finance, Community, Grow,
+Settings and Action menu in Light and Dark. Client Deposit, Send and Withdraw
+stepper sheets were opened and canceled at their initial step. Screenshots and
+the HTML reference manifest are described in `QA_EVIDENCE.md`; local PNGs
+remain ignored under `_local`.
 
 **Stage: IN_PROGRESS.** This is visual and route progress, not a pixel-level
 acceptance claim. On-device onboarding and recovery were not submitted because
@@ -51,7 +53,7 @@ balances, activity and success messages remain illustrative.
 | Client | `/join`, `/invitation-code`, `/onboarding`, `/kyc-setup`, `/security-setup`, `/onboarding-summary`, `/resume-setup` | NativeKit forms, consent accordion, progress, KYC, TOTP, recovery acknowledgement and confirmation surfaces | Invitation, exact legal tuple, profile revision, optional private KYC, TOTP, Wallet PIN and server activation remain API-authoritative | CODE_COMPLETE | NOT_RUN on current source | Invitation consent, onboarding steps, KYC, security and completion journeys | NOT_VERIFIED | YES | No consent, activation or recovery authority moved to the UI. |
 | Admin | `/join`, `/invitation-code`, `/staff-onboarding`, `/kyc-setup`, `/security-setup`, `/onboarding-summary`, `/resume-setup` | Same shared NativeKit onboarding components with Admin copy and audience | Admin invitation proof, legal tuple, staff profile, KYC, TOTP, Wallet PIN and activation remain API-authoritative | CODE_COMPLETE | NOT_RUN on current source | Admin invitation consent, onboarding steps, KYC, security and completion journeys | NOT_VERIFIED | YES | No Client/Admin audience fallback was introduced. |
 | Client | `/member`, `/finance`, `/grow`, `/community`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, Home/Finance/Grow/Community compositions, accessible Grow action menu, forms, inbox, settings and security controls | Existing Client wallet, activity, Grow, community, invitation, inbox, profile, session and Wallet PIN contracts remain API-authoritative | CODE_COMPLETE | Current-source Home/Finance/Grow/Community/Settings in Light and Dark; Security Center in Light | Client `business-navigation`, workspace, consent, PIN and Grow journeys | PARTIAL — Samsung SM-A165F; scoped product reads; Finance stepper entry sheets opened then canceled | YES | Investments is selectable but unavailable without a real contract; no financial write was submitted. |
-| Admin | `/workspace`, `/finance`, `/grow`, `/community`, `/invite-member`, `/kyc-review`, `/audit`, `/approvals`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, organization/community, finance/grow, invitation, KYC, audit, inbox, settings and security compositions | Existing FastAPI scope, capability, revision and finance contracts remain authoritative | CODE_COMPLETE presentation | Current-source Home/Finance/Grow/Community/Settings/Action menu in Light and Dark | Admin `business-navigation`, workspace choices, invitation, session, KYC and Wallet PIN journeys; E2E verifier confirms scoped reads and expected Group Leader denial | PARTIAL — Samsung SM-A165F, Hera Foundation scope; no app finance write | YES | Foundation Grow displays its unsupported-scope state; Branch/CBO/Group screens remain covered by tests; `/approvals` remains unavailable. |
+| Admin | `/workspace`, `/finance`, `/grow`, `/community`, `/invite-member`, `/kyc-review`, `/audit`, `/approvals`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, organization/community, finance/grow, invitation, KYC, audit, inbox, settings and security compositions | Existing FastAPI scope, capability, revision and finance contracts remain authoritative | CODE_COMPLETE presentation | Current-source Home/Finance/Grow/Community/Settings/Action menu in Light and Dark | Admin `business-navigation`, workspace choices, invitation, session, KYC and Wallet PIN journeys; E2E verifier confirms scoped reads and expected Group Leader denial | PARTIAL — Samsung SM-A165F, Athena Branch scope; no app finance write | YES | Admin Grow Programs/Participation/Escrow captured on Athena Branch; other scope behavior remains covered by tests; `/approvals` remains unavailable. |
 | Client and Admin | `/password-reset`, `/security-reentry`, `/push-approval`, `/account-deletion/cancel` | NativeKit unavailable-state presentation | These workflows are not implemented as active mobile/API journeys | CODE_COMPLETE fallback only | NOT_RUN | Route boundary and existing feature-state coverage; no workflow acceptance claimed | NOT_VERIFIED | YES | Product capability remains unavailable; the screen must not imply a completed recovery, approval or deletion action. |
 | Client and Admin | `/nativekit-probe` | Development-only NativeKit integration probe | No business contract | PROBE ONLY | NOT_RUN on current source | NativeKit boundary and packed-consumer smoke | NOT_VERIFIED | YES | Hidden outside development; not part of user route acceptance. |
 
@@ -59,10 +61,20 @@ balances, activity and success messages remain illustrative.
 
 | Area | Current state | Evidence | Remaining release condition |
 | --- | --- | --- | --- |
-| NativeKit package | Both apps and the shared runtime use immutable `@uvse/nativekit@0.2.0-alpha.6`; SHA-256 `54f6ddd718d731bbdffc83e8a36d5e3452dc14170beacc4848e03e1d463c44a2`. | `vendor/SHA256SUMS`, NativeKit artifact checksum, locked manifests, packed Android consumer export | Pre-release dependency review and broad device/runtime acceptance. |
+| NativeKit package | Both apps and the shared runtime use immutable `@uvse/nativekit@0.2.0-alpha.8`; SHA-256 `b0cbde0304efe43a5fb389548cda077755b41eb485d575a9844a51852a61e5b8`. | `vendor/SHA256SUMS`, NativeKit artifact checksum, locked manifests, full package verification and packed Android consumer export | Pre-release dependency review and broad device/runtime acceptance. |
 | Legacy UI and tokens | No app/runtime import or dependency remains; `packages/ui-kit` and `packages/design-tokens` are removed. | Generated `IMPORT_REMOVAL_REGISTER.md`; 58 routes, 2 app modules and 16 runtime modules scanned; no legacy visual imports. | Cutover commit `cebc9d4` is pushed on `codex/nativekit-full-cutover-2026-11-17`. |
 | Native provider and typography | One NativeKit UI provider per app; approved IBM Plex Sans, Inter and Fira Code assets are host-registered. | App source, app config and current Client/Admin Android debug launches; no AssetRegistry error | Verify exact font family, fallback and dynamic type visually. |
-| Native CSS | Native and web CSS entrypoints are separate and old token CSS is gone. | Both Expo web exports and alpha.6 packed Android consumer export pass; device run has no app CSS drop or remount warning. | Light-mode, TalkBack and broader device checks; Expo LogBox third-party CSS warnings remain during Metro compile. |
+| Native CSS | Native and web CSS entrypoints are separate and old token CSS is gone. | Both Expo web exports and alpha.8 packed Android consumer export pass; device run has no app CSS drop or remount warning. | TalkBack and broader device checks; Expo LogBox third-party CSS warnings remain during Metro compile. |
+
+## Verification after featured navigation follow-up — 2026-11-19
+
+- NativeKit `corepack pnpm verify` — PASS; `corepack pnpm smoke:packed:android` — PASS. The alpha.8 archive SHA matches the mobile vendor checksum.
+- Mobile `corepack pnpm install --frozen-lockfile`, `contracts:check`, `lint`, `typecheck`, `test`, `build`, and `git diff --check` — PASS.
+- Client and Admin arm64 debug development-client APKs were built and installed sequentially on Samsung SM-A165F. APK hashes are `258749544afea405523ca108eb4207f8fa6fe604b6afb761286bd51a6dd2da67` (Client) and `c8c80ed99f42631db02d82d2acd5ee19c5bb658ad658ebf0a5dc57c1aa575e99` (Admin). These are development-client shells; the alpha.8 JavaScript was served by Metro and is not embedded as a production bundle.
+- Current-source Android captures cover all five Client destinations and Admin Home, Finance, Community, Settings, Action menu, and all three Admin Grow tabs in Light and Dark. The Admin run used the seeded Athena Branch workspace. UI-tree inspection and captures show the shared workspace, notification and profile header across product routes. See the local screenshot manifest documented in `QA_EVIDENCE.md`.
+- The interactive HTML reference manifest contains 139 captures; a fresh integrity check found 0 missing PNGs and 0 SHA-256 mismatches.
+- Client Deposit, Send and Withdraw entry sheets opened at their initial step and were canceled. Current device requests were scoped reads; no financial/provider write was submitted.
+- On-device onboarding, recovery, TalkBack/dynamic type, tablet/iOS, production signing, and independent P0 release evidence remain open. Production remains **NO-GO**.
 
 ## Verification after HTML parity changes — 2026-11-18
 

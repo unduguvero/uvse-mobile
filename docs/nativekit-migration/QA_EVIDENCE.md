@@ -1,6 +1,43 @@
 # NativeKit Migration QA Evidence
 
-**Updated:** 2026-11-18. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual.
+**Updated:** 2026-11-19. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual.
+
+## Featured navigation and current route evidence — 2026-11-19
+
+Both apps consume the immutable NativeKit alpha.8 archive, SHA-256
+`b0cbde0304efe43a5fb389548cda077755b41eb485d575a9844a51852a61e5b8`. On
+Samsung SM-A165F (Android 16, arm64-v8a, 1080×2340), sequential arm64 debug
+development-client builds were installed: Client SHA-256
+`258749544afea405523ca108eb4207f8fa6fe604b6afb761286bd51a6dd2da67`; Admin
+SHA-256 `c8c80ed99f42631db02d82d2acd5ee19c5bb658ad658ebf0a5dc57c1aa575e99`.
+The APKs are development-client shells. Alpha.8 JavaScript was served from
+Metro on ports 8081 (Client) and 8082 (Admin); these builds do not embed that
+JavaScript as production app bundles.
+
+The captured current-source route set and SHA-256 values are recorded in the
+ignored local manifest at
+`../../../_local/device-qa/2026-11-19-featured-navigation/manifest.json`.
+That manifest contains 29 PNG captures. The shared header shows the UVSE mark,
+current role/workspace, notification action and profile initials. Client Grow
+uses the gold accent circle with a readable selected label in Light and Dark;
+Admin Action remains primary-colored.
+
+| App and state | Current-source capture coverage | Result and boundary |
+| --- | --- | --- |
+| Client Home, Finance, Grow, Community, Settings | All five routes in Light and Dark | Shared header and featured Grow dock remain visible across routes. Screens use seeded Persephone/Ithaca reads. |
+| Client finance entry | Deposit, Send and Withdraw initial step sheets in Light | Each opened at step one and was canceled; no financial/provider command was submitted. |
+| Admin Home, Finance, Community, Settings | All four routes in Light and Dark | Shared header and primary Action dock; seeded Athena Branch workspace, scoped reads only. |
+| Admin Grow and Action | Programs, Participation and Escrow tabs plus Action quick-action sheet in Light and Dark | Route and tab controls were opened for visual verification. No approval, release or financial action was submitted. |
+| HTML reference | 139 interactive prototype captures | Fresh check: 139 listed, 0 missing PNGs, 0 SHA-256 mismatches. Prototype images remain design reference only. |
+
+This establishes current-source route and navigation smoke coverage, not
+pixel-measured acceptance. App data and workflows intentionally follow the
+current API-backed Client/Admin accounts rather than the HTML's illustrative
+people, balances and success states. On-device onboarding, consent, KYC,
+security enrollment, account recovery and Wallet PIN flows remain unverified;
+their HTML screens are captured and corresponding app journeys remain covered
+by automated tests. TalkBack, dynamic type, tablet/iOS, production signing and
+independent P0 release evidence remain open. Production stays **NO-GO**.
 
 ## Interactive HTML reference captures — 2026-11-17
 
@@ -84,6 +121,21 @@ Production remains **NO-GO**. On-device onboarding/recovery, accessibility,
 larger font scales, tablet/iOS, Admin Branch/CBO/Group Grow screenshots,
 pixel-measured design comparison, release signing and independent P0 readiness
 evidence remain open.
+
+## Mobile package and workspace verification — 2026-11-19
+
+| Check | Result | Evidence boundary |
+| --- | --- | --- |
+| NativeKit verification | PASS: `corepack pnpm verify` | Package checks, typecheck and tests for the alpha.8 source. |
+| NativeKit packed Android consumer | PASS: `corepack pnpm smoke:packed:android` | The immutable archive exports and bundles in a packed Android consumer. This is not a release APK or production signing check. |
+| Frozen install and API contracts | PASS: `corepack pnpm install --frozen-lockfile`; `corepack pnpm contracts:check` | All eight mobile workspace projects resolve from the checked-in lockfile and generated contracts. |
+| Mobile lint and typecheck | PASS: `corepack pnpm lint`; `corepack pnpm typecheck` | Client, Admin, shared runtime, API client, auth, config and contracts packages. |
+| Full mobile tests and builds | PASS: `corepack pnpm test`; `corepack pnpm build` | Workspace tests and Client/Admin Expo web exports; no financial/provider integration action was run. |
+| Diff whitespace | PASS: `git diff --check` | Mobile working tree after the implementation and documentation edits. |
+
+These checks and current-source route screenshots do not close onboarding,
+accessibility or production readiness. The default release decision remains
+**NO-GO**.
 
 ## Latest current-source and device verification — 2026-11-17
 

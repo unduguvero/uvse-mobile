@@ -101,9 +101,7 @@ export function MobileBusinessShell({
           component={tab.icon}
           color={
             tab.key === (audience === "admin" ? "action" : "grow")
-              ? audience === "admin"
-                ? theme.colors.onPrimary
-                : theme.colors.onPrimary
+              ? audience === "admin" ? theme.colors.onPrimary : theme.colors.onAccent
               : selected
                 ? theme.colors.onSecondary
                 : theme.colors.muted
@@ -130,6 +128,7 @@ export function MobileBusinessShell({
       variant="dock"
       bottomInset={insets.bottom}
       featuredKey={audience === "admin" ? "action" : "grow"}
+      featuredTone={audience === "admin" ? "primary" : "accent"}
     />
   );
   const navigationRail = (
@@ -148,6 +147,7 @@ export function MobileBusinessShell({
         value={activeTab}
         vertical
         featuredKey={audience === "admin" ? "action" : "grow"}
+        featuredTone={audience === "admin" ? "primary" : "accent"}
       />
     </View>
   );

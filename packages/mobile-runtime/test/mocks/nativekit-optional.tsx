@@ -26,6 +26,7 @@ export function UVSESymbol({
 }
 
 export function Icon({
+  color,
   component,
 }: {
   component: ComponentType;
@@ -33,5 +34,5 @@ export function Icon({
   size?: number;
 }) {
   void component;
-  return <View />;
+  return <View testID={color ? `nativekit-icon-${color.replace("#", "")}` : undefined} />;
 }

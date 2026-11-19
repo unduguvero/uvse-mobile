@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import type { ComponentType } from "react";
 import { AppState } from "react-native";
 import { businessPair, createMemorySessionStorage } from "@undugu/auth";
@@ -1287,6 +1287,18 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Grow programs" }));
       expect(replace).toHaveBeenLastCalledWith("/grow");
     }
+  });
+
+  it("uses the reference feature color for the audience's featured tab", async () => {
+    const { screen } = await mount();
+    const featured = screen.getByTestId(
+      `navigation-feature-${audience === "client" ? "accent" : "primary"}`,
+    );
+    expect(
+      within(featured).getByTestId(
+        `nativekit-icon-${audience === "client" ? "0d3f33" : "ffffff"}`,
+      ),
+    ).toBeTruthy();
   });
 
   if (audience === "client") {
