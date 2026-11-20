@@ -1312,6 +1312,22 @@ export type ParticipationView = {
   participation_version: number;
 };
 
+export type PasswordResetConfirmRequest = {
+  challenge_id: string;
+  code: string;
+  new_password: string;
+};
+
+export type PasswordResetStartRequest = {
+  email: string;
+  audience: Audience;
+};
+
+export type PasswordResetStartResponse = {
+  challenge_id: string;
+  expires_at: string;
+};
+
 export type PersonalSummary = {
   full_name: string;
   email: string;
@@ -1478,6 +1494,7 @@ export type ReleaseQueuePage = {
 export type ResolveInvitationRequest = {
   proof: string;
   audience: Audience;
+  email?: string | null;
 };
 
 export type ResumeRequest = {
@@ -1656,6 +1673,40 @@ export interface OpenApiOperations {
   requestBody: ResumeRequest;
   responses: {
     "200": ContinuationResponse;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/password-reset/start": {
+    post: {
+  operationId: "start_password_reset_api_v1_auth_password_reset_start_post";
+  requestBody: PasswordResetStartRequest;
+  responses: {
+    "202": PasswordResetStartResponse;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/password-reset/confirm": {
+    post: {
+  operationId: "confirm_password_reset_api_v1_auth_password_reset_confirm_post";
+  requestBody: PasswordResetConfirmRequest;
+  responses: {
+    "204": void;
     "400": ErrorResponse;
     "401": ErrorResponse;
     "403": ErrorResponse;
@@ -3720,6 +3771,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/profile": {
+    put: {
+  operationId: "put_client_profile_api_v1_client_profile_put";
+  requestBody: ProfileWriteRequest;
+  responses: {
+    "200": ProfileView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/profile": {
+    put: {
+  operationId: "put_admin_profile_api_v1_admin_profile_put";
+  requestBody: ProfileWriteRequest;
+  responses: {
+    "200": ProfileView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/organizations": {
     post: {
   operationId: "create_org_api_v1_admin_organizations_post";
@@ -4147,6 +4228,8 @@ export const openApiPaths = [
   "/api/v1/invitations/resolve",
   "/api/v1/auth/register",
   "/api/v1/auth/onboarding/resume",
+  "/api/v1/auth/password-reset/start",
+  "/api/v1/auth/password-reset/confirm",
   "/api/v1/onboarding/{audience}/state",
   "/api/v1/onboarding/{audience}/consent",
   "/api/v1/onboarding/{audience}/email-verification",
@@ -4274,6 +4357,8 @@ export const openApiPaths = [
   "/api/v1/auth/sessions/{session_id}/revoke",
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
+  "/api/v1/client/profile",
+  "/api/v1/admin/profile",
   "/api/v1/admin/organizations",
   "/api/v1/admin/organizations/{organization_id}",
   "/api/v1/admin/organizations/{organization_id}/archive",
@@ -4315,6 +4400,8 @@ export const openApiOperationIds = [
   "resolve_invitation_api_v1_invitations_resolve_post",
   "register_api_v1_auth_register_post",
   "resume_api_v1_auth_onboarding_resume_post",
+  "start_password_reset_api_v1_auth_password_reset_start_post",
+  "confirm_password_reset_api_v1_auth_password_reset_confirm_post",
   "onboarding_state_api_v1_onboarding__audience__state_get",
   "consent_api_v1_onboarding__audience__consent_post",
   "issue_verification_api_v1_onboarding__audience__email_verification_post",
@@ -4448,6 +4535,8 @@ export const openApiOperationIds = [
   "revoke_session_api_v1_auth_sessions__session_id__revoke_post",
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
+  "put_client_profile_api_v1_client_profile_put",
+  "put_admin_profile_api_v1_admin_profile_put",
   "create_org_api_v1_admin_organizations_post",
   "update_org_api_v1_admin_organizations__organization_id__patch",
   "archive_org_api_v1_admin_organizations__organization_id__archive_post",

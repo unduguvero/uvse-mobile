@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { RefreshCw, Sparkles, Target, TrendingUp } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, Target, TrendingUp } from "lucide-react-native";
 import {
   Button,
   FloatingActionMenu,
@@ -60,6 +60,14 @@ const clientGrowTabIcons = {
   rotations: RefreshCw,
   investments: TrendingUp,
 };
+
+type GrowFormAction =
+  | { kind: "merry_approval" | "contribution" | "extension"; program: ProgramView }
+  | {
+      kind: "participant_approval";
+      program: ProgramView;
+      participant: ParticipationPage["items"][number];
+    };
 
 function goalProgressPercent(collectedMinor: string, targetMinor: string) {
   const target = BigInt(targetMinor);
@@ -119,6 +127,8 @@ export function MobileGrowScreen({
   const [notice, setNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("goals");
   const [proposalOpen, setProposalOpen] = useState(false);
+  const [growFormAction, setGrowFormAction] = useState<GrowFormAction | null>(null);
+  const [growFormStep, setGrowFormStep] = useState(1);
   const [refundConfirmation, setRefundConfirmation] = useState<ProgramView | null>(null);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState("");
@@ -404,6 +414,13 @@ export function MobileGrowScreen({
         key,
       );
       delete merryApprovalIntents.current[program.program_id];
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setAssignmentAmounts((current) => {
+        const next = { ...current };
+        delete next[program.program_id];
+        return next;
+      });
       setNotice("The rotation roster and round amount are approved. The first recipient is set.");
       await load();
       await loadParticipants(program.program_id);
@@ -529,6 +546,13 @@ export function MobileGrowScreen({
         intentKey,
       );
       delete paymentIntents.current[program.program_id];
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setPaymentAmounts((current) => {
+        const next = { ...current };
+        delete next[program.program_id];
+        return next;
+      });
       setNotice("Your contribution payment was posted.");
       await load();
     } catch (failure) {
@@ -565,6 +589,18 @@ export function MobileGrowScreen({
     try {
       await session.services.finance.requestClientGrowExtension(program.cycle_id, body, key);
       delete extensionIntents.current[program.cycle_id];
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setExtensionDates((current) => {
+        const next = { ...current };
+        delete next[program.cycle_id!];
+        return next;
+      });
+      setExtensionReasons((current) => {
+        const next = { ...current };
+        delete next[program.cycle_id!];
+        return next;
+      });
       setNotice("Your extension request was sent to the Admin for review.");
       await load();
     } catch (failure) {
@@ -849,6 +885,13 @@ export function MobileGrowScreen({
         { assigned_minor: amount, expected_program_version: participant.program_version },
         createMobileIdempotencyKey(),
       );
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setAssignmentAmounts((current) => {
+        const next = { ...current };
+        delete next[participant.participation_id];
+        return next;
+      });
       setNotice("Member amount approved and saved.");
       await load();
       await loadParticipants(program.program_id);
@@ -856,6 +899,72 @@ export function MobileGrowScreen({
       setError(failure instanceof ApiError ? failure.message : "The member amount could not be approved.");
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function openGrowForm(action: GrowFormAction) {
+    setGrowFormAction(action);
+    setGrowFormStep(1);
+    setError(null);
+    setNotice(null);
+  }
+
+  function closeGrowForm() {
+    if (busyId !== null) return;
+    setGrowFormAction(null);
+    setGrowFormStep(1);
+    setError(null);
+  }
+
+  function growFormReady() {
+    if (!growFormAction) return false;
+    if (growFormStep === 2) return true;
+    switch (growFormAction.kind) {
+      case "merry_approval":
+        return (selectedRoundMembers[growFormAction.program.program_id] ?? []).length >= 2 &&
+          Boolean(parseGrowKesMinor(assignmentAmounts[growFormAction.program.program_id] ?? ""));
+      case "participant_approval":
+        return Boolean(parseGrowKesMinor(assignmentAmounts[growFormAction.participant.participation_id] ?? ""));
+      case "contribution":
+        return Boolean(parseGrowKesMinor(paymentAmounts[growFormAction.program.program_id] ?? ""));
+      case "extension": {
+        const cycleId = growFormAction.program.cycle_id;
+        if (!cycleId) return false;
+        const dueAt = deadlineForDate(extensionDates[cycleId] ?? "");
+        const reason = (extensionReasons[cycleId] ?? "").trim();
+        return Boolean(dueAt && new Date(dueAt) > new Date(growFormAction.program.due_at) && reason.length >= 10 && reason.length <= 500);
+      }
+    }
+  }
+
+  function submitGrowForm() {
+    if (!growFormAction) return;
+    if (growFormStep === 1) {
+      if (!growFormReady()) {
+        setError(growFormAction.kind === "extension"
+          ? "Choose a deadline after the current one and explain the request in 10 to 500 characters."
+          : growFormAction.kind === "merry_approval"
+            ? "Select at least two eligible members and enter the amount per member."
+            : "Enter a valid amount in KES.");
+        return;
+      }
+      setError(null);
+      setGrowFormStep(2);
+      return;
+    }
+    switch (growFormAction.kind) {
+      case "merry_approval":
+        void approveMerryGoRound(growFormAction.program);
+        break;
+      case "participant_approval":
+        void approveParticipant(growFormAction.program, growFormAction.participant);
+        break;
+      case "contribution":
+        void payProgram(growFormAction.program);
+        break;
+      case "extension":
+        void requestExtension(growFormAction.program);
+        break;
     }
   }
 
@@ -1222,13 +1331,6 @@ export function MobileGrowScreen({
                       })}>{`${selected ? `${position + 1}. ` : "＋ "}${isStarter ? "Proposal starter · " : ""}${member?.display_name ?? "Member"} · ${participant.state}`}</Button> : null;
                   })}
                   {participants[program.program_id] ? <>
-                    <TextField
-                      label="Amount per member each round (KES)"
-                      value={assignmentAmounts[program.program_id] ?? ""}
-                      onChangeText={(value) => setAssignmentAmounts((current) => ({ ...current, [program.program_id]: value }))}
-                      keyboardType="decimal-pad"
-                      placeholder="0.00"
-                    />
                     <NKText variant="body" tone="muted">Invite eligible Group members</NKText>
                     {adminPeople.filter((member) => member.group_id === program.scope_organization_id && !(participants[program.program_id] ?? []).some((participant) => participant.membership_id === member.membership_id)).slice(0, 10).map((member) => <Button
                       key={member.membership_id}
@@ -1237,9 +1339,9 @@ export function MobileGrowScreen({
                       disabled={busyId !== null}
                       onPress={() => void inviteParticipant(program, member.membership_id)}>{`Invite ${member.display_name}`}</Button>)}
                     <Button
-                      loading={busyId === program.program_id}
-                      disabled={busyId !== null || (selectedRoundMembers[program.program_id] ?? []).length < 2 || !parseGrowKesMinor(assignmentAmounts[program.program_id] ?? "")}
-                      onPress={() => void approveMerryGoRound(program)}>{"Approve rotation and lock roster"}</Button>
+                      variant="secondary"
+                      disabled={busyId !== null || (selectedRoundMembers[program.program_id] ?? []).length < 2}
+                      onPress={() => openGrowForm({ kind: "merry_approval", program })}>Set round amount</Button>
                   </> : null}
                 </View>
               ) : null}
@@ -1322,19 +1424,10 @@ export function MobileGrowScreen({
                           <NKText variant="body" tone="muted">Waiting for the member to accept.</NKText>
                         ) : null}
                         {participant.state === "accepted" || participant.state === "requested" ? (
-                          <>
-                            <TextField
-                              label={`Assign amount to ${member?.display_name ?? "member"} (KES)`}
-                              value={assignmentAmounts[participant.participation_id] ?? ""}
-                              onChangeText={(value) => setAssignmentAmounts((current) => ({ ...current, [participant.participation_id]: value }))}
-                              keyboardType="decimal-pad"
-                              placeholder="0.00"
-                            />
-                            <Button
-                              loading={busyId === participant.participation_id}
-                              disabled={busyId !== null || !member}
-                              onPress={() => void approveParticipant(program, participant)}>{"Approve amount"}</Button>
-                          </>
+                          <Button
+                            variant="secondary"
+                            disabled={busyId !== null || !member}
+                            onPress={() => openGrowForm({ kind: "participant_approval", program, participant })}>Set contribution amount</Button>
                         ) : null}
                         {participant.state === "approved" && participant.assigned_minor ? (
                           <NKText variant="body" tone="muted">Assigned {formatGrowKes(participant.assigned_minor)}</NKText>
@@ -1412,25 +1505,10 @@ export function MobileGrowScreen({
               {session.audience === "client" && program.can_request_extension && program.cycle_id && !program.extension_request_id && (program.cycle_state === "active" || program.cycle_state === "expired") && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
                 <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
                   <NKText variant="label">Need more time?</NKText>
-                  <TextField
-                    label="New deadline (YYYY-MM-DD)"
-                    value={extensionDates[program.cycle_id] ?? ""}
-                    onChangeText={(value) => setExtensionDates((current) => ({ ...current, [program.cycle_id!]: value }))}
-                    placeholder="2027-01-31"
-                  />
-                  <TextField
-                    label="Why is an extension needed?"
-                    value={extensionReasons[program.cycle_id] ?? ""}
-                    onChangeText={(value) => setExtensionReasons((current) => ({ ...current, [program.cycle_id!]: value }))}
-                    maxLength={500}
-                    multiline
-                    placeholder="Briefly explain the change in circumstances"
-                  />
                   <Button
-                    loading={busyId === `extension:${program.cycle_id}`}
                     disabled={busyId !== null}
                     variant="secondary"
-                    onPress={() => void requestExtension(program)}>{"Request more time"}</Button>
+                    onPress={() => openGrowForm({ kind: "extension", program })}>Request more time</Button>
                 </View>
               ) : null}
               {session.audience === "client" && program.state === "active" && program.cycle_state === "extension_requested" ? (
@@ -1454,17 +1532,9 @@ export function MobileGrowScreen({
               {session.audience === "client" && program.state === "active" && program.cycle_state === "active" && program.participation_id && program.participation_state === "approved" ? (
                 <>
                   {program.cycle_assigned_minor ?? program.assigned_minor ? <NKText variant="body" tone="muted">Assigned amount: {formatGrowKes(program.cycle_assigned_minor ?? program.assigned_minor!)}</NKText> : null}
-                  <TextField
-                    label="Contribute (KES)"
-                    value={paymentAmounts[program.program_id] ?? ""}
-                    onChangeText={(value) => setPaymentAmounts((previous) => ({ ...previous, [program.program_id]: value }))}
-                    keyboardType="decimal-pad"
-                    placeholder="0.00"
-                  />
                   <Button
-                    loading={busyId === program.program_id}
                     disabled={busyId !== null}
-                    onPress={() => void payProgram(program)}>{"Pay from my wallet"}</Button>
+                    onPress={() => openGrowForm({ kind: "contribution", program })}>Contribute from my wallet</Button>
                 </>
               ) : null}
               {session.audience === "client" && program.program_type !== "merry_go_round" && program.state === "active" && clientDirectory.length > 0 ? (
@@ -1504,6 +1574,39 @@ export function MobileGrowScreen({
         title={proposalType === "merry_go_round" ? "Propose a merry-go-round" : "Create a personal goal"}
         onClose={() => setProposalOpen(false)}
         size="large"
+        footer={(
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                fullWidth
+                variant="secondary"
+                disabled={busyId !== null}
+                leading={step > 1 ? <Icon component={ChevronLeft} color={theme.colors.primary} size={16} /> : undefined}
+                onPress={() => {
+                  if (step > 1) setStep((current) => (current === 3 ? 2 : 1));
+                  else setProposalOpen(false);
+                }}
+              >{step > 1 ? "Back" : "Close"}</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button
+                fullWidth
+                loading={step === 3 && busyId === "create"}
+                disabled={step === 1
+                  ? title.trim().length < 3
+                  : step === 2
+                    ? !parseGrowKesMinor(targetAmount) || !deadlineForDate(dueDate)
+                    : busyId !== null}
+                trailing={step < 3 ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined}
+                onPress={() => {
+                  if (step === 1) setStep(2);
+                  else if (step === 2) setStep(3);
+                  else void createProgram();
+                }}
+              >{step === 1 ? "Next" : step === 2 ? "Review" : "Submit goal"}</Button>
+            </View>
+          </View>
+        )}
       >
         <ScrollView
           style={{ maxHeight: 560 }}
@@ -1544,7 +1647,6 @@ export function MobileGrowScreen({
                 multiline
                 placeholder="Add a short description"
               />
-              <Button disabled={title.trim().length < 3} onPress={() => setStep(2)}>Next</Button>
             </>
           ) : null}
           {step === 2 ? (
@@ -1571,12 +1673,6 @@ export function MobileGrowScreen({
                 </View>
                 {recurrence ? <InlineAlert message={proposalType === "merry_go_round" ? `The recipient rotation repeats ${recurrence}. The Group Leader schedules each round after review.` : `A new cycle is prepared ${recurrence}. An Admin confirms it before it opens.`} /> : null}
               </View>
-              <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
-                <View style={{ flex: 1 }}><Button variant="secondary" onPress={() => setStep(1)}>Back</Button></View>
-                <View style={{ flex: 1 }}>
-                  <Button disabled={!parseGrowKesMinor(targetAmount) || !deadlineForDate(dueDate)} onPress={() => setStep(3)}>Review</Button>
-                </View>
-              </View>
             </>
           ) : null}
           {step === 3 ? (
@@ -1587,14 +1683,140 @@ export function MobileGrowScreen({
               <NKText variant="body">Deadline: {dueDate}</NKText>
               {recurrence ? <NKText variant="body">Repeats: {recurrence}</NKText> : null}
               <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
-              <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
-                <View style={{ flex: 1 }}><Button variant="secondary" disabled={busyId !== null} onPress={() => setStep(2)}>Back</Button></View>
-                <View style={{ flex: 1 }}><Button loading={busyId === "create"} disabled={busyId !== null} onPress={() => void createProgram()}>Submit goal</Button></View>
-              </View>
             </>
           ) : null}
           {!clientExecutiveOffice ? <InlineAlert message="Merry-go-round proposals are available to the appointed Group Executives. Ask your Group Admin to assign an Executive office if you should have this responsibility." /> : null}
         </ScrollView>
+      </BottomSheet>
+      <BottomSheet
+        visible={growFormAction !== null}
+        title={growFormAction?.kind === "merry_approval"
+          ? "Approve rotation roster"
+          : growFormAction?.kind === "participant_approval"
+            ? "Set contribution amount"
+            : growFormAction?.kind === "contribution"
+              ? "Contribute to goal"
+              : "Request more time"}
+        onClose={closeGrowForm}
+        dismissible={busyId === null}
+        size="large"
+        footer={growFormAction ? (
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                fullWidth
+                variant="secondary"
+                disabled={busyId !== null}
+                leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
+                onPress={() => {
+                  if (growFormStep > 1) setGrowFormStep(1);
+                  else closeGrowForm();
+                }}
+              >{growFormStep > 1 ? "Back" : "Close"}</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button
+                fullWidth
+                loading={busyId !== null && growFormStep === 2}
+                disabled={busyId !== null || !growFormReady()}
+                trailing={growFormStep === 1 ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined}
+                onPress={submitGrowForm}
+              >{growFormStep === 1
+                ? "Review"
+                : growFormAction.kind === "merry_approval"
+                  ? "Approve rotation"
+                  : growFormAction.kind === "participant_approval"
+                    ? "Approve amount"
+                    : growFormAction.kind === "contribution"
+                      ? "Pay from my wallet"
+                      : "Send extension request"}</Button>
+            </View>
+          </View>
+        ) : null}
+      >
+        {growFormAction ? (
+          <View style={{ gap: theme.spacing.md }}>
+            <View style={{ gap: theme.spacing.xs }}>
+              <NKText variant="caption" tone="muted">{`Step ${growFormStep} of 2`}</NKText>
+              <NKText variant="label" tone="muted">{growFormStep === 1 ? "Details" : "Review"}</NKText>
+              <AnimatedProgressBar value={growFormStep} max={2} accessibilityLabel={`Grow action, step ${growFormStep} of 2`} />
+            </View>
+            {error ? <InlineAlert message={error} tone="danger" /> : null}
+            {growFormStep === 1 ? (
+              <View style={{ gap: theme.spacing.md }}>
+                {growFormAction.kind === "merry_approval" ? (
+                  <TextField
+                    label="Amount per member each round (KES)"
+                    value={assignmentAmounts[growFormAction.program.program_id] ?? ""}
+                    onChangeText={(value) => setAssignmentAmounts((current) => ({ ...current, [growFormAction.program.program_id]: value }))}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                  />
+                ) : null}
+                {growFormAction.kind === "participant_approval" ? (
+                  <TextField
+                    label={`Assign amount to ${adminPeople.find((member) => member.membership_id === growFormAction.participant.membership_id)?.display_name ?? "member"} (KES)`}
+                    value={assignmentAmounts[growFormAction.participant.participation_id] ?? ""}
+                    onChangeText={(value) => setAssignmentAmounts((current) => ({ ...current, [growFormAction.participant.participation_id]: value }))}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                  />
+                ) : null}
+                {growFormAction.kind === "contribution" ? (
+                  <TextField
+                    label="Contribution amount (KES)"
+                    value={paymentAmounts[growFormAction.program.program_id] ?? ""}
+                    onChangeText={(value) => setPaymentAmounts((current) => ({ ...current, [growFormAction.program.program_id]: value }))}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                  />
+                ) : null}
+                {growFormAction.kind === "extension" && growFormAction.program.cycle_id ? (
+                  <>
+                    <TextField
+                      label="New deadline (YYYY-MM-DD)"
+                      value={extensionDates[growFormAction.program.cycle_id] ?? ""}
+                      onChangeText={(value) => setExtensionDates((current) => ({ ...current, [growFormAction.program.cycle_id!]: value }))}
+                      placeholder="2027-01-31"
+                    />
+                    <TextField
+                      label="Why is an extension needed?"
+                      value={extensionReasons[growFormAction.program.cycle_id] ?? ""}
+                      onChangeText={(value) => setExtensionReasons((current) => ({ ...current, [growFormAction.program.cycle_id!]: value }))}
+                      maxLength={500}
+                      multiline
+                      placeholder="Briefly explain the change in circumstances"
+                    />
+                  </>
+                ) : null}
+              </View>
+            ) : (
+              <View style={{ gap: theme.spacing.sm }}>
+                {growFormAction.kind === "merry_approval" ? (
+                  <>
+                    <NKText variant="body" tone="muted">Confirm the selected members and equal amount before locking the roster.</NKText>
+                    {(selectedRoundMembers[growFormAction.program.program_id] ?? []).map((membershipId, index) => (
+                      <NKText key={membershipId} variant="body">{`${index + 1}. ${adminPeople.find((member) => member.membership_id === membershipId)?.display_name ?? "Member"}`}</NKText>
+                    ))}
+                    <NKText variant="label">{`Each member: ${formatGrowKes(parseGrowKesMinor(assignmentAmounts[growFormAction.program.program_id] ?? "") ?? "0")}`}</NKText>
+                  </>
+                ) : null}
+                {growFormAction.kind === "participant_approval" ? (
+                  <NKText variant="body">{`Approve ${adminPeople.find((member) => member.membership_id === growFormAction.participant.membership_id)?.display_name ?? "this member"} for ${formatGrowKes(parseGrowKesMinor(assignmentAmounts[growFormAction.participant.participation_id] ?? "") ?? "0")} per cycle?`}</NKText>
+                ) : null}
+                {growFormAction.kind === "contribution" ? (
+                  <NKText variant="body">{`Pay ${formatGrowKes(parseGrowKesMinor(paymentAmounts[growFormAction.program.program_id] ?? "") ?? "0")} from your wallet toward ${growFormAction.program.title}?`}</NKText>
+                ) : null}
+                {growFormAction.kind === "extension" && growFormAction.program.cycle_id ? (
+                  <>
+                    <NKText variant="body">{`Request a new deadline of ${extensionDates[growFormAction.program.cycle_id]}.`}</NKText>
+                    <NKText variant="body" tone="muted">{extensionReasons[growFormAction.program.cycle_id]}</NKText>
+                  </>
+                ) : null}
+              </View>
+            )}
+          </View>
+        ) : null}
       </BottomSheet>
       <Dialog
         visible={refundConfirmation !== null}

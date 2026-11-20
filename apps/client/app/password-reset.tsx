@@ -1,4 +1,5 @@
-import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
+import { Redirect, type Href } from "expo-router";
+
 export default function Screen() {
-  return <MobileFeatureUnavailable title="Credential recovery" />;
+  return <Redirect href={"/login" as Href} />;
 }

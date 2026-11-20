@@ -94,6 +94,8 @@ export function createOnboardingApi(
         `/api/v1/onboarding/${audience}/profile`,
         body,
       ),
+    saveBusinessProfile: (audience: Audience, body: ProfileWriteRequest) =>
+      protectedClient.put<ProfileView>(`/api/v1/${audience}/profile`, body),
     startTotp: (audience: Audience) =>
       protectedClient.post<EnrollmentView>(
         `/api/v1/onboarding/${audience}/totp/enrollment`,

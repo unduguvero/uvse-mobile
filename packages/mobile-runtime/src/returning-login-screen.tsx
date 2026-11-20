@@ -8,21 +8,81 @@ import type {
   SelectedContext,
 } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
+import { Icon } from "@uvse/nativekit-icons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import {
   OTPInput,
-  PasswordField,
   RadioGroup,
-  TextField,
   CheckboxField,
 } from "@uvse/nativekit/components/inputs";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
-import { Accordion, BrandHeader } from "@uvse/nativekit/components/people";
-import { useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Accordion } from "@uvse/nativekit/components/people";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
+import { ChevronRight, KeyRound, ShieldCheck, UsersRound } from "lucide-react-native";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMobileSession } from "./session";
+import { setFactorRecoveryEmail } from "./factor-recovery-draft";
 
-type Stage = "credentials" | "authenticator" | "workspace";
+type Stage = "credentials" | "authenticator" | "workspace" | "password_reset";
+
+type CompactLoginFieldProps = ComponentProps<typeof TextInput> & {
+  label: string;
+};
+
+function CompactLoginField({ label, ...props }: CompactLoginFieldProps) {
+  const theme = useNativeKitTheme();
+  const [focused, setFocused] = useState(false);
+  const { onBlur, onFocus } = props;
+  return (
+    <View style={{ gap: 6 }}>
+      <NKText
+        style={{ color: theme.colors.foreground, fontSize: 10, lineHeight: 12 }}
+        variant="label"
+      >
+        {label}
+      </NKText>
+      <View
+        style={{
+          height: 40,
+          justifyContent: "center",
+          paddingHorizontal: 12,
+          borderWidth: 1,
+          borderRadius: 10,
+          borderColor: focused ? theme.colors.focus : theme.colors.border,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <TextInput
+          {...props}
+          accessibilityLabel={label}
+          autoCorrect={false}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          placeholderTextColor={theme.colors.muted}
+          style={[
+            {
+              minHeight: 36,
+              paddingVertical: 0,
+              color: theme.colors.foreground,
+              fontFamily: theme.typography.body,
+              fontSize: 12,
+              lineHeight: 16,
+            },
+            props.style,
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
 
 function ReturningLoginHero({
   audience,
@@ -31,17 +91,24 @@ function ReturningLoginHero({
   audience: "admin" | "client";
   stage: Stage;
 }) {
+  const theme = useNativeKitTheme();
   const copy =
     stage === "credentials"
       ? {
-          eyebrow: "SECURE ACCESS",
+          eyebrow: "SECURE SIGN IN",
           subtitle:
             audience === "admin"
               ? "Access your organization workspace securely."
               : "Access your community securely.",
           title: "Welcome back.",
         }
-      : stage === "authenticator"
+      : stage === "password_reset"
+        ? {
+            eyebrow: "PASSWORD RESET",
+            subtitle: "Enter the one-time code sent to your verified email.",
+            title: "Reset your password",
+          }
+        : stage === "authenticator"
         ? {
             eyebrow: "AUTHENTICATOR CHECK",
             subtitle: "Enter your six-digit code to continue.",
@@ -53,28 +120,78 @@ function ReturningLoginHero({
             title: "Choose your workspace",
           };
   return (
-    <View style={{ gap: 16 }}>
-      <BrandHeader
-        identity={{
-          name: audience === "admin" ? "Undugu Vero Admin" : "Undugu Vero Client",
-          tagline:
-            audience === "admin"
-              ? "Secure access for invited staff."
-              : "Secure access for community members.",
+    <View style={{ gap: 18 }}>
+      <View
+        style={{
+          width: 54,
+          height: 54,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 18,
+          backgroundColor: theme.colors.secondary,
         }}
-        compact
-      />
-      <Card padding="lg" variant="flat">
-        <View style={{ gap: 8 }}>
-          <NKText variant="label" tone="success">
-            {copy.eyebrow}
-          </NKText>
-          <NKText accessibilityRole="header" variant="title">
-            {copy.title}
-          </NKText>
-          <NKText tone="muted">{copy.subtitle}</NKText>
-        </View>
-      </Card>
+      >
+        <Icon
+          component={stage === "authenticator" ? KeyRound : stage === "workspace" ? UsersRound : ShieldCheck}
+          color={theme.colors.onSecondary}
+          size={24}
+        />
+      </View>
+      <View style={{ gap: 8 }}>
+        <NKText style={{ fontSize: 10, lineHeight: 12, letterSpacing: 0.8 }} variant="label" tone="success">
+          {copy.eyebrow}
+        </NKText>
+        <NKText
+          accessibilityRole="header"
+          style={{ fontSize: 28, lineHeight: 34, letterSpacing: -0.6 }}
+          variant="title"
+        >
+          {copy.title}
+        </NKText>
+        <NKText style={{ fontSize: 12, lineHeight: 18 }} tone="muted">
+          {copy.subtitle}
+        </NKText>
+      </View>
+    </View>
+  );
+}
+
+function MultiFactorNotice() {
+  const theme = useNativeKitTheme();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 98,
+        padding: 18,
+        borderRadius: 16,
+        backgroundColor: theme.colors.secondary,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      }}
+    >
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 13,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <Icon component={KeyRound} color={theme.colors.primary} size={20} />
+      </View>
+      <View style={{ flex: 1, gap: 3 }}>
+        <NKText style={{ fontSize: 12, lineHeight: 15 }} variant="label">
+          Multi-factor protection
+        </NKText>
+        <NKText style={{ fontSize: 12, lineHeight: 17 }} tone="muted">
+          Your authenticator confirms sensitive access and actions.
+        </NKText>
+      </View>
     </View>
   );
 }
@@ -189,20 +306,29 @@ function LoginLegalConsent({
 
 export function MobileReturningLogin({
   onBack,
+  onJoin,
   onResumeSetup,
   onRecovery,
   onAuthenticated,
 }: {
   onBack: () => void;
+  onJoin: () => void;
   onResumeSetup: () => void;
   onRecovery: () => void;
   onAuthenticated: () => void;
 }) {
   const session = useMobileSession();
   const audience = session.audience;
+  const insets = useSafeAreaInsets();
+  const theme = useNativeKitTheme();
   const [stage, setStage] = useState<Stage>("credentials");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [confirmResetPassword, setConfirmResetPassword] = useState("");
+  const [resetChallengeId, setResetChallengeId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [proofToken, setProofToken] = useState<string | null>(null);
@@ -213,6 +339,7 @@ export function MobileReturningLogin({
   const [acceptances, setAcceptances] = useState<LegalAcceptance[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resumeAvailable, setResumeAvailable] = useState(false);
   const operation = useRef(0);
   const mounted = useRef(false);
 
@@ -233,10 +360,17 @@ export function MobileReturningLogin({
     const ticket = ++operation.current;
     setBusy(true);
     setError(null);
+    setNotice(null);
+    setResumeAvailable(false);
     try {
       await command(ticket);
     } catch (failure) {
-      if (current(ticket)) setError(safeFailure(failure));
+      if (current(ticket)) {
+        setError(safeFailure(failure));
+        setResumeAvailable(
+          failure instanceof ApiError && failure.code === "login_denied",
+        );
+      }
     } finally {
       if (current(ticket)) setBusy(false);
     }
@@ -305,9 +439,10 @@ export function MobileReturningLogin({
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          gap: 16,
-          padding: 24,
-          paddingBottom: 32,
+          gap: 12,
+          paddingHorizontal: 34,
+          paddingBottom: 20 + insets.bottom,
+          paddingTop: 7 + insets.top,
         }}
         keyboardShouldPersistTaps="handled"
       >
@@ -322,23 +457,29 @@ export function MobileReturningLogin({
 
         {stage === "credentials" ? (
           <>
-            <TextField
-              autoCapitalize="none"
-              autoComplete="email"
-              editable={!busy}
-              keyboardType="email-address"
-              label="Email address"
-              onChangeText={setEmail}
-              value={email}
-            />
-            <PasswordField
-              autoComplete="current-password"
-              editable={!busy}
-              label="Password"
-              onChangeText={setPassword}
-              value={password}
-            />
+            <View style={{ gap: 12, marginTop: 18 }}>
+              <CompactLoginField
+                autoCapitalize="none"
+                autoComplete="email"
+                editable={!busy}
+                keyboardType="email-address"
+                label="Email address"
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                value={email}
+              />
+              <CompactLoginField
+                autoComplete="current-password"
+                editable={!busy}
+                label="Password"
+                onChangeText={setPassword}
+                placeholder="Enter your password"
+                secureTextEntry
+                value={password}
+              />
+            </View>
             <Button
+              accessibilityLabel="Continue"
               disabled={!email.includes("@") || password.length === 0}
               fullWidth
               loading={busy}
@@ -362,11 +503,151 @@ export function MobileReturningLogin({
                   setStage("authenticator");
                 });
               }}
+              size="sm"
+              trailing={<Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} />}
             >
-              Continue
+              Continue securely
             </Button>
-            <Button fullWidth onPress={onRecovery} variant="outline">
-              Lost your authenticator?
+            <Button
+              accessibilityLabel="Forgot your password?"
+              disabled={!email.includes("@") || busy}
+              fullWidth
+              loading={busy}
+              onPress={() => {
+                void run(async (ticket) => {
+                  const result = await session.authentication.startPasswordReset({
+                    audience,
+                    email: email.trim(),
+                  });
+                  if (!current(ticket)) return;
+                  setResetChallengeId(result.challenge_id);
+                  setResetCode("");
+                  setResetPassword("");
+                  setConfirmResetPassword("");
+                  setStage("password_reset");
+                  setNotice("If this account is eligible, a reset code has been sent to its verified email.");
+                });
+              }}
+              tone="neutral"
+              variant="outline"
+            >
+              Forgot your password?
+            </Button>
+            {resumeAvailable ? (
+              <Button
+                fullWidth
+                onPress={onResumeSetup}
+                tone="neutral"
+                variant="outline"
+              >
+                Resume setup
+              </Button>
+            ) : null}
+            <View style={{ marginTop: 20 }}>
+              <MultiFactorNotice />
+            </View>
+            <View style={{ gap: 8 }}>
+              <NKText variant="label">New here?</NKText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Join with an invitation"
+                onPress={onJoin}
+                style={{
+                  minHeight: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingHorizontal: 16,
+                  borderRadius: 12,
+                  backgroundColor: theme.colors.accent,
+                }}
+              >
+                <NKText
+                  style={{ color: theme.colors.onAccent, fontWeight: "700" }}
+                  variant="label"
+                >
+                  Join with an invitation
+                </NKText>
+              </Pressable>
+            </View>
+          </>
+        ) : null}
+
+        {stage === "password_reset" ? (
+          <>
+            {notice ? <InlineAlert message={notice} tone="info" /> : null}
+            <OTPInput
+              disabled={busy}
+              label="Password reset code"
+              length={6}
+              onChange={setResetCode}
+              value={resetCode}
+            />
+            <CompactLoginField
+              autoComplete="new-password"
+              editable={!busy}
+              label="New password"
+              maxLength={128}
+              onChangeText={setResetPassword}
+              placeholder="At least 8 characters"
+              secureTextEntry
+              value={resetPassword}
+            />
+            <CompactLoginField
+              autoComplete="new-password"
+              editable={!busy}
+              label="Confirm new password"
+              maxLength={128}
+              onChangeText={setConfirmResetPassword}
+              placeholder="Re-enter your password"
+              secureTextEntry
+              value={confirmResetPassword}
+            />
+            <Button
+              accessibilityLabel="Reset password"
+              disabled={
+                busy ||
+                !resetChallengeId ||
+                !/^\d{6}$/.test(resetCode) ||
+                resetPassword.length < 8 ||
+                resetPassword !== confirmResetPassword
+              }
+              fullWidth
+              loading={busy}
+              onPress={() => {
+                void run(async (ticket) => {
+                  await session.authentication.confirmPasswordReset({
+                    challenge_id: resetChallengeId!,
+                    code: resetCode,
+                    new_password: resetPassword,
+                  });
+                  if (!current(ticket)) return;
+                  setPassword("");
+                  setResetCode("");
+                  setResetPassword("");
+                  setConfirmResetPassword("");
+                  setResetChallengeId(null);
+                  setStage("credentials");
+                  setNotice("Password updated. Sign in with your new password.");
+                });
+              }}
+            >
+              Update password
+            </Button>
+            <Button
+              disabled={busy}
+              fullWidth
+              onPress={() => {
+                setResetChallengeId(null);
+                setResetCode("");
+                setResetPassword("");
+                setConfirmResetPassword("");
+                setStage("credentials");
+                setNotice(null);
+              }}
+              tone="neutral"
+              variant="outline"
+            >
+              Back to sign in
             </Button>
           </>
         ) : null}
@@ -405,7 +686,15 @@ export function MobileReturningLogin({
             >
               Verify code
             </Button>
-            <Button fullWidth onPress={onRecovery} variant="outline">
+            <Button
+              fullWidth
+              onPress={() => {
+                setFactorRecoveryEmail(email);
+                onRecovery();
+              }}
+              tone="neutral"
+              variant="outline"
+            >
               Lost your authenticator?
             </Button>
             <Button
@@ -415,6 +704,7 @@ export function MobileReturningLogin({
                 setCode("");
                 setStage("credentials");
               }}
+              tone="neutral"
               variant="outline"
             >
               Back to sign in
@@ -460,6 +750,7 @@ export function MobileReturningLogin({
                     if (current(ticket)) acceptPreview(proofToken, result, true);
                   });
                 }}
+                tone="neutral"
                 variant="outline"
               >
                 Load more workspaces
@@ -530,14 +821,11 @@ export function MobileReturningLogin({
           </>
         ) : null}
 
-        {stage === "credentials" ? (
-          <Button fullWidth onPress={onResumeSetup} variant="outline">
-            Resume setup
+        {stage === "workspace" ? (
+          <Button fullWidth onPress={onBack} tone="neutral" variant="outline">
+            Back
           </Button>
         ) : null}
-        <Button fullWidth onPress={onBack} variant="outline">
-          Back
-        </Button>
       </ScrollView>
     </Surface>
   );

@@ -14,10 +14,11 @@ Finance now includes wallet summaries and statements, internal transfers,
 withdrawal requests/approvals, payout reconciliation, and a Client M-Pesa STK
 deposit flow. A wallet is credited only after a matching provider callback; no
 deposit transaction has yet been completed on a physical device. Savings,
-loans, investments and merry-go-round products belong on Grow. General
-lost-factor/account recovery and deletion remain unavailable. Returning
-password/TOTP login, refresh, own-session management, security notifications
-and fresh-TOTP workspace switching use the independent API.
+loans, investments and merry-go-round products belong on Grow. Password reset
+and Admin-reviewed authenticator recovery are available through the API-backed
+flows; account deletion remains unavailable. Returning password/TOTP login,
+refresh, own-session management, security notifications and fresh-TOTP
+workspace switching use the independent API.
 Finance also includes Branch Admin transfers within the assigned Branch
 subtree (recent Admin TOTP, no approval step) and contribution enrollment:
 members accept an invitation or request to join, then Admins approve and assign
@@ -209,7 +210,6 @@ ANRs and an adb-invisible cold restart. No successful native journey or screensh
 claimed. The local evidence register records exact checks and remaining Expo/Gradle
 compatibility warnings; do not suppress compatibility gates to manufacture a pass.
 
+The invitation proof is bound to its recipient email, so signup does not ask for a second email verification code. Client and Admin setup uses four separate screens: **Profile (1/4), KYC (2/4), Security (3/4), Summary (4/4)**. Each screen displays progress and a Back/Next row with directional icons. The help accordion stays in the fixed bottom footer; compact setup errors appear beneath the brand/progress header. Restoration and direct links use current server gates; optional KYC review never blocks Security or activation. Summary remains the only explicit activation action.
 
-After invitation consent and email verification, Client and Admin onboarding uses four separate screens: **Profile (1/4), KYC (2/4), Security (3/4), Summary (4/4)**. Each screen displays its progress and a Back/Continue action. Restoration and direct links use current server gates; optional KYC review never blocks Security or activation. Summary remains the only explicit activation action.
-
-All shared secure fields, including passwords and Wallet PINs, have adjacent labelled visibility controls. Fields start masked, toggle independently, remask when the app leaves the foreground, and never include their values in accessibility labels or saved session data.
+Every six-digit verification/authenticator code uses the segmented NativeKit `OTPInput`. Wallet PINs use masked `PasswordField` controls. Login keeps the entered email for password reset and hands it to authenticator recovery from the MFA step, so neither recovery flow asks for the email again. Recovery codes appear in an accordion and are issued once after authenticator setup; replacement is explicit, only offered if the original codes are no longer available, and invalidates the earlier bundle. Account profile edits and non-onboarding edit forms use BottomSheets with fixed actions; longer forms use explicit steps.

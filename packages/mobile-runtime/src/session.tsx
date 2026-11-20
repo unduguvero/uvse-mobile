@@ -44,6 +44,7 @@ import { createMobileServices, type MobileApiServices } from "./services";
 export type MobileSessionState =
   | { kind: "restoring" }
   | { kind: "signed_out" }
+  | { kind: "resume_required"; audience: MobileAudience }
   | {
       kind: "business";
       audience: MobileAudience;
@@ -120,6 +121,7 @@ function useSessionValue(
     } catch (failure) {
       if (!isCurrent(epoch)) return;
       let errorEpoch = epoch;
+      let resumeRequired = false;
       if (
         failure instanceof ApiError &&
         failure.status === 401 &&
@@ -133,8 +135,13 @@ function useSessionValue(
         throw failure;
       }
       if (failure instanceof ApiError && failure.status === 401) {
+        resumeRequired = credentials.current?.purpose === "onboarding";
         errorEpoch = invalidate();
-        setState({ kind: "signed_out" });
+        credentials.current = null;
+        completionIntent.current = null;
+        setState(
+          resumeRequired ? { kind: "resume_required", audience } : { kind: "signed_out" },
+        );
         try {
           await services.sessionManager.clear();
         } catch (cleanupFailure) {
@@ -147,9 +154,11 @@ function useSessionValue(
       }
       if (!isCurrent(errorEpoch)) return;
       setError(
-        failure instanceof ApiError
-          ? failure.message
-          : "Unable to connect. Please retry.",
+        resumeRequired
+          ? "Your setup session expired. Resume setup with the password you created."
+          : failure instanceof ApiError
+            ? failure.message
+            : "Unable to connect. Please retry.",
       );
       throw failure;
     }
@@ -361,10 +370,17 @@ function useSessionValue(
         let errorEpoch = epoch;
         const unauthorized =
           failure instanceof ApiError && failure.status === 401;
+        const resumeRequired =
+          unauthorized && credentials.current?.purpose === "onboarding";
         if (unauthorized) {
           errorEpoch = invalidate();
           credentials.current = null;
-          setState({ kind: "signed_out" });
+          completionIntent.current = null;
+          setState(
+            resumeRequired
+              ? { kind: "resume_required", audience }
+              : { kind: "signed_out" },
+          );
           try {
             await services.sessionManager.clear();
           } catch {
@@ -375,13 +391,19 @@ function useSessionValue(
         }
         if (!isCurrent(errorEpoch)) return;
         setState(
-          unauthorized || !hadSession
-            ? { kind: "signed_out" }
+          resumeRequired
+            ? { kind: "resume_required", audience }
+            : unauthorized || !hadSession
+              ? { kind: "signed_out" }
             : business
               ? { kind: "business", audience, session: null }
               : { kind: "continuation", audience, status: null },
         );
-        setError("Your session could not be restored. Retry when connected.");
+        setError(
+          resumeRequired
+            ? "Your setup session expired. Resume setup with the password you created."
+            : "Your session could not be restored. Retry when connected.",
+        );
       }
     })();
     return () => {
@@ -452,6 +474,16 @@ function useSessionValue(
       return guarded(epoch, async () => {
         await services.api.saveProfile(audience, body);
         if (isCurrent(epoch)) await readState(epoch);
+      });
+    },
+    saveBusinessProfile: (body: ProfileWriteRequest) => {
+      const epoch = generation.current;
+      if (state.kind !== "business" || state.audience !== audience)
+        return Promise.reject(new Error("An active business session is required."));
+      return guarded(epoch, async () => {
+        const result = await services.api.saveBusinessProfile(audience, body);
+        if (isCurrent(epoch)) await readBusiness(epoch);
+        return result;
       });
     },
     startTotp: () => material(() => services.api.startTotp(audience)),

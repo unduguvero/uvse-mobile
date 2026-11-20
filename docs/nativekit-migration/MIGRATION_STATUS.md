@@ -1,18 +1,23 @@
 # NativeKit Route Migration Status
 
-**Updated:** 2026-11-19 (Africa/Nairobi). This is current-source status, not
+**Updated:** 2026-11-20 (Africa/Nairobi). This is current-source status, not
 release acceptance. `CODE_COMPLETE` means presentation and existing client
 behavior are represented in source and automated tests. It does not mean the
 route passed on a device or that every backend capability exists.
 
-## Requested HTML visual parity — IN_PROGRESS (2026-11-19)
+## HTML reference — INFORMATIONAL / DEFERRED (2026-11-20)
+
+The user confirmed that matching the HTML screenshots is no longer an
+acceptance requirement; the current mobile UI is satisfactory for now. Keep the
+reference and captures for context only. Screenshot parity is not a blocker for
+current authentication, profile or account-form work.
 
 The source reference is `../implementation/uvse_mobile_complete_onboarding.html`.
 Its 139 interactive captures (Client/Admin, light/dark, onboarding steps, tabs
 and dialogs) and SHA-256 manifest are linked from `QA_EVIDENCE.md`. Those images
-are prototype evidence only. The existing mobile route matrix below continues
-to describe API-backed application behavior; this parity track does not replace
-or relax its scope, audience, consent, KYC, PIN or finance requirements.
+are prototype evidence only. The route matrix below continues to describe
+API-backed application behavior and its scope, audience, consent, KYC, PIN and
+finance requirements.
 
 Current implementation now uses the compact shared NativeKit workspace header,
 notification and full-name profile avatar, and the five Client destinations in
@@ -35,14 +40,63 @@ stepper sheets were opened and canceled at their initial step. Screenshots and
 the HTML reference manifest are described in `QA_EVIDENCE.md`; local PNGs
 remain ignored under `_local`.
 
-**Stage: IN_PROGRESS.** This is visual and route progress, not a pixel-level
-acceptance claim. On-device onboarding and recovery were not submitted because
+**Historical stage: IN_PROGRESS.** This records earlier visual and route work,
+not a pixel-level acceptance claim. On-device onboarding and recovery were not submitted because
 they require real invitation, consent, KYC, authenticator or Wallet PIN state;
 their current journey tests remain the app evidence. Typography/spacing have
 not been quantitatively compared across device sizes, the Admin device used a
 Foundation workspace rather than a Branch example, and TalkBack, dynamic type,
 tablet/iOS and production release checks remain open. The HTML's people,
 balances, activity and success messages remain illustrative.
+
+## Authentication, profile and form UX update — 2026-11-20
+
+- Invitation proof is recipient-bound; onboarding no longer presents a second
+  email-verification step. Password setup accepts 8–128 characters.
+- Login includes password reset. Lost-authenticator recovery is offered at the
+  MFA challenge and carries forward the email already entered at login.
+- Every six-digit TOTP, email code and recovery verification uses NativeKit's
+  segmented `OTPInput`; Wallet PIN values remain masked in `PasswordField`.
+  Recovery codes open and close in an accordion. Setup issues one bundle after
+  TOTP confirmation; replacing an unavailable bundle is an explicit action
+  that invalidates the previous issuance.
+- Onboarding help is fixed in the bottom footer, Back/Next controls share a row
+  with directional icons, and compact errors and warnings appear directly below
+  the brand/progress header. Personal profile editing and account-link requests
+  use BottomSheets. Non-authentication edit forms use sheets with visible fixed
+  actions; longer forms navigate through explicit steps.
+- Automated and physical-device evidence for this follow-up is recorded below.
+  Screenshot parity remains deferred.
+
+## Verification after auth, profile and form UX update — 2026-11-20
+
+- `corepack pnpm contracts:check` — PASS.
+- `corepack pnpm test` — PASS: 22 NativeKit boundary checks; Client 15 suites /
+  119 tests; Admin 13 suites / 109 tests; mobile runtime 10 suites / 67 tests;
+  API client 71 tests; auth 64 tests; contracts 4 tests; 12 Turbo tasks.
+- `corepack pnpm typecheck` — PASS, 12 tasks; `corepack pnpm lint` — PASS, 7
+  tasks; `corepack pnpm build` — PASS, 7 tasks including Client and Admin
+  Expo web exports.
+- The local `uvse_e2e` verifier passed password/TOTP sign-in, selected
+  workspaces, refresh, inbox reads and scoped audit/KYC checks for 8 synthetic
+  accounts, including all 5 Admin roles. This fixture is separate from the
+  disposable PostgreSQL used by API pytest.
+- On Samsung SM-A165F, the Client completed seeded sign-in; its profile editor
+  showed all name/phone inputs and Save in one sheet. The profile KYC sheet
+  moved from document selection to upload/status actions and Back returned to
+  step one without closing the sheet. Nothing was saved or uploaded.
+- The Admin app completed seeded foundation-admin sign-in and loaded the
+  selected Olympus Foundation workspace. Its Linked UVSE accounts sheet showed
+  email, six-cell authenticator input and CTA together. No link was requested.
+- No financial, KYC, consent, profile, recovery or Wallet PIN mutation was
+  submitted on device. Onboarding completion, other Admin roles on device,
+  dark-theme form inspection, TalkBack, dynamic type and production signing
+  remain open. Screenshot parity is not an acceptance requirement.
+- API `uv lock --check`, Ruff, formatting, mypy, Pyright and architecture checks
+  — PASS. The full warning-strict API suite passed: 885 tests against disposable
+  PostgreSQL at `127.0.0.1:32768/uvse_foundation_test`; the reusable 8-account
+  E2E verification used the separate `uvse_e2e` fixture. Alembic upgrade and
+  `alembic check` also passed in a temporary schema on the disposable database.
 
 ## Current route matrix
 
@@ -54,7 +108,7 @@ balances, activity and success messages remain illustrative.
 | Admin | `/join`, `/invitation-code`, `/staff-onboarding`, `/kyc-setup`, `/security-setup`, `/onboarding-summary`, `/resume-setup` | Same shared NativeKit onboarding components with Admin copy and audience | Admin invitation proof, legal tuple, staff profile, KYC, TOTP, Wallet PIN and activation remain API-authoritative | CODE_COMPLETE | NOT_RUN on current source | Admin invitation consent, onboarding steps, KYC, security and completion journeys | NOT_VERIFIED | YES | No Client/Admin audience fallback was introduced. |
 | Client | `/member`, `/finance`, `/grow`, `/community`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, Home/Finance/Grow/Community compositions, accessible Grow action menu, forms, inbox, settings and security controls | Existing Client wallet, activity, Grow, community, invitation, inbox, profile, session and Wallet PIN contracts remain API-authoritative | CODE_COMPLETE | Current-source Home/Finance/Grow/Community/Settings in Light and Dark; Security Center in Light | Client `business-navigation`, workspace, consent, PIN and Grow journeys | PARTIAL — Samsung SM-A165F; scoped product reads; Finance stepper entry sheets opened then canceled | YES | Investments is selectable but unavailable without a real contract; no financial write was submitted. |
 | Admin | `/workspace`, `/finance`, `/grow`, `/community`, `/invite-member`, `/kyc-review`, `/audit`, `/approvals`, `/notifications`, `/settings`, `/account`, `/security`, `/wallet-pin`, `/workspace-switcher` | NativeKit shell, organization/community, finance/grow, invitation, KYC, audit, inbox, settings and security compositions | Existing FastAPI scope, capability, revision and finance contracts remain authoritative | CODE_COMPLETE presentation | Current-source Home/Finance/Grow/Community/Settings/Action menu in Light and Dark | Admin `business-navigation`, workspace choices, invitation, session, KYC and Wallet PIN journeys; E2E verifier confirms scoped reads and expected Group Leader denial | PARTIAL — Samsung SM-A165F, Athena Branch scope; no app finance write | YES | Admin Grow Programs/Participation/Escrow captured on Athena Branch; other scope behavior remains covered by tests; `/approvals` remains unavailable. |
-| Client and Admin | `/password-reset`, `/security-reentry`, `/push-approval`, `/account-deletion/cancel` | NativeKit unavailable-state presentation | These workflows are not implemented as active mobile/API journeys | CODE_COMPLETE fallback only | NOT_RUN | Route boundary and existing feature-state coverage; no workflow acceptance claimed | NOT_VERIFIED | YES | Product capability remains unavailable; the screen must not imply a completed recovery, approval or deletion action. |
+| Client and Admin | `/security-reentry`, `/push-approval`, `/account-deletion/cancel` | NativeKit unavailable-state presentation | These workflows are not implemented as active mobile/API journeys | CODE_COMPLETE fallback only | NOT_RUN | Route boundary and existing feature-state coverage; no workflow acceptance claimed | NOT_VERIFIED | YES | Product capability remains unavailable; the screen must not imply a completed recovery, approval or deletion action. Password reset is part of the active login flow; lost-authenticator recovery starts from the MFA challenge. |
 | Client and Admin | `/nativekit-probe` | Development-only NativeKit integration probe | No business contract | PROBE ONLY | NOT_RUN on current source | NativeKit boundary and packed-consumer smoke | NOT_VERIFIED | YES | Hidden outside development; not part of user route acceptance. |
 
 ## Package and runtime status

@@ -174,7 +174,7 @@ async function mount(options: Parameters<typeof harness>[0] = {}) {
       screen.getByText(
         options.configured
           ? "Verify your authenticator"
-          : "Secure your account",
+          : "Add another layer of security.",
       ),
     ).toBeTruthy(),
   );
@@ -184,7 +184,11 @@ async function enroll(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
   await fireEvent.press(
     screen.getByRole("button", { name: "Set up authenticator" }),
   );
-  await waitFor(() => expect(screen.getByText(secret)).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByLabelText("Authenticator setup key").props.value).toBe(
+      secret,
+    ),
+  );
   await fireEvent.changeText(
     screen.getByLabelText("Authenticator code"),
     "123456",
@@ -199,7 +203,7 @@ async function enroll(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
 it("enrolls TOTP, explicitly acknowledges the displayed bundle, then sets a mandatory six-digit PIN", async () => {
   const { screen, storage, fetchImpl } = await mount();
   await enroll(screen);
-  expect(screen.queryByText(secret)).toBeNull();
+  expect(screen.queryByLabelText("Authenticator setup key")).toBeNull();
   expect(screen.getByText(recovery[0]!)).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "Continue to Wallet PIN" }).props
@@ -257,7 +261,11 @@ it.each(["enrollment", "recovery"] as const)(
       screen.getByRole("button", { name: "Set up authenticator" }),
     );
     if (stage === "recovery") {
-      await waitFor(() => expect(screen.getByText(secret)).toBeTruthy());
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText("Authenticator setup key").props.value,
+        ).toBe(secret),
+      );
       await fireEvent.changeText(
         screen.getByLabelText("Authenticator code"),
         "123456",
@@ -273,17 +281,17 @@ it.each(["enrollment", "recovery"] as const)(
       }),
     );
     await waitFor(() =>
-      expect(screen.getByText("Join with an invitation")).toBeTruthy(),
+      expect(screen.getByText("Your invitation starts here.")).toBeTruthy(),
     );
     await act(async () => gate.resolve());
-    expect(screen.queryByText(secret)).toBeNull();
+    expect(screen.queryByLabelText("Authenticator setup key")).toBeNull();
     expect(screen.queryByText(recovery[0]!)).toBeNull();
     expect(await storage.get()).toBeNull();
   },
 );
 it("requires fresh authenticator proof before replacing a lost recovery bundle", async () => {
   const { screen, fetchImpl } = await mount({ configured: true });
-  expect(screen.queryByText(secret)).toBeNull();
+  expect(screen.queryByLabelText("Authenticator setup key")).toBeNull();
   expect(
     screen.queryByRole("button", { name: "Set up authenticator" }),
   ).toBeNull();
@@ -297,15 +305,15 @@ it("requires fresh authenticator proof before replacing a lost recovery bundle",
   await waitFor(() =>
     expect(
       screen.getByRole("button", {
-        name: "Generate replacement recovery codes",
+        name: "Replace recovery codes",
       }),
     ).toBeTruthy(),
   );
   await fireEvent.press(
-    screen.getByRole("button", { name: "Generate replacement recovery codes" }),
+    screen.getByRole("button", { name: "Replace recovery codes" }),
   );
   await waitFor(() =>
-    expect(screen.getByText("Save your recovery codes")).toBeTruthy(),
+    expect(screen.getByText("Save replacement recovery codes")).toBeTruthy(),
   );
   expect(
     fetchImpl.mock.calls.some(([url]) =>
@@ -319,7 +327,11 @@ it("keeps an incorrect authenticator code unverified and never displays recovery
   await fireEvent.press(
     screen.getByRole("button", { name: "Set up authenticator" }),
   );
-  await waitFor(() => expect(screen.getByText(secret)).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByLabelText("Authenticator setup key").props.value).toBe(
+      secret,
+    ),
+  );
   await fireEvent.changeText(
     screen.getByLabelText("Authenticator code"),
     "000000",
@@ -368,7 +380,7 @@ it("cannot restore pending PIN setup after local session removal", async () => {
     }),
   );
   await waitFor(() =>
-    expect(screen.getByText("Join with an invitation")).toBeTruthy(),
+    expect(screen.getByText("Your invitation starts here.")).toBeTruthy(),
   );
   await act(async () => gate.resolve());
   expect(screen.queryByText("Security setup saved")).toBeNull();
@@ -391,7 +403,7 @@ it("clears one-time material when the app backgrounds and ignores its delayed re
   );
   await act(async () => onChange?.("background"));
   await act(async () => gate.resolve());
-  expect(screen.queryByText(secret)).toBeNull();
+  expect(screen.queryByLabelText("Authenticator setup key")).toBeNull();
   expect(screen.queryByText(recovery[0]!)).toBeNull();
   listener.mockRestore();
 });
@@ -411,7 +423,11 @@ it("copies the authenticator key only on request with sensitive clipboard option
   await fireEvent.press(
     screen.getByRole("button", { name: "Set up authenticator" }),
   );
-  await waitFor(() => expect(screen.getByText(secret)).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByLabelText("Authenticator setup key").props.value).toBe(
+      secret,
+    ),
+  );
   expect(mockCopySecurityText).not.toHaveBeenCalled();
   await waitFor(() =>
     expect(

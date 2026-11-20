@@ -1539,8 +1539,11 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Load member requests" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "1. Proposal starter · Nia Member · requested" })).toBeTruthy());
       await fireEvent.press(screen.getByRole("button", { name: "＋ Zeus Member · accepted" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Set round amount" }));
       await fireEvent.changeText(screen.getByLabelText("Amount per member each round (KES)"), "50.00");
-      await fireEvent.press(screen.getByRole("button", { name: "Approve rotation and lock roster" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByText("Confirm the selected members and equal amount before locking the roster.")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Approve rotation" }));
       await waitFor(() => expect(screen.getByText("The rotation roster and round amount are approved. The first recipient is set.")).toBeTruthy());
       expect(requests).toContain("/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281");
       expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000281/participants");
@@ -1689,6 +1692,7 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("tab", { name: "Groups" }));
     await fireEvent.press(screen.getByRole("button", { name: /QA Group/ }));
     await fireEvent.changeText(screen.getByPlaceholderText("Organization name"), "Updated QA Group");
+    await fireEvent.press(screen.getByRole("button", { name: "Next" }));
     const contactVisibility = screen.getByRole("switch", {
       name: "Show contact details to members",
     });
@@ -1958,9 +1962,13 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText(/Withdrawal · KES 250.00 · pending approval/)).toBeTruthy());
     expect(screen.getAllByText(/Fee KES 5.00 · total KES 255.00/)).toHaveLength(2);
     expect(screen.queryByText(/254712345612/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Review request" }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Approve request" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Approve request" }));
     await waitFor(() => expect(screen.getByText("Request approved. Any withdrawal payout will be processed separately.")).toBeTruthy());
     expect(requests).toContain("/api/v1/security/admin/totp/prove");
     expect(requests).toContain("/api/v1/admin/finance/requests/00000000-0000-4000-8000-000000000098/decision");
@@ -2047,13 +2055,18 @@ export function businessNavigation(
         name: "Transfer. Transfer funds within your assigned Branch scope.",
       }),
     );
-    expect(screen.getByText("Step 1 of 2 · Choose destination")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 3 · Choose destination")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /Athena CBO/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Step 2 of 3 · Transfer details")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "100.00");
-    await fireEvent.press(screen.getByRole("button", { name: "Review Branch transfer" }));
-    expect(screen.getByText("Step 2 of 2 · Review transfer")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Step 1 of 3 · Choose destination")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
+    expect(screen.getByText("Step 3 of 3 · Review transfer")).toBeTruthy();
     expect(requests).not.toContain("/api/v1/admin/finance/branch-transfers");
-    await fireEvent.press(screen.getByRole("button", { name: "Confirm Branch transfer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm transfer" }));
     await waitFor(() => expect(screen.getByText("Branch transfer posted. No approval was required.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/finance/branch-transfer-destinations");
     expect(requests).toContain("/api/v1/admin/finance/branch-transfers");
@@ -2071,6 +2084,8 @@ export function businessNavigation(
       expect(screen.getByText(/Withdrawal · KES 250.00 · needs reconciliation/)).toBeTruthy(),
     );
     expect(screen.queryByText(/254712345612/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.changeText(screen.getByLabelText("Authenticator code for status query"), "123456");
     await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status" }));
     await waitFor(() =>
@@ -2215,14 +2230,14 @@ export function businessNavigation(
       );
       expect(replace).toHaveBeenLastCalledWith("/invite-member");
       await navigate("invite-member");
-      await waitFor(() =>
-        expect(screen.getByLabelText("Invitee email address")).toBeTruthy(),
-      );
+      await waitFor(() => expect(screen.getByRole("button", { name: "New invitation" })).toBeTruthy());
       await fireEvent.press(screen.getByRole("button", { name: "QA Group" }));
+      await fireEvent.press(screen.getByRole("button", { name: "New invitation" }));
       await fireEvent.changeText(
         screen.getByLabelText("Invitee email address"),
         "member@example.test",
       );
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
       await fireEvent.press(screen.getByRole("button", { name: "Create invitation" }));
       await waitFor(() =>
         expect(screen.getByText("member@example.test")).toBeTruthy(),

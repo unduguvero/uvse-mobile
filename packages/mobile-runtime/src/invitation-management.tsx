@@ -1,4 +1,5 @@
 import { ApiError } from "@undugu/api";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import type {
   CreateInvitationRequest,
   InvitationListResponse,
@@ -11,6 +12,9 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { TextField } from "@uvse/nativekit/components/inputs";
 import { Card, NKText } from "@uvse/nativekit/components/layouts";
+import { BottomSheet } from "@uvse/nativekit/components/overlays";
+import { Icon } from "@uvse/nativekit-icons";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
@@ -47,6 +51,7 @@ function initialOrganization(workspace: WorkspaceView) {
 
 export function MobileInvitationManagement() {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [organizationId, setOrganizationId] = useState("");
   const [role, setRole] = useState<InvitationRole>("member");
@@ -59,6 +64,8 @@ export function MobileInvitationManagement() {
   const [invitationActionId, setInvitationActionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [creationOpen, setCreationOpen] = useState(false);
+  const [creationStep, setCreationStep] = useState<1 | 2>(1);
   const mounted = useRef(false);
   const generation = useRef(0);
   const creationIntent = useRef<{ body: string; key: string } | null>(null);
@@ -180,6 +187,8 @@ export function MobileInvitationManagement() {
       if (!invitation || !mounted.current) return;
       creationIntent.current = null;
       setEmail("");
+      setCreationOpen(false);
+      setCreationStep(1);
       setNotice(`Invitation queued for ${invitation.recipient_email}.`);
       await loadInvitations(organizationId);
     } catch (failure) {
@@ -255,6 +264,8 @@ export function MobileInvitationManagement() {
           Invitations are scoped to an organization and sent by the FastAPI service.
         </NKText>
       </View>
+      {error ? <InlineAlert tone="danger" message={error} /> : null}
+      {notice ? <InlineAlert tone="success" message={notice} /> : null}
       <View style={{ gap: 8 }}>
         <NKText accessibilityRole="header" variant="heading">
           Organization scope
@@ -278,49 +289,17 @@ export function MobileInvitationManagement() {
           </Button>
         ))}
       </View>
-      <TextField
-        label="Invitee email address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-        textContentType="emailAddress"
-        value={email}
-        onChangeText={setEmail}
-        editable={!busy}
-      />
-      <View style={{ gap: 8 }}>
-        <NKText accessibilityRole="header" variant="heading">
-          Invitation role
-        </NKText>
-        {availableRoles.map((option) => (
-          <Button
-            key={option.value}
-            disabled={busy}
-            fullWidth
-            variant={option.value === role ? "primary" : "secondary"}
-            accessibilityState={{ selected: option.value === role }}
-            onPress={() => setRole(option.value)}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </View>
       <Button
-        disabled={
-          busy ||
-          !selectedOrganization ||
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-        }
-        loading={busy}
         fullWidth
+        disabled={busy || !selectedOrganization}
         onPress={() => {
-          void createInvitation();
+          setError(null);
+          setCreationStep(1);
+          setCreationOpen(true);
         }}
       >
-        Create invitation
+        New invitation
       </Button>
-      {notice ? <InlineAlert tone="success" message={notice} /> : null}
-      {error ? <InlineAlert tone="danger" message={error} /> : null}
       <NKText accessibilityRole="header" variant="heading">
         Invitations
       </NKText>
@@ -374,6 +353,82 @@ export function MobileInvitationManagement() {
         tone="info"
         message="Invitation proofs are sent privately by email and are never shown in this app."
       />
+      <BottomSheet
+        visible={creationOpen}
+        title="Create invitation"
+        onClose={() => {
+          if (busy) return;
+          setCreationOpen(false);
+          setCreationStep(1);
+        }}
+        size="large"
+        dismissible={!busy}
+        footer={(
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {creationStep === 2 ? (
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={busy}
+                  leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
+                  onPress={() => setCreationStep(1)}
+                >Back</Button>
+              </View>
+            ) : null}
+            <View style={{ flex: 2 }}>
+              <Button
+                fullWidth
+                disabled={
+                  busy ||
+                  !selectedOrganization ||
+                  (creationStep === 1 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) ||
+                  (creationStep === 2 && !availableRoles.some((option) => option.value === role))
+                }
+                loading={busy}
+                trailing={creationStep === 1 ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined}
+                onPress={() => {
+                  if (creationStep === 1) setCreationStep(2);
+                  else void createInvitation();
+                }}
+              >{creationStep === 1 ? "Next" : "Create invitation"}</Button>
+            </View>
+          </View>
+        )}
+      >
+        <View style={{ gap: 12 }}>
+          <NKText variant="caption" tone="muted">{`Step ${creationStep} of 2 · ${creationStep === 1 ? "Invitee" : "Role"}`}</NKText>
+          {selectedOrganization ? (
+            <NKText variant="body" tone="muted">{`Organization: ${selectedOrganization.name}`}</NKText>
+          ) : null}
+          {creationStep === 1 ? (
+            <TextField
+              label="Invitee email address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              value={email}
+              onChangeText={setEmail}
+              editable={!busy}
+            />
+          ) : (
+            <View style={{ gap: 8 }}>
+              <NKText accessibilityRole="header" variant="label">Invitation role</NKText>
+              {availableRoles.map((option) => (
+                <Button
+                  key={option.value}
+                  disabled={busy}
+                  fullWidth
+                  variant={option.value === role ? "primary" : "secondary"}
+                  accessibilityState={{ selected: option.value === role }}
+                  onPress={() => setRole(option.value)}
+                >{option.label}</Button>
+              ))}
+            </View>
+          )}
+        </View>
+      </BottomSheet>
     </View>
   );
 }

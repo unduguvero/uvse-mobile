@@ -1,26 +1,34 @@
 import { ApiError } from "@undugu/api";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  CircleCheck,
+  Eye,
+  FileText,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react-native";
 import type {
   InvitationView,
   LegalAcceptance,
   LegalDocumentView,
 } from "@undugu/contracts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Linking, ScrollView, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Linking, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon } from "@uvse/nativekit-icons";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, LoadingScreen } from "@uvse/nativekit/components/feedback";
-import {
-  CheckboxField,
-  OTPInput,
-  PasswordField,
-  TextField,
-} from "@uvse/nativekit/components/inputs";
 import {
   Card,
   NKText,
   Surface,
 } from "@uvse/nativekit/components/layouts";
-import { ProgressBar } from "@uvse/nativekit/components/data-display";
-import { Accordion, BrandHeader } from "@uvse/nativekit/components/people";
+import { Accordion } from "@uvse/nativekit/components/people";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import {
   getOnboardingStep,
   getAllowedOnboardingStep,
@@ -34,55 +42,88 @@ import { MobileSummarySetup } from "./summary-setup";
 import { MobileCompletionRecoveryScreen } from "./completion-recovery-screen";
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileSecuritySetup } from "./security-setup";
+import {
+  OnboardingBrandBar,
+  OnboardingCheckbox,
+  OnboardingField,
+  OnboardingFeedback,
+  type OnboardingFeedbackHandler,
+  type OnboardingFeedbackTone,
+  OnboardingNote,
+  OnboardingProgressHeader,
+  OnboardingSectionLabel,
+} from "./onboarding-chrome";
 
 function OnboardingScreen({
   children,
+  footer,
   screenKey,
 }: {
   children: ReactNode;
+  footer?: ReactNode;
   screenKey?: string;
 }) {
+  const insets = useSafeAreaInsets();
+  const theme = useNativeKitTheme();
   return (
     <Surface level="canvas" style={{ flex: 1 }}>
       <ScrollView
         key={screenKey}
+        style={{ flex: 1 }}
         contentContainerStyle={{
           flexGrow: 1,
-          gap: 20,
-          padding: 24,
-          paddingBottom: 48,
-          paddingTop: 36,
+          gap: 16,
+          paddingHorizontal: 14,
+          paddingBottom: 12,
+          paddingTop: 8 + insets.top,
         }}
         keyboardShouldPersistTaps="handled"
       >
         {children}
       </ScrollView>
+      {footer ? (
+        <View
+          style={{
+            paddingHorizontal: 14,
+            paddingTop: 8,
+            paddingBottom: Math.max(8, insets.bottom),
+            borderTopWidth: 1,
+            borderTopColor: theme.colors.border,
+            backgroundColor: theme.colors.canvas,
+          }}
+        >
+          {footer}
+        </View>
+      ) : null}
     </Surface>
   );
 }
 
 function OnboardingBrand({ audience }: { audience: "admin" | "client" }) {
-  return (
-    <BrandHeader
-      compact
-      identity={{
-        name: audience === "admin" ? "Undugu Vero Admin" : "Undugu Vero Client",
-        tagline:
-          audience === "admin"
-            ? "Secure setup for invited staff."
-            : "Secure setup for community members.",
-      }}
-    />
-  );
+  return <OnboardingBrandBar audience={audience} />;
 }
 
-function ScreenHeading({ title, subtitle }: { title: string; subtitle?: string }) {
+function ScreenHeading({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
   return (
-    <View style={{ gap: 8 }}>
-      <NKText accessibilityRole="header" variant="title">
+    <View style={{ gap: 6 }}>
+      <NKText
+        accessibilityRole="header"
+        style={{ fontSize: 25, lineHeight: 30, letterSpacing: -0.55 }}
+        variant="title"
+      >
         {title}
       </NKText>
-      {subtitle ? <NKText tone="muted">{subtitle}</NKText> : null}
+      {subtitle ? (
+        <NKText style={{ fontSize: 12, lineHeight: 18 }} tone="muted">
+          {subtitle}
+        </NKText>
+      ) : null}
     </View>
   );
 }
@@ -93,8 +134,8 @@ function SetupHelp({
   onExit,
 }: {
   busy: boolean;
-  onCancel: () => void;
-  onExit: () => void;
+  onCancel?: () => void;
+  onExit?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -104,13 +145,19 @@ function SetupHelp({
       title={expanded ? "Hide help" : "Need help?"}
     >
       <View style={{ gap: 12 }}>
-        <InlineAlert message="Your saved account details remain available when you resume. Cancel removes this device’s saved session." />
-        <Button disabled={busy} fullWidth loading={busy} onPress={onExit} variant="outline">
-          Exit setup
-        </Button>
-        <Button disabled={busy} fullWidth onPress={onCancel} variant="outline">
-          Cancel setup on this device
-        </Button>
+        <OnboardingNote>
+          Continue with the invitation and email address provided by your organization. Setup progress can be resumed on this device.
+        </OnboardingNote>
+        {onExit ? (
+          <Button disabled={busy} fullWidth loading={busy} onPress={onExit} tone="neutral" variant="outline">
+            Exit setup
+          </Button>
+        ) : null}
+        {onCancel ? (
+          <Button disabled={busy} fullWidth onPress={onCancel} tone="neutral" variant="outline">
+            Cancel setup on this device
+          </Button>
+        ) : null}
       </View>
     </Accordion>
   );
@@ -135,8 +182,7 @@ function LegalConsentSection({
   if (error) {
     return (
       <View style={{ gap: 12 }}>
-        <InlineAlert message={error} tone="danger" />
-        <Button fullWidth onPress={onRetry} variant="outline">
+        <Button fullWidth onPress={onRetry} tone="neutral" variant="outline">
           Retry loading legal documents
         </Button>
       </View>
@@ -146,12 +192,13 @@ function LegalConsentSection({
     return <InlineAlert message="Loading current legal documents…" />;
   }
   return (
-    <View style={{ gap: 16 }}>
-      <ScreenHeading
-        title="Your consent"
-        subtitle="Read and accept each document to continue."
-      />
-      {documents.map((document) => {
+    <Card padding="md" variant="outlined">
+      <View style={{ gap: 12 }}>
+        <ScreenHeading
+          title="Review and accept"
+          subtitle="Read each current document before continuing."
+        />
+        {documents.map((document) => {
         const key = `${document.id}:${document.document_type}:${document.version}:${document.content_hash}`;
         const accepted = value.some(
           (item) =>
@@ -166,28 +213,15 @@ function LegalConsentSection({
         const effectiveDateLabel = Number.isNaN(effectiveDate.getTime())
           ? document.published_at
           : effectiveDate.toLocaleDateString();
-        return (
-          <Card key={key} padding="md" variant="outlined">
-            <View style={{ gap: 12 }}>
-              <NKText accessibilityRole="header" variant="heading">
-                {document.title}
-              </NKText>
+          return (
+            <View key={key} style={{ gap: 6 }}>
               <NKText tone="muted" variant="caption">
                 Version {document.version}
                 {expanded ? ` · Published ${effectiveDateLabel}` : ""}
               </NKText>
-              <Accordion
-                open={expanded}
-                onOpenChange={(open) =>
-                  setExpandedDocument(open ? key : null)
-                }
-                title={`${expanded ? "Close" : "Read"} ${document.title}`}
-              >
-                <NKText>{document.content}</NKText>
-              </Accordion>
-              <CheckboxField
+              <OnboardingCheckbox
                 checked={accepted}
-                label={`Accept ${document.title}, version ${document.version}`}
+                label={`I accept the ${document.title}, version ${document.version}`}
                 onChange={(nextAccepted) => {
                   const withoutDocument = value.filter(
                     (item) => item.document_type !== document.document_type,
@@ -208,11 +242,20 @@ function LegalConsentSection({
                   );
                 }}
               />
+              <Accordion
+                open={expanded}
+                onOpenChange={(open) =>
+                  setExpandedDocument(open ? key : null)
+                }
+                title={`${expanded ? "Close" : "Read"} ${document.title}`}
+              >
+                <NKText>{document.content}</NKText>
+              </Accordion>
             </View>
-          </Card>
-        );
-      })}
-    </View>
+          );
+        })}
+      </View>
+    </Card>
   );
 }
 
@@ -230,7 +273,6 @@ export function MobileFeatureUnavailable({ title }: { title: string }) {
         title={title}
         subtitle="This feature is not available in this release."
       />
-      <InlineAlert message="Invitation signup and email verification are available. This feature is still being prepared." />
     </OnboardingScreen>
   );
 }
@@ -272,22 +314,22 @@ export function MobileResumeScreen() {
         title="Resume setup"
         subtitle="Use the credentials you created with your invitation to finish setting up your account."
       />
-      <TextField
+      <OnboardingFeedback message={error ?? session.error} />
+      <OnboardingField
         autoComplete="email"
         keyboardType="email-address"
         label="Email address"
         onChangeText={setEmail}
         value={email}
       />
-      <PasswordField
+      <OnboardingField
         autoComplete="current-password"
         label="Password"
         onChangeText={setPassword}
+        placeholder="Enter your password"
+        secureTextEntry
         value={password}
       />
-      {(error ?? session.error) ? (
-        <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
-      ) : null}
       <Button
         disabled={!email.trim() || !password}
         fullWidth
@@ -301,8 +343,15 @@ export function MobileResumeScreen() {
     </OnboardingScreen>
   );
 }
-function ProfileEditor() {
+function ProfileEditor({
+  onFeedback,
+  onContinue,
+}: {
+  onFeedback?: OnboardingFeedbackHandler;
+  onContinue: () => void;
+}) {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
   const profile =
     session.state.kind === "continuation"
       ? session.state.status?.profile
@@ -323,6 +372,9 @@ function ProfileEditor() {
     setLastName(savedLast ?? "");
     setPhone(savedPhone ?? "");
   }, [savedFirst, savedMiddle, savedLast, savedPhone]);
+  useEffect(() => {
+    onFeedback?.(error);
+  }, [error, onFeedback]);
   const valid =
     !!firstName.trim() &&
     !!lastName.trim() &&
@@ -334,6 +386,10 @@ function ProfileEditor() {
     lastName.trim() === profile.last_name &&
     phone === profile.phone;
   async function save() {
+    if (unchanged) {
+      onContinue();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -344,6 +400,7 @@ function ProfileEditor() {
         phone,
         expected_revision: profile?.revision ?? 0,
       });
+      onContinue();
     } catch (failure) {
       setError(
         failure instanceof ApiError &&
@@ -358,12 +415,12 @@ function ProfileEditor() {
   return (
     <>
       <ScreenHeading
-        title="Complete your profile"
-        subtitle="Save your name and contact number. You can return to update them."
+        title="Make it yours."
+        subtitle="Your profile helps members recognize you in the right workspace."
       />
-      {profile && unchanged ? <InlineAlert message="Profile saved" tone="success" /> : null}
+      {profile && unchanged ? <OnboardingNote>Profile saved</OnboardingNote> : null}
       {profile ? (
-        <InlineAlert message={`Verified email: ${profile.email}`} />
+        <OnboardingNote>{`Invitation verified · ${profile.email}`}</OnboardingNote>
       ) : null}
       <Card
         testID="profile-details-card"
@@ -371,10 +428,8 @@ function ProfileEditor() {
         variant="outlined"
       >
         <View style={{ gap: 16 }}>
-          <NKText variant="label" tone="success">
-            PERSONAL DETAILS
-          </NKText>
-          <TextField
+          <OnboardingSectionLabel icon={UserRound}>PERSONAL DETAILS</OnboardingSectionLabel>
+          <OnboardingField
             editable={!busy}
             label="First name"
             value={firstName}
@@ -382,14 +437,14 @@ function ProfileEditor() {
             maxLength={80}
             autoComplete="given-name"
           />
-          <TextField
+          <OnboardingField
             editable={!busy}
             label="Middle name (optional)"
             value={middleName}
             onChangeText={setMiddleName}
             maxLength={80}
           />
-          <TextField
+          <OnboardingField
             editable={!busy}
             label="Last name"
             value={lastName}
@@ -397,7 +452,7 @@ function ProfileEditor() {
             maxLength={80}
             autoComplete="family-name"
           />
-          <TextField
+          <OnboardingField
             editable={!busy}
             label="Phone number"
             value={phone}
@@ -409,23 +464,25 @@ function ProfileEditor() {
           />
         </View>
       </Card>
-      <InlineAlert message="Use an international phone number beginning with + and the country code." />
-      {error ? <InlineAlert message={error} tone="danger" /> : null}
+      <OnboardingNote>Use an international phone number beginning with + and the country code.</OnboardingNote>
+      {error && !onFeedback ? <InlineAlert message={error} tone="danger" /> : null}
       <Button
         accessibilityLabel="Save profile"
         disabled={!valid || unchanged}
         fullWidth
         loading={busy}
+        trailing={<Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} />}
         onPress={() => {
           void save();
         }}
       >
-        Save
+        Continue
       </Button>
       {error ? (
         <Button
           fullWidth
           loading={busy}
+          tone="neutral"
           variant="outline"
           onPress={() => {
             setBusy(true);
@@ -444,7 +501,7 @@ function ProfileEditor() {
         session.state.kind === "continuation" &&
         session.state.status?.capabilities?.totp
       ) ? (
-        <InlineAlert message="Security enrollment is still being prepared. Your account remains pending." />
+        <OnboardingNote>Security enrollment is still being prepared. Your account remains pending.</OnboardingNote>
       ) : null}
     </>
   );
@@ -452,20 +509,20 @@ function ProfileEditor() {
 
 export function MobileInvitationScreen() {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
+  const [email, setEmail] = useState("");
   const [input, setInput] = useState("");
   const [invitation, setInvitation] = useState<InvitationView | null>(null);
   const [proof, setProof] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
   const [documents, setDocuments] = useState<LegalDocumentView[]>([]);
   const [acceptances, setAcceptances] = useState<LegalAcceptance[]>([]);
   const [legalError, setLegalError] = useState<string | null>(null);
   const [legalLoading, setLegalLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState("");
-  const [now, setNow] = useState(Date.now());
-  const [retryAt, setRetryAt] = useState(0);
   const requestRef = useRef<{ body: string; key: string } | null>(null);
   async function loadLegal() {
     setLegalLoading(true);
@@ -498,6 +555,7 @@ export function MobileInvitationScreen() {
   }, [session.audience]);
   useEffect(() => {
     if (session.state.kind === "continuation") {
+      setEmail("");
       setInput("");
       setInvitation(null);
       setAcceptances([]);
@@ -509,16 +567,6 @@ export function MobileInvitationScreen() {
   }, [session.state.kind]);
   const status =
     session.state.kind === "continuation" ? session.state.status : null;
-  const challenge = status?.verification;
-  useEffect(() => {
-    setRetryAt(
-      challenge ? Date.now() + challenge.retry_after_seconds * 1000 : 0,
-    );
-  }, [challenge]);
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, []);
   const accepted =
     documents.length === 2 &&
     documents.every((document) =>
@@ -560,6 +608,22 @@ export function MobileInvitationScreen() {
       value={acceptances}
     />
   );
+  const invitationStep =
+    session.state.kind === "continuation"
+      ? status?.legal_current === false
+        ? 2
+        : 3
+      : invitation
+        ? 2
+        : 1;
+  const invitationStepLabel =
+    session.state.kind === "continuation"
+      ? status?.legal_current === false
+        ? "Password & consent"
+        : "Invitation confirmed"
+      : invitation
+        ? "Password & consent"
+        : "Join or sign up";
   if (getOnboardingStep(status))
     return <MobileOnboardingStepScreen key={status?.user_id} />;
   if (session.state.kind === "restoring")
@@ -568,14 +632,28 @@ export function MobileInvitationScreen() {
   if (session.state.kind === "completion_recovery")
     return <MobileCompletionRecoveryScreen />;
   return (
-    <OnboardingScreen>
+    <OnboardingScreen
+      footer={(
+        <SetupHelp
+          busy={busy}
+          onExit={session.state.kind === "continuation" ? () => void run(session.logout) : undefined}
+          onCancel={session.state.kind === "continuation" ? () => void run(session.clearLocal) : undefined}
+        />
+      )}
+    >
       <OnboardingBrand audience={session.audience} />
+      <OnboardingProgressHeader
+        label={invitationStepLabel}
+        step={invitationStep}
+      />
+      <OnboardingFeedback message={error ?? legalError ?? session.error} />
       {session.state.kind === "continuation" ? (
         <>
           {!status ? (
             <>
+              <OnboardingSectionLabel icon={Mail}>INVITATION</OnboardingSectionLabel>
               <ScreenHeading
-                title="Reconnect to setup"
+                title="Your invitation starts here."
                 subtitle="Your setup session is saved, but its current state could not be loaded."
               />
               <Button
@@ -590,8 +668,9 @@ export function MobileInvitationScreen() {
             </>
           ) : !status.legal_current ? (
             <>
+              <OnboardingSectionLabel icon={LockKeyhole}>ACCOUNT SETUP</OnboardingSectionLabel>
               <ScreenHeading
-                title="Review updated documents"
+                title="Create your secure account."
                 subtitle="Accept the current documents before continuing your account setup."
               />
               {legal}
@@ -608,100 +687,69 @@ export function MobileInvitationScreen() {
                 Accept and continue
               </Button>
             </>
-          ) : !status.email_verified ? (
-            <>
-              <ScreenHeading
-                title="Verify your email"
-                subtitle="Request a six-digit code at the email address on your invitation. This verifies your email; it is not authenticator login."
-              />
-              {challenge ? (
-                <>
-                  <InlineAlert
-                    message={`Code expires at ${new Date(challenge.expires_at).toLocaleTimeString()}.`}
-                  />
-                  <OTPInput
-                    label="Six-digit verification code"
-                    onChange={setCode}
-                    value={code}
-                  />
-                  <Button
-                    disabled={
-                      !/^\d{6}$/.test(code) ||
-                      Date.parse(challenge.expires_at) <= now
-                    }
-                    fullWidth
-                    loading={busy}
-                    onPress={() => {
-                      void run(async () => {
-                        await session.confirmVerification(
-                          challenge.challenge_id,
-                          code,
-                        );
-                        setCode("");
-                      });
-                    }}
-                  >
-                    Verify email
-                  </Button>
-                </>
-              ) : null}
-              <Button
-                disabled={now < retryAt}
-                fullWidth
-                loading={busy}
-                onPress={() => {
-                  void run(session.sendVerification);
-                }}
-                variant="outline"
-              >
-                {now < retryAt
-                  ? `Request another code in ${Math.ceil((retryAt - now) / 1000)}s`
-                  : challenge
-                    ? "Request another code"
-                    : "Send verification code"}
-              </Button>
-            </>
           ) : (
             <>
+              <OnboardingSectionLabel icon={CircleCheck}>INVITATION</OnboardingSectionLabel>
               <ScreenHeading
-                title="Email verified"
-                subtitle="Your email verification is complete."
+                title={status.email_verified ? "Invitation confirmed." : "Check your invitation."}
+                subtitle={status.email_verified
+                  ? "Your invitation code already confirms the invited email address. You do not need a second email code."
+                  : "Invitation codes are bound to the invited email address. This flow does not request email verification again."}
               />
-              <InlineAlert message="Profile, KYC and security enrollment will be available in a future release. Your setup remains pending; member home and admin workspaces are not open yet." />
+              {!status.email_verified ? (
+                <OnboardingNote>Ask your organization administrator for an invitation issued to this email address.</OnboardingNote>
+              ) : null}
+              <Button fullWidth loading={busy} onPress={() => void run(session.refresh)}>Refresh setup</Button>
             </>
           )}
-          <SetupHelp
-            busy={busy}
-            onExit={() => {
-              void run(session.logout);
-            }}
-            onCancel={() => {
-              void run(session.clearLocal);
-            }}
-          />
         </>
       ) : (
         <>
+          <OnboardingSectionLabel icon={Mail}>INVITATION</OnboardingSectionLabel>
           <ScreenHeading
             title={
-              invitation ? "Create your credentials" : "Join with an invitation"
+              invitation
+                ? "Create your secure account."
+                : "Your invitation starts here."
             }
             subtitle={
               invitation
-                ? `Invitation for ${invitation.masked_email}${invitation.scope_name ? ` · ${invitation.scope_name}` : ""}`
-                : "Paste the invitation link or its case-sensitive proof. Invitations are specific to the Client or Admin app."
+                ? `Invitation for ${invitation.masked_email}${invitation.scope_name ? ` · ${invitation.scope_name}` : ""}. Set a password and accept the current documents.`
+                : "Use the invitation shared by your group or organization administrator. Membership is invite-only."
             }
           />
           {!invitation ? (
             <>
-              <TextField
-                autoCorrect={false}
-                label="Invitation link or proof"
-                onChangeText={setInput}
-                value={input}
-              />
+              <Card padding="md" variant="outlined">
+                <View style={{ gap: 12 }}>
+                  <OnboardingField
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    label="Invitation code or token"
+                    accessibilityLabel="Invitation link or proof"
+                    onChangeText={setInput}
+                    value={input}
+                    placeholder="e.g. UVSE-ITHACA-2026"
+                  />
+                  <OnboardingField
+                    accessibilityLabel="Invitation email address"
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    label="Email address"
+                    onChangeText={setEmail}
+                    placeholder="you@example.com"
+                    value={email}
+                  />
+                  <OnboardingNote>Only an authorized invitation can grant access to the real application.</OnboardingNote>
+                </View>
+              </Card>
               <Button
-                disabled={!parseInvitationProof(input, session.audience)}
+                disabled={
+                  !parseInvitationProof(input, session.audience) ||
+                  !/^\S+@\S+\.\S+$/.test(email.trim())
+                }
                 fullWidth
                 loading={busy}
                 onPress={() => {
@@ -716,103 +764,125 @@ export function MobileInvitationScreen() {
                       await session.services.api.resolveInvitation({
                         proof: nextProof,
                         audience: session.audience,
+                        email: email.trim(),
                       });
                     if (resolved.audience !== session.audience)
                       throw new Error("Invalid invitation audience.");
                     setInvitation(resolved);
                     setProof(nextProof);
                     setInput("");
+                    setEmail("");
                   });
                 }}
               >
-                Check invitation
+                Continue
               </Button>
             </>
           ) : (
             <>
-              <PasswordField
-                autoComplete="new-password"
-                label="Password (15–128 characters)"
-                maxLength={128}
-                onChangeText={setPassword}
-                value={password}
-              />
-              <PasswordField
-                autoComplete="new-password"
-                label="Confirm password"
-                maxLength={128}
-                onChangeText={setConfirm}
-                value={confirm}
-              />
+              <Card padding="md" variant="outlined">
+                <View style={{ gap: 14 }}>
+                  <OnboardingField
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    keyboardType="default"
+                    label="Create password"
+                    accessibilityLabel="Password (8–128 characters)"
+                    maxLength={128}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPasswords}
+                    value={password}
+                  />
+                  <OnboardingField
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    keyboardType="default"
+                    label="Confirm password"
+                    maxLength={128}
+                    onChangeText={setConfirm}
+                    secureTextEntry={!showPasswords}
+                    value={confirm}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={showPasswords ? "Hide passwords" : "Show passwords"}
+                    accessibilityState={{ expanded: showPasswords }}
+                    onPress={() => setShowPasswords((shown) => !shown)}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 }}
+                  >
+                    <Eye color={theme.colors.primary} size={14} />
+                    <NKText style={{ color: theme.colors.primary, fontSize: 10, lineHeight: 14 }} variant="label">
+                      {showPasswords ? "Hide passwords" : "Show passwords"}
+                    </NKText>
+                  </Pressable>
+                  <OnboardingNote>Use at least 8 characters.</OnboardingNote>
+                </View>
+              </Card>
               {legal}
-              <Button
-                disabled={
-                  !proof ||
-                  password.length < 15 ||
-                  password.length > 128 ||
-                  password !== confirm ||
-                  !accepted
-                }
-                fullWidth
-                loading={busy}
-                onPress={() => {
-                  void run(async () => {
-                    if (!proof) return;
-                    const body = {
-                      invitation_proof: proof,
-                      audience: session.audience,
-                      password,
-                      legal_acceptances: acceptances,
-                    };
-                    const serialized = JSON.stringify(body);
-                    if (requestRef.current?.body !== serialized)
-                      requestRef.current = {
-                        body: serialized,
-                        key: createMobileIdempotencyKey(),
-                      };
-                    await session.register(body, requestRef.current.key);
-                    setProof(null);
-                    setPassword("");
-                    setConfirm("");
-                    requestRef.current = null;
-                  });
-                }}
-              >
-                Create account
-              </Button>
-              <Button
-                disabled={busy}
-                fullWidth
-                onPress={() => {
-                  setInvitation(null);
-                  setProof(null);
-                  setPassword("");
-                  setConfirm("");
-                  setAcceptances([]);
-                  requestRef.current = null;
-                }}
-                variant="outline"
-              >
-                Use a different invitation
-              </Button>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    accessibilityLabel="Back to invitation"
+                    disabled={busy}
+                    fullWidth
+                    leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
+                    onPress={() => {
+                      setInvitation(null);
+                      setProof(null);
+                      setPassword("");
+                      setConfirm("");
+                      setAcceptances([]);
+                      requestRef.current = null;
+                    }}
+                    tone="neutral"
+                    variant="outline"
+                  >Back</Button>
+                </View>
+                <View style={{ flex: 2 }}>
+                  <Button
+                    accessibilityLabel="Create account"
+                    disabled={
+                      !proof ||
+                      password.length < 8 ||
+                      password.length > 128 ||
+                      password !== confirm ||
+                      !accepted
+                    }
+                    fullWidth
+                    loading={busy}
+                    trailing={<Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} />}
+                    onPress={() => {
+                      void run(async () => {
+                        if (!proof) return;
+                        const body = {
+                          invitation_proof: proof,
+                          audience: session.audience,
+                          password,
+                          legal_acceptances: acceptances,
+                        };
+                        const serialized = JSON.stringify(body);
+                        if (requestRef.current?.body !== serialized)
+                          requestRef.current = {
+                            body: serialized,
+                            key: createMobileIdempotencyKey(),
+                          };
+                        await session.register(body, requestRef.current.key);
+                        setProof(null);
+                        setPassword("");
+                        setConfirm("");
+                        requestRef.current = null;
+                      });
+                    }}
+                  >Continue securely</Button>
+                </View>
+              </View>
             </>
           )}
         </>
       )}
-      {(error ?? session.error) ? (
-        <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
-      ) : null}
     </OnboardingScreen>
   );
 }
-
-const stepNames: Record<OnboardingStep, string> = {
-  profile: "Profile",
-  kyc: "KYC",
-  security: "Security",
-  summary: "Summary",
-};
-const stepOrder: OnboardingStep[] = ["profile", "kyc", "security", "summary"];
 
 /** One current step per screen; current API gates always bound presentation choices. */
 export function MobileOnboardingStepScreen({
@@ -823,6 +893,7 @@ export function MobileOnboardingStepScreen({
   onNavigateStep?: (step: OnboardingStep) => void;
 } = {}) {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
   const status =
     session.state.kind === "continuation" &&
     session.state.audience === session.audience
@@ -833,9 +904,23 @@ export function MobileOnboardingStepScreen({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stepFeedback, setStepFeedback] = useState<{
+    message: string;
+    tone: OnboardingFeedbackTone;
+  } | null>(null);
+  const reportStepFeedback = useCallback<OnboardingFeedbackHandler>(
+    (message, tone = "danger") => {
+      setStepFeedback(message ? { message, tone } : null);
+    },
+    [],
+  );
   const canonical = getOnboardingStep(status);
   const selected = step ?? localStep ?? canonical;
   const current = selected ? getAllowedOnboardingStep(status, selected) : null;
+  useEffect(() => {
+    setError(null);
+    setStepFeedback(null);
+  }, [current]);
   function navigate(next: OnboardingStep) {
     if (onNavigateStep) onNavigateStep(next);
     else setLocalStep(next);
@@ -852,129 +937,114 @@ export function MobileOnboardingStepScreen({
     }
   }
   if (!current || !status) return <MobileInvitationScreen />;
-  const stepNumber = stepOrder.indexOf(current) + 1;
   const securityReady =
     !!status.gates.totp_verified &&
     !!status.gates.recovery_codes_acknowledged &&
     !!status.gates.wallet_pin_configured &&
     !!status.capabilities?.complete;
+  const progressStep =
+    current === "profile"
+      ? 4
+      : current === "kyc"
+        ? 5
+        : current === "security"
+          ? 6
+          : 7;
+  const progressLabel =
+    current === "profile"
+      ? "Your profile"
+      : current === "kyc"
+        ? "KYC documents"
+        : current === "security"
+          ? "Account security"
+          : "Review";
   return (
-    <OnboardingScreen screenKey={current}>
+    <OnboardingScreen
+      screenKey={current}
+      footer={(
+        <SetupHelp
+          busy={busy}
+          onExit={() => {
+            void leave(session.logout);
+          }}
+          onCancel={() => {
+            void leave(session.clearLocal);
+          }}
+        />
+      )}
+    >
       <OnboardingBrand audience={session.audience} />
-      <Card
+      <OnboardingProgressHeader
+        label={progressLabel}
+        step={progressStep}
         testID="onboarding-progress-card"
-        padding="md"
-        variant="outlined"
+      />
+      <OnboardingFeedback
+        message={error ?? stepFeedback?.message ?? session.error}
+        tone={error || session.error ? "danger" : stepFeedback?.tone}
+      />
+      <OnboardingSectionLabel
+        icon={current === "profile" ? UserRound : current === "kyc" ? FileText : current === "security" ? ShieldCheck : ClipboardList}
       >
-        <View style={{ gap: 12 }}>
-          <NKText variant="label" tone="success">
-            ACCOUNT SETUP
-          </NKText>
-          <NKText variant="heading">Step {stepNumber} of 4</NKText>
-          <NKText accessibilityRole="header" variant="title">
-            {stepNames[current]}
-          </NKText>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel="Account setup progress"
-            accessibilityValue={{
-              min: 1,
-              max: 4,
-              now: stepNumber,
-              text: `Step ${stepNumber} of 4: ${stepNames[current]}`,
-            }}
-          >
-            <View
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <ProgressBar value={stepNumber} max={stepOrder.length} size="sm" />
-            </View>
-          </View>
-          <NKText tone="muted" variant="caption">
-            Your progress updates as each step is saved.
-          </NKText>
-        </View>
-      </Card>
+        {current === "profile"
+          ? "MEMBER PROFILE"
+          : current === "kyc"
+            ? "IDENTITY CHECK"
+            : current === "security"
+              ? "MFA PROTECTION"
+              : "FINAL REVIEW"}
+      </OnboardingSectionLabel>
       {current === "profile" ? (
-        <>
-          <ProfileEditor />
-          <Button
-            accessibilityLabel={
-              status.capabilities?.kyc
-                ? "Continue to KYC"
-                : "Continue to Security"
-            }
-            disabled={!status.gates.profile_complete}
-            fullWidth
-            onPress={() =>
-              navigate(status.capabilities?.kyc ? "kyc" : "security")
-            }
-          >
-            Next
-          </Button>
-        </>
+        <ProfileEditor
+          onFeedback={reportStepFeedback}
+          onContinue={() =>
+            navigate(status.capabilities?.kyc ? "kyc" : "security")
+          }
+        />
       ) : current === "kyc" ? (
-        <MobileKycSetup onContinue={() => navigate("security")} />
+        <MobileKycSetup
+          onBack={() => navigate("profile")}
+          onContinue={() => navigate("security")}
+          onFeedback={reportStepFeedback}
+        />
       ) : current === "security" ? (
         <>
           {status.capabilities?.totp ? (
-            <MobileSecuritySetup key={status.user_id} />
+            <MobileSecuritySetup key={status.user_id} onFeedback={reportStepFeedback} />
           ) : (
-            <InlineAlert message="Security setup is not available yet. Your account remains pending." />
+            <OnboardingNote>Security setup is not available yet. Your account remains pending.</OnboardingNote>
           )}
-          <Button
-            accessibilityLabel="Continue to Summary"
-            disabled={!securityReady}
-            fullWidth
-            onPress={() => navigate("summary")}
-          >
-            Next
-          </Button>
         </>
       ) : (
-        <MobileSummarySetup key={`summary-${status.user_id}`} />
+        <MobileSummarySetup
+          key={`summary-${status.user_id}`}
+          onBack={() => navigate("security")}
+          onFeedback={reportStepFeedback}
+        />
       )}
-      {current !== "profile" ? (
-        <Button
-          accessibilityLabel={
-            current === "kyc"
-              ? "Back to Profile"
-              : current === "security"
-                ? status.capabilities?.kyc
-                  ? "Back to KYC"
-                  : "Back to Profile"
-                : "Back to Security"
-          }
-          fullWidth
-          variant="outline"
-          onPress={() =>
-            navigate(
-              current === "kyc"
-                ? "profile"
-                : current === "security"
-                  ? status.capabilities?.kyc
-                    ? "kyc"
-                    : "profile"
-                  : "security",
-            )
-          }
-        >
-          Back
-        </Button>
+      {current === "security" ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Button
+              accessibilityLabel={status.capabilities?.kyc ? "Back to KYC" : "Back to Profile"}
+              fullWidth
+              leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
+              tone="neutral"
+              variant="outline"
+              onPress={() => navigate(status.capabilities?.kyc ? "kyc" : "profile")}
+            >Back</Button>
+          </View>
+          <View style={{ flex: 2 }}>
+            <Button
+              accessibilityLabel="Continue to Summary"
+              disabled={!securityReady}
+              fullWidth
+              trailing={<Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} />}
+              onPress={() => navigate("summary")}
+            >Next</Button>
+          </View>
+        </View>
       ) : null}
-      {(error ?? session.error) ? (
-        <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
-      ) : null}
-      <SetupHelp
-        busy={busy}
-        onExit={() => {
-          void leave(session.logout);
-        }}
-        onCancel={() => {
-          void leave(session.clearLocal);
-        }}
-      />
     </OnboardingScreen>
   );
 }

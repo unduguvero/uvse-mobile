@@ -43,7 +43,7 @@ const continuation = {
   audience,
   purpose: "onboarding",
   expires_at: "2099-01-01T00:00:00Z",
-  next_action: "verify_email",
+  next_action: "complete_profile",
 };
 function harness(
   options: {
@@ -123,7 +123,10 @@ function harness(
               },
               { status: 409 },
             )
-          : Response.json(continuation);
+          : (() => {
+              verified = true;
+              return Response.json(continuation);
+            })();
       if (path === "/api/v1/auth/onboarding/resume")
         return options.resumeError
           ? Response.json(
@@ -210,18 +213,31 @@ async function signup(registerError = false) {
   await waitFor(() =>
     expect(screen.getByLabelText("Invitation link or proof")).toBeTruthy(),
   );
+  expect(
+    screen.getByLabelText("Invitation link or proof").props.autoCapitalize,
+  ).toBe("none");
+  expect(screen.getByLabelText("Invitation email address").props.autoCapitalize).toBe(
+    "none",
+  );
+  const continueButton = screen.getByRole("button", { name: "Continue" });
+  expect(continueButton.props.accessibilityState.disabled).toBe(true);
+  await fireEvent.changeText(
+    screen.getByLabelText("Invitation email address"),
+    "member@example.com",
+  );
   await fireEvent.changeText(
     screen.getByLabelText("Invitation link or proof"),
     proof,
   );
+  expect(continueButton.props.accessibilityState.disabled).toBe(false);
   await fireEvent.press(
-    screen.getByRole("button", { name: "Check invitation" }),
+    screen.getByRole("button", { name: "Continue" }),
   );
   await waitFor(() =>
-    expect(screen.getByLabelText("Password (15–128 characters)")).toBeTruthy(),
+    expect(screen.getByLabelText("Password (8–128 characters)")).toBeTruthy(),
   );
   await fireEvent.changeText(
-    screen.getByLabelText("Password (15–128 characters)"),
+    screen.getByLabelText("Password (8–128 characters)"),
     "correct horse battery staple",
   );
   await fireEvent.changeText(
@@ -235,10 +251,18 @@ async function signup(registerError = false) {
   return { ...environment, screen };
 }
 describe(`${audience} FastAPI invitation boundary`, () => {
-  it("creates credentials with exact proof and consent, verifies email and stops before business access", async () => {
+  it("creates credentials with exact proof and consent, uses invitation proof as email verification and stops before business access", async () => {
     const { screen, fetchImpl, storage } = await signup();
+    const resolution = fetchImpl.mock.calls.find(([input]) =>
+      String(input).endsWith("/invitations/resolve"),
+    );
+    expect(JSON.parse(String(resolution?.[1]?.body))).toEqual({
+      proof,
+      audience,
+      email: "member@example.com",
+    });
     await waitFor(() =>
-      expect(screen.getByText("Verify your email")).toBeTruthy(),
+      expect(screen.getByText("Invitation confirmed.")).toBeTruthy(),
     );
     const registration = fetchImpl.mock.calls.find(([input]) =>
       String(input).endsWith("/auth/register"),
@@ -260,20 +284,10 @@ describe(`${audience} FastAPI invitation boundary`, () => {
     expect(
       new Headers(registration?.[1]?.headers).get("Idempotency-Key"),
     ).toBeTruthy();
-    expect(screen.queryByText("Email verified")).toBeNull();
-    await fireEvent.changeText(
-      screen.getByLabelText("Six-digit verification code"),
-      "123456",
-    );
-    await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
-    await waitFor(() =>
-      expect(screen.getByText("Email verified")).toBeTruthy(),
-    );
-    expect(
-      screen.getByText(
-        /Profile, KYC and security enrollment will be available/,
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByLabelText("Six-digit email verification code")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Verify email" })).toBeNull();
+    expect(screen.getByText(/already confirms the invited email address/)).toBeTruthy();
+    expect(fetchImpl.mock.calls.some(([input]) => String(input).includes("email-verification"))).toBe(false);
     expect(
       fetchImpl.mock.calls.every(([input]) =>
         new URL(String(input)).pathname.startsWith("/api/v1/"),
@@ -300,7 +314,7 @@ describe(`${audience} FastAPI invitation boundary`, () => {
           ),
       ).toBe(true),
     );
-    expect(screen.queryByText("Verify your email")).toBeNull();
+    expect(screen.queryByText("Confirm it's really you.")).toBeNull();
     expect(await storage.get()).toBeNull();
   });
   it("shows resume failure without fabricating a session", async () => {
@@ -341,28 +355,19 @@ describe(`${audience} FastAPI invitation boundary`, () => {
     ).toBeTruthy();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
-  it("keeps an invalid email code unverified and retains only continuation authority", async () => {
-    const { services, storage } = harness({
-      restore: continuation,
-      confirmError: true,
-    });
+  it("does not request a second email code for an invitation continuation", async () => {
+    const { services, storage, fetchImpl } = harness({ restore: continuation });
     const screen = await render(
       <MobileSessionProvider audience={audience} services={services}>
         <MobileInvitationScreen />
       </MobileSessionProvider>,
     );
     await waitFor(() =>
-      expect(screen.getByText("Verify your email")).toBeTruthy(),
+      expect(screen.getByText("Check your invitation.")).toBeTruthy(),
     );
-    await fireEvent.changeText(
-      screen.getByLabelText("Six-digit verification code"),
-      "000000",
-    );
-    await fireEvent.press(screen.getByRole("button", { name: "Verify email" }));
-    await waitFor(() =>
-      expect(screen.getByText("Verification code is incorrect")).toBeTruthy(),
-    );
-    expect(screen.queryByText("Email verified")).toBeNull();
+    expect(screen.queryByLabelText("Six-digit email verification code")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Verify email" })).toBeNull();
+    expect(fetchImpl.mock.calls.some(([input]) => String(input).includes("email-verification"))).toBe(false);
     expect(await storage.get()).not.toBeNull();
   });
   it.each(["unauthorized", "network"] as const)(
@@ -379,12 +384,12 @@ describe(`${audience} FastAPI invitation boundary`, () => {
       );
       if (restoreFailure === "unauthorized") {
         await waitFor(() =>
-          expect(screen.getByText("Join with an invitation")).toBeTruthy(),
+          expect(screen.getByText("Your invitation starts here.")).toBeTruthy(),
         );
         expect(await storage.get()).toBeNull();
       } else {
         await waitFor(() =>
-          expect(screen.getByText("Reconnect to setup")).toBeTruthy(),
+          expect(screen.getByText("Your invitation starts here.")).toBeTruthy(),
         );
         expect(
           screen.getByRole("button", { name: "Retry setup" }),
@@ -407,16 +412,24 @@ describe(`${audience} FastAPI invitation boundary`, () => {
         screen.getByLabelText("Invitation link or proof").props.value,
       ).toBe(url),
     );
+    await fireEvent.changeText(
+      screen.getByLabelText("Invitation email address"),
+      "member@example.com",
+    );
     await fireEvent.press(
-      screen.getByRole("button", { name: "Check invitation" }),
+      screen.getByRole("button", { name: "Continue" }),
     );
     await waitFor(() =>
-      expect(screen.getByText("Create your credentials")).toBeTruthy(),
+      expect(screen.getByText("Create your secure account.")).toBeTruthy(),
     );
     const resolve = fetchImpl.mock.calls.find(([input]) =>
       String(input).endsWith("/invitations/resolve"),
     );
-    expect(JSON.parse(String(resolve?.[1]?.body))).toEqual({ proof, audience });
+    expect(JSON.parse(String(resolve?.[1]?.body))).toEqual({
+      proof,
+      audience,
+      email: "member@example.com",
+    });
     initial.mockRestore();
   });
 });
@@ -440,7 +453,11 @@ it("saves and edits the verified subject profile without enabling unfinished sec
     "+254712345678",
   );
   await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
-  await waitFor(() => expect(screen.getByText("Profile saved")).toBeTruthy());
+  await waitFor(() =>
+    expect(
+      screen.getByText("Security setup is not available yet. Your account remains pending."),
+    ).toBeTruthy(),
+  );
   const call = environment.fetchImpl.mock.calls.find(
     ([url, init]) => String(url).endsWith("/profile") && init?.method === "PUT",
   );
@@ -452,6 +469,9 @@ it("saves and edits the verified subject profile without enabling unfinished sec
     phone: "+254712345678",
     expected_revision: 0,
   });
+  expect(screen.queryByLabelText("First name")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Back to Profile" }));
+  await waitFor(() => expect(screen.getByLabelText("First name")).toBeTruthy());
   expect(screen.getByLabelText("First name").props.value).toBe("Amina");
   expect(
     screen.getByText(/Security enrollment is still being prepared/),
@@ -476,8 +496,12 @@ it("saves and edits the verified subject profile without enabling unfinished sec
     middle_name: "Wanjiku",
     expected_revision: 1,
   });
-  await waitFor(() => expect(screen.getByText("Profile saved")).toBeTruthy());
-  expect(screen.getByLabelText("First name").props.value).toBe("Amina");
+  await waitFor(() =>
+    expect(
+      screen.getByText("Security setup is not available yet. Your account remains pending."),
+    ).toBeTruthy(),
+  );
+  expect(screen.queryByLabelText("First name")).toBeNull();
 });
 
 it("prevents editing profile fields while its submitted save is pending", async () => {
@@ -516,5 +540,9 @@ it("prevents editing profile fields while its submitted save is pending", async 
       release();
     });
   }
-  await waitFor(() => expect(screen.getByText("Profile saved")).toBeTruthy());
+  await waitFor(() =>
+    expect(
+      screen.getByText("Security setup is not available yet. Your account remains pending."),
+    ).toBeTruthy(),
+  );
 });

@@ -8,6 +8,7 @@ export default function Screen() {
     <MobileReturningLogin
       onAuthenticated={onAuthenticated}
       onBack={() => router.back()}
+      onJoin={() => router.replace("/join" as Href)}
       onRecovery={() => router.push("/factor-recovery" as Href)}
       onResumeSetup={() => router.replace("/resume-setup" as Href)}
     />

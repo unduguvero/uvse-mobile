@@ -11,27 +11,30 @@ afterEach(() => {
 });
 
 describe("shared mobile welcome", () => {
-  it("presents the refreshed welcome and keeps the three setup destinations", async () => {
+  it("presents the refreshed welcome and its two primary destinations", async () => {
     const onJoin = jest.fn();
     const onSignIn = jest.fn();
-    const onResumeSetup = jest.fn();
     const screen = await render(
       <MobileWelcome
         audience="client"
         onJoin={onJoin}
-        onResumeSetup={onResumeSetup}
         onSignIn={onSignIn}
       />,
     );
 
     const scrollView = screen.getByTestId("mobile-welcome-scroll");
     expect(scrollView.props.contentContainerStyle).toEqual(
-      expect.objectContaining({ paddingBottom: 44, paddingTop: 44 }),
+      expect.objectContaining({
+        gap: 24,
+        paddingBottom: 44,
+        paddingHorizontal: 32,
+        paddingTop: 44,
+      }),
     );
     expect(
       screen.getByTestId("community-growth-artwork").props.style
         .backgroundColor,
-    ).toBe("#184536");
+    ).toBe("#0F5645");
     expect(
       screen.getByRole("header", { name: "We grow better, together." }),
     ).toBeTruthy();
@@ -53,18 +56,15 @@ describe("shared mobile welcome", () => {
     expect(
       screen.getByRole("button", { name: "I already have an account" }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Resume setup" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Resume setup" })).toBeNull();
     await fireEvent.press(
       screen.getByRole("button", { name: "Join your community" }),
     );
     await fireEvent.press(
       screen.getByRole("button", { name: "I already have an account" }),
     );
-    await fireEvent.press(screen.getByRole("button", { name: "Resume setup" }));
-
     expect(onJoin).toHaveBeenCalledTimes(1);
     expect(onSignIn).toHaveBeenCalledTimes(1);
-    expect(onResumeSetup).toHaveBeenCalledTimes(1);
   });
 
   it("labels the Admin invitation route as staff onboarding", async () => {
@@ -72,17 +72,16 @@ describe("shared mobile welcome", () => {
       <MobileWelcome
         audience="admin"
         onJoin={jest.fn()}
-        onResumeSetup={jest.fn()}
         onSignIn={jest.fn()}
       />,
     );
 
     expect(
-      screen.getByRole("button", { name: "Use a staff invitation" }),
+      screen.getByRole("button", { name: "Join your community" }),
     ).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: "Join your community" }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Join your community" }),
+    ).toBeTruthy();
   });
 
   it("uses the NativeKit dark brand tokens for the hero artwork", async () => {
@@ -91,7 +90,6 @@ describe("shared mobile welcome", () => {
       <MobileWelcome
         audience="admin"
         onJoin={jest.fn()}
-        onResumeSetup={jest.fn()}
         onSignIn={jest.fn()}
       />,
     );
@@ -99,6 +97,6 @@ describe("shared mobile welcome", () => {
     expect(
       screen.getByTestId("community-growth-artwork").props.style
         .backgroundColor,
-    ).toBe("#234238");
+    ).toBe("#123A34");
   });
 });

@@ -55,9 +55,14 @@ test("security setup uses only public NativeKit presentation components", () => 
     "utf8",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
-  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /@uvse\/nativekit\/components\/people/);
+  assert.match(source, /OnboardingCheckbox/);
+  assert.match(source, /OnboardingField/);
+  assert.match(source, /OnboardingFeedbackHandler/);
+  assert.match(source, /from "\.\/onboarding-chrome"/);
+  assert.doesNotMatch(source, /<InlineAlert/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
 });
 
@@ -68,10 +73,8 @@ test("account summary uses only public NativeKit presentation components", () =>
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
-  assert.match(source, /\bCheckboxField\b/);
-  assert.match(source, /\bOTPInput\b/);
+  assert.match(source, /OnboardingCheckbox, OnboardingField/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
@@ -99,11 +102,9 @@ test("factor recovery uses only public NativeKit presentation components", () =>
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
-  assert.match(source, /@uvse\/nativekit\/components\/people/);
-  assert.match(source, /\bOTPInput\b/);
-  assert.match(source, /\bTextField\b/);
+  assert.match(source, /OnboardingField/);
+  assert.match(source, /from "\.\/onboarding-chrome"/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
@@ -233,11 +234,24 @@ test("onboarding and invitation screens use only public NativeKit presentation c
     "utf8",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
-  assert.match(source, /@uvse\/nativekit\/components\/data-display/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/people/);
+  assert.match(source, /OnboardingProgressHeader/);
+  assert.match(source, /OnboardingField/);
+  assert.match(source, /from "\.\/onboarding-chrome"/);
+  assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
+  assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
+test("shared onboarding controls use NativeKit theme tokens and public component entrypoints", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/onboarding-chrome.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/(?:layouts|charts|icons|patterns|motion)/);
+  assert.match(source, /@uvse\/nativekit\/providers/);
+  assert.match(source, /useNativeKitTheme/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });

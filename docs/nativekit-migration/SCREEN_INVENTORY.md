@@ -50,7 +50,7 @@ navigation on Home, Finance, Community, Settings and Admin Grow.
 | Client | `/onboarding` | Member onboarding | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/onboarding-summary` | Onboarding summary | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/resume-setup` | Resume setup | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
-| Client | `/password-reset` | Recovery | Security | CODE_COMPLETE fallback; API/product workflow unavailable; device NOT_VERIFIED |
+| Client | `/password-reset` | Recovery | Security | CODE_COMPLETE; route returns to login where reset retains the entered email; device NOT_VERIFIED |
 | Client | `/account` | Profile/account | Settings | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/workspace-switcher` | Context switch | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
 | Client | `/member` | Member home | Home | CODE_COMPLETE; PARTIAL alpha.8 Metro screenshots in Light and Dark with scoped synthetic reads and shared header |
@@ -76,7 +76,7 @@ navigation on Home, Finance, Community, Settings and Admin Grow.
 | Admin | `/staff-onboarding` | Staff onboarding | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/onboarding-summary` | Onboarding summary | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/resume-setup` | Resume setup | Full onboarding | CODE_COMPLETE; device NOT_VERIFIED |
-| Admin | `/password-reset` | Recovery | Security | CODE_COMPLETE fallback; API/product workflow unavailable; device NOT_VERIFIED |
+| Admin | `/password-reset` | Recovery | Security | CODE_COMPLETE; route returns to login where reset retains the entered email; device NOT_VERIFIED |
 | Admin | `/account` | Profile/account | Settings | CODE_COMPLETE; device NOT_VERIFIED |
 | Admin | `/workspace` | Staff workspace | Dashboard | CODE_COMPLETE; PARTIAL alpha.8 Metro device screenshots in Light and Dark with scoped reads and primary Action dock |
 | Admin | `/workspace-switcher` | Context switch | Not shown | CODE_COMPLETE; device NOT_VERIFIED |
@@ -99,6 +99,6 @@ navigation on Home, Finance, Community, Settings and Admin Grow.
 | Admin | `/account-deletion/cancel` | Deletion cancellation | Not shown | CODE_COMPLETE fallback; API/product workflow unavailable; device NOT_VERIFIED |
 | Admin | `/nativekit-probe` | Development-only integration probe | Not shown | PROBE ONLY |
 
-The routes `/password-reset`, `/security-reentry`, `/push-approval`, and `/account-deletion/cancel` currently show an explicit unavailable state. Admin `/approvals` also shows an unavailable state. These are NativeKit presentations, not implemented product workflows. Earlier alpha.6 and SDK-patch checkpoints are retained below as historical evidence; the alpha.8 current-source route coverage is listed above. On-device onboarding, consent, KYC, security enrollment, recovery, Wallet PIN, accessibility, tablet/iOS, production signing and independent P0 acceptance remain open. No route has full release acceptance.
+The routes `/security-reentry`, `/push-approval`, and `/account-deletion/cancel` currently show an explicit unavailable state. Admin `/approvals` also shows an unavailable state. Password reset is embedded in login and the legacy route returns there; lost-authenticator recovery begins from the MFA challenge. Earlier alpha.6 and SDK-patch checkpoints are retained below as historical evidence; the alpha.8 current-source route coverage is listed above. On-device onboarding, consent, KYC, security enrollment, recovery, Wallet PIN, accessibility, tablet/iOS, production signing and independent P0 acceptance remain open. No route has full release acceptance.
 
 `_layout.tsx` in each app is the route/provider host, not a product route. API access, authorization and server-owned workflow state remain in `@undugu/mobile-runtime` and FastAPI.

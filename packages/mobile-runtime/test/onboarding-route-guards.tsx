@@ -94,7 +94,7 @@ export function onboardingRouteGuards(
       profile_complete: true,
       totp_verified: true,
     });
-    await waitFor(() => expect(screen.getByText("Step 3 of 4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
     expect(replace).not.toHaveBeenCalled();
   });
   it("redirects a Summary deep link to the real missing Profile prerequisite without reading a summary", async () => {
@@ -106,8 +106,8 @@ export function onboardingRouteGuards(
         audience === "client" ? "/onboarding" : "/staff-onboarding",
       ),
     );
-    expect(screen.getByText("Step 1 of 4")).toBeTruthy();
-    expect(screen.queryByText("Review your account")).toBeNull();
+    expect(screen.getByText("Step 4 of 7")).toBeTruthy();
+    expect(screen.queryByText("Review your details.")).toBeNull();
     expect(
       fetchImpl.mock.calls.some(([url]) => String(url).endsWith("/summary")),
     ).toBe(false);
@@ -119,16 +119,16 @@ export function onboardingRouteGuards(
       false,
     );
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/join"));
-    expect(screen.getByText("Review updated documents")).toBeTruthy();
-    expect(screen.queryByText("Step 3 of 4")).toBeNull();
+    expect(screen.getByText("Create your secure account.")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 7")).toBeTruthy();
     expect(await storage.get()).toMatchObject({ purpose: "onboarding" });
   });
   it("permits Security after Profile even when optional documents are not submitted", async () => {
     const { screen, fetchImpl } = await mount("security", {
       profile_complete: true,
     });
-    await waitFor(() => expect(screen.getByText("Step 3 of 4")).toBeTruthy());
-    expect(screen.getByText("Secure your account")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
+    expect(screen.getByText("Add another layer of security.")).toBeTruthy();
     expect(replace).not.toHaveBeenCalled();
     expect(screen.queryByText("Identity documents (optional)")).toBeNull();
     expect(
@@ -172,7 +172,7 @@ export function onboardingRouteGuards(
         <Route step="security" />
       </MobileSessionProvider>,
     );
-    await waitFor(() => expect(screen.getByText("Step 3 of 4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Back to KYC" }));
     expect(replace).toHaveBeenLastCalledWith("/kyc-setup");
   });
@@ -184,6 +184,6 @@ export function onboardingRouteGuards(
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith("/security-setup"),
     );
-    expect(screen.getByText("Step 3 of 4")).toBeTruthy();
+    expect(screen.getByText("Step 6 of 7")).toBeTruthy();
   });
 }

@@ -24,6 +24,7 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
     let kycStatus = "not_submitted",
       revision = 0,
       version = 1;
+    let failNextProfileSave = false;
     const status = (): OnboardingStateResponse => ({
       user_id: "00000000-0000-4000-8000-000000000002",
       audience,
@@ -62,6 +63,10 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
           return Response.json({ documents: [] });
         if (path === base + "/state") return Response.json(status());
         if (path === base + "/profile") {
+          if (failNextProfileSave) {
+            failNextProfileSave = false;
+            throw new Error("synthetic network failure");
+          }
           const body = JSON.parse(String(init?.body));
           profile = {
             first_name: body.first_name,
@@ -116,12 +121,12 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
         <MobileInvitationScreen />
       </MobileSessionProvider>,
     );
-    await waitFor(() => expect(screen.getByText("Step 1 of 4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 4 of 7")).toBeTruthy());
     expect(screen.getByTestId("onboarding-progress-card")).toBeTruthy();
     expect(screen.getByTestId("profile-details-card")).toBeTruthy();
     expect(
       screen.getByLabelText("Account setup progress").props.accessibilityValue,
-    ).toMatchObject({ min: 1, max: 4, now: 1 });
+      ).toMatchObject({ min: 1, max: 7, now: 4 });
     expect(screen.queryByText("Identity documents (optional)")).toBeNull();
     expect(screen.queryByText("Secure your account")).toBeNull();
     await fireEvent.changeText(
@@ -133,15 +138,17 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
       screen.getByLabelText("Phone number"),
       "+254700000002",
     );
+    failNextProfileSave = true;
     await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
-    await waitFor(() => expect(screen.getByText("Profile saved")).toBeTruthy());
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Continue to KYC" }),
-    );
-    await waitFor(() => expect(screen.getByText("Step 2 of 4")).toBeTruthy());
+    await waitFor(() => {
+      expect(screen.getByText("Unable to connect. Please retry.")).toBeTruthy();
+      expect(screen.getByTestId("onboarding-feedback")).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(screen.getByText("Step 5 of 7")).toBeTruthy());
     expect(
       screen.getByLabelText("Account setup progress").props.accessibilityValue,
-    ).toMatchObject({ min: 1, max: 4, now: 2 });
+      ).toMatchObject({ min: 1, max: 7, now: 5 });
     expect(screen.queryByText("Complete your profile")).toBeNull();
     expect(screen.queryByText("Secure your account")).toBeNull();
     await waitFor(() =>
@@ -152,8 +159,8 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
     await fireEvent.press(
       screen.getByRole("button", { name: "Skip identity documents for now" }),
     );
-    await waitFor(() => expect(screen.getByText("Step 3 of 4")).toBeTruthy());
-    expect(screen.getByText("Secure your account")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
+    expect(screen.getByText("Add another layer of security.")).toBeTruthy();
     expect(screen.queryByText("Identity documents (optional)")).toBeNull();
     expect(screen.queryByText("Review your account")).toBeNull();
     expect(
@@ -163,10 +170,10 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
     ).toBe(false);
     expect(await storage.get()).toMatchObject({ purpose: "onboarding" });
     await fireEvent.press(screen.getByRole("button", { name: "Back to KYC" }));
-    await waitFor(() => expect(screen.getByText("Step 2 of 4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 5 of 7")).toBeTruthy());
     await fireEvent.press(
       screen.getByRole("button", { name: "Continue to Security" }),
     );
-    await waitFor(() => expect(screen.getByText("Step 3 of 4")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
   });
 }

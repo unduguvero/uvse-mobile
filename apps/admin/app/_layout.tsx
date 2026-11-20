@@ -2,6 +2,7 @@ import "../styles";
 import {
   MobileAppearanceProvider,
   MobileSessionProvider,
+  useMobileAppearance,
 } from "@undugu/mobile-runtime";
 import { MobileNativeKitProvider } from "@undugu/mobile-runtime/nativekit-provider";
 import { ErrorScreen, LoadingScreen } from "@uvse/nativekit/components/feedback";
@@ -45,6 +46,18 @@ const fontAssets = {
   FiraCode_500Medium,
 };
 
+function ThemedStatusBar() {
+  const appearance = useMobileAppearance();
+  const systemScheme = useColorScheme();
+  const isDark =
+    appearance.mode === "system"
+      ? systemScheme === "dark"
+      : appearance.mode === "dark";
+  return (
+    <StatusBar style={isDark ? "light" : "dark"} />
+  );
+}
+
 export default function AdminRootLayout() {
   const colorScheme = useColorScheme();
   const [webFontsLoaded, webFontError] = useFonts(
@@ -80,7 +93,7 @@ export default function AdminRootLayout() {
       <MobileAppearanceProvider>
         <MobileNativeKitProvider brand={adminBrand}>
           <MobileSessionProvider audience="admin">
-          <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+          <ThemedStatusBar />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="welcome" />

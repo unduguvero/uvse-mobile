@@ -27,6 +27,7 @@ export function OnboardingRoute({
       : null;
   const current = getOnboardingStep(status);
   const allowed = step ? getAllowedOnboardingStep(status, step) : current;
+  const resumeRequired = state.kind === "resume_required";
   const navigate = useCallback(
     (next: OnboardingStep) => {
       router.replace(getOnboardingStepPath(next, audience) as Href);
@@ -35,7 +36,9 @@ export function OnboardingRoute({
   );
   useFocusEffect(
     useCallback(() => {
-      if (state.kind === "business" && state.audience === audience) {
+      if (resumeRequired && entry !== "resume") {
+        router.replace("/resume-setup" as Href);
+      } else if (state.kind === "business" && state.audience === audience) {
         if (entry !== "business")
           router.replace(
             (audience === "client" ? "/member" : "/workspace") as Href,
@@ -52,6 +55,7 @@ export function OnboardingRoute({
       } else if (allowed && (!step || allowed !== step)) navigate(allowed);
     }, [
       state.kind,
+      resumeRequired,
       audience,
       allowed,
       step,
@@ -62,10 +66,10 @@ export function OnboardingRoute({
       entry,
     ]),
   );
-  return step ? (
-    <MobileOnboardingStepScreen step={step} onNavigateStep={navigate} />
-  ) : entry === "resume" ? (
+  return resumeRequired || entry === "resume" ? (
     <MobileResumeScreen />
+  ) : step ? (
+    <MobileOnboardingStepScreen step={step} onNavigateStep={navigate} />
   ) : (
     <MobileInvitationScreen />
   );

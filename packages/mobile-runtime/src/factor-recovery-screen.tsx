@@ -1,13 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
+import { ShieldCheck } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
-import { OTPInput, TextField } from "@uvse/nativekit/components/inputs";
+import { OTPInput } from "@uvse/nativekit/components/inputs";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
-import { BrandHeader } from "@uvse/nativekit/components/people";
+import { Accordion } from "@uvse/nativekit/components/people";
 import { copySecurityMaterial, downloadRecoveryCodes } from "./security-material";
 import { pickPrivateDocument } from "./private-document";
 import { useMobileSession } from "./session";
+import {
+  OnboardingBrandBar,
+  OnboardingField,
+  OnboardingNote,
+  OnboardingSectionLabel,
+} from "./onboarding-chrome";
+import {
+  clearFactorRecoveryEmail,
+  getFactorRecoveryEmail,
+} from "./factor-recovery-draft";
 
 type Stage =
   | "request"
@@ -25,8 +37,9 @@ export function MobileFactorRecoveryScreen({
   onBack: () => void;
 }) {
   const session = useMobileSession();
+  const insets = useSafeAreaInsets();
   const [stage, setStage] = useState<Stage>("request");
-  const [email, setEmail] = useState("");
+  const [email] = useState(() => getFactorRecoveryEmail() ?? "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState("");
@@ -39,12 +52,14 @@ export function MobileFactorRecoveryScreen({
   const [codes, setCodes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [recoveryExpanded, setRecoveryExpanded] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(false);
   const operation = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
+    clearFactorRecoveryEmail();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         operation.current++;
@@ -205,55 +220,44 @@ export function MobileFactorRecoveryScreen({
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          gap: 20,
-          padding: 24,
-          paddingTop: 36,
-          paddingBottom: 48,
+          gap: 16,
+          paddingHorizontal: 14,
+          paddingTop: 8 + insets.top,
+          paddingBottom: 20 + insets.bottom,
         }}
         keyboardShouldPersistTaps="handled"
       >
-        <BrandHeader
-          compact
-          identity={{
-            name:
-              session.audience === "admin"
-                ? "Undugu Vero Admin"
-                : "Undugu Vero Client",
-            tagline:
-              session.audience === "admin"
-                ? "Secure recovery for invited staff."
-                : "Secure recovery for community members.",
-          }}
-        />
+        <OnboardingBrandBar audience={session.audience} />
+        <OnboardingSectionLabel icon={ShieldCheck}>ACCOUNT PROTECTION</OnboardingSectionLabel>
         <View style={{ gap: 8 }}>
-          <NKText accessibilityRole="header" variant="title">
+          <NKText
+            accessibilityRole="header"
+            style={{ fontSize: 25, lineHeight: 30, letterSpacing: -0.55 }}
+            variant="title"
+          >
             {title}
           </NKText>
-          <NKText tone="muted">
+          <NKText style={{ fontSize: 12, lineHeight: 18 }} tone="muted">
             Photo ID is reviewed by an authorized Admin. Recovery does not
             create a business session.
           </NKText>
         </View>
         {error ? <InlineAlert message={error} tone="danger" /> : null}
-        {notice ? <InlineAlert message={notice} tone="info" /> : null}
+        {notice ? <OnboardingNote>{notice}</OnboardingNote> : null}
 
         {stage === "request" ? (
           <>
-            <TextField
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              keyboardType="email-address"
-              label="Account email"
-              onChangeText={setEmail}
-              value={email}
-              editable={!busy}
-            />
-            <TextField
+            <OnboardingNote>
+              {email
+                ? "The verification code will be sent to the verified address you entered during sign-in."
+                : "Return to sign-in and enter your account email before starting authenticator recovery."}
+            </OnboardingNote>
+            <OnboardingField
               autoCapitalize="none"
               autoComplete="current-password"
               autoCorrect={false}
               label="Password"
+              placeholder="Enter your password"
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
               value={password}
@@ -266,13 +270,13 @@ export function MobileFactorRecoveryScreen({
                   hitSlop={12}
                   onPress={() => setShowPassword((value) => !value)}
                   style={{
-                    minHeight: 44,
-                    minWidth: 44,
+                    minHeight: 32,
+                    minWidth: 32,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
-                  <NKText variant="label" tone="info">
+                  <NKText variant="label" tone="info" style={{ fontSize: 10, lineHeight: 14 }}>
                     {showPassword ? "Hide" : "Show"}
                   </NKText>
                 </Pressable>
@@ -292,13 +296,11 @@ export function MobileFactorRecoveryScreen({
         {stage === "email" ? (
           <>
             <OTPInput
-              label="Email verification code"
-              value={code}
-              onChange={(value) =>
-                setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
-              }
               disabled={busy}
+              label="Email verification code"
               length={6}
+              onChange={setCode}
+              value={code}
             />
             <Button
               disabled={busy || !/^\d{6}$/.test(code)}
@@ -353,10 +355,11 @@ export function MobileFactorRecoveryScreen({
 
         {stage === "reset_proof" ? (
           <>
-            <TextField
+            <OnboardingField
               autoCapitalize="none"
               autoCorrect={false}
               label="One-time recovery proof"
+              placeholder="Paste your recovery proof"
               onChangeText={setResetProof}
               value={resetProof}
               editable={!busy}
@@ -395,13 +398,11 @@ export function MobileFactorRecoveryScreen({
               </View>
             </Card>
             <OTPInput
-              label="New authenticator code"
-              value={code}
-              onChange={(value) =>
-                setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
-              }
               disabled={busy}
+              label="New authenticator code"
               length={6}
+              onChange={setCode}
+              value={code}
             />
             <Button
               disabled={busy || !/^\d{6}$/.test(code)}
@@ -419,13 +420,19 @@ export function MobileFactorRecoveryScreen({
             <Card padding="md" variant="outlined">
               <View style={{ gap: 12 }}>
                 <NKText variant="heading">Recovery codes</NKText>
-                <View style={{ gap: 6 }}>
-                  {codes.map((value) => (
-                    <NKText key={value} selectable variant="mono">
-                      {value}
-                    </NKText>
-                  ))}
-                </View>
+                <Accordion
+                  open={recoveryExpanded}
+                  onOpenChange={setRecoveryExpanded}
+                  title={recoveryExpanded ? "Hide recovery codes" : "Show recovery codes"}
+                >
+                  <View style={{ gap: 6 }}>
+                    {codes.map((value) => (
+                      <NKText key={value} selectable variant="mono">
+                        {value}
+                      </NKText>
+                    ))}
+                  </View>
+                </Accordion>
                 <Button
                   variant="secondary"
                   fullWidth

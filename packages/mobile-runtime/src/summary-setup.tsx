@@ -1,13 +1,17 @@
 import { ApiError } from "@undugu/api";
 import type { OnboardingSummary } from "@undugu/contracts";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@uvse/nativekit/components/buttons";
+import { Icon } from "@uvse/nativekit-icons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
-import { CheckboxField, OTPInput } from "@uvse/nativekit/components/inputs";
+import { OTPInput } from "@uvse/nativekit/components/inputs";
 import { Card, Divider, NKText } from "@uvse/nativekit/components/layouts";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
+import { OnboardingCheckbox, OnboardingField } from "./onboarding-chrome";
 
 function OnboardingSummaryCard({
   rows,
@@ -24,10 +28,10 @@ function OnboardingSummaryCard({
       padding="md"
       variant="outlined"
     >
-      <View style={{ gap: 12 }}>
-        <NKText variant="heading">{title}</NKText>
+      <View style={{ gap: 8 }}>
+        <NKText style={{ fontSize: 12, lineHeight: 16 }} variant="label">{title}</NKText>
         {rows.map(({ label, value }) => (
-          <View key={label} style={{ gap: 10 }}>
+          <View key={label} style={{ gap: 6 }}>
             <Divider />
             <View
               style={{
@@ -36,12 +40,11 @@ function OnboardingSummaryCard({
                 justifyContent: "space-between",
               }}
             >
-              <NKText style={{ flex: 1 }} tone="muted" variant="caption">
+              <NKText style={{ flex: 1, fontSize: 10, lineHeight: 14 }} tone="muted">
                 {label}
               </NKText>
               <NKText
-                style={{ flex: 1.2, textAlign: "right" }}
-                variant="label"
+                style={{ flex: 1.2, textAlign: "right", fontSize: 10, lineHeight: 14 }}
               >
                 {value}
               </NKText>
@@ -53,8 +56,15 @@ function OnboardingSummaryCard({
   );
 }
 
-export function MobileSummarySetup() {
+export function MobileSummarySetup({
+  onBack,
+  onFeedback,
+}: {
+  onBack?: () => void;
+  onFeedback?: (message: string | null) => void;
+} = {}) {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
   const status =
     session.state.kind === "continuation" ? session.state.status : null;
   const [summary, setSummary] = useState<OnboardingSummary | null>(null);
@@ -66,6 +76,9 @@ export function MobileSummarySetup() {
   const mounted = useRef(false);
   const operation = useRef(0);
   const key = useRef<{ version: number; key: string } | null>(null);
+  useEffect(() => {
+    onFeedback?.(error);
+  }, [error, onFeedback]);
   useEffect(() => {
     mounted.current = true;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -128,7 +141,7 @@ export function MobileSummarySetup() {
     <View style={{ gap: 16 }}>
       <View style={{ gap: 8 }}>
         <NKText accessibilityRole="header" variant="title">
-          Review your account
+          Review your details.
         </NKText>
         <NKText tone="muted">
           Check your profile, account placement, legal acceptance and security
@@ -138,38 +151,15 @@ export function MobileSummarySetup() {
       {summary ? (
         <>
           <OnboardingSummaryCard
-            testID="summary-card-personal"
-            title="Your details"
+            testID="summary-card-account"
+            title="Account details"
             rows={[
-              { label: "Full name", value: summary.personal.full_name },
+              { label: "Invitation", value: summary.account.invited_role.replaceAll("_", " ") },
               { label: "Email", value: summary.personal.email },
+              { label: "Full name", value: summary.personal.full_name },
               { label: "Phone", value: summary.personal.phone },
-            ]}
-          />
-          <OnboardingSummaryCard
-            testID="summary-card-membership"
-            title="Membership and access"
-            rows={[
-              {
-                label: "Role",
-                value: summary.account.invited_role.replaceAll("_", " "),
-              },
-              {
-                label: "Organization",
-                value:
-                  summary.account.organization_name ??
-                  "Platform administration",
-              },
-              {
-                label: "Identity documents",
-                value: summary.kyc_status.replaceAll("_", " "),
-              },
-            ]}
-          />
-          <OnboardingSummaryCard
-            testID="summary-card-security"
-            title="Security and agreements"
-            rows={[
+              { label: "Organization", value: summary.account.organization_name ?? "Platform administration" },
+              { label: "Identity document", value: summary.kyc_status.replaceAll("_", " ") },
               {
                 label: "Authenticator",
                 value: summary.security.totp_verified
@@ -197,13 +187,11 @@ export function MobileSummarySetup() {
           {!fresh ? (
             <>
               <OTPInput
-                label="Authenticator code for confirmation"
-                value={code}
-                onChange={(value) =>
-                  setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
-                }
-                length={6}
                 disabled={busy}
+                label="Authenticator code for confirmation"
+                length={6}
+                value={code}
+                onChange={setCode}
               />
               <Button
                 disabled={busy || !/^[0-9]{6}$/.test(code)}
@@ -220,35 +208,53 @@ export function MobileSummarySetup() {
               </Button>
             </>
           ) : null}
-          <CheckboxField
+          <OnboardingCheckbox
             checked={confirmed}
             label="I confirm these account details are correct"
-            description="Confirm your profile, membership, legal acceptance and security details."
             disabled={busy}
             onChange={setConfirmed}
           />
-          <Button
-            disabled={
-              busy ||
-              !confirmed ||
-              !fresh ||
-              !summary.status.ready_for_confirmation
-            }
-            loading={busy}
-            onPress={() => {
-              if (!key.current) return;
-              void run(() =>
-                session.confirmSummary(summary.state_version, key.current!.key),
-              );
-            }}
-          >
-            {session.completionPending
-              ? "Retry account confirmation"
-              : "Confirm and activate account"}
-          </Button>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {onBack ? (
+              <View style={{ flex: 1 }}>
+                <Button
+                  accessibilityLabel="Back to Security"
+                  fullWidth
+                  leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
+                  tone="neutral"
+                  variant="outline"
+                  disabled={busy}
+                  onPress={onBack}
+                >Back</Button>
+              </View>
+            ) : null}
+            <View style={{ flex: 2 }}>
+              <Button
+                disabled={
+                  busy ||
+                  !confirmed ||
+                  !fresh ||
+                  !summary.status.ready_for_confirmation
+                }
+                loading={busy}
+                fullWidth
+                trailing={<Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} />}
+                onPress={() => {
+                  if (!key.current) return;
+                  void run(() =>
+                    session.confirmSummary(summary.state_version, key.current!.key),
+                  );
+                }}
+              >
+                {session.completionPending
+                  ? "Retry account confirmation"
+                  : "Confirm and activate account"}
+              </Button>
+            </View>
+          </View>
         </>
       ) : null}
-      {error ? <InlineAlert message={error} tone="danger" /> : null}
+      {error && !onFeedback ? <InlineAlert message={error} tone="danger" /> : null}
       <Button
         disabled={busy}
         fullWidth

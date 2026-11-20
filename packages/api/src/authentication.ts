@@ -18,6 +18,16 @@ export function createAuthenticationApi(
         "/api/v1/auth/login",
         body,
       ),
+    startPasswordReset: (
+      body: OpenApiOperations["/api/v1/auth/password-reset/start"]["post"]["requestBody"],
+    ) =>
+      publicClient.post<
+        OpenApiOperations["/api/v1/auth/password-reset/start"]["post"]["responses"]["202"]
+      >("/api/v1/auth/password-reset/start", body),
+    confirmPasswordReset: (
+      body: OpenApiOperations["/api/v1/auth/password-reset/confirm"]["post"]["requestBody"],
+    ) =>
+      publicClient.post<void>("/api/v1/auth/password-reset/confirm", body),
     startFactorRecovery: (
       body: Post<"/api/v1/auth/factor-recovery/start">["body"],
     ) =>

@@ -1,6 +1,6 @@
 # NativeKit Migration QA Evidence
 
-**Updated:** 2026-11-19. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual.
+**Updated:** 2026-11-20. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
 
 ## Featured navigation and current route evidence — 2026-11-19
 
@@ -33,11 +33,33 @@ Admin Action remains primary-colored.
 This establishes current-source route and navigation smoke coverage, not
 pixel-measured acceptance. App data and workflows intentionally follow the
 current API-backed Client/Admin accounts rather than the HTML's illustrative
-people, balances and success states. On-device onboarding, consent, KYC,
-security enrollment, account recovery and Wallet PIN flows remain unverified;
+people, balances and success states. On-device onboarding completion, consent
+submission, KYC upload/review, security enrollment, account recovery and Wallet
+PIN flows remain unverified;
 their HTML screens are captured and corresponding app journeys remain covered
 by automated tests. TalkBack, dynamic type, tablet/iOS, production signing and
 independent P0 release evidence remain open. Production stays **NO-GO**.
+
+## Authentication, profile and form UX device follow-up — 2026-11-20
+
+Current Metro JavaScript was served to the installed Samsung SM-A165F debug
+clients; no new native APK was built for this check. Device interaction was
+limited to seeded sign-in and read-only UI inspection.
+
+| App and state | Result | Boundary |
+| --- | --- | --- |
+| Client sign-in and workspace | Seeded password/TOTP authentication reached the selected Client workspace and Home. | No account setup, finance or provider mutation was submitted. |
+| Client profile editor | Personal information opened in a BottomSheet with first/middle/last name, phone and Save visible together. | The profile was not saved. |
+| Client identity documents | The profile KYC sheet advanced from document type to upload/status actions, then Back returned to the first step while keeping the sheet open. | No sample document was selected and no document was uploaded. |
+| Admin sign-in and workspace | The Admin audience bundle completed seeded foundation-admin password/TOTP sign-in, selected Olympus Foundation and loaded Admin Home. | Other Admin roles were exercised by the reusable API verifier below, not by five separate device sessions. |
+| Admin linked accounts | The BottomSheet showed the other-account email, six-cell NativeKit authenticator input and confirmation CTA together. | No email or authenticator code was submitted and no link request was created. Screenshot: `../../../_local/device-qa/2026-11-20-auth-ux/admin-account-link-sheet.png`. |
+| Reusable E2E fixture | `uv run python scripts/e2e/verify_database.py` passed for 8 synthetic accounts, including all 5 Admin roles, workspace selection, refresh, inbox reads and scoped audit/KYC checks. | Uses the documented local `uvse_e2e` fixture; this is not the pytest persistence database. |
+
+These checks establish selected authentication and form behavior on the
+current debug clients. Onboarding activation, consent submission, real KYC
+upload/review, recovery completion, Wallet PIN changes, other Admin roles on
+device, dark-theme form inspection, accessibility and release signing remain
+unverified. No screenshot parity claim is made; production remains **NO-GO**.
 
 ## Interactive HTML reference captures — 2026-11-17
 
@@ -55,9 +77,10 @@ filename, screen state, byte length and SHA-256 values are in
 All values and names in this HTML are illustrative. The prototype's one-form
 Deposit/Send/Withdraw dialogs do not implement production finance behavior or
 the requested stepper. No API or financial operation was triggered by these
-captures. Mobile visual parity work is still **IN_PROGRESS**; these files are
-design references and must not be counted as app route, test or device
-acceptance evidence.
+captures. At capture time, mobile visual parity work was **IN_PROGRESS**. The
+user deferred screenshot parity on 2026-11-20; these files remain design
+references and must not be counted as app route, test or device acceptance
+evidence.
 
 ## Current mobile app parity and device verification — 2026-11-18
 

@@ -94,3 +94,7 @@ export function useMobileAppearance() {
   }
   return context;
 }
+
+export function useOptionalMobileAppearance() {
+  return useContext(MobileAppearanceContext);
+}

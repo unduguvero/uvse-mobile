@@ -7,6 +7,7 @@ import {
   createMobileServices,
 } from "../src";
 import { pickPrivateDocument } from "../src/private-document";
+import { setFactorRecoveryEmail } from "../src/factor-recovery-draft";
 
 jest.mock("../src/private-document", () => ({
   pickPrivateDocument: jest.fn(),
@@ -128,6 +129,7 @@ export function factorRecoveryJourney(audience: "client" | "admin") {
         contentType: "image/png",
       });
       const onBack = jest.fn();
+      setFactorRecoveryEmail("member@example.test");
       const screen = await render(
         <MobileSessionProvider audience={audience} services={services}>
           <MobileFactorRecoveryScreen onBack={onBack} />
@@ -137,10 +139,7 @@ export function factorRecoveryJourney(audience: "client" | "admin") {
         expect(screen.getByText("Recover account security")).toBeTruthy(),
       );
 
-      await fireEvent.changeText(
-        screen.getByLabelText("Account email"),
-        "member@example.test",
-      );
+      expect(screen.queryByLabelText("Account email")).toBeNull();
       await fireEvent.changeText(
         screen.getByLabelText("Password"),
         "private password",

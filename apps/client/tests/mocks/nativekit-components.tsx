@@ -29,6 +29,14 @@ export function useNativeKitTheme() {
     },
     spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 },
     radius: { md: 12, lg: 16, xl: 20, full: 999 },
+    typography: {
+      body: "System",
+      heading: "System",
+      label: "System",
+      display: "System",
+      mono: "monospace",
+      numeric: "monospace",
+    },
   };
 }
 
@@ -306,10 +314,13 @@ export function NavigationBar({
 
 export function BottomSheet({
   children,
+  footer,
+  onClose,
   title,
   visible,
 }: {
   children: ReactNode;
+  footer?: ReactNode;
   title?: string;
   visible: boolean;
   onClose: () => void;
@@ -318,7 +329,15 @@ export function BottomSheet({
   return (
     <View accessibilityViewIsModal accessibilityLabel={title}>
       {title ? <Text>{title}</Text> : null}
+      <Pressable
+        accessibilityLabel="Close bottom sheet"
+        accessibilityRole="button"
+        onPress={onClose}
+      >
+        <Text>Close</Text>
+      </Pressable>
       {children}
+      {footer ? <View accessibilityLabel="Bottom sheet actions">{footer}</View> : null}
     </View>
   );
 }

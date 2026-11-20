@@ -12,6 +12,7 @@ import type {
   OpenApiOperations,
   ExecutiveOffice,
 } from "@undugu/contracts";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
@@ -19,6 +20,9 @@ import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { SwitchField, TextField } from "@uvse/nativekit/components/inputs";
 import { Card, NKText } from "@uvse/nativekit/components/layouts";
 import { Tabs } from "@uvse/nativekit/components/navigation";
+import { BottomSheet } from "@uvse/nativekit/components/overlays";
+import { Icon } from "@uvse/nativekit-icons";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { ApiError } from "@undugu/api";
 import type { MobileBusinessDestination } from "./business-home";
 import { createMobileIdempotencyKey } from "./idempotency";
@@ -524,6 +528,7 @@ function AdminCommunityContent({
   refresh: () => Promise<void>;
   load: (cursor?: string, search?: string) => Promise<void>;
 }) {
+  const theme = useNativeKitTheme();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [contactName, setContactName] = useState("");
@@ -531,6 +536,9 @@ function AdminCommunityContent({
   const [contactPhone, setContactPhone] = useState("");
   const [contactPublic, setContactPublic] = useState(false);
   const [creation, setCreation] = useState<{ kind: string; parentId: string | null } | null>(null);
+  const [creationOpen, setCreationOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editStep, setEditStep] = useState<1 | 2>(1);
   const [createName, setCreateName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -915,6 +923,10 @@ function AdminCommunityContent({
     setContactPublic(item.contact_public);
     setNotice(null);
     setFailure(null);
+    if (canEdit(item)) {
+      setEditStep(1);
+      setEditOpen(true);
+    }
   }
 
   function canEdit(item: (typeof data.organizations)[number]) {
@@ -958,6 +970,7 @@ function AdminCommunityContent({
         loading={busy}
         onPress={() => {
           setCreation({ kind, parentId });
+          setCreationOpen(true);
           setCreateName("");
           setNotice(null);
           setFailure(null);
@@ -980,6 +993,7 @@ function AdminCommunityContent({
       await createOrganization(body, createMobileIdempotencyKey());
       setNotice(`${creation.kind} created.`);
       setCreation(null);
+      setCreationOpen(false);
       await refresh();
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Unable to create this organization.");
@@ -1004,6 +1018,7 @@ function AdminCommunityContent({
       };
       await updateOrganization(selected.id, body, createMobileIdempotencyKey());
       setNotice("Organization details saved.");
+      setEditOpen(false);
       await refresh();
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Unable to save organization details.");
@@ -1081,35 +1096,90 @@ function AdminCommunityContent({
         {(!data.scope || !rows.some((item) => item.id === data.scope?.id))
           ? childButton(data.scope?.id ?? null, data.scope?.kind ?? null)
           : null}
-        {creation ? (
-          <CommunityCard>
-            <CommunityHeading title={`Add ${creation.kind}`} />
-            <TextField label="Organization name" value={createName} onChangeText={setCreateName} placeholder={`${creation.kind} name`} />
-            <CommunityButton label="Save organization" loading={busy} disabled={!createName.trim()} onPress={() => void createChild()} />
-            <CommunityButton label="Cancel" variant="secondary" disabled={busy} onPress={() => setCreation(null)} />
-          </CommunityCard>
-        ) : null}
-        {selected && canEdit(selected) ? (
-          <CommunityCard>
-            <CommunityHeading title={`Edit ${selected.kind}`} />
-            <TextField label="Organization name" value={name} onChangeText={setName} placeholder="Organization name" />
-            <TextField label="Contact name" value={contactName} onChangeText={setContactName} placeholder="Contact name" />
-            <TextField label="Contact email" value={contactEmail} onChangeText={setContactEmail} placeholder="Contact email" autoCapitalize="none" keyboardType="email-address" />
-            <TextField label="Contact phone" value={contactPhone} onChangeText={setContactPhone} placeholder="Contact phone" keyboardType="phone-pad" />
-            <SwitchField
-              label="Show contact details to members"
-              description="Members can see the contact details on their Community screen."
-              value={contactPublic}
-              onValueChange={setContactPublic}
-            />
-            <CommunityButton label="Save changes" loading={busy} onPress={() => void saveOrganization()} />
-            {canArchive(selected) ? (
-              <CommunityButton label="Archive organization" variant="secondary" loading={busy} onPress={() => void archiveSelected()} />
-            ) : null}
-          </CommunityCard>
-        ) : null}
         {canInvite ? <CommunityButton label="Manage invitations" variant="secondary" onPress={onInvite} /> : null}
         {data.next_cursor ? <CommunityButton label="Load more organizations" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined, search || undefined)} /> : null}
+        <BottomSheet
+          visible={creationOpen}
+          title={creation ? `Add ${creation.kind}` : "Add organization"}
+          onClose={() => {
+            if (busy) return;
+            setCreation(null);
+            setCreationOpen(false);
+          }}
+          size="half"
+          dismissible={!busy}
+          footer={(
+            <Button
+              fullWidth
+              loading={busy}
+              disabled={busy || !createName.trim()}
+              onPress={() => void createChild()}
+            >Save organization</Button>
+          )}
+        >
+          <View style={{ gap: 12 }}>
+            {failure ? <InlineAlert tone="danger" message={failure} /> : null}
+            <TextField label="Organization name" value={createName} onChangeText={setCreateName} placeholder={`${creation?.kind ?? "Organization"} name`} editable={!busy} />
+          </View>
+        </BottomSheet>
+        <BottomSheet
+          visible={editOpen}
+          title={selected ? `Edit ${selected.kind}` : "Edit organization"}
+          onClose={() => {
+            if (busy) return;
+            setEditOpen(false);
+            setEditStep(1);
+          }}
+          size="large"
+          dismissible={!busy}
+          footer={(
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {editStep === 2 ? (
+                <View style={{ flex: 1 }}>
+                  <Button fullWidth variant="secondary" disabled={busy} leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />} onPress={() => setEditStep(1)}>Back</Button>
+                </View>
+              ) : null}
+              <View style={{ flex: 2 }}>
+                <Button
+                  fullWidth
+                  loading={busy}
+                  disabled={busy || (editStep === 1 && !name.trim())}
+                  trailing={editStep === 1 ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined}
+                  onPress={() => {
+                    if (editStep === 1) setEditStep(2);
+                    else void saveOrganization();
+                  }}
+                >{editStep === 1 ? "Next" : "Save changes"}</Button>
+              </View>
+            </View>
+          )}
+        >
+          <View style={{ gap: 12 }}>
+            <NKText variant="caption" tone="muted">{`Step ${editStep} of 2 · ${editStep === 1 ? "Organization" : "Contact details"}`}</NKText>
+            {failure ? <InlineAlert tone="danger" message={failure} /> : null}
+            {editStep === 1 ? (
+              <>
+                <TextField label="Organization name" value={name} onChangeText={setName} placeholder="Organization name" editable={!busy} />
+                <TextField label="Contact name" value={contactName} onChangeText={setContactName} placeholder="Contact name" editable={!busy} />
+              </>
+            ) : (
+              <>
+                <TextField label="Contact email" value={contactEmail} onChangeText={setContactEmail} placeholder="Contact email" autoCapitalize="none" keyboardType="email-address" editable={!busy} />
+                <TextField label="Contact phone" value={contactPhone} onChangeText={setContactPhone} placeholder="Contact phone" keyboardType="phone-pad" editable={!busy} />
+                <SwitchField
+                  label="Show contact details to members"
+                  description="Members can see the contact details on their Community screen."
+                  value={contactPublic}
+                  onValueChange={setContactPublic}
+                  disabled={busy}
+                />
+                {selected && canArchive(selected) ? (
+                  <Button variant="secondary" loading={busy} disabled={busy} onPress={() => void archiveSelected()}>Archive organization</Button>
+                ) : null}
+              </>
+            )}
+          </View>
+        </BottomSheet>
       </>
     );
   }

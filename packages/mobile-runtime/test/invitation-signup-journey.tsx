@@ -67,9 +67,9 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       user_id: userId,
       audience,
       purpose: "onboarding",
-      email_verified: false,
+      email_verified: true,
       legal_current: true,
-      next_action: "verify_email",
+      next_action: "complete_profile",
       verification: null,
       state_version: 1,
       allowed_actions: [],
@@ -77,7 +77,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       kyc_status: "not_submitted",
       kyc_revision: 0,
       gates: {
-        email_verified: false,
+        email_verified: true,
         privacy_policy_current: true,
         terms_of_service_current: true,
         profile_complete: false,
@@ -132,7 +132,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
               audience,
               purpose: "onboarding",
               expires_at: "2099-01-01T00:00:00Z",
-              next_action: "verify_email",
+              next_action: "complete_profile",
             },
             { status: 201 },
           );
@@ -160,13 +160,31 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       screen.getByLabelText("Invitation link or proof"),
       proof,
     );
-    await fireEvent.press(screen.getByRole("button", { name: "Check invitation" }));
-    await waitFor(() =>
-      expect(screen.getByLabelText("Password (15–128 characters)")).toBeTruthy(),
+    await fireEvent.changeText(
+      screen.getByLabelText("Invitation email address"),
+      "member@example.test",
     );
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Password (8–128 characters)")).toBeTruthy(),
+    );
+    expect(
+      screen.getByLabelText("Password (8–128 characters)").props,
+    ).toMatchObject({
+      autoCapitalize: "none",
+      autoComplete: "new-password",
+      keyboardType: "default",
+      secureTextEntry: true,
+    });
+    expect(screen.getByLabelText("Confirm password").props).toMatchObject({
+      autoCapitalize: "none",
+      autoComplete: "new-password",
+      keyboardType: "default",
+      secureTextEntry: true,
+    });
     const password = "Strong synthetic password 2026!";
     await fireEvent.changeText(
-      screen.getByLabelText("Password (15–128 characters)"),
+      screen.getByLabelText("Password (8–128 characters)"),
       password,
     );
     await fireEvent.changeText(
@@ -190,7 +208,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
     );
     await fireEvent.press(
       screen.getByRole("checkbox", {
-        name: "Accept Privacy policy, version 2026-1",
+        name: "I accept the Privacy policy, version 2026-1",
       }),
     );
     expect(
@@ -199,7 +217,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
     ).toBe(true);
     await fireEvent.press(
       screen.getByRole("checkbox", {
-        name: "Accept Terms of service, version 2026-3",
+        name: "I accept the Terms of service, version 2026-3",
       }),
     );
     expect(
@@ -211,18 +229,18 @@ export function invitationSignupJourney(audience: "client" | "admin") {
     await waitFor(() =>
       expect(
         screen.getByRole("checkbox", {
-          name: "Accept Privacy policy, version 2026-2",
+          name: "I accept the Privacy policy, version 2026-2",
         }),
       ).toBeTruthy(),
     );
     expect(
       screen.getByRole("checkbox", {
-        name: "Accept Privacy policy, version 2026-2",
+        name: "I accept the Privacy policy, version 2026-2",
       }).props.accessibilityState.checked,
     ).toBe(false);
     expect(
       screen.getByRole("checkbox", {
-        name: "Accept Terms of service, version 2026-3",
+        name: "I accept the Terms of service, version 2026-3",
       }).props.accessibilityState.checked,
     ).toBe(false);
     expect(
@@ -240,12 +258,12 @@ export function invitationSignupJourney(audience: "client" | "admin") {
     );
     await fireEvent.press(
       screen.getByRole("checkbox", {
-        name: "Accept Privacy policy, version 2026-2",
+        name: "I accept the Privacy policy, version 2026-2",
       }),
     );
     await fireEvent.press(
       screen.getByRole("checkbox", {
-        name: "Accept Terms of service, version 2026-3",
+        name: "I accept the Terms of service, version 2026-3",
       }),
     );
     await fireEvent.press(screen.getByRole("button", { name: "Create account" }));
@@ -273,8 +291,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
         version: document.version,
       })),
     );
-    await waitFor(() =>
-      expect(screen.getByText("Verify your email")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Step 4 of 7")).toBeTruthy());
+    expect(screen.queryByText("Confirm it's really you.")).toBeNull();
   });
 }

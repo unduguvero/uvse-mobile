@@ -2,15 +2,18 @@ import { ApiError } from "@undugu/api";
 import type { EnrollmentView, RecoveryView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
+import { ShieldCheck } from "lucide-react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { InlineAlert } from "@uvse/nativekit/components/feedback";
-import {
-  CheckboxField,
-  OTPInput,
-  TextField,
-} from "@uvse/nativekit/components/inputs";
-import { NKText } from "@uvse/nativekit/components/layouts";
+import { OTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
+import { NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { Accordion } from "@uvse/nativekit/components/people";
+import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useMobileSession } from "./session";
+import {
+  OnboardingCheckbox,
+  OnboardingField,
+  type OnboardingFeedbackHandler,
+} from "./onboarding-chrome";
 import {
   copySecurityMaterial,
   downloadRecoveryCodes,
@@ -21,27 +24,39 @@ import {
 function SecurityHeading({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <View style={{ gap: 6 }}>
-      <NKText accessibilityRole="header" variant="title">
+      <NKText
+        accessibilityRole="header"
+        style={{ fontSize: 25, lineHeight: 30, letterSpacing: -0.55 }}
+        variant="title"
+      >
         {title}
       </NKText>
-      <NKText tone="muted">{subtitle}</NKText>
+      <NKText style={{ fontSize: 12, lineHeight: 18 }} tone="muted">
+        {subtitle}
+      </NKText>
     </View>
   );
 }
 
 /** One-time security material stays in this mounted setup view, never persisted. */
-export function MobileSecuritySetup() {
+export function MobileSecuritySetup({
+  onFeedback,
+}: { onFeedback?: OnboardingFeedbackHandler } = {}) {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
   const status =
     session.state.kind === "continuation" ? session.state.status : null;
   const [enrollment, setEnrollment] = useState<EnrollmentView | null>(null);
   const [recovery, setRecovery] = useState<RecoveryView | null>(null);
+  const [recoveryExpanded, setRecoveryExpanded] = useState(true);
+  const [replacementRecovery, setReplacementRecovery] = useState(false);
   const [savedCodes, setSavedCodes] = useState(false);
   const [code, setCode] = useState("");
   const [pin, setPin] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [provedUntil, setProvedUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const fresh = provedUntil > now;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [materialNotice, setMaterialNotice] = useState<string | null>(null);
@@ -65,6 +80,7 @@ export function MobileSecuritySetup() {
           ? { bundle_id: value.bundle_id, codes: [] }
           : null,
       );
+      setRecoveryExpanded(false);
       setSavedCodes(false);
       setCode("");
       setPin("");
@@ -91,10 +107,36 @@ export function MobileSecuritySetup() {
       setSavedCodes(false);
     }
   }, [status?.gates.totp_verified, status?.gates.recovery_codes_acknowledged]);
+  useEffect(() => {
+    if (error) {
+      onFeedback?.(error, "danger");
+      return;
+    }
+    if (materialNotice) {
+      onFeedback?.(materialNotice, "info");
+      return;
+    }
+    if (recovery && (!fresh || !recovery.codes.length)) {
+      onFeedback?.(
+        recovery.codes.length
+          ? "Enter a new authenticator code to continue. Recovery codes remain available here."
+          : "Recovery codes are hidden. Verify your authenticator to acknowledge saved codes, or request a replacement bundle.",
+        "warning",
+      );
+      return;
+    }
+    if (enrollment) {
+      onFeedback?.(
+        `Authenticator setup expires at ${new Date(enrollment.expires_at).toLocaleTimeString()}.`,
+        "warning",
+      );
+      return;
+    }
+    onFeedback?.(null);
+  }, [enrollment, error, fresh, materialNotice, onFeedback, recovery]);
   if (!status || !status.gates.profile_complete || !status.capabilities?.totp)
     return null;
   const securitySubject = status.user_id;
-  const fresh = provedUntil > now;
   const configured = status.gates.totp_verified;
   async function run(command: (isCurrent: () => boolean) => Promise<void>) {
     const epoch = viewGeneration.current;
@@ -171,13 +213,11 @@ export function MobileSecuritySetup() {
   }
   const codeField = (
     <OTPInput
-      label="Authenticator code"
-      value={code}
-      onChange={(value) =>
-        setCode(value.replace(/[^0-9]/g, "").slice(0, 6))
-      }
       disabled={busy}
+      label="Authenticator code"
       length={6}
+      value={code}
+      onChange={setCode}
     />
   );
   return (
@@ -185,18 +225,28 @@ export function MobileSecuritySetup() {
       {recovery ? (
         <>
           <SecurityHeading
-            title="Save your recovery codes"
-            subtitle="Each code can be used once. Store these somewhere private before continuing. These codes are shown only in this view."
+            title={replacementRecovery ? "Save replacement recovery codes" : "Save your recovery codes"}
+            subtitle={
+              replacementRecovery
+                ? "This replacement invalidates every earlier recovery code. Store the new codes somewhere private."
+                : "These codes are issued once after authenticator setup. Store them somewhere private before continuing; leaving this view hides them."
+            }
           />
-          {recovery.codes.map((value) => (
-            <NKText
-              key={value}
-              selectable
-              variant="mono"
+          {recovery.codes.length ? (
+            <Accordion
+              open={recoveryExpanded}
+              onOpenChange={setRecoveryExpanded}
+              title={recoveryExpanded ? "Hide recovery codes" : "Show recovery codes"}
             >
-              {value}
-            </NKText>
-          ))}
+              <Surface level="surface" style={{ gap: 8, padding: 12, borderRadius: 12 }}>
+                {recovery.codes.map((value) => (
+                  <NKText key={value} selectable style={{ fontSize: 12, lineHeight: 18 }} variant="mono">
+                    {value}
+                  </NKText>
+                ))}
+              </Surface>
+            </Accordion>
+          ) : null}
           {recovery.codes.length ? (
             <View style={{ flexDirection: "row", gap: 12 }}>
               <View style={{ flex: 1 }}>
@@ -224,19 +274,15 @@ export function MobileSecuritySetup() {
                 </Button>
               </View>
             </View>
-          ) : (
-            <InlineAlert message="Codes are hidden after leaving the app. If you saved them, verify your authenticator and acknowledge below. Otherwise, replace them after verification." />
-          )}
-          <CheckboxField
+          ) : null}
+          <OnboardingCheckbox
             checked={savedCodes}
             label="I saved these recovery codes somewhere safe"
-            description="Keep the codes somewhere private. Each can only be used once."
             disabled={busy}
             onChange={setSavedCodes}
           />
           {!fresh ? (
             <>
-              <InlineAlert message="Enter a new authenticator code to continue. Your recovery codes remain available in this view." />
               {codeField}
               <Button
                 disabled={!/^[0-9]{6}$/.test(code)}
@@ -267,6 +313,8 @@ export function MobileSecuritySetup() {
                   if (result && isCurrent()) {
                     retainedBundle.current = null;
                     setRecovery(result);
+                    setRecoveryExpanded(true);
+                    setReplacementRecovery(true);
                     setSavedCodes(false);
                   }
                 });
@@ -295,7 +343,7 @@ export function MobileSecuritySetup() {
       ) : !configured ? (
         <>
           <SecurityHeading
-            title="Secure your account"
+            title="Add another layer of security."
             subtitle="Use an authenticator app to generate your sign-in codes. Email verification codes cannot replace authenticator codes."
           />
           {!enrollment ? (
@@ -313,10 +361,22 @@ export function MobileSecuritySetup() {
             </Button>
           ) : (
             <>
-              <InlineAlert message="Add this setup key manually in your authenticator app. Never share it." />
-              <NKText variant="mono" selectable>
-                {enrollment.secret}
-              </NKText>
+              <Surface level="surface" style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12 }}>
+                <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: theme.colors.primary }}>
+                  <ShieldCheck color={theme.colors.onPrimary} size={24} />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <NKText style={{ fontSize: 12, lineHeight: 15 }} variant="label">Authenticator setup</NKText>
+                  <NKText style={{ fontSize: 10, lineHeight: 14 }} tone="muted">Add this setup key in your authenticator app. Never share it.</NKText>
+                </View>
+              </Surface>
+              <OnboardingField
+                label="Authenticator setup key"
+                value={enrollment.secret}
+                editable={false}
+                selectTextOnFocus
+                style={{ fontFamily: theme.typography.mono, fontSize: 11 }}
+              />
               <Button
                 variant="secondary"
                 fullWidth
@@ -336,9 +396,6 @@ export function MobileSecuritySetup() {
               >
                 Copy setup key
               </Button>
-              <InlineAlert
-                message={`Setup expires at ${new Date(enrollment.expires_at).toLocaleTimeString()}.`}
-              />
               {codeField}
               <Button
                 disabled={
@@ -357,6 +414,8 @@ export function MobileSecuritySetup() {
                       setEnrollment(null);
                       setCode("");
                       setRecovery(result);
+                      setRecoveryExpanded(true);
+                      setReplacementRecovery(false);
                       setSavedCodes(false);
                       setProvedUntil(Date.now() + 300000);
                     }
@@ -414,7 +473,7 @@ export function MobileSecuritySetup() {
         <>
           <SecurityHeading
             title="Recovery codes need your acknowledgement"
-            subtitle="If you lost the one-time code view, generate a replacement bundle. Earlier recovery codes will stop working."
+            subtitle="If you did not save the one-time code view, request one replacement bundle. Every earlier recovery code will stop working."
           />
           <Button
             loading={busy}
@@ -424,12 +483,14 @@ export function MobileSecuritySetup() {
                 const result = await session.regenerateRecovery();
                 if (result && isCurrent()) {
                   setRecovery(result);
+                  setRecoveryExpanded(true);
+                  setReplacementRecovery(true);
                   setSavedCodes(false);
                 }
               });
             }}
           >
-            Generate replacement recovery codes
+            Replace recovery codes
           </Button>
         </>
       ) : !status.gates.wallet_pin_configured &&
@@ -439,31 +500,31 @@ export function MobileSecuritySetup() {
             title="Set your Wallet PIN"
             subtitle="Choose a six-digit PIN. You must set this PIN to complete your account setup."
           />
-          <TextField
+          <PasswordField
             label="Wallet PIN (6 digits)"
             value={pin}
             onChangeText={(value) =>
               setPin(value.replace(/[^0-9]/g, "").slice(0, 6))
             }
             keyboardType="number-pad"
-            secureTextEntry
             autoComplete="off"
             maxLength={6}
             editable={!busy}
             accessibilityLabel="Wallet PIN (6 digits)"
+            placeholder="6-digit PIN"
           />
-          <TextField
+          <PasswordField
             label="Confirm Wallet PIN"
             value={confirmation}
             onChangeText={(value) =>
               setConfirmation(value.replace(/[^0-9]/g, "").slice(0, 6))
             }
             keyboardType="number-pad"
-            secureTextEntry
             autoComplete="off"
             maxLength={6}
             editable={!busy}
             accessibilityLabel="Confirm Wallet PIN"
+            placeholder="Re-enter PIN"
           />
           <Button
             disabled={!/^[0-9]{6}$/.test(pin) || pin !== confirmation}
@@ -491,19 +552,13 @@ export function MobileSecuritySetup() {
             title="Security setup saved"
             subtitle="Your authenticator, recovery acknowledgement and Wallet PIN are saved."
           />
-          <InlineAlert
-            message={
-              status.capabilities.complete
-                ? "Security setup is complete. Review your account details below to activate it."
-                : "Final account confirmation is still being prepared. Your account remains pending."
-            }
-          />
+          <NKText style={{ fontSize: 11, lineHeight: 15 }} tone="muted">
+            {status.capabilities.complete
+              ? "Security setup is complete. Review your account details below to activate it."
+              : "Final account confirmation is still being prepared. Your account remains pending."}
+          </NKText>
         </>
       )}
-      {materialNotice ? <InlineAlert message={materialNotice} /> : null}
-      {error && error !== session.error ? (
-        <InlineAlert tone="danger" message={error} />
-      ) : null}
       {error || session.error ? (
         <Button
           variant="secondary"

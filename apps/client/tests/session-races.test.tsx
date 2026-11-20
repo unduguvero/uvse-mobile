@@ -195,6 +195,21 @@ describe("session operation generations", () => {
     });
     expect(result.current.error).toBeNull();
   });
+  it("requires password protected resume when an onboarding session expires", async () => {
+    const { result, services, storage } = await setup();
+    jest
+      .spyOn(services.api, "state")
+      .mockRejectedValueOnce(
+        new ApiError("Expired", 401, "session_invalid", "request"),
+      );
+
+    await act(async () => {
+      await result.current.refresh().catch(() => undefined);
+    });
+
+    expect(result.current.state.kind).toBe("resume_required");
+    expect(await storage.get()).toBeNull();
+  });
   it("does not let an older resume overwrite a newer identity", async () => {
     const { result, services, storage } = await setup();
     const response = deferred<ContinuationResponse>();

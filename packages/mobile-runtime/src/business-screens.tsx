@@ -21,6 +21,7 @@ import type {
   IdentityLinkPendingResponse,
   IdentityLinkedAccountsResponse,
   OwnSessionResponse,
+  ProfileWriteRequest,
   WorkspaceChoicesResponse,
   WorkspaceView,
 } from "@undugu/contracts";
@@ -31,7 +32,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Button, IconButton } from "@uvse/nativekit/components/buttons";
 import { ListItem } from "@uvse/nativekit/components/data-display";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { OTPInput, TextField } from "@uvse/nativekit/components/inputs";
+import { OTPInput, PasswordField, TextField } from "@uvse/nativekit/components/inputs";
 import { Card, Divider, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { GradientBackground } from "@uvse/nativekit-charts";
 import { PatternBackdrop } from "@uvse/nativekit-patterns";
@@ -482,6 +483,11 @@ function SettingsContent({
   );
 }
 
+type IdentityLinkAction =
+  | { kind: "link" }
+  | { kind: "unlink"; identityId: string; targetAudience: "client" | "admin" }
+  | { kind: "accept" | "decline"; item: IdentityLinkPendingResponse["items"][number] };
+
 function IdentityLinksSettings() {
   const session = useMobileSession();
   const audience = session.audience;
@@ -493,6 +499,7 @@ function IdentityLinksSettings() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [activeAction, setActiveAction] = useState<IdentityLinkAction | null>(null);
 
   async function refresh() {
     setLoading(true);
@@ -505,11 +512,7 @@ function IdentityLinksSettings() {
       setPending(pendingResult.items);
       setLinked(linkedResult.items);
     } catch (failure) {
-      setError(
-        failure instanceof ApiError
-          ? failure.message
-          : "Identity link requests could not be loaded.",
-      );
+      setError(failure instanceof ApiError ? failure.message : "Identity link requests could not be loaded.");
     } finally {
       setLoading(false);
     }
@@ -518,6 +521,13 @@ function IdentityLinksSettings() {
   useEffect(() => {
     void refresh();
   }, [audience, session.services]);
+
+  function openAction(action: IdentityLinkAction) {
+    setError(null);
+    setNotice(null);
+    setTotpCode("");
+    setActiveAction(action);
+  }
 
   async function withTotp(action: () => Promise<unknown>, success: string) {
     if (!/^[0-9]{6}$/.test(totpCode)) {
@@ -532,17 +542,54 @@ function IdentityLinksSettings() {
       await action();
       setTotpCode("");
       setNotice(success);
+      setActiveAction(null);
       await refresh();
     } catch (failure) {
-      setError(
-        failure instanceof ApiError
-          ? failure.message
-          : "The identity request could not be completed.",
-      );
+      setError(failure instanceof ApiError ? failure.message : "The identity request could not be completed.");
     } finally {
       setLoading(false);
     }
   }
+
+  function submitActiveAction() {
+    if (!activeAction) return;
+    if (activeAction.kind === "link") {
+      void withTotp(
+        () => session.services.identityLinks.requestLink(audience, {
+          target_email: targetEmail.trim(), target_audience: targetAudience,
+        }),
+        "If that verified account is eligible, it will receive a link request.",
+      );
+    } else if (activeAction.kind === "unlink") {
+      void withTotp(
+        () => session.services.identityLinks.requestUnlink(audience, {
+          target_identity_id: activeAction.identityId,
+          target_audience: activeAction.targetAudience,
+        }),
+        "Unlink request sent for the other account to confirm.",
+      );
+    } else if (activeAction.kind === "accept") {
+      void withTotp(
+        () => activeAction.item.kind === "unlink"
+          ? session.services.identityLinks.acceptUnlink(audience, activeAction.item.request_id)
+          : session.services.identityLinks.accept(audience, activeAction.item.request_id),
+        "Identity request confirmed.",
+      );
+    } else {
+      void withTotp(
+        () => session.services.identityLinks.decline(audience, activeAction.item.request_id),
+        "Identity request declined.",
+      );
+    }
+  }
+
+  const title = activeAction?.kind === "link"
+    ? "Request account link"
+    : activeAction?.kind === "unlink"
+      ? "Request account unlink"
+      : activeAction?.kind === "accept"
+        ? "Confirm account request"
+        : "Decline account request";
 
   return (
     <>
@@ -550,93 +597,67 @@ function IdentityLinksSettings() {
       <NKText variant="body">
         Link a separate Client or Admin account only after verified photo ID review. The accounts keep separate roles and sign-in access.
       </NKText>
-      {linked.length ? (
-        linked.map((account) => (
-          <Surface key={account.identity_id} style={{ gap: 12 }}>
-            <NKText variant="label">
-              Linked {account.audience === "client" ? "Client" : "Admin"} account
-            </NKText>
-            <NKText variant="caption">
-              Account reference: {account.identity_id}
-            </NKText>
-            <Button
-              variant="secondary"
-              disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
-              onPress={() =>
-                void withTotp(
-                  () =>
-                    session.services.identityLinks.requestUnlink(audience, {
-                      target_identity_id: account.identity_id,
-                      target_audience: account.audience,
-                    }),
-                  "Unlink request sent for the other account to confirm.",
-                )
-              }>{"Request unlink"}</Button>
-          </Surface>
-        ))
-      ) : (
-        <NKText variant="caption">
-          No other UVSE account is linked to this verified person.
-        </NKText>
-      )}
-      <TextField
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        label={`Other account email (${targetAudience})`}
-        maxLength={320}
-        onChangeText={setTargetEmail}
-        value={targetEmail}
-      />
-      <OTPInput label="Authenticator code to confirm" value={totpCode} onChange={(value) => setTotpCode(value.replace(/[^0-9]/g, "").slice(0, 6))} length={6} />
-      <Button
-        disabled={loading || !targetEmail.trim() || !/^[0-9]{6}$/.test(totpCode)}
-        loading={loading}
-        onPress={() =>
-          void withTotp(
-            () =>
-              session.services.identityLinks.requestLink(audience, {
-                target_email: targetEmail.trim(),
-                target_audience: targetAudience,
-              }),
-            "If that verified account is eligible, it will receive a link request.",
-          )
-        }>{"Request account link"}</Button>
+      {notice ? <InlineAlert message={notice} tone="success" /> : null}
+      {error && !activeAction ? <InlineAlert message={error} tone="danger" /> : null}
+      {linked.length ? linked.map((account) => (
+        <Surface key={account.identity_id} style={{ gap: 12 }}>
+          <NKText variant="label">Linked {account.audience === "client" ? "Client" : "Admin"} account</NKText>
+          <NKText variant="caption">Account reference: {account.identity_id}</NKText>
+          <Button variant="secondary" disabled={loading} onPress={() => openAction({
+            kind: "unlink", identityId: account.identity_id, targetAudience: account.audience,
+          })}>Request unlink</Button>
+        </Surface>
+      )) : <NKText variant="caption">No other UVSE account is linked to this verified person.</NKText>}
+      <Button variant="secondary" disabled={loading} onPress={() => openAction({ kind: "link" })}>
+        Request account link
+      </Button>
       {loading ? <StateCard state="loading" title="Loading identity link requests" /> : null}
       {pending.map((item) => (
         <Surface key={item.request_id} style={{ gap: 12 }}>
-          <NKText variant="label">
-            {item.kind === "link" ? "Account link request" : "Account unlink request"}
-          </NKText>
-          <NKText variant="caption">
-            Expires {new Date(item.expires_at).toLocaleString()}
-          </NKText>
+          <NKText variant="label">{item.kind === "link" ? "Account link request" : "Account unlink request"}</NKText>
+          <NKText variant="caption">Expires {new Date(item.expires_at).toLocaleString()}</NKText>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button
-              disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
-              onPress={() =>
-                void withTotp(
-                  () =>
-                    item.kind === "unlink"
-                      ? session.services.identityLinks.acceptUnlink(audience, item.request_id)
-                      : session.services.identityLinks.accept(audience, item.request_id),
-                  "Identity request confirmed.",
-                )
-              }>{"Accept"}</Button>
-            <Button
-              variant="secondary"
-              disabled={loading || !/^[0-9]{6}$/.test(totpCode)}
-              onPress={() =>
-                void withTotp(
-                  () => session.services.identityLinks.decline(audience, item.request_id),
-                  "Identity request declined.",
-                )
-              }>{"Decline"}</Button>
+            <Button disabled={loading} onPress={() => openAction({ kind: "accept", item })}>Accept</Button>
+            <Button variant="secondary" disabled={loading} onPress={() => openAction({ kind: "decline", item })}>Decline</Button>
           </View>
         </Surface>
       ))}
-      {error ? <InlineAlert message={error} tone="danger" /> : null}
-      {notice ? <InlineAlert message={notice} tone="success" /> : null}
+      <BottomSheet
+        visible={activeAction !== null}
+        title={title}
+        onClose={() => setActiveAction(null)}
+        size="large"
+        footer={(
+          <Button
+            fullWidth
+            disabled={loading || !/^[0-9]{6}$/.test(totpCode) || (activeAction?.kind === "link" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail.trim()))}
+            loading={loading}
+            onPress={submitActiveAction}
+          >Confirm with authenticator</Button>
+        )}
+      >
+        <View style={{ gap: 12 }}>
+          {error ? <InlineAlert message={error} tone="danger" /> : null}
+          {activeAction?.kind === "link" ? (
+            <TextField
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              label={`Other account email (${targetAudience})`}
+              maxLength={320}
+              onChangeText={setTargetEmail}
+              value={targetEmail}
+            />
+          ) : null}
+          <OTPInput
+            label="Authenticator code to confirm"
+            value={totpCode}
+            onChange={(value) => setTotpCode(value.replace(/[^0-9]/g, "").slice(0, 6))}
+            length={6}
+            disabled={loading}
+          />
+        </View>
+      </BottomSheet>
     </>
   );
 }
@@ -677,12 +698,20 @@ function FinanceContent({
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositReview, setDepositReview] = useState(false);
   const [branchTransferOpen, setBranchTransferOpen] = useState(false);
-  const [branchTransferReview, setBranchTransferReview] = useState(false);
+  const [branchTransferStep, setBranchTransferStep] = useState(1);
   const [depositAmount, setDepositAmount] = useState("");
   const [depositPhone, setDepositPhone] = useState("");
   const [depositPhoneConfirmation, setDepositPhoneConfirmation] = useState("");
   const [depositIntent, setDepositIntent] = useState<DepositView | null>(null);
   const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
+  const [approvalInboxReturn, setApprovalInboxReturn] = useState(false);
+  const [approvalDialogRequestId, setApprovalDialogRequestId] = useState<string | null>(null);
+  const [approvalStep, setApprovalStep] = useState(1);
+  const [approvalDecision, setApprovalDecision] = useState<boolean | null>(null);
+  const [reconciliationDialogRequestId, setReconciliationDialogRequestId] = useState<string | null>(null);
+  const [reconciliationStep, setReconciliationStep] = useState(1);
+  const [clientStatusDialogRequestId, setClientStatusDialogRequestId] = useState<string | null>(null);
+  const [clientStatusStep, setClientStatusStep] = useState(1);
   const [transferSourceWalletId, setTransferSourceWalletId] = useState("");
   const [transferDestinationWalletId, setTransferDestinationWalletId] = useState("");
   const [transferDestinationMemberId, setTransferDestinationMemberId] = useState("");
@@ -715,6 +744,55 @@ function FinanceContent({
   const [clientStatusQueryTotp, setClientStatusQueryTotp] = useState("");
   const financeReader = useRef(session.readFinance);
   const communityReader = useRef(session.readCommunity);
+  function closeBranchTransfer() {
+    setBranchTransferOpen(false);
+    setBranchTransferStep(1);
+    setBranchTransferDestination(null);
+    setBranchTransferAmount("");
+    setBranchTransferJustification("");
+  }
+  function closeTransfer() {
+    setTransferOpen(false);
+    setTransferQuote(null);
+    setTransferPin("");
+  }
+  function closeWithdrawal() {
+    setWithdrawalOpen(false);
+    setWithdrawalQuote(null);
+    setWithdrawalPhone("");
+    setWithdrawalPhoneConfirmation("");
+    setWithdrawalSourceWalletId("");
+    setWithdrawalAmount("");
+    setWithdrawalPin("");
+    setWithdrawalTotp("");
+  }
+  function closeApprovalDialog() {
+    if (financeActionBusy) return;
+    setApprovalDialogRequestId(null);
+    setApprovalStep(1);
+    setApprovalDecision(null);
+    setDecisionReason("");
+    setDecisionTotp("");
+    setFinanceActionError(null);
+    if (approvalInboxReturn) setApprovalInboxOpen(true);
+    setApprovalInboxReturn(false);
+  }
+  function closeReconciliationDialog() {
+    if (financeActionBusy) return;
+    setReconciliationDialogRequestId(null);
+    setReconciliationStep(1);
+    setReconciliationTotp("");
+    setFinanceActionError(null);
+    if (approvalInboxReturn) setApprovalInboxOpen(true);
+    setApprovalInboxReturn(false);
+  }
+  function closeClientStatusDialog() {
+    if (financeActionBusy) return;
+    setClientStatusDialogRequestId(null);
+    setClientStatusStep(1);
+    setClientStatusQueryTotp("");
+    setFinanceActionError(null);
+  }
   useEffect(() => {
     if (audience !== "client" || !initialAction) return;
     setDepositOpen(initialAction === "deposit");
@@ -1177,7 +1255,7 @@ function FinanceContent({
       setBranchTransferAmount("");
       setBranchTransferJustification("");
       setBranchTransferDestination(null);
-      setBranchTransferReview(false);
+      setBranchTransferStep(1);
       setBranchTransferOpen(false);
       await loadFinanceOverview();
     } catch (failure) {
@@ -1295,6 +1373,11 @@ function FinanceContent({
       setFinanceRequests(requests.items);
       setDecisionReason("");
       setDecisionTotp("");
+      setApprovalDialogRequestId(null);
+      setApprovalStep(1);
+      setApprovalDecision(null);
+      if (approvalInboxReturn) setApprovalInboxOpen(true);
+      setApprovalInboxReturn(false);
       setFinanceActionNotice(
         approve
           ? "Request approved. Any withdrawal payout will be processed separately."
@@ -1330,6 +1413,10 @@ function FinanceContent({
       );
       setFinanceReconciliations(page.items);
       setReconciliationTotp("");
+      setReconciliationDialogRequestId(null);
+      setReconciliationStep(1);
+      if (approvalInboxReturn) setApprovalInboxOpen(true);
+      setApprovalInboxReturn(false);
       setFinanceActionNotice(
         "M-Pesa status query queued. Reserved funds stay in place until a verified result arrives.",
       );
@@ -1360,6 +1447,8 @@ function FinanceContent({
       );
       setClientStatusQueries((current) => ({ ...current, [requestId]: query }));
       setClientStatusQueryTotp("");
+      setClientStatusDialogRequestId(null);
+      setClientStatusStep(1);
       setFinanceActionNotice(
         "M-Pesa status check queued. Your balance stays reserved until a verified provider result arrives; check this transaction again for the updated result.",
       );
@@ -1546,7 +1635,7 @@ function FinanceContent({
     }
     if (label === "Approvals") setApprovalInboxOpen(true);
     if (label === "Transfer" && audience === "admin" && role === "branch_admin") {
-      setBranchTransferReview(false);
+      setBranchTransferStep(1);
       setBranchTransferOpen(true);
     }
   }
@@ -1877,7 +1966,7 @@ function FinanceContent({
           </NKText>
         </Surface>
       ) : null}
-      {financeActionError && !branchTransferOpen && !depositOpen && !transferOpen && !withdrawalOpen ? (
+      {financeActionError && !branchTransferOpen && !depositOpen && !transferOpen && !withdrawalOpen && !approvalInboxOpen && approvalDialogRequestId === null && reconciliationDialogRequestId === null && clientStatusDialogRequestId === null ? (
         <InlineAlert tone="danger" message={financeActionError} />
       ) : null}
       {financeActionNotice && !branchTransferOpen && !depositOpen && !transferOpen && !withdrawalOpen ? (
@@ -1887,93 +1976,110 @@ function FinanceContent({
         <BottomSheet
           visible={branchTransferOpen}
           title="Branch wallet transfer"
-          onClose={() => setBranchTransferOpen(false)}
+          onClose={closeBranchTransfer}
           size="large"
+          footer={(
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={financeActionBusy}
+                  leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
+                  onPress={() => {
+                    if (branchTransferStep > 1) setBranchTransferStep((step) => step - 1);
+                    else closeBranchTransfer();
+                  }}
+                >Back</Button>
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button
+                  fullWidth
+                  loading={financeActionBusy}
+                  disabled={
+                    financeActionBusy ||
+                    !branchTransferDestination ||
+                    (branchTransferStep === 2 && !branchTransferAmount.trim()) ||
+                    (branchTransferStep === 3 && !branchTransferAmount.trim())
+                  }
+                  trailing={branchTransferStep < 3 ? <Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} /> : undefined}
+                  onPress={() => {
+                    if (branchTransferStep === 1) setBranchTransferStep(2);
+                    else if (branchTransferStep === 2) setBranchTransferStep(3);
+                    else void submitBranchTransfer();
+                  }}
+                >{branchTransferStep === 1 ? "Continue" : branchTransferStep === 2 ? "Review transfer" : "Confirm transfer"}</Button>
+              </View>
+            </View>
+          )}
         >
           <FinanceActionStepper
-            step={branchTransferReview ? 2 : 1}
-            total={2}
-            label={branchTransferReview ? "Review transfer" : "Choose destination"}
+            step={branchTransferStep}
+            total={3}
+            label={branchTransferStep === 1 ? "Choose destination" : branchTransferStep === 2 ? "Transfer details" : "Review transfer"}
           />
           {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
           {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "58%" }}>
-            <View style={{ gap: 12 }}>
-              {!branchTransferReview ? (
-                <>
-                  <NKText tone="muted">
-                    Transfers from your assigned Branch wallet post without approval. Only descendants and active members in this Branch are listed.
-                  </NKText>
-                  <BusinessSectionTitle title="Organization wallets" />
-                  {branchTransferDestinations.organizations.map((destination) => (
-                    <Button
-                      key={destination.wallet_id}
-                      disabled={financeActionBusy}
-                      variant={branchTransferDestination?.id === destination.wallet_id ? "primary" : "secondary"}
-                      onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name })}
-                    >
-                      {`${destination.organization_name} · ${destination.organization_kind.toUpperCase()} · ${formatMinorKes(destination.available_minor)}`}
-                    </Button>
-                  ))}
-                  <BusinessSectionTitle title="Active members" />
-                  {branchTransferDestinations.members.map((member) => (
-                    <Button
-                      key={member.member_id}
-                      disabled={financeActionBusy}
-                      variant={branchTransferDestination?.id === member.member_id ? "primary" : "secondary"}
-                      onPress={() => setBranchTransferDestination({ kind: "member", id: member.member_id, name: member.display_name })}
-                    >
-                      {member.display_name}
-                    </Button>
-                  ))}
-                  <TextField
-                    label="Amount (KES)"
-                    value={branchTransferAmount}
-                    onChangeText={setBranchTransferAmount}
-                    keyboardType="decimal-pad"
-                    placeholder="0.00"
-                    editable={!financeActionBusy}
-                  />
-                  <TextField
-                    label="Reason (optional)"
-                    value={branchTransferJustification}
-                    onChangeText={setBranchTransferJustification}
-                    maxLength={240}
-                    editable={!financeActionBusy}
-                  />
+          {branchTransferStep === 1 ? (
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "58%" }}>
+              <View style={{ gap: 12 }}>
+                <NKText tone="muted">
+                  Transfers from your assigned Branch wallet post without approval. Only descendants and active members in this Branch are listed.
+                </NKText>
+                <BusinessSectionTitle title="Organization wallets" />
+                {branchTransferDestinations.organizations.map((destination) => (
                   <Button
-                    disabled={financeActionBusy || !branchTransferDestination || !branchTransferAmount.trim()}
-                    onPress={() => setBranchTransferReview(true)}
-                  >
-                    Review Branch transfer
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Surface style={{ gap: 8 }}>
-                    <NKText variant="label">Confirm transfer details</NKText>
-                    <NKText tone="muted">To: {branchTransferDestination?.name ?? "Choose a destination"}</NKText>
-                    <NKText tone="muted">Amount: KES {branchTransferAmount}</NKText>
-                    <NKText tone="muted">This transfer posts from the authorized Branch wallet.</NKText>
-                  </Surface>
-                  <Button
-                    variant="secondary"
+                    key={destination.wallet_id}
                     disabled={financeActionBusy}
-                    onPress={() => setBranchTransferReview(false)}
+                    variant={branchTransferDestination?.id === destination.wallet_id ? "primary" : "secondary"}
+                    onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name })}
                   >
-                    Edit transfer
+                    {`${destination.organization_name} · ${destination.organization_kind.toUpperCase()} · ${formatMinorKes(destination.available_minor)}`}
                   </Button>
+                ))}
+                <BusinessSectionTitle title="Active members" />
+                {branchTransferDestinations.members.map((member) => (
                   <Button
-                    loading={financeActionBusy}
-                    disabled={financeActionBusy || !branchTransferDestination || !branchTransferAmount.trim()}
-                    onPress={() => void submitBranchTransfer()}
+                    key={member.member_id}
+                    disabled={financeActionBusy}
+                    variant={branchTransferDestination?.id === member.member_id ? "primary" : "secondary"}
+                    onPress={() => setBranchTransferDestination({ kind: "member", id: member.member_id, name: member.display_name })}
                   >
-                    Confirm Branch transfer
+                    {member.display_name}
                   </Button>
-                </>
-              )}
+                ))}
+              </View>
+            </ScrollView>
+          ) : branchTransferStep === 2 ? (
+            <View style={{ gap: 12 }}>
+              <NKText tone="muted">{`Destination: ${branchTransferDestination?.name ?? "Selected destination"}`}</NKText>
+              <TextField
+                label="Amount (KES)"
+                value={branchTransferAmount}
+                onChangeText={setBranchTransferAmount}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                editable={!financeActionBusy}
+              />
+              <TextField
+                label="Reason (optional)"
+                value={branchTransferJustification}
+                onChangeText={setBranchTransferJustification}
+                maxLength={240}
+                editable={!financeActionBusy}
+              />
             </View>
-          </ScrollView>
+          ) : (
+            <View style={{ gap: 12 }}>
+              <Surface style={{ gap: 8 }}>
+                <NKText variant="label">Confirm transfer details</NKText>
+                <NKText tone="muted">To: {branchTransferDestination?.name ?? "Choose a destination"}</NKText>
+                <NKText tone="muted">Amount: KES {branchTransferAmount}</NKText>
+                {branchTransferJustification.trim() ? <NKText tone="muted">Reason: {branchTransferJustification.trim()}</NKText> : null}
+                <NKText tone="muted">This transfer posts from the authorized Branch wallet.</NKText>
+              </Surface>
+            </View>
+          )}
         </BottomSheet>
       ) : null}
       {depositOpen && audience === "client" ? (
@@ -1982,6 +2088,51 @@ function FinanceContent({
           title="Deposit"
           onClose={() => setDepositOpen(false)}
           size="large"
+          footer={depositIntent && depositIntent.state !== "failed" ? (
+            depositIntent.state === "settled" ? (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}><Button fullWidth variant="secondary" onPress={() => setDepositOpen(false)}>Close</Button></View>
+                <View style={{ flex: 2 }}><Button fullWidth onPress={() => {
+                  setDepositIntent(null);
+                  setDepositReview(false);
+                  setDepositAmount("");
+                  setDepositPhone("");
+                  setDepositPhoneConfirmation("");
+                }}>Start another deposit</Button></View>
+              </View>
+            ) : (
+              <Button fullWidth variant="secondary" disabled={financeActionBusy} onPress={() => setDepositOpen(false)}>Close</Button>
+            )
+          ) : (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={financeActionBusy}
+                  leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
+                  onPress={() => {
+                    if (depositReview) setDepositReview(false);
+                    else setDepositOpen(false);
+                  }}
+                >Back</Button>
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button
+                  fullWidth
+                  loading={financeActionBusy}
+                  disabled={financeActionBusy || (depositReview
+                    ? !depositAmount.trim() || !depositPhone || depositPhone !== depositPhoneConfirmation
+                    : !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation)}
+                  trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
+                  onPress={() => {
+                    if (depositReview) void submitClientDeposit();
+                    else setDepositReview(true);
+                  }}
+                >{depositReview ? "Request M-Pesa prompt" : "Review deposit"}</Button>
+              </View>
+            </View>
+          )}
         >
           <FinanceActionStepper
             step={depositIntent && depositIntent.state !== "failed" ? 3 : depositReview ? 2 : 1}
@@ -2003,20 +2154,6 @@ function FinanceContent({
                         <NKText tone="muted">Amount: KES {depositAmount}</NKText>
                         <NKText tone="muted">M-Pesa number: {depositPhone}</NKText>
                       </Surface>
-                      <Button
-                        variant="secondary"
-                        disabled={financeActionBusy}
-                        onPress={() => setDepositReview(false)}
-                      >
-                        Edit details
-                      </Button>
-                      <Button
-                        loading={financeActionBusy}
-                        disabled={financeActionBusy}
-                        onPress={() => void submitClientDeposit()}
-                      >
-                        Request M-Pesa prompt
-                      </Button>
                     </View>
                   ) : (
                     <>
@@ -2047,12 +2184,6 @@ function FinanceContent({
                         placeholder="Re-enter your number"
                         editable={!financeActionBusy}
                       />
-                      <Button
-                        disabled={financeActionBusy || !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation}
-                        onPress={() => setDepositReview(true)}
-                      >
-                        Review deposit
-                      </Button>
                     </>
                   )
                 ) : (
@@ -2074,31 +2205,10 @@ function FinanceContent({
                         Do not submit another deposit until this one has a final result.
                       </NKText>
                     ) : null}
-                    {depositIntent.state === "settled" ? (
-                      <Button
-                        variant="secondary"
-                        onPress={() => {
-                          setDepositIntent(null);
-                          setDepositReview(false);
-                          setDepositAmount("");
-                          setDepositPhone("");
-                          setDepositPhoneConfirmation("");
-                        }}
-                      >
-                        Start another deposit
-                      </Button>
-                    ) : null}
                   </View>
                 )}
                 {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
                 {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
-                <Button
-                  variant="secondary"
-                  disabled={financeActionBusy}
-                  onPress={() => setDepositOpen(false)}
-                >
-                  Close
-                </Button>
               </Surface>
             </SlideIn>
           </ScrollView>
@@ -2108,8 +2218,44 @@ function FinanceContent({
         <BottomSheet
           visible={transferOpen}
           title="Send money"
-          onClose={() => setTransferOpen(false)}
+          onClose={closeTransfer}
           size="large"
+          footer={(
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={financeActionBusy}
+                  leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
+                  onPress={() => {
+                    if (transferQuote) {
+                      setTransferQuote(null);
+                      setTransferPin("");
+                    } else closeTransfer();
+                  }}
+                >Back</Button>
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button
+                  fullWidth
+                  loading={financeActionBusy}
+                  disabled={financeActionBusy || (transferQuote
+                    ? transferPin.length !== 6
+                    : !transferSourceWalletId || (transferSplitMode
+                      ? transferSplitDestinations.length < 2
+                      : !transferDestinationWalletId && !transferDestinationMemberId) || !transferAmount.trim())}
+                  trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
+                  onPress={() => {
+                    if (transferQuote) void submitTransferRequest();
+                    else void createTransferQuote();
+                  }}
+                >{transferQuote
+                  ? transferQuote.required_source_approvals > 0 ? "Request approval" : "Send transfer"
+                  : "Review transfer"}</Button>
+              </View>
+            </View>
+          )}
         >
           <FinanceActionStepper
             step={transferQuote ? 2 : 1}
@@ -2257,34 +2403,17 @@ function FinanceContent({
               <NKText style={{ color: theme.colors.muted, }}>
                 Quote valid until {new Date(transferQuote.expires_at).toLocaleTimeString()} · approval policy v{transferQuote.approval_policy_version}
               </NKText>
-              <TextField
+              <PasswordField
                 label="Wallet PIN"
                 value={transferPin}
-                onChangeText={setTransferPin}
+                onChangeText={(value) => setTransferPin(value.replace(/[^0-9]/g, "").slice(0, 6))}
                 keyboardType="number-pad"
-                secureTextEntry
                 maxLength={6}
+                autoComplete="off"
                 editable={!financeActionBusy}
               />
-              <Button
-                loading={financeActionBusy}
-                disabled={financeActionBusy || transferPin.length !== 6}
-                onPress={() => void submitTransferRequest()}>{transferQuote.required_source_approvals > 0 ? "Request approval" : "Send transfer"}</Button>
             </View>
-          ) : (
-            <Button
-              loading={financeActionBusy}
-              disabled={financeActionBusy || !transferSourceWalletId || (transferSplitMode ? transferSplitDestinations.length < 2 : !transferDestinationWalletId && !transferDestinationMemberId) || !transferAmount.trim()}
-              onPress={() => void createTransferQuote()}>{"Review transfer"}</Button>
-          )}
-          <Button
-            variant="secondary"
-            disabled={financeActionBusy}
-            onPress={() => {
-              setTransferOpen(false);
-              setTransferQuote(null);
-              setTransferPin("");
-            }}>{"Close"}</Button>
+          ) : null}
                 {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
                 {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
               </Surface>
@@ -2296,14 +2425,42 @@ function FinanceContent({
         <BottomSheet
           visible={withdrawalOpen}
           title="Withdraw money"
-          onClose={() => {
-            setWithdrawalOpen(false);
-            setWithdrawalQuote(null);
-            setWithdrawalPhoneConfirmation("");
-            setWithdrawalTotp("");
-            setWithdrawalPin("");
-          }}
+          onClose={closeWithdrawal}
           size="large"
+          footer={(
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={financeActionBusy}
+                  leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
+                  onPress={() => {
+                    if (withdrawalQuote) {
+                      setWithdrawalQuote(null);
+                      setWithdrawalPhoneConfirmation("");
+                      setWithdrawalTotp("");
+                      setWithdrawalPin("");
+                    } else closeWithdrawal();
+                  }}
+                >Back</Button>
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button
+                  fullWidth
+                  loading={financeActionBusy}
+                  disabled={financeActionBusy || (withdrawalQuote
+                    ? withdrawalPhone !== withdrawalPhoneConfirmation || withdrawalTotp.length !== 6 || withdrawalPin.length !== 6
+                    : !withdrawalSourceWalletId || !withdrawalPhone || !withdrawalAmount.trim())}
+                  trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
+                  onPress={() => {
+                    if (withdrawalQuote) void submitWithdrawalRequest();
+                    else void createWithdrawalQuote();
+                  }}
+                >{withdrawalQuote ? "Request withdrawal" : "Review withdrawal"}</Button>
+              </View>
+            </View>
+          )}
         >
           <FinanceActionStepper
             step={withdrawalQuote ? 2 : 1}
@@ -2356,10 +2513,6 @@ function FinanceContent({
                 placeholder="0.00"
                 editable={!financeActionBusy}
               />
-              <Button
-                loading={financeActionBusy}
-                disabled={financeActionBusy || !withdrawalSourceWalletId || !withdrawalPhone || !withdrawalAmount.trim()}
-                onPress={() => void createWithdrawalQuote()}>{"Review withdrawal"}</Button>
             </>
           ) : (
             <View style={{ gap: 8 }}>
@@ -2378,43 +2531,17 @@ function FinanceContent({
                 editable={!financeActionBusy}
               />
               <OTPInput label="Authenticator code" value={withdrawalTotp} onChange={setWithdrawalTotp} length={6} disabled={financeActionBusy} />
-              <TextField
+              <PasswordField
                 label="Wallet PIN"
                 value={withdrawalPin}
-                onChangeText={setWithdrawalPin}
+                onChangeText={(value) => setWithdrawalPin(value.replace(/[^0-9]/g, "").slice(0, 6))}
                 keyboardType="number-pad"
-                secureTextEntry
                 maxLength={6}
+                autoComplete="off"
                 editable={!financeActionBusy}
               />
-              <Button
-                loading={financeActionBusy}
-                disabled={financeActionBusy || withdrawalPhone !== withdrawalPhoneConfirmation || withdrawalTotp.length !== 6 || withdrawalPin.length !== 6}
-                onPress={() => void submitWithdrawalRequest()}>{"Request withdrawal"}</Button>
-              <Button
-                variant="secondary"
-                disabled={financeActionBusy}
-                onPress={() => {
-                  setWithdrawalQuote(null);
-                  setWithdrawalPhoneConfirmation("");
-                  setWithdrawalTotp("");
-                  setWithdrawalPin("");
-                }}>{"Edit withdrawal"}</Button>
             </View>
           )}
-          <Button
-            variant="secondary"
-            disabled={financeActionBusy}
-            onPress={() => {
-              setWithdrawalOpen(false);
-              setWithdrawalQuote(null);
-              setWithdrawalPhone("");
-              setWithdrawalPhoneConfirmation("");
-              setWithdrawalSourceWalletId("");
-              setWithdrawalAmount("");
-              setWithdrawalTotp("");
-              setWithdrawalPin("");
-            }}>{"Close withdrawal"}</Button>
                 {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
                 {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
               </Surface>
@@ -2423,85 +2550,189 @@ function FinanceContent({
         </BottomSheet>
       ) : null}
       {approvalInboxOpen && audience === "admin" ? (
-        <Surface style={{ gap: 12 }}>
-          <BusinessSectionTitle title="Source wallet approvals" />
-          {financeRequests.length ? financeRequests.map((item) => (
-            <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request_id}>
-              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-                {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
-              </NKText>
-              <NKText style={{ color: theme.colors.muted, }}>
-                Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · Fee {formatMinorKes(item.platform_fee_minor)} · total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
-              </NKText>
-              {item.allocations && item.allocations.length > 1 ? item.allocations.map((leg, index) => (
-                <NKText key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, }}>
-                  Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
+        <BottomSheet
+          visible={approvalInboxOpen}
+          title="Finance approvals"
+          onClose={() => setApprovalInboxOpen(false)}
+          size="large"
+          footer={<Button fullWidth variant="secondary" onPress={() => setApprovalInboxOpen(false)}>Close approvals</Button>}
+        >
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "65%" }} contentContainerStyle={{ gap: 12, paddingBottom: 8 }}>
+            {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+            {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
+            <BusinessSectionTitle title="Source wallet approvals" />
+            {financeRequests.length ? financeRequests.map((item) => (
+              <Surface key={item.request_id} style={{ gap: 8 }}>
+                <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
+                  {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
                 </NKText>
-              )) : null}
-              {item.justification ? <NKText style={{ color: theme.colors.foreground, }}>{item.justification}</NKText> : null}
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <Button disabled={financeActionBusy || decisionTotp.length !== 6} loading={financeActionBusy} onPress={() => void decideFinanceRequest(item.request_id, true)}>{"Approve"}</Button>
-                <Button variant="secondary" disabled={financeActionBusy || decisionTotp.length !== 6 || !decisionReason.trim()} onPress={() => void decideFinanceRequest(item.request_id, false)}>{"Reject"}</Button>
-              </View>
-            </View>
-          )) : (
-            <StateCard state="offline" title="No pending finance requests" message="Requests from this source wallet will appear here." />
-          )}
-          {financeRequests.length ? (
-            <>
-              <TextField label="Decision reason (required for rejection)" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} />
-              <OTPInput label="Authenticator code" value={decisionTotp} onChange={setDecisionTotp} length={6} disabled={financeActionBusy} />
-            </>
-          ) : null}
-          <BusinessSectionTitle title="Payout reconciliation" />
-          {financeReconciliations.length ? (
-            financeReconciliations.map((item) => (
-              <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request.request_id}>
+                <NKText tone="muted">
+                  Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · Fee {formatMinorKes(item.platform_fee_minor)} · total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
+                </NKText>
+                {item.allocations?.map((leg, index) => (
+                  <NKText key={`${leg.destination_wallet_id}:${index}`} tone="muted">
+                    Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
+                  </NKText>
+                ))}
+                {item.justification ? <NKText>{item.justification}</NKText> : null}
+                <Button
+                  fullWidth
+                  disabled={financeActionBusy}
+                  onPress={() => {
+                    setApprovalInboxReturn(true);
+                    setApprovalInboxOpen(false);
+                    setApprovalDialogRequestId(item.request_id);
+                    setApprovalStep(1);
+                    setApprovalDecision(null);
+                    setDecisionReason("");
+                    setDecisionTotp("");
+                    setFinanceActionError(null);
+                  }}
+                >Review request</Button>
+              </Surface>
+            )) : (
+              <StateCard state="offline" title="No pending finance requests" message="Requests from this source wallet will appear here." />
+            )}
+            <BusinessSectionTitle title="Payout reconciliation" />
+            {financeReconciliations.length ? financeReconciliations.map((item) => (
+              <Surface key={item.request.request_id} style={{ gap: 8 }}>
                 <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                   Withdrawal · {formatMinorKes(item.request.amount_minor)} · {item.provider_state.replaceAll("_", " ")}
                 </NKText>
-                <NKText style={{ color: theme.colors.muted, }}>
+                <NKText tone="muted">
                   Fee {formatMinorKes(item.request.platform_fee_minor)} · total {formatMinorKes(item.request.total_debit_minor)} · latest query {item.latest_query_state?.replaceAll("_", " ") ?? "not queried"}
                 </NKText>
-                {item.latest_query_at ? (
-                  <NKText style={{ color: theme.colors.muted, }}>
-                    Checked {new Date(item.latest_query_at).toLocaleString()}
-                  </NKText>
-                ) : null}
+                {item.latest_query_at ? <NKText tone="muted">Checked {new Date(item.latest_query_at).toLocaleString()}</NKText> : null}
                 <Button
+                  fullWidth
                   variant="secondary"
                   loading={financeActionBusy}
-                  disabled={financeActionBusy || item.query_pending || !reconciliationTotp}
-                  onPress={() => void queryWithdrawalStatus(item.request.request_id)}>{item.query_pending ? "Status query in progress" : "Query M-Pesa status"}</Button>
-              </View>
-            ))
-          ) : (
-            <StateCard
-              state="empty"
-              title="No payouts need reconciliation"
-              message="Timed out or ambiguous withdrawals for this assigned scope will appear here."
-            />
-          )}
-          {financeReconciliations.length ? (
-            <OTPInput label="Authenticator code for status query" value={reconciliationTotp} onChange={setReconciliationTotp} length={6} disabled={financeActionBusy} />
-          ) : null}
-          <Button variant="secondary" loading={financeActionBusy} disabled={financeActionBusy || !organizationChoiceId} onPress={() => {
-            if (!organizationChoiceId) return;
-            setFinanceActionBusy(true);
-            void Promise.all([
-              session.services.finance.readAdminFinanceRequests(organizationChoiceId),
-              session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
-            ])
-              .then(([requests, reconciliations]) => {
-                setFinanceRequests(requests.items);
-                setFinanceReconciliations(reconciliations.items);
-              })
-              .catch((failure: unknown) => setFinanceActionError(failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed."))
-              .finally(() => setFinanceActionBusy(false));
-          }}>{"Refresh approvals"}</Button>
-          <Button variant="secondary" onPress={() => setApprovalInboxOpen(false)}>{"Close approvals"}</Button>
-        </Surface>
+                  disabled={financeActionBusy || item.query_pending}
+                  onPress={() => {
+                    setApprovalInboxReturn(true);
+                    setApprovalInboxOpen(false);
+                    setReconciliationDialogRequestId(item.request.request_id);
+                    setReconciliationStep(1);
+                    setReconciliationTotp("");
+                    setFinanceActionError(null);
+                  }}
+                >{item.query_pending ? "Status query in progress" : "Query M-Pesa status"}</Button>
+              </Surface>
+            )) : (
+              <StateCard state="empty" title="No payouts need reconciliation" message="Timed out or ambiguous withdrawals for this assigned scope will appear here." />
+            )}
+            <Button
+              fullWidth
+              variant="secondary"
+              loading={financeActionBusy}
+              disabled={financeActionBusy || !organizationChoiceId}
+              onPress={() => {
+                if (!organizationChoiceId) return;
+                setFinanceActionBusy(true);
+                setFinanceActionError(null);
+                void Promise.all([
+                  session.services.finance.readAdminFinanceRequests(organizationChoiceId),
+                  session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
+                ])
+                  .then(([requests, reconciliations]) => {
+                    setFinanceRequests(requests.items);
+                    setFinanceReconciliations(reconciliations.items);
+                  })
+                  .catch((failure: unknown) => setFinanceActionError(failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed."))
+                  .finally(() => setFinanceActionBusy(false));
+              }}
+            >Refresh approvals</Button>
+          </ScrollView>
+        </BottomSheet>
       ) : null}
+      {approvalDialogRequestId ? (() => {
+        const item = financeRequests.find((request) => request.request_id === approvalDialogRequestId);
+        if (!item) return null;
+        return (
+          <BottomSheet
+            visible
+            title="Review finance request"
+            onClose={closeApprovalDialog}
+            dismissible={!financeActionBusy}
+            size="large"
+            footer={(
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Button fullWidth variant="secondary" disabled={financeActionBusy} leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />} onPress={() => {
+                    if (approvalStep > 1) { setApprovalStep(1); setDecisionTotp(""); setDecisionReason(""); }
+                    else closeApprovalDialog();
+                  }}>{approvalStep > 1 ? "Back" : "Close"}</Button>
+                </View>
+                <View style={{ flex: 2 }}>
+                  <Button
+                    fullWidth
+                    loading={financeActionBusy}
+                    disabled={financeActionBusy || (approvalStep === 1 ? approvalDecision === null : decisionTotp.length !== 6 || (approvalDecision === false && !decisionReason.trim()))}
+                    trailing={approvalStep === 1 ? <Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} /> : undefined}
+                    onPress={() => {
+                      if (approvalStep === 1) setApprovalStep(2);
+                      else if (approvalDecision !== null) void decideFinanceRequest(item.request_id, approvalDecision);
+                    }}
+                  >{approvalStep === 1 ? "Continue" : approvalDecision ? "Approve request" : "Reject request"}</Button>
+                </View>
+              </View>
+            )}
+          >
+            <View style={{ gap: 12 }}>
+              <FinanceActionStepper step={approvalStep} total={2} label={approvalStep === 1 ? "Review request" : "Confirm decision"} />
+              {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+              {approvalStep === 1 ? (
+                <>
+                  <NKText variant="label">{`${item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · ${formatMinorKes(item.amount_minor)}`}</NKText>
+                  <NKText tone="muted">{`Source ${state.kind === "business" ? state.session?.organization_name ?? "assigned organization" : "assigned organization"} · Fee ${formatMinorKes(item.platform_fee_minor)} · Total debit ${formatMinorKes(item.total_debit_minor)}`}</NKText>
+                  {item.allocations?.map((leg, index) => <NKText key={`${leg.destination_wallet_id}:${index}`} tone="muted">{`Destination ${index + 1} · ${formatMinorKes(leg.amount_minor)}`}</NKText>)}
+                  {item.justification ? <NKText>{item.justification}</NKText> : null}
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <View style={{ flex: 1 }}><Button fullWidth variant={approvalDecision === true ? "primary" : "secondary"} onPress={() => setApprovalDecision(true)}>Approve</Button></View>
+                    <View style={{ flex: 1 }}><Button fullWidth variant={approvalDecision === false ? "primary" : "secondary"} onPress={() => setApprovalDecision(false)}>Reject</Button></View>
+                  </View>
+                </>
+              ) : (
+                <>
+                  {approvalDecision === false ? <TextField label="Reason for rejection" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} /> : null}
+                  <OTPInput label="Authenticator code" value={decisionTotp} onChange={setDecisionTotp} length={6} disabled={financeActionBusy} />
+                </>
+              )}
+            </View>
+          </BottomSheet>
+        );
+      })() : null}
+      {reconciliationDialogRequestId ? (() => {
+        const item = financeReconciliations.find((row) => row.request.request_id === reconciliationDialogRequestId);
+        if (!item) return null;
+        return (
+          <BottomSheet
+            visible
+            title="Query payout status"
+            onClose={closeReconciliationDialog}
+            dismissible={!financeActionBusy}
+            size="half"
+            footer={(
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}><Button fullWidth variant="secondary" disabled={financeActionBusy} leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />} onPress={() => {
+                  if (reconciliationStep > 1) { setReconciliationStep(1); setReconciliationTotp(""); }
+                  else closeReconciliationDialog();
+                }}>{reconciliationStep > 1 ? "Back" : "Close"}</Button></View>
+                <View style={{ flex: 2 }}><Button fullWidth loading={financeActionBusy} disabled={financeActionBusy || (reconciliationStep === 2 && reconciliationTotp.length !== 6)} trailing={reconciliationStep === 1 ? <Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} /> : undefined} onPress={() => {
+                  if (reconciliationStep === 1) setReconciliationStep(2);
+                  else void queryWithdrawalStatus(item.request.request_id);
+                }}>{reconciliationStep === 1 ? "Continue" : "Query M-Pesa status"}</Button></View>
+              </View>
+            )}
+          >
+            <View style={{ gap: 12 }}>
+              <FinanceActionStepper step={reconciliationStep} total={2} label={reconciliationStep === 1 ? "Payout details" : "Confirm status query"} />
+              {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+              {reconciliationStep === 1 ? <NKText tone="muted">{`Withdrawal ${formatMinorKes(item.request.amount_minor)} · Fee ${formatMinorKes(item.request.platform_fee_minor)} · Total ${formatMinorKes(item.request.total_debit_minor)} · Provider ${item.provider_state.replaceAll("_", " ")}`}</NKText> : <OTPInput label="Authenticator code for status query" value={reconciliationTotp} onChange={setReconciliationTotp} length={6} disabled={financeActionBusy} />}
+            </View>
+          </BottomSheet>
+        );
+      })() : null}
       {audience === "client" ? (
         <Surface style={{ gap: 12 }}>
           <BusinessSectionTitle title="Finance requests" />
@@ -2579,12 +2810,16 @@ function FinanceContent({
                           Status check {clientStatusQueries[item.request_id]?.state.replaceAll("_", " ")} · request {clientStatusQueries[item.request_id]?.query_id}
                         </NKText>
                       ) : null}
-                      <OTPInput label="Authenticator code" value={clientStatusQueryTotp} onChange={setClientStatusQueryTotp} length={6} />
                       <Button
                         variant="secondary"
-                        disabled={financeActionBusy || clientStatusQueryTotp.length !== 6}
+                        disabled={financeActionBusy}
                         loading={financeActionBusy}
-                        onPress={() => void requestClientWithdrawalStatusQuery(item.request_id)}>{"Check M-Pesa status"}</Button>
+                        onPress={() => {
+                          setClientStatusDialogRequestId(item.request_id);
+                          setClientStatusStep(1);
+                          setClientStatusQueryTotp("");
+                          setFinanceActionError(null);
+                        }}>{"Check M-Pesa status"}</Button>
                     </View>
                   ) : null}
                 </View>
@@ -2596,13 +2831,74 @@ function FinanceContent({
           )}
         </Surface>
       ) : null}
+      {clientStatusDialogRequestId ? (() => {
+        const item = financeRequests.find((request) => request.request_id === clientStatusDialogRequestId);
+        if (!item) return null;
+        return (
+          <BottomSheet
+            visible
+            title="Check M-Pesa status"
+            onClose={closeClientStatusDialog}
+            dismissible={!financeActionBusy}
+            size="half"
+            footer={(
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    fullWidth
+                    variant="secondary"
+                    disabled={financeActionBusy}
+                    leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
+                    onPress={() => {
+                      if (clientStatusStep > 1) {
+                        setClientStatusStep(1);
+                        setClientStatusQueryTotp("");
+                      } else closeClientStatusDialog();
+                    }}
+                  >{clientStatusStep > 1 ? "Back" : "Close"}</Button>
+                </View>
+                <View style={{ flex: 2 }}>
+                  <Button
+                    fullWidth
+                    loading={financeActionBusy}
+                    disabled={financeActionBusy || (clientStatusStep === 2 && !/^\d{6}$/.test(clientStatusQueryTotp))}
+                    trailing={clientStatusStep === 1 ? <Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} /> : undefined}
+                    onPress={() => {
+                      if (clientStatusStep === 1) setClientStatusStep(2);
+                      else void requestClientWithdrawalStatusQuery(item.request_id);
+                    }}
+                  >{clientStatusStep === 1 ? "Continue" : "Check status"}</Button>
+                </View>
+              </View>
+            )}
+          >
+            <View style={{ gap: 12 }}>
+              <FinanceActionStepper step={clientStatusStep} total={2} label={clientStatusStep === 1 ? "Withdrawal details" : "Confirm status check"} />
+              {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+              {clientStatusStep === 1 ? (
+                <NKText tone="muted">
+                  {`Check the provider result for this ${formatMinorKes(item.amount_minor)} withdrawal. Reserved funds remain in your wallet until a verified M-Pesa result arrives.`}
+                </NKText>
+              ) : (
+                <OTPInput label="Authenticator code" value={clientStatusQueryTotp} onChange={setClientStatusQueryTotp} length={6} disabled={financeActionBusy} />
+              )}
+            </View>
+          </BottomSheet>
+        );
+      })() : null}
       <FinancePolicyManagement />
     </>
   );
 }
 
+type FinancePolicySheetAction =
+  | { kind: "create_fee" }
+  | { kind: "create_approval" }
+  | { kind: "publish_fee" | "publish_approval"; policyId: string; version: number };
+
 function FinancePolicyManagement() {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
   const canManage =
     session.audience === "admin" &&
     session.state.kind === "business" &&
@@ -2613,6 +2909,8 @@ function FinancePolicyManagement() {
   const [approvalThresholdKes, setApprovalThresholdKes] = useState("");
   const [additionalApprovals, setAdditionalApprovals] = useState("0");
   const [totpCode, setTotpCode] = useState("");
+  const [sheetAction, setSheetAction] = useState<FinancePolicySheetAction | null>(null);
+  const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -2660,6 +2958,8 @@ function FinancePolicyManagement() {
       await action();
       setTotpCode("");
       setNotice(success);
+      setSheetAction(null);
+      setStep(1);
       await refresh();
     } catch (failure) {
       setError(
@@ -2683,6 +2983,90 @@ function FinancePolicyManagement() {
     if (!match) return null;
     const points = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
     return points <= 10_000 ? points : null;
+  }
+
+  function openPolicyAction(action: FinancePolicySheetAction) {
+    setSheetAction(action);
+    setStep(1);
+    setTotpCode("");
+    setError(null);
+    setNotice(null);
+  }
+
+  function closePolicyAction() {
+    if (loading) return;
+    setSheetAction(null);
+    setStep(1);
+    setTotpCode("");
+    setError(null);
+  }
+
+  function policyInputsValid() {
+    if (sheetAction?.kind === "create_fee")
+      return parseMinorUnits(thresholdKes) !== null && parseBasisPoints(ratePercent) !== null;
+    if (sheetAction?.kind === "create_approval") {
+      const threshold = approvalThresholdKes.trim() ? parseMinorUnits(approvalThresholdKes) : null;
+      const extra = Number(additionalApprovals);
+      return Number.isInteger(extra) && extra >= 0 && extra <= 10 &&
+        !(threshold === null && approvalThresholdKes.trim()) &&
+        ((threshold ?? 0) === 0) === (extra === 0) &&
+        !(threshold === null && extra !== 0);
+    }
+    return sheetAction !== null;
+  }
+
+  function submitPolicyAction() {
+    if (!sheetAction) return;
+    if (step === 1) {
+      if (!policyInputsValid()) {
+        setError(sheetAction.kind === "create_fee"
+          ? "Enter a valid KES threshold and a fee rate from 0% to 100%."
+          : "Set both a positive KES threshold and 1–10 additional approvals, or leave both empty/zero.");
+        return;
+      }
+      setStep(2);
+      setError(null);
+      return;
+    }
+    if (sheetAction.kind === "create_fee") {
+      const threshold = parseMinorUnits(thresholdKes);
+      const rate = parseBasisPoints(ratePercent);
+      if (threshold === null || rate === null) return;
+      void mutate(
+        () => session.services.finance.createAdminFeePolicyDraft(
+          { expected_version: nextVersion, threshold_minor: threshold, rate_basis_points: rate },
+          createMobileIdempotencyKey(),
+        ),
+        "Fee policy draft saved.",
+      );
+    } else if (sheetAction.kind === "create_approval") {
+      const threshold = approvalThresholdKes.trim() ? parseMinorUnits(approvalThresholdKes) : null;
+      const extra = Number(additionalApprovals);
+      if (threshold === null && approvalThresholdKes.trim() || !Number.isInteger(extra) || extra < 0 || extra > 10) return;
+      const tiers = [
+        { minimum_amount_minor: 0, additional_approvals: 0 },
+        ...(threshold !== null && threshold > 0 && extra > 0
+          ? [{ minimum_amount_minor: threshold, additional_approvals: extra }]
+          : []),
+      ];
+      void mutate(
+        () => session.services.finance.createAdminApprovalPolicyDraft(
+          { expected_version: nextApprovalVersion, tiers },
+          createMobileIdempotencyKey(),
+        ),
+        "Approval policy draft saved.",
+      );
+    } else {
+      void mutate(
+        () => session.services.finance.publishAdminFinancePolicy(
+          sheetAction.kind === "publish_fee" ? "fee" : "approval",
+          sheetAction.policyId,
+          { expected_version: sheetAction.version },
+          createMobileIdempotencyKey(),
+        ),
+        sheetAction.kind === "publish_fee" ? "Withdrawal fee policy published." : "Approval policy published.",
+      );
+    }
   }
 
   return (
@@ -2710,59 +3094,22 @@ function FinancePolicyManagement() {
             <Button
               loading={loading}
               disabled={loading}
-              onPress={() =>
-                void mutate(
-                  () =>
-                    session.services.finance.publishAdminFinancePolicy(
-                      "fee",
-                      policy.policy_id,
-                      { expected_version: policy.version },
-                      createMobileIdempotencyKey(),
-                    ),
-                  "Withdrawal fee policy published.",
-                )
-              }>{"Publish fee policy"}</Button>
+              onPress={() => openPolicyAction({
+                kind: "publish_fee",
+                policyId: policy.policy_id,
+                version: policy.version,
+              })}
+            >Publish fee policy</Button>
           ) : null}
         </Surface>
       ))}
       {!feeDraft ? (
-        <Surface style={{ gap: 12 }}>
-          <TextField
-            label="Free withdrawal threshold (KES)"
-            value={thresholdKes}
-            onChangeText={setThresholdKes}
-            keyboardType="decimal-pad"
-          />
-          <TextField
-            label="Fee above threshold (%)"
-            value={ratePercent}
-            onChangeText={setRatePercent}
-            keyboardType="decimal-pad"
-          />
-          <Button
-            loading={loading}
-            disabled={loading}
-            onPress={() => {
-              const threshold = parseMinorUnits(thresholdKes);
-              const rate = parseBasisPoints(ratePercent);
-              if (threshold === null || rate === null) {
-                setError("Enter a valid KES threshold and a fee rate from 0% to 100%.");
-                return;
-              }
-              void mutate(
-                () =>
-                  session.services.finance.createAdminFeePolicyDraft(
-                    {
-                      expected_version: nextVersion,
-                      threshold_minor: threshold,
-                      rate_basis_points: rate,
-                    },
-                    createMobileIdempotencyKey(),
-                  ),
-                "Fee policy draft saved.",
-              );
-            }}>{"Save fee draft"}</Button>
-        </Surface>
+        <Button
+          fullWidth
+          variant="secondary"
+          disabled={loading}
+          onPress={() => openPolicyAction({ kind: "create_fee" })}
+        >Configure withdrawal fee</Button>
       ) : null}
       {currentApproval ? (
         <Surface style={{ gap: 12 }}>
@@ -2788,73 +3135,114 @@ function FinancePolicyManagement() {
             <Button
               loading={loading}
               disabled={loading}
-              onPress={() =>
-                void mutate(
-                  () =>
-                    session.services.finance.publishAdminFinancePolicy(
-                      "approval",
-                      policy.policy_id,
-                      { expected_version: policy.version },
-                      createMobileIdempotencyKey(),
-                    ),
-                  "Approval policy published.",
-                )
-              }>{"Publish approval policy"}</Button>
+              onPress={() => openPolicyAction({
+                kind: "publish_approval",
+                policyId: policy.policy_id,
+                version: policy.version,
+              })}
+            >Publish approval policy</Button>
           ) : null}
         </Surface>
       ))}
       {!approvalDraft ? (
-        <Surface style={{ gap: 12 }}>
-          <TextField
-            label="Threshold for extra source approvals (KES)"
-            value={approvalThresholdKes}
-            onChangeText={setApprovalThresholdKes}
-            keyboardType="decimal-pad"
-          />
-          <TextField
-            label="Additional approvals at threshold"
-            value={additionalApprovals}
-            onChangeText={setAdditionalApprovals}
-            keyboardType="number-pad"
-          />
-          <Button
-            loading={loading}
-            disabled={loading}
-            onPress={() => {
-              const threshold = approvalThresholdKes.trim()
-                ? parseMinorUnits(approvalThresholdKes)
-                : null;
-              const extra = Number(additionalApprovals);
-              if (
-                !Number.isInteger(extra) ||
-                extra < 0 ||
-                extra > 10 ||
-                ((threshold ?? 0) === 0) !== (extra === 0) ||
-                threshold === null && extra !== 0
-              ) {
-                setError("Set both a positive KES threshold and 1–10 additional approvals, or leave both empty/zero.");
-                return;
-              }
-              const tiers = [
-                { minimum_amount_minor: 0, additional_approvals: 0 },
-                ...(threshold !== null && extra > 0
-                  ? [{ minimum_amount_minor: threshold, additional_approvals: extra }]
-                  : []),
-              ];
-              void mutate(
-                () =>
-                  session.services.finance.createAdminApprovalPolicyDraft(
-                    { expected_version: nextApprovalVersion, tiers },
-                    createMobileIdempotencyKey(),
-                  ),
-                "Approval policy draft saved.",
-              );
-            }}>{"Save approval draft"}</Button>
-        </Surface>
+        <Button
+          fullWidth
+          variant="secondary"
+          disabled={loading}
+          onPress={() => openPolicyAction({ kind: "create_approval" })}
+        >Configure source approvals</Button>
       ) : null}
-      <OTPInput label="Authenticator code" value={totpCode} onChange={setTotpCode} length={6} />
-      {error ? <InlineAlert message={error} tone="danger" /> : null}
+      {error && !sheetAction ? <InlineAlert message={error} tone="danger" /> : null}
       {notice ? <InlineAlert message={notice} tone="success" /> : null}
+      <BottomSheet
+        visible={sheetAction !== null}
+        title={sheetAction?.kind === "create_fee"
+          ? "Configure withdrawal fee"
+          : sheetAction?.kind === "create_approval"
+            ? "Configure source approvals"
+            : sheetAction?.kind === "publish_fee"
+              ? "Publish withdrawal fee"
+              : "Publish source approvals"}
+        onClose={closePolicyAction}
+        dismissible={!loading}
+        size="large"
+        footer={sheetAction ? (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                fullWidth
+                variant="secondary"
+                disabled={loading}
+                leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
+                onPress={() => {
+                  if (step > 1) {
+                    setStep(1);
+                    setTotpCode("");
+                    setError(null);
+                  } else closePolicyAction();
+                }}
+              >{step > 1 ? "Back" : "Close"}</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button
+                fullWidth
+                loading={loading}
+                disabled={loading || (step === 1 ? !policyInputsValid() : !/^\d{6}$/.test(totpCode))}
+                trailing={step === 1 ? <Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} /> : undefined}
+                onPress={submitPolicyAction}
+              >{step === 1
+                ? "Review"
+                : sheetAction.kind === "create_fee"
+                  ? "Save fee draft"
+                  : sheetAction.kind === "create_approval"
+                    ? "Save approval draft"
+                    : sheetAction.kind === "publish_fee"
+                      ? "Publish fee policy"
+                      : "Publish approval policy"}</Button>
+            </View>
+          </View>
+        ) : null}
+      >
+        {sheetAction ? (
+          <View style={{ gap: 12 }}>
+            <FinanceActionStepper
+              step={step}
+              total={2}
+              label={step === 1 ? "Policy details" : "Confirm with authenticator"}
+            />
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {step === 1 && sheetAction.kind === "create_fee" ? (
+              <>
+                <TextField label="Free withdrawal threshold (KES)" value={thresholdKes} onChangeText={setThresholdKes} keyboardType="decimal-pad" />
+                <TextField label="Fee above threshold (%)" value={ratePercent} onChangeText={setRatePercent} keyboardType="decimal-pad" />
+              </>
+            ) : null}
+            {step === 1 && sheetAction.kind === "create_approval" ? (
+              <>
+                <TextField label="Threshold for extra source approvals (KES)" value={approvalThresholdKes} onChangeText={setApprovalThresholdKes} keyboardType="decimal-pad" />
+                <TextField label="Additional approvals at threshold" value={additionalApprovals} onChangeText={setAdditionalApprovals} keyboardType="number-pad" />
+              </>
+            ) : null}
+            {step === 1 && (sheetAction.kind === "publish_fee" || sheetAction.kind === "publish_approval") ? (
+              <NKText variant="body" tone="muted">
+                {`Review version ${sheetAction.version}. Publishing replaces the current ${sheetAction.kind === "publish_fee" ? "withdrawal fee" : "source approval"} policy.`}
+              </NKText>
+            ) : null}
+            {step === 2 ? (
+              <>
+                <NKText variant="body" tone="muted">
+                  {sheetAction.kind === "create_fee"
+                    ? `Free through KES ${thresholdKes} · ${ratePercent}% above the threshold.`
+                    : sheetAction.kind === "create_approval"
+                      ? `Extra source approvals: ${additionalApprovals} at KES ${approvalThresholdKes || "0"}.`
+                      : `Publish the selected ${sheetAction.kind === "publish_fee" ? "withdrawal fee" : "source approval"} policy, version ${sheetAction.version}.`}
+                </NKText>
+                <OTPInput label="Authenticator code" value={totpCode} onChange={setTotpCode} length={6} disabled={loading} />
+              </>
+            ) : null}
+          </View>
+        ) : null}
+      </BottomSheet>
     </>
   );
 }
@@ -3901,6 +4289,13 @@ function BusinessPage({
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showKyc, setShowKyc] = useState(false);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
   const generation = useRef(0);
   const needsWorkspace = screen === "account";
   async function load() {
@@ -3924,6 +4319,41 @@ function BusinessPage({
       generation.current++;
     };
   }, [needsWorkspace, session.services]);
+  useEffect(() => {
+    const profile = workspace?.profile;
+    if (!profile) return;
+    setFirstName(profile.first_name);
+    setMiddleName(profile.middle_name ?? "");
+    setLastName(profile.last_name);
+    setPhone(profile.phone);
+  }, [workspace?.profile?.revision]);
+  async function savePersonalDetails() {
+    const profile = workspace?.profile;
+    if (!profile || profileSaving) return;
+    setProfileSaving(true);
+    setProfileError(null);
+    try {
+      await session.saveBusinessProfile({
+        first_name: firstName.trim(),
+        middle_name: middleName.trim() || null,
+        last_name: lastName.trim(),
+        phone: phone.trim(),
+        expected_revision: profile.revision,
+      });
+      await load();
+      setProfileEditorOpen(false);
+    } catch (failure) {
+      setProfileError(
+        failure instanceof ApiError && failure.code === "profile_revision_conflict"
+          ? "Your profile changed in another session. Reload the account before saving again."
+          : failure instanceof ApiError
+            ? failure.message
+            : "Unable to save your personal details. Please retry.",
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  }
   const titles = {
     finance: "Finance",
     community: "Community",
@@ -4051,7 +4481,12 @@ function BusinessPage({
         <MobileAuditTrail />
       ) : null}
       {screen === "invite-member" ? <MobileInvitationManagement /> : null}
-      {screen === "wallet-pin" ? <MobileWalletPinSecurity /> : null}
+      {screen === "wallet-pin" ? (
+        <MobileWalletPinSecurity
+          visible
+          onClose={() => onNavigate("settings")}
+        />
+      ) : null}
       {screen === "security" ? (
         <MobileSessionManagement onNavigate={onNavigate} />
       ) : null}
@@ -4112,6 +4547,17 @@ function BusinessPage({
                   {workspace.profile.phone}
                 </NKText>
               ) : null}
+              {screen === "account" && workspace.profile ? (
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setProfileError(null);
+                    setProfileEditorOpen(true);
+                  }}
+                >
+                  Edit personal information
+                </Button>
+              ) : null}
               <NKText
                 style={{
                   color: theme.colors.foreground,
@@ -4148,12 +4594,18 @@ function BusinessPage({
                         : "Manage identity documents"
                     }</Button>
                 </Surface>
-                {showKyc ? <MobileKycSetup /> : null}
-                <StateCard
-                  state="offline"
-                  title="Account and privacy tools"
-                  message="Additional account editing and deletion tools are not available in this app yet."
-                />
+                <BottomSheet
+                  visible={showKyc}
+                  title="Identity documents"
+                  onClose={() => setShowKyc(false)}
+                  size="large"
+                >
+                  <MobileKycSetup
+                    key={showKyc ? "identity-sheet-open" : "identity-sheet-closed"}
+                    sheetMode
+                    onClose={() => setShowKyc(false)}
+                  />
+                </BottomSheet>
               </>
             ) : (
               <>
@@ -4186,6 +4638,35 @@ function BusinessPage({
           </>
         )
       ) : null}
+      <BottomSheet
+        visible={profileEditorOpen}
+        title="Edit personal information"
+        onClose={() => setProfileEditorOpen(false)}
+        size="large"
+        footer={(
+          <Button
+            fullWidth
+            disabled={
+              profileSaving ||
+              !firstName.trim() ||
+              !lastName.trim() ||
+              !/^\+[1-9][0-9]{7,14}$/.test(phone.trim())
+            }
+            loading={profileSaving}
+            onPress={() => void savePersonalDetails()}
+          >
+            Save changes
+          </Button>
+        )}
+      >
+        <View style={{ gap: 12 }}>
+          {profileError ? <InlineAlert tone="danger" message={profileError} /> : null}
+          <TextField label="First name" value={firstName} onChangeText={setFirstName} maxLength={80} editable={!profileSaving} />
+          <TextField label="Middle name (optional)" value={middleName} onChangeText={setMiddleName} maxLength={80} editable={!profileSaving} />
+          <TextField label="Last name" value={lastName} onChangeText={setLastName} maxLength={80} editable={!profileSaving} />
+          <TextField label="Phone number" value={phone} onChangeText={setPhone} maxLength={16} keyboardType="phone-pad" autoComplete="tel" placeholder="+254712345678" editable={!profileSaving} />
+        </View>
+      </BottomSheet>
     </MobileBusinessShell>
   );
 }

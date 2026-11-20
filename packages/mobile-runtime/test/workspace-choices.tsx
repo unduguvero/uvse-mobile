@@ -204,6 +204,11 @@ export function workspaceChoices(audience: "admin" | "client") {
         next: WorkspaceView["organizations"],
         nextCapabilities = capabilities,
       ) {
+        if (screen.queryByRole("button", { name: "Close bottom sheet" })) {
+          await fireEvent.press(
+            screen.getByRole("button", { name: "Close bottom sheet" }),
+          );
+        }
         workspace.organizations = next;
         workspace.session = { ...business, capabilities: nextCapabilities };
         const previous = workspaceReads;
@@ -225,6 +230,23 @@ export function workspaceChoices(audience: "admin" | "client") {
         expect(requests).toEqual([]);
       });
       return;
+    }
+
+    async function openCreateForm(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Open organization creation" }),
+      );
+      expect(screen.getByText(/Step 1 of [23]/)).toBeTruthy();
+    }
+
+    async function goToParentSelection(
+      screen: Awaited<ReturnType<typeof mount>>["screen"],
+      name = "New group",
+    ) {
+      await fireEvent.press(screen.getByRole("radio", { name: "group" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+      await fireEvent.changeText(screen.getByLabelText("Organization name"), name);
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
     }
 
     it.each([
@@ -262,6 +284,7 @@ export function workspaceChoices(audience: "admin" | "client") {
       "offers only kinds with visible valid parents for $role with $choices",
       async ({ role, organizations, choices, initial }) => {
         const { screen } = await mount(role, organizations);
+        await openCreateForm(screen);
         for (const kind of ["foundation", "branch", "cbo", "group"]) {
           const choice = screen.queryByRole("radio", { name: kind });
           if (choices.includes(kind)) expect(choice).toBeTruthy();
@@ -307,20 +330,12 @@ export function workspaceChoices(audience: "admin" | "client") {
 
     it("creates beneath the explicitly selected visible descendant parent", async () => {
       const { screen, requests } = await mount("branch_admin", [branch, cbo]);
+      await openCreateForm(screen);
       expect(
-        screen.getByRole("radio", { name: "Branch", selected: true }),
+        screen.getByRole("radio", { name: "cbo", selected: true }),
       ).toBeTruthy();
-      await fireEvent.press(screen.getByRole("radio", { name: "group" }));
-      await fireEvent.changeText(
-        screen.getByLabelText("Organization name"),
-        " New group ",
-      );
-      expect(
-        screen.getByRole("button", { name: "Create organization" }),
-      ).toBeDisabled();
-      await fireEvent.press(
-        screen.getByRole("radio", { name: "CBO" }),
-      );
+      await goToParentSelection(screen, " New group ");
+      await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
       await fireEvent.press(
         screen.getByRole("button", { name: "Create organization" }),
       );
@@ -340,14 +355,9 @@ export function workspaceChoices(audience: "admin" | "client") {
           branch,
           cbo,
         ]);
-        await fireEvent.press(screen.getByRole("radio", { name: "group" }));
-        await fireEvent.press(
-          screen.getByRole("radio", { name: "CBO" }),
-        );
-        await fireEvent.changeText(
-          screen.getByLabelText("Organization name"),
-          "New group",
-        );
+        await openCreateForm(screen);
+        await goToParentSelection(screen);
+        await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
         expect(
           screen.getByRole("button", { name: "Create organization" }),
         ).toBeEnabled();
@@ -357,24 +367,23 @@ export function workspaceChoices(audience: "admin" | "client") {
           name: "Other CBO",
         };
         await reload(keepKind ? [branch, replacement] : [branch]);
-        expect(
-          screen.queryByRole("radio", { name: "CBO", selected: true }),
-        ).toBeNull();
-        const create = screen.getByRole("button", {
-          name: "Create organization",
-        });
-        expect(create).toBeDisabled();
-        await fireEvent.press(create);
-        expect(requests).toEqual([]);
+        await openCreateForm(screen);
         if (keepKind) {
+          await goToParentSelection(screen);
           expect(
-            screen.getByRole("radio", { name: "Other CBO" }),
-          ).toBeTruthy();
+            screen.queryByRole("radio", { name: "CBO", selected: true }),
+          ).toBeNull();
+          expect(screen.getByRole("radio", { name: "Other CBO" })).toBeTruthy();
+          expect(
+            screen.getByRole("button", { name: "Create organization" }),
+          ).toBeDisabled();
         } else {
+          expect(screen.getByRole("radio", { name: "cbo", selected: true })).toBeTruthy();
           expect(
             screen.queryByRole("radio", { name: "group" }),
           ).toBeNull();
         }
+        expect(requests).toEqual([]);
       },
     );
 
@@ -385,14 +394,9 @@ export function workspaceChoices(audience: "admin" | "client") {
           branch,
           cbo,
         ]);
-        await fireEvent.press(screen.getByRole("radio", { name: "group" }));
-        await fireEvent.press(
-          screen.getByRole("radio", { name: "CBO" }),
-        );
-        await fireEvent.changeText(
-          screen.getByLabelText("Organization name"),
-          "New group",
-        );
+        await openCreateForm(screen);
+        await goToParentSelection(screen);
+        await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
         const submit = jest
           .mocked(Button)
           .mock.calls.slice()
@@ -417,10 +421,11 @@ export function workspaceChoices(audience: "admin" | "client") {
         undefined,
         true,
       );
-      await fireEvent.changeText(
-        screen.getByLabelText("Organization name"),
-        "New group",
-      );
+      await openCreateForm(screen);
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+      await fireEvent.changeText(screen.getByLabelText("Organization name"), "New group");
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+      await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
       await fireEvent.press(
         screen.getByRole("button", { name: "Create organization" }),
       );

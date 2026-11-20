@@ -5,7 +5,7 @@ import type {
   WorkspaceView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Pressable, View } from "react-native";
+import { AppState, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GradientBackground } from "@uvse/nativekit-charts";
 import { PatternBackdrop } from "@uvse/nativekit-patterns";
@@ -25,6 +25,7 @@ import {
   TextField,
 } from "@uvse/nativekit/components/inputs";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import { createMobileIdempotencyKey } from "./idempotency";
@@ -58,8 +59,15 @@ type HomeAction = {
   label: string;
 };
 
-export function MobileWalletPinSecurity() {
+export function MobileWalletPinSecurity({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
   const session = useMobileSession();
+  const theme = useNativeKitTheme();
   const [code, setCode] = useState("");
   const [oldPin, setOldPin] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -121,12 +129,71 @@ export function MobileWalletPinSecurity() {
       }
     }
   }
+  async function verifyAuthenticator() {
+    const ticket = ++generation.current;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await session.proveBusinessTotp(code);
+      if (result && mounted.current && generation.current === ticket)
+        setProved(true);
+    } catch (error) {
+      if (mounted.current && generation.current === ticket)
+        setMessage({
+          text: error instanceof ApiError ? error.message : "Unable to verify authenticator.",
+          tone: "danger",
+        });
+    } finally {
+      if (mounted.current && generation.current === ticket) {
+        setCode("");
+        setBusy(false);
+      }
+    }
+  }
+  function savePin() {
+    void run(
+      () => reset
+        ? session.resetWalletPin({ password, new_pin: newPin, confirmation })
+        : session.changeWalletPin({ old_pin: oldPin, new_pin: newPin, confirmation }),
+      "Wallet PIN updated. Other sessions were invalidated.",
+    );
+  }
   return (
-    <View style={{ gap: 16 }}>
-      <HomeSectionHeader
-        title="Wallet PIN security"
-        description="A new authenticator check is required for every PIN change or reset."
-      />
+    <BottomSheet
+      visible={visible}
+      title="Wallet PIN security"
+      onClose={() => {
+        erase();
+        setMessage(null);
+        onClose();
+      }}
+      size="large"
+      footer={!proved ? (
+        <Button
+          fullWidth
+          disabled={busy || !/^\d{6}$/.test(code)}
+          loading={busy}
+          onPress={() => void verifyAuthenticator()}
+        >
+          Verify authenticator for PIN security
+        </Button>
+      ) : (
+        <Button
+          fullWidth
+          disabled={
+            busy ||
+            !/^\d{6}$/.test(newPin) ||
+            newPin !== confirmation ||
+            (reset ? !password : !/^\d{6}$/.test(oldPin))
+          }
+          loading={busy}
+          onPress={savePin}
+        >
+          {reset ? "Reset Wallet PIN" : "Change Wallet PIN"}
+        </Button>
+      )}
+    >
+      <View style={{ gap: 16 }}>
       {!proved ? (
         <>
           <OTPInput
@@ -137,43 +204,6 @@ export function MobileWalletPinSecurity() {
             }
             disabled={busy}
           />
-          <Button
-            disabled={busy || !/^\d{6}$/.test(code)}
-            loading={busy}
-            onPress={() => {
-              const ticket = ++generation.current;
-              setBusy(true);
-              setMessage(null);
-              void session
-                .proveBusinessTotp(code)
-                .then((result) => {
-                  if (
-                    result &&
-                    mounted.current &&
-                    generation.current === ticket
-                  )
-                    setProved(true);
-                })
-                .catch((error) => {
-                  if (mounted.current && generation.current === ticket)
-                    setMessage({
-                      text:
-                        error instanceof ApiError
-                          ? error.message
-                          : "Unable to verify authenticator.",
-                      tone: "danger",
-                    });
-                })
-                .finally(() => {
-                  if (mounted.current && generation.current === ticket) {
-                    setCode("");
-                    setBusy(false);
-                  }
-                });
-            }}
-          >
-            Verify authenticator for PIN security
-          </Button>
         </>
       ) : (
         <>
@@ -196,7 +226,7 @@ export function MobileWalletPinSecurity() {
               editable={!busy}
             />
           ) : (
-            <TextField
+            <PasswordField
               label="Current Wallet PIN"
               value={oldPin}
               onChangeText={(value) =>
@@ -204,12 +234,11 @@ export function MobileWalletPinSecurity() {
               }
               keyboardType="number-pad"
               maxLength={6}
-              secureTextEntry
               editable={!busy}
               autoComplete="off"
             />
           )}
-          <TextField
+          <PasswordField
             label="New Wallet PIN"
             value={newPin}
             onChangeText={(value) =>
@@ -217,11 +246,10 @@ export function MobileWalletPinSecurity() {
             }
             keyboardType="number-pad"
             maxLength={6}
-            secureTextEntry
             editable={!busy}
             autoComplete="off"
           />
-          <TextField
+          <PasswordField
             label="Confirm new Wallet PIN"
             value={confirmation}
             onChangeText={(value) =>
@@ -229,38 +257,9 @@ export function MobileWalletPinSecurity() {
             }
             keyboardType="number-pad"
             maxLength={6}
-            secureTextEntry
             editable={!busy}
             autoComplete="off"
           />
-          <Button
-            disabled={
-              busy ||
-              !/^\d{6}$/.test(newPin) ||
-              newPin !== confirmation ||
-              (reset ? !password : !/^\d{6}$/.test(oldPin))
-            }
-            loading={busy}
-            onPress={() => {
-              void run(
-                () =>
-                  reset
-                    ? session.resetWalletPin({
-                        password,
-                        new_pin: newPin,
-                        confirmation,
-                      })
-                    : session.changeWalletPin({
-                        old_pin: oldPin,
-                        new_pin: newPin,
-                        confirmation,
-                      }),
-                "Wallet PIN updated. Other sessions were invalidated.",
-              );
-            }}
-          >
-            {reset ? "Reset Wallet PIN" : "Change Wallet PIN"}
-          </Button>
         </>
       )}
       {message ? (
@@ -269,7 +268,8 @@ export function MobileWalletPinSecurity() {
           message={message.text}
         />
       ) : null}
-    </View>
+      </View>
+    </BottomSheet>
   );
 }
 
@@ -310,6 +310,8 @@ function BusinessHomeContent({
   const [busy, setBusy] = useState(false);
   const [showKyc, setShowKyc] = useState(false);
   const [showSecurity, setShowSecurity] = useState(false);
+  const [createOrganizationOpen, setCreateOrganizationOpen] = useState(false);
+  const [createOrganizationStep, setCreateOrganizationStep] = useState<1 | 2 | 3>(1);
   const [showBalance, setShowBalance] = useState(true);
   const [kind, setKind] = useState<OrganizationKind>("foundation");
   const [name, setName] = useState("");
@@ -337,16 +339,51 @@ function BusinessHomeContent({
     try {
       const result = await session.readWorkspace();
       if (result && mounted.current && operation.current === ticket) {
-        if (!workspace) {
-          const initialKind: Record<string, OrganizationKind> = {
-            platform_admin: "foundation",
-            foundation_admin: "branch",
-            branch_admin: "cbo",
-            cbo_admin: "group",
-          };
-          setKind(initialKind[result.session.role] ?? "group");
-          setParent(result.session.organization_id);
-        }
+        const parentKind: Record<OrganizationKind, OrganizationKind | null> = {
+          foundation: null,
+          branch: "foundation",
+          cbo: "branch",
+          group: "cbo",
+        };
+        const defaults: Record<string, OrganizationKind> = {
+          platform_admin: "foundation",
+          foundation_admin: "branch",
+          branch_admin: "cbo",
+          cbo_admin: "group",
+        };
+        const availableKinds = (
+          ["foundation", "branch", "cbo", "group"] as const
+        ).filter(
+          (value) =>
+            result.session.capabilities.includes("organizations.create") &&
+            (value === "foundation"
+              ? result.session.role === "platform_admin"
+              : result.organizations.some(
+                  (organization) => organization.kind === parentKind[value],
+                )),
+        );
+        const nextKind = availableKinds.includes(kind)
+          ? kind
+          : availableKinds.includes(defaults[result.session.role] ?? "group")
+            ? defaults[result.session.role] ?? "group"
+            : availableKinds[0] ?? "group";
+        setKind(nextKind);
+        setParent((currentParent) => {
+          if (nextKind === "foundation") return null;
+          const matchingParent = result.organizations.some(
+            (organization) =>
+              organization.id === currentParent &&
+              organization.kind === parentKind[nextKind],
+          );
+          if (matchingParent) return currentParent;
+          return result.organizations.some(
+            (organization) =>
+              organization.id === result.session.organization_id &&
+              organization.kind === parentKind[nextKind],
+          )
+            ? result.session.organization_id
+            : null;
+        });
         currentWorkspace.current = result;
         setWorkspace(result);
       }
@@ -594,6 +631,8 @@ function BusinessHomeContent({
       creationIntent.current = null;
       setName("");
       setParent(result.id);
+      setCreateOrganizationOpen(false);
+      setCreateOrganizationStep(1);
       const next: Partial<Record<OrganizationKind, OrganizationKind>> = {
         foundation: "branch",
         branch: "cbo",
@@ -831,11 +870,26 @@ function BusinessHomeContent({
             <Button fullWidth variant="secondary" onPress={() => setShowKyc(!showKyc)}>
               {showKyc ? "Hide identity documents" : "Manage identity documents"}
             </Button>
-            {showKyc ? <MobileKycSetup key={user} /> : null}
+            <BottomSheet
+              visible={showKyc}
+              title="Identity documents"
+              onClose={() => setShowKyc(false)}
+              size="large"
+            >
+              <MobileKycSetup
+                key={`${user}:${showKyc}`}
+                sheetMode
+                onClose={() => setShowKyc(false)}
+              />
+            </BottomSheet>
             <Button fullWidth variant="secondary" onPress={() => setShowSecurity(!showSecurity)}>
               {showSecurity ? "Hide PIN security" : "Wallet PIN security"}
             </Button>
-            {showSecurity ? <MobileWalletPinSecurity key={user} /> : null}
+            <MobileWalletPinSecurity
+              key={user}
+              visible={showSecurity}
+              onClose={() => setShowSecurity(false)}
+            />
           </View>
 
           {canCreate ? (
@@ -845,53 +899,16 @@ function BusinessHomeContent({
                   title="Create organization"
                   description="Create the next level in your authorized hierarchy."
                 />
-                <ToggleGroup
-                  label="Organization type"
-                  items={availableKinds.map((value) => ({
-                    id: value,
-                    label: value,
-                  }))}
-                  value={kind}
-                  variant="soft"
-                  onChange={(value) => {
-                    const selectedKind = availableKinds.find((entry) => entry === value);
-                    if (selectedKind) {
-                      setKind(selectedKind);
-                      setParent(null);
-                    }
-                  }}
-                />
-                <TextField
-                  label="Organization name"
-                  value={name}
-                  onChangeText={setName}
-                  editable={!busy}
-                  maxLength={160}
-                />
-                {parentKind[kind] !== null ? (
-                  <View style={{ gap: 8 }}>
-                    <ToggleGroup
-                      label="Parent organization"
-                      items={workspace.organizations
-                        .filter((org) => org.kind === parentKind[kind])
-                        .map((org) => ({
-                          id: org.id,
-                          label: org.name,
-                        }))}
-                      value={parent ?? ""}
-                      orientation="vertical"
-                      variant="soft"
-                      fullWidth
-                      disabled={busy}
-                      onChange={setParent}
-                    />
-                  </View>
-                ) : null}
                 <Button
-                  disabled={busy || !name.trim() || !validSelection}
-                  loading={busy}
+                  accessibilityLabel="Open organization creation"
+                  accessibilityHint="Choose an organization type and complete the steps to create it."
+                  fullWidth
+                  variant="secondary"
                   onPress={() => {
-                    void create();
+                    setError(null);
+                    setName("");
+                    setCreateOrganizationStep(1);
+                    setCreateOrganizationOpen(true);
                   }}
                 >
                   Create organization
@@ -919,6 +936,89 @@ function BusinessHomeContent({
       >
         Reload workspace
       </Button>
+      <BottomSheet
+        visible={createOrganizationOpen}
+        title="Create organization"
+        onClose={() => {
+          if (busy) return;
+          setCreateOrganizationOpen(false);
+          setCreateOrganizationStep(1);
+        }}
+        dismissible={!busy}
+        size="large"
+        footer={(
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {createOrganizationStep > 1 ? (
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={busy}
+                  leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
+                  onPress={() => setCreateOrganizationStep((step) => step === 3 ? 2 : 1)}
+                >Back</Button>
+              </View>
+            ) : null}
+            <View style={{ flex: 2 }}>
+              <Button
+                fullWidth
+                loading={busy}
+                trailing={createOrganizationStep === 3 || (kind === "foundation" && createOrganizationStep === 2)
+                  ? undefined
+                  : <Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
+                disabled={
+                  busy ||
+                  (createOrganizationStep === 1 && !availableKinds.includes(kind)) ||
+                  (createOrganizationStep === 2 && !name.trim()) ||
+                  (createOrganizationStep === 3 && !validSelection)
+                }
+                onPress={() => {
+                  if (createOrganizationStep === 1) setCreateOrganizationStep(2);
+                  else if (createOrganizationStep === 2 && kind !== "foundation") setCreateOrganizationStep(3);
+                  else void create();
+                }}
+              >{createOrganizationStep === 3 || (kind === "foundation" && createOrganizationStep === 2) ? "Create organization" : "Next"}</Button>
+            </View>
+          </View>
+        )}
+      >
+        <View style={{ gap: 12 }}>
+          <NKText variant="caption" tone="muted">{`Step ${createOrganizationStep} of ${kind === "foundation" ? 2 : 3}`}</NKText>
+          {error ? <InlineAlert tone="danger" message={error} /> : null}
+          {createOrganizationStep === 1 ? (
+            <ToggleGroup
+              label="Organization type"
+              items={availableKinds.map((value) => ({ id: value, label: value }))}
+              value={kind}
+              variant="soft"
+              onChange={(value) => {
+                const selectedKind = availableKinds.find((entry) => entry === value);
+                if (selectedKind) {
+                  setKind(selectedKind);
+                  setParent(null);
+                }
+              }}
+            />
+          ) : createOrganizationStep === 2 ? (
+            <TextField label="Organization name" value={name} onChangeText={setName} editable={!busy} maxLength={160} />
+          ) : (
+            <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+              <ToggleGroup
+                label="Parent organization"
+                items={(workspace?.organizations ?? [])
+                  .filter((org) => org.kind === parentKind[kind])
+                  .map((org) => ({ id: org.id, label: org.name }))}
+                value={parent ?? ""}
+                orientation="vertical"
+                variant="soft"
+                fullWidth
+                disabled={busy}
+                onChange={setParent}
+              />
+            </ScrollView>
+          )}
+        </View>
+      </BottomSheet>
     </MobileBusinessShell>
   );
 }

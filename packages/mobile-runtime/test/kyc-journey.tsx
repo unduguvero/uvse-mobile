@@ -7,6 +7,7 @@ import {
   MobileSessionProvider,
   createMobileServices,
 } from "../src";
+import { MobileKycSetup } from "../src/kyc-setup";
 import { pickPrivateDocument } from "../src/private-document";
 
 jest.mock("../src/private-document", () => ({
@@ -148,11 +149,42 @@ export function kycJourney(audience: "client" | "admin") {
         </MobileSessionProvider>,
       );
       await waitFor(() =>
-        expect(screen.getByText("Identity documents (optional)")).toBeTruthy(),
+        expect(screen.getByText("Verify your identity.")).toBeTruthy(),
       );
       expect(screen.getByTestId("identity-document-card")).toBeTruthy();
       return { ...env, screen };
     }
+    it("splits profile KYC into short bottom-sheet steps with visible actions", async () => {
+      jest.spyOn(Linking, "getInitialURL").mockResolvedValue(null);
+      const env = harness();
+      const screen = await render(
+        <MobileSessionProvider audience={audience} services={env.services}>
+          <MobileKycSetup sheetMode onClose={jest.fn()} />
+        </MobileSessionProvider>,
+      );
+      await waitFor(() =>
+        expect(screen.getByText("Step 1 of 2 · Choose a document")).toBeTruthy(),
+      );
+      expect(
+        screen.getByRole("button", { name: "Document type: National ID" }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Continue to document upload" }),
+      ).toBeEnabled();
+
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Continue to document upload" }),
+      );
+      expect(screen.getByText("Step 2 of 2 · Upload documents")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Upload ID front" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Upload ID back" })).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Back to document type" }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Finish identity document review" }),
+      ).toBeTruthy();
+    });
     it("can skip and later privately upload without opening business access", async () => {
       const { screen, storage, fetchImpl } = await mount();
       await fireEvent.press(
@@ -162,7 +194,11 @@ export function kycJourney(audience: "client" | "admin") {
         expect(screen.getByText("Identity documents skipped")).toBeTruthy(),
       );
       await fireEvent.press(
-        screen.getByRole("button", { name: "Upload passport" }),
+        screen.getByRole("button", { name: "Document type: National ID" }),
+      );
+      await fireEvent.press(screen.getByRole("radio", { name: "Passport" }));
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Upload Passport" }),
       );
       await waitFor(() =>
         expect(screen.getByText("Awaiting document review")).toBeTruthy(),
@@ -178,6 +214,30 @@ export function kycJourney(audience: "client" | "admin") {
         ),
       ).toBe(true);
     });
+    it("keeps the sample document preview local until the user selects an upload", async () => {
+      const { screen, fetchImpl } = await mount();
+
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Document type: National ID" }),
+      );
+      await fireEvent.press(screen.getByRole("radio", { name: "Passport" }));
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Use sample document for preview" }),
+      );
+
+      expect(
+        screen.getByRole("button", { name: "Document type: Passport" }),
+      ).toBeTruthy();
+      expect(screen.getByText("sample-identity-preview.pdf")).toBeTruthy();
+      expect(screen.getByText("Selected locally · not uploaded")).toBeTruthy();
+      expect(screen.queryByText("No identity documents submitted")).toBeNull();
+      expect(
+        fetchImpl.mock.calls.some(([url, init]) => {
+          const path = new URL(String(url)).pathname;
+          return path.includes("/kyc/documents/") && init?.method === "POST";
+        }),
+      ).toBe(false);
+    });
     it("ignores delayed upload state after local removal", async () => {
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
@@ -185,14 +245,18 @@ export function kycJourney(audience: "client" | "admin") {
       });
       const { screen, storage } = await mount(gate);
       await fireEvent.press(
-        screen.getByRole("button", { name: "Upload passport" }),
+        screen.getByRole("button", { name: "Document type: National ID" }),
+      );
+      await fireEvent.press(screen.getByRole("radio", { name: "Passport" }));
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Upload Passport" }),
       );
       await fireEvent.press(screen.getByRole("button", { name: "Need help?" }));
       await fireEvent.press(
         screen.getByRole("button", { name: "Cancel setup on this device" }),
       );
       await waitFor(() =>
-        expect(screen.getByText("Join with an invitation")).toBeTruthy(),
+        expect(screen.getByText("Your invitation starts here.")).toBeTruthy(),
       );
       await act(async () => release());
       expect(screen.queryByText("Passport uploaded")).toBeNull();

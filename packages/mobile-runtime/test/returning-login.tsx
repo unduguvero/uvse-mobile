@@ -99,6 +99,7 @@ export function returningLogin(audience: "client" | "admin") {
           <MobileReturningLogin
             key={loginKey}
             onAuthenticated={onAuthenticated}
+            onJoin={jest.fn()}
             onBack={jest.fn()}
             onRecovery={jest.fn()}
             onResumeSetup={jest.fn()}
@@ -110,11 +111,11 @@ export function returningLogin(audience: "client" | "admin") {
     await waitFor(() =>
       expect(screen.getByLabelText("Email address")).toBeTruthy(),
     );
-    expect(screen.getByText("SECURE ACCESS")).toBeTruthy();
+    expect(screen.getByText("SECURE SIGN IN")).toBeTruthy();
     expect(
       screen.getByRole("header", { name: "Welcome back." }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Show password" })).toBeTruthy();
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
     await fireEvent.changeText(
       screen.getByLabelText("Email address"),
       "member@example.test",
@@ -165,6 +166,7 @@ export function returningLogin(audience: "client" | "admin") {
           <MobileReturningLogin
             key={loginKey}
             onAuthenticated={onAuthenticated}
+            onJoin={jest.fn()}
             onBack={jest.fn()}
             onRecovery={jest.fn()}
             onResumeSetup={jest.fn()}
@@ -203,6 +205,7 @@ export function returningLogin(audience: "client" | "admin") {
         <MobileSessionProvider audience={audience} services={services}>
           <MobileReturningLogin
             onAuthenticated={jest.fn()}
+            onJoin={jest.fn()}
             onBack={jest.fn()}
             onRecovery={jest.fn()}
             onResumeSetup={jest.fn()}
@@ -225,6 +228,54 @@ export function returningLogin(audience: "client" | "admin") {
       screen.getByText("This account cannot sign in to this app."),
     ).toBeTruthy();
     expect(requests).toEqual(["/api/v1/auth/login"]);
+    expect(await storage.get()).toBeNull();
+  });
+
+  it("offers setup resume after sign-in denies a pending account", async () => {
+    const storage = createMemorySessionStorage();
+    const onResumeSetup = jest.fn();
+    const fetchImpl = jest.fn(async () =>
+      Response.json(
+        {
+          error: {
+            code: "login_denied",
+            message: "Sign in could not continue.",
+          },
+        },
+        { status: 403 },
+      ),
+    );
+    const services = createMobileServices(audience, {
+      baseUrl: "https://api.example.test",
+      fetchImpl,
+      storage,
+    });
+    const screen = await render(
+      <MobileAppearanceProvider>
+        <MobileSessionProvider audience={audience} services={services}>
+          <MobileReturningLogin
+            onAuthenticated={jest.fn()}
+            onJoin={jest.fn()}
+            onBack={jest.fn()}
+            onRecovery={jest.fn()}
+            onResumeSetup={onResumeSetup}
+          />
+        </MobileSessionProvider>
+      </MobileAppearanceProvider>,
+    );
+
+    await fireEvent.changeText(
+      screen.getByLabelText("Email address"),
+      "member@example.test",
+    );
+    await fireEvent.changeText(screen.getByLabelText("Password"), "test-password");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText("Sign in could not continue.")).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Resume setup" }),
+    );
+    expect(onResumeSetup).toHaveBeenCalledTimes(1);
     expect(await storage.get()).toBeNull();
   });
 }
