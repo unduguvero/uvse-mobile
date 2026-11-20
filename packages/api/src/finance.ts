@@ -30,6 +30,7 @@ import type {
   ReversalView,
   FinanceTransferDestinations,
   FinanceRecipientPage,
+  FinanceRecipientLookupResponse,
   BranchTransferDestinations,
   BranchFinanceTransferCreate,
   ProgramProposal,
@@ -773,6 +774,25 @@ export function createFinanceApi(protectedClient: ApiClient) {
         "/api/v1/client/finance/recipients",
         {
           query: { ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
+      );
+    },
+    lookupFinanceRecipients(
+      audience: "client" | "admin",
+      sourceWalletId: string,
+      identifier: string,
+    ) {
+      const normalizedIdentifier = identifier.trim();
+      if (!isUuid(sourceWalletId)) throw new Error("Choose a valid source wallet.");
+      if (normalizedIdentifier.length < 3 || normalizedIdentifier.length > 254)
+        throw new Error("Enter an email address, username, or account number.");
+      return protectedClient.request<FinanceRecipientLookupResponse>(
+        "/api/v1/finance/recipients/lookup",
+        {
+          method: "POST",
+          query: { audience },
+          body: { source_wallet_id: sourceWalletId, identifier: normalizedIdentifier },
           cache: "no-store",
         },
       );

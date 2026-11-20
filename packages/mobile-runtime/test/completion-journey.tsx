@@ -83,6 +83,7 @@ export function completionJourney(audience: "client" | "admin") {
         state_version: 7,
         personal: {
           full_name: "Amina Member",
+          username: "amina_member",
           email: profile.email,
           phone: profile.phone,
         },

@@ -157,6 +157,7 @@ export function MobileSummarySetup({
               { label: "Invitation", value: summary.account.invited_role.replaceAll("_", " ") },
               { label: "Email", value: summary.personal.email },
               { label: "Full name", value: summary.personal.full_name },
+              { label: "Username", value: `@${summary.personal.username}` },
               { label: "Phone", value: summary.personal.phone },
               { label: "Organization", value: summary.account.organization_name ?? "Platform administration" },
               { label: "Identity document", value: summary.kyc_status.replaceAll("_", " ") },

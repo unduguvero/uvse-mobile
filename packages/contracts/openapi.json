@@ -8036,6 +8036,118 @@
         }
       }
     },
+    "/api/v1/finance/recipients/lookup": {
+      "post": {
+        "tags": [
+          "Finance requests"
+        ],
+        "summary": "Lookup Finance Recipients",
+        "description": "Resolve one exact identifier to active transfer destinations in the actor's scope.",
+        "operationId": "lookup_finance_recipients_api_v1_finance_recipients_lookup_post",
+        "parameters": [
+          {
+            "name": "audience",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Audience"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceRecipientLookupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceRecipientLookupResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/admin/finance/requests": {
       "get": {
         "tags": [
@@ -19384,6 +19496,10 @@
             "format": "uuid",
             "title": "Wallet Id"
           },
+          "account_number": {
+            "type": "string",
+            "title": "Account Number"
+          },
           "organization_id": {
             "type": "string",
             "format": "uuid",
@@ -19410,6 +19526,7 @@
         "type": "object",
         "required": [
           "wallet_id",
+          "account_number",
           "organization_id",
           "organization_kind",
           "organization_name",
@@ -22108,6 +22225,10 @@
             "format": "uuid",
             "title": "Destination Wallet Id"
           },
+          "account_number": {
+            "type": "string",
+            "title": "Account Number"
+          },
           "amount_minor": {
             "type": "string",
             "title": "Amount Minor"
@@ -22117,6 +22238,7 @@
         "type": "object",
         "required": [
           "destination_wallet_id",
+          "account_number",
           "amount_minor"
         ],
         "title": "FinanceQuoteAllocationView"
@@ -22241,6 +22363,17 @@
               }
             ],
             "title": "Destination Wallet Id"
+          },
+          "destination_account_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Account Number"
           },
           "allocations": {
             "items": {
@@ -22392,6 +22525,167 @@
         ],
         "title": "FinanceRecipient"
       },
+      "FinanceRecipientLookupItem": {
+        "properties": {
+          "wallet_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wallet Id"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "account_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "KES"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "owner_kind": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "branch",
+              "cbo",
+              "group"
+            ],
+            "title": "Owner Kind"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wallet_id",
+          "member_id",
+          "account_number",
+          "display_name",
+          "username",
+          "owner_kind"
+        ],
+        "title": "FinanceRecipientLookupItem"
+      },
+      "FinanceRecipientLookupRequest": {
+        "properties": {
+          "source_wallet_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Wallet Id"
+          },
+          "identifier": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Identifier"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_wallet_id",
+          "identifier"
+        ],
+        "title": "FinanceRecipientLookupRequest"
+      },
+      "FinanceRecipientLookupResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceRecipientLookupItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "FinanceRecipientLookupResponse"
+      },
       "FinanceRecipientPage": {
         "properties": {
           "items": {
@@ -22506,6 +22800,10 @@
             "format": "uuid",
             "title": "Destination Wallet Id"
           },
+          "account_number": {
+            "type": "string",
+            "title": "Account Number"
+          },
           "amount_minor": {
             "type": "string",
             "title": "Amount Minor"
@@ -22515,6 +22813,7 @@
         "type": "object",
         "required": [
           "destination_wallet_id",
+          "account_number",
           "amount_minor"
         ],
         "title": "FinanceRequestAllocationView"
@@ -22628,6 +22927,17 @@
               }
             ],
             "title": "Destination Wallet Id"
+          },
+          "destination_account_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Account Number"
           },
           "allocations": {
             "items": {
@@ -22916,6 +23226,10 @@
             "format": "uuid",
             "title": "Wallet Id"
           },
+          "account_number": {
+            "type": "string",
+            "title": "Account Number"
+          },
           "organization_id": {
             "type": "string",
             "format": "uuid",
@@ -22955,6 +23269,7 @@
         "type": "object",
         "required": [
           "wallet_id",
+          "account_number",
           "organization_id",
           "organization_kind",
           "organization_name",
@@ -22988,6 +23303,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Wallet Id"
+          },
+          "account_number": {
+            "type": "string",
+            "title": "Account Number"
           },
           "owner_kind": {
             "type": "string",
@@ -23051,6 +23370,7 @@
         "type": "object",
         "required": [
           "wallet_id",
+          "account_number",
           "owner_kind",
           "organization_id",
           "organization_name",
@@ -25604,6 +25924,10 @@
             "type": "string",
             "title": "Full Name"
           },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
           "email": {
             "type": "string",
             "title": "Email"
@@ -25617,6 +25941,7 @@
         "type": "object",
         "required": [
           "full_name",
+          "username",
           "email",
           "phone"
         ],
@@ -25804,6 +26129,17 @@
           "email_verified": {
             "type": "boolean",
             "title": "Email Verified"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
           }
         },
         "additionalProperties": false,

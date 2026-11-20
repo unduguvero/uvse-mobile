@@ -195,6 +195,7 @@ export function businessNavigation(
     const financeOverview: FinanceOverviewResponse = {
       wallet: {
         wallet_id: "00000000-0000-4000-8000-000000000090",
+        account_number: "A1B2-C3D4-E5F6-G7H8",
         owner_kind: providerAudience === "client" ? "personal" : adminRoleOverride === "branch_admin" ? "branch" : "cbo",
         organization_id: providerAudience === "client" ? null : business.organization_id,
         organization_name: providerAudience === "client" ? null : business.organization_name,
@@ -726,6 +727,7 @@ export function businessNavigation(
           return Response.json({ items: clientExecutiveOffice ? [
             {
               wallet_id: "00000000-0000-4000-8000-000000000095",
+              account_number: "QA01-GROU-PWAL-LET1",
               organization_id: groupId,
               organization_kind: "group",
               organization_name: "QA Group",
@@ -751,6 +753,44 @@ export function businessNavigation(
             ],
             next_cursor: null,
           });
+        if (path === "/api/v1/finance/recipients/lookup" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          expect(init.cache).toBe("no-store");
+          expect(url.searchParams.get("audience")).toBe(providerAudience);
+          expect(body.source_wallet_id).toBe("00000000-0000-4000-8000-000000000090");
+          expect(body.identifier).toBe(
+            providerAudience === "client"
+              ? "new.member@example.test"
+              : "ATHN-CBO0-0000-0145",
+          );
+          return Response.json({
+            items: providerAudience === "client"
+              ? [{
+                  wallet_id: "00000000-0000-4000-8000-000000000096",
+                  member_id: "00000000-0000-4000-8000-000000000096",
+                  account_number: "ATHN-MEMB-0000-0096",
+                  currency: "KES",
+                  display_name: "Athena Member",
+                  username: "athena_member",
+                  owner_kind: "personal",
+                  group_id: groupId,
+                  organization_id: groupId,
+                  organization_name: "Athena Group",
+                }]
+              : [{
+                  wallet_id: "00000000-0000-4000-8000-000000000145",
+                  member_id: null,
+                  account_number: "ATHN-CBO0-0000-0145",
+                  currency: "KES",
+                  display_name: "Athena CBO",
+                  username: null,
+                  owner_kind: "cbo",
+                  group_id: null,
+                  organization_id: business.organization_id,
+                  organization_name: "Athena CBO",
+                }],
+          });
+        }
         if (/^\/api\/v1\/client\/finance\/contributions\/[0-9a-f-]+\/(join|invitation)$/.test(path) && init?.method === "POST") {
           const obligationId = path.split("/")[6];
           const joining = path.endsWith("/join");
@@ -852,21 +892,22 @@ export function businessNavigation(
                     ],
               );
             } else {
-              expect(body.destination_member_id).toBe(
-                "00000000-0000-4000-8000-000000000096",
-              );
+              expect(body).toMatchObject(body.destination_wallet_id
+                ? { destination_wallet_id: "00000000-0000-4000-8000-000000000096" }
+                : { destination_member_id: "00000000-0000-4000-8000-000000000096" });
             }
             return Response.json({
               ...withdrawalQuote,
               operation: "internal_transfer",
               destination_wallet_id: "00000000-0000-4000-8000-000000000096",
+              destination_account_number: "ATHN-MEMB-0000-0096",
               amount_minor: "1000",
               platform_fee_minor: "0",
               provider_charge_minor: "0",
               total_debit_minor: "1000",
               allocations: [
-                { destination_wallet_id: "00000000-0000-4000-8000-000000000096", amount_minor: "500" },
-                { destination_wallet_id: "00000000-0000-4000-8000-000000000098", amount_minor: "500" },
+                { destination_wallet_id: "00000000-0000-4000-8000-000000000096", account_number: "ATHN-MEMB-0000-0096", amount_minor: "500" },
+                { destination_wallet_id: "00000000-0000-4000-8000-000000000098", account_number: "ZEUS-MEMB-0000-0098", amount_minor: "500" },
               ],
             }, { status: 201 });
           }
@@ -1905,7 +1946,7 @@ export function businessNavigation(
     const { screen, requests } = await mount("finance", "client", false, "foundation_admin", "chairperson");
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Withdraw\./ }));
-    await fireEvent.press(screen.getByRole("button", { name: /QA Group · executive wallet/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /QA Group · Account QA01-GROU-PWAL-LET1 · executive wallet/ }));
     await fireEvent.changeText(screen.getByLabelText("M-Pesa phone number"), "+254712345612");
     await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "250.00");
     await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal" }));
@@ -1926,7 +1967,7 @@ export function businessNavigation(
     const { screen } = await mount("finance", "client");
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
-    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · Account A1B2-C3D4-E5F6-G7H8 · KES 200.00 available/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
     await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
@@ -1939,8 +1980,31 @@ export function businessNavigation(
     await fireEvent.changeText(screen.getByLabelText("Zeus Member · KES amount"), "5.00");
     await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
     await waitFor(() => expect(screen.getByText(/Transfer KES 10.00/)).toBeTruthy());
-    expect(screen.getByText("Destination 1 · KES 5.00")).toBeTruthy();
-    expect(screen.getByText("Destination 2 · KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Destination 1 · Account ATHN-MEMB-0000-0096 · KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Destination 2 · Account ZEUS-MEMB-0000-0098 · KES 5.00")).toBeTruthy();
+  });
+
+  it("looks up a Client recipient by exact email and reviews the selected wallet account", async () => {
+    if (audience !== "client") return;
+    const { screen, requests } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · Account A1B2-C3D4-E5F6-G7H8/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    await fireEvent.changeText(screen.getByLabelText("Email, username, or account number"), "new.member@example.test");
+    await fireEvent.press(screen.getByRole("button", { name: "Find recipient" }));
+    const result = await screen.findByRole("button", {
+      name: /Athena Member · @athena_member · KES account ATHN-MEMB-0000-0096/,
+    });
+    await fireEvent.press(result);
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "10.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
+
+    await waitFor(() => expect(screen.getByText("Step 4 of 4 · Review and confirm")).toBeTruthy());
+    expect(screen.getByText("Destination account · ATHN-MEMB-0000-0096")).toBeTruthy();
+    expect(requests).toContain("/api/v1/finance/recipients/lookup");
   });
 
   it("keeps the internal transfer sheet in visible steps before creating a quote", async () => {
@@ -1951,7 +2015,7 @@ export function businessNavigation(
 
     expect(screen.getByText("Step 1 of 4 · Choose source wallet")).toBeTruthy();
     expect(screen.queryByLabelText("Amount (KES)")).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · Account A1B2-C3D4-E5F6-G7H8 · KES 200.00 available/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
 
     expect(screen.getByText("Step 2 of 4 · Choose destinations")).toBeTruthy();
@@ -1976,14 +2040,14 @@ export function businessNavigation(
     const { screen } = await mount("finance", "client", false, "foundation_admin", "chairperson");
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
-    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · Account A1B2-C3D4-E5F6-G7H8 · KES 200.00 available/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
     await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
     await fireEvent.press(screen.getByRole("button", { name: /Zeus Member/ }));
 
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
-    await fireEvent.press(screen.getByRole("button", { name: /QA Group · executive wallet/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /QA Group · Account QA01-GROU-PWAL-LET1 · executive wallet/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
 
     expect(screen.getByText("Step 2 of 4 · Choose destinations")).toBeTruthy();
@@ -1996,7 +2060,7 @@ export function businessNavigation(
     const { screen } = await mount("finance", "client");
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
-    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · Account A1B2-C3D4-E5F6-G7H8 · KES 200.00 available/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
     await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
@@ -2010,8 +2074,8 @@ export function businessNavigation(
     await fireEvent.changeText(screen.getByLabelText("Zeus Member · percent"), "50");
     await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
     await waitFor(() => expect(screen.getByText(/Transfer KES 10.00/)).toBeTruthy());
-    expect(screen.getByText("Destination 1 · KES 5.00")).toBeTruthy();
-    expect(screen.getByText("Destination 2 · KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Destination 1 · Account ATHN-MEMB-0000-0096 · KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Destination 2 · Account ZEUS-MEMB-0000-0098 · KES 5.00")).toBeTruthy();
   });
 
   it("shows scoped Admin withdrawal approvals and requires fresh authenticator proof", async () => {
@@ -2118,9 +2182,17 @@ export function businessNavigation(
       }),
     );
     expect(screen.getByText("Step 1 of 3 · Choose destination")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: /Athena CBO/ }));
+    await fireEvent.changeText(
+      screen.getByLabelText("Email, username, or account number"),
+      "ATHN-CBO0-0000-0145",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Find recipient" }));
+    await fireEvent.press(
+      await screen.findByRole("button", { name: /Athena CBO · KES account ATHN-CBO0-0000-0145/ }),
+    );
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByText("Step 2 of 3 · Transfer details")).toBeTruthy();
+    expect(screen.getByText("Destination: Athena CBO · Account ATHN-CBO0-0000-0145")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "100.00");
     await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByText("Step 1 of 3 · Choose destination")).toBeTruthy();

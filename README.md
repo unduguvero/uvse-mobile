@@ -28,6 +28,18 @@ the API scheduler must be configured before deadline reminders are operational.
 Unmigrated routes cannot submit legacy requests. **Resume setup** remains the
 credentials entry for pending accounts; verified email alone grants no business access.
 
+## Identity and recipient selection
+
+The API assigns each completed profile one stable globally unique username made
+from lowercase ASCII letters and digits only, and each wallet a cryptographically
+generated globally unique account number.
+Mobile displays the username in completed onboarding and Profile, and the
+account number in wallet summaries. Client and Branch Admin Send flows search
+by exact email, username or account number, show only API-eligible destination
+wallets, and keep the selected wallet through review. The identifier is for
+matching only; server-side authorization and quote validation remain
+authoritative. See the [UVSE production acceptance](https://github.com/miannilisso/uvse/blob/main/docs/readiness/identity-wallet-identifiers-recipient-lookup-2026-11-20.md).
+
 ## Toolchain and checks
 
 Use Node **24.16.0** from `.nvmrc` and pnpm **11.18.0** from `packageManager`.
@@ -198,17 +210,25 @@ and audit results before release.
 
 ## Verification boundaries
 
-The dependency follow-up passed frozen installation, peer resolution, both Expo
-checks, all 65 direct workspace recommendation comparisons, generated contracts,
-lint, type checking, 112 tests, both web exports and both x86_64 debug APK builds.
+The identity and recipient-lookup branch passed the final workspace run: 466 tests
+(124 Client, 113 Admin, 72 API client, 67 runtime, 64 auth, 4 contract, 22
+NativeKit boundary), generated-contract drift checks, lint and TypeScript type
+checking. API and migration evidence is recorded in the linked UVSE readiness
+document and API finance runbook.
 
 Component/transport tests cover both audiences, explicit recovery acknowledgement,
 private binary upload, exact confirmation, durable intent restoration and late-response
-fences. They do not substitute for device journeys. Local Android x86_64 debug builds
-passed for both apps; emulator journey verification was blocked by System UI/launcher
-ANRs and an adb-invisible cold restart. No successful native journey or screenshot is
-claimed. The local evidence register records exact checks and remaining Expo/Gradle
-compatibility warnings; do not suppress compatibility gates to manufacture a pass.
+fences. Client and Admin debug APKs installed on physical Samsung SM-A165F and passed
+a limited UI smoke: Client light welcome/login; Admin dark login, invitation setup
+step 1 and expanded pinned help footer. APK SHA-256: Client
+`cd240869285611ea45071bf3491f2ccab92f01e3e5cf5dbfbdb633742ac4772b`; Admin
+`fdb83629ad4658496c31dd0e3f1a48ba91cdda07564f888d4e412eacddccad42`. The captured
+Admin screenshot is retained as an ignored local artifact under
+`_local/evidence/screenshots/mobile/2026-11-20-wallet-identifiers-qa/`. This smoke
+does not establish API-backed sign-in/MFA, completed onboarding/activation, device
+recipient lookup or a transfer. Emulator launcher/restart compatibility warnings
+and Expo/Gradle follow-up remain in the local evidence register; do not suppress them
+to manufacture a pass.
 
 The invitation proof is bound to its recipient email, so signup does not ask for a second email verification code. Client and Admin setup uses four separate screens: **Profile (1/4), KYC (2/4), Security (3/4), Summary (4/4)**. Each screen displays progress and a Back/Next row with directional icons. The help accordion stays in the fixed bottom footer; compact setup errors appear beneath the brand/progress header. Restoration and direct links use current server gates; optional KYC review never blocks Security or activation. Summary remains the only explicit activation action.
 

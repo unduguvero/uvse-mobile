@@ -195,6 +195,7 @@ export type BranchFinanceTransferCreate = {
 
 export type BranchOrganizationDestination = {
   wallet_id: string;
+  account_number: string;
   organization_id: string;
   organization_kind: "cbo" | "group";
   organization_name: string;
@@ -695,6 +696,7 @@ export type FinancePolicyVersionResponse = {
 
 export type FinanceQuoteAllocationView = {
   destination_wallet_id: string;
+  account_number: string;
   amount_minor: string;
 };
 
@@ -714,6 +716,7 @@ export type FinanceQuoteResponse = {
   currency?: "KES";
   source_wallet_id: string;
   destination_wallet_id: string | null;
+  destination_account_number?: string | null;
   allocations?: Array<FinanceQuoteAllocationView>;
   recipient_preview?: string | null;
   amount_minor: string;
@@ -740,6 +743,28 @@ export type FinanceRecipient = {
   group_id: string | null;
 };
 
+export type FinanceRecipientLookupItem = {
+  wallet_id: string | null;
+  member_id: string | null;
+  account_number: string | null;
+  currency?: "KES" | null;
+  display_name: string;
+  username: string | null;
+  owner_kind: "personal" | "branch" | "cbo" | "group";
+  group_id?: string | null;
+  organization_id?: string | null;
+  organization_name?: string | null;
+};
+
+export type FinanceRecipientLookupRequest = {
+  source_wallet_id: string;
+  identifier: string;
+};
+
+export type FinanceRecipientLookupResponse = {
+  items: Array<FinanceRecipientLookupItem>;
+};
+
 export type FinanceRecipientPage = {
   items: Array<FinanceRecipient>;
   next_cursor: string | null;
@@ -760,6 +785,7 @@ export type FinanceReconciliationPage = {
 
 export type FinanceRequestAllocationView = {
   destination_wallet_id: string;
+  account_number: string;
   amount_minor: string;
 };
 
@@ -780,6 +806,7 @@ export type FinanceRequestView = {
   operation: "internal_transfer" | "withdrawal";
   source_wallet_id: string;
   destination_wallet_id: string | null;
+  destination_account_number?: string | null;
   allocations?: Array<FinanceRequestAllocationView>;
   source_organization_id: string | null;
   amount_minor: string;
@@ -824,6 +851,7 @@ export type FinanceTransferAllocationInput = {
 
 export type FinanceTransferDestination = {
   wallet_id: string;
+  account_number: string;
   organization_id: string;
   organization_kind: "branch" | "cbo" | "group";
   organization_name: string;
@@ -839,6 +867,7 @@ export type FinanceTransferDestinations = {
 
 export type FinanceWalletView = {
   wallet_id: string;
+  account_number: string;
   owner_kind: "personal" | "branch" | "cbo" | "group";
   organization_id: string | null;
   organization_name: string | null;
@@ -1330,6 +1359,7 @@ export type PasswordResetStartResponse = {
 
 export type PersonalSummary = {
   full_name: string;
+  username: string;
   email: string;
   phone: string;
 };
@@ -1370,6 +1400,7 @@ export type ProfileView = {
   revision: number;
   email: string;
   email_verified: boolean;
+  username?: string | null;
 };
 
 export type ProfileWriteRequest = {
@@ -2755,6 +2786,22 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": FinanceRecipientPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/finance/recipients/lookup": {
+    post: {
+  operationId: "lookup_finance_recipients_api_v1_finance_recipients_lookup_post";
+  requestBody: FinanceRecipientLookupRequest;
+  responses: {
+    "200": FinanceRecipientLookupResponse;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -4294,6 +4341,7 @@ export const openApiPaths = [
   "/api/v1/admin/finance/branch-transfer-destinations",
   "/api/v1/admin/finance/branch-transfers",
   "/api/v1/client/finance/recipients",
+  "/api/v1/finance/recipients/lookup",
   "/api/v1/admin/finance/requests",
   "/api/v1/admin/finance/reconciliation",
   "/api/v1/client/finance/withdrawals/{request_id}/status-query",
@@ -4469,6 +4517,7 @@ export const openApiOperationIds = [
   "list_branch_transfer_destinations_api_v1_admin_finance_branch_transfer_destinations_get",
   "create_branch_finance_transfer_api_v1_admin_finance_branch_transfers_post",
   "list_client_finance_recipients_api_v1_client_finance_recipients_get",
+  "lookup_finance_recipients_api_v1_finance_recipients_lookup_post",
   "list_admin_finance_requests_api_v1_admin_finance_requests_get",
   "list_admin_finance_reconciliation_api_v1_admin_finance_reconciliation_get",
   "request_client_finance_status_query_api_v1_client_finance_withdrawals__request_id__status_query_post",

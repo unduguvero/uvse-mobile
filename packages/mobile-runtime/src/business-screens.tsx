@@ -17,6 +17,7 @@ import type {
   FinanceReconciliationItem,
   FinanceTransferDestinations,
   FinanceRecipientPage,
+  FinanceRecipientLookupItem,
   FinancePolicyHistoryResponse,
   IdentityLinkPendingResponse,
   IdentityLinkedAccountsResponse,
@@ -325,6 +326,9 @@ function SettingsContent({
         </View>
         <View style={{ flex: 1, gap: 3 }}>
           <NKText variant="label">{profileName}</NKText>
+          {profile?.username ? (
+            <NKText variant="caption" tone="muted">@{profile.username}</NKText>
+          ) : null}
           <NKText variant="caption" tone="muted">
             {`${roleLabel} · ${organizationName}`}
           </NKText>
@@ -682,6 +686,9 @@ function FinanceContent({
   const [detailId, setDetailId] = useState<string | null>(null);
   const [transferDestinations, setTransferDestinations] = useState<FinanceTransferDestinations | null>(null);
   const [financeRecipients, setFinanceRecipients] = useState<FinanceRecipientPage["items"]>([]);
+  const [recipientLookupInput, setRecipientLookupInput] = useState("");
+  const [recipientLookupItems, setRecipientLookupItems] = useState<FinanceRecipientLookupItem[]>([]);
+  const [recipientLookupBusy, setRecipientLookupBusy] = useState(false);
   const [financeRequests, setFinanceRequests] = useState<FinanceRequestView[]>([]);
   const [reversalEligibility, setReversalEligibility] = useState<
     Record<string, ReversalEligibilityView>
@@ -724,7 +731,7 @@ function FinanceContent({
   const [transferJustification, setTransferJustification] = useState("");
   const [transferQuote, setTransferQuote] = useState<FinanceQuoteResponse | null>(null);
   const [branchTransferDestinations, setBranchTransferDestinations] = useState<BranchTransferDestinations | null>(null);
-  const [branchTransferDestination, setBranchTransferDestination] = useState<{ kind: "wallet" | "member"; id: string; name: string } | null>(null);
+  const [branchTransferDestination, setBranchTransferDestination] = useState<{ kind: "wallet" | "member"; id: string; name: string; accountNumber?: string } | null>(null);
   const [branchTransferAmount, setBranchTransferAmount] = useState("");
   const [branchTransferJustification, setBranchTransferJustification] = useState("");
   const [withdrawalQuote, setWithdrawalQuote] = useState<FinanceQuoteResponse | null>(null);
@@ -749,6 +756,8 @@ function FinanceContent({
     setBranchTransferOpen(false);
     setBranchTransferStep(1);
     setBranchTransferDestination(null);
+    setRecipientLookupInput("");
+    setRecipientLookupItems([]);
     setBranchTransferAmount("");
     setBranchTransferJustification("");
   }
@@ -758,6 +767,8 @@ function FinanceContent({
     setTransferSourceWalletId("");
     setTransferDestinationWalletId("");
     setTransferDestinationMemberId("");
+    setRecipientLookupInput("");
+    setRecipientLookupItems([]);
     setTransferSplitMode(false);
     setTransferAllocationMode("amount");
     setTransferAllocationValues({});
@@ -1116,13 +1127,13 @@ function FinanceContent({
     audience === "admin" && (role === "group_leader" || role === "cbo_admin");
   const transferSources = [
     ...(overview?.wallet.owner_kind === "personal"
-      ? [{ wallet_id: overview.wallet.wallet_id, label: `Personal wallet · ${formatMinorKes(overview.wallet.available_minor)} available` }]
+      ? [{ wallet_id: overview.wallet.wallet_id, label: `Personal wallet · Account ${overview.wallet.account_number} · ${formatMinorKes(overview.wallet.available_minor)} available` }]
       : []),
     ...(transferDestinations?.items
       .filter((wallet) => wallet.can_initiate)
       .map((wallet) => ({
         wallet_id: wallet.wallet_id,
-        label: `${wallet.organization_name} · executive wallet · ${formatMinorKes(wallet.available_minor)} available`,
+        label: `${wallet.organization_name} · Account ${wallet.account_number} · executive wallet · ${formatMinorKes(wallet.available_minor)} available`,
       })) ?? []),
   ];
   const transferDestinationsForSource =
@@ -1182,6 +1193,59 @@ function FinanceContent({
       direction,
     );
     setOverview(next ?? null);
+  }
+
+  async function searchFinanceRecipients(sourceWalletId: string) {
+    if (!sourceWalletId || recipientLookupInput.trim().length < 3) {
+      setFinanceActionError("Enter an email address, username, or account number.");
+      return;
+    }
+    setRecipientLookupBusy(true);
+    setRecipientLookupItems([]);
+    setFinanceActionError(null);
+    try {
+      const result = await session.services.finance.lookupFinanceRecipients(
+        audience,
+        sourceWalletId,
+        recipientLookupInput,
+      );
+      setRecipientLookupItems(result.items);
+      if (!result.items.length) setFinanceActionNotice("No eligible recipient matched that identifier.");
+      else setFinanceActionNotice(null);
+    } catch (failure) {
+      setFinanceActionError(
+        failure instanceof ApiError
+          ? failure.message
+          : failure instanceof Error
+            ? failure.message
+            : "Recipient lookup could not be completed.",
+      );
+    } finally {
+      setRecipientLookupBusy(false);
+    }
+  }
+
+  function selectClientLookupRecipient(recipient: FinanceRecipientLookupItem) {
+    const kind = recipient.wallet_id ? "wallet" : "member";
+    const id = recipient.wallet_id ?? recipient.member_id;
+    if (!id) return;
+    const label = [
+      recipient.display_name,
+      recipient.username ? `@${recipient.username}` : null,
+      recipient.account_number ? `Account ${recipient.account_number}` : null,
+    ].filter(Boolean).join(" · ");
+    if (transferSplitMode) {
+      setTransferSplitDestinations((items) => {
+        const exists = items.some((item) => item.id === id && item.kind === kind);
+        return exists
+          ? items.filter((item) => !(item.id === id && item.kind === kind))
+          : [...items, { id, kind, label }];
+      });
+    } else {
+      setTransferDestinationWalletId(kind === "wallet" ? id : "");
+      setTransferDestinationMemberId(kind === "member" ? id : "");
+    }
+    setTransferQuote(null);
   }
 
   async function createTransferQuote() {
@@ -1815,6 +1879,9 @@ function FinanceContent({
                   ? `Personal wallet · ${overview.wallet.organization_name ?? "KES"}`
                   : `${overview.wallet.organization_name ?? "Authorized organization wallet"} · KES`}
               </NKText>
+              <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                Account number · {overview.wallet.account_number}
+              </NKText>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
               <Ionicons color="#D5E9DD" name="shield-checkmark-outline" size={14} />
@@ -2086,15 +2153,61 @@ function FinanceContent({
                 <NKText tone="muted">
                   Transfers from your assigned Branch wallet post without approval. Only descendants and active members in this Branch are listed.
                 </NKText>
+                <TextField
+                  label="Email, username, or account number"
+                  value={recipientLookupInput}
+                  onChangeText={(value) => {
+                    setRecipientLookupInput(value);
+                    setRecipientLookupItems([]);
+                    setFinanceActionNotice(null);
+                  }}
+                  maxLength={254}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  editable={!recipientLookupBusy}
+                />
+                <Button
+                  fullWidth
+                  loading={recipientLookupBusy}
+                  disabled={recipientLookupBusy || recipientLookupInput.trim().length < 3 || !overview?.wallet.wallet_id}
+                  onPress={() => overview?.wallet.wallet_id && void searchFinanceRecipients(overview.wallet.wallet_id)}
+                >Find recipient</Button>
+                {recipientLookupItems.length ? (
+                  <View style={{ gap: 8 }}>
+                    <BusinessSectionTitle title="Matching eligible destinations" />
+                    {recipientLookupItems.map((recipient) => {
+                      const id = recipient.wallet_id ?? recipient.member_id;
+                      if (!id) return null;
+                      const kind = recipient.wallet_id ? "wallet" : "member";
+                      return (
+                        <Button
+                          key={`${kind}:${id}`}
+                          disabled={financeActionBusy}
+                          variant={branchTransferDestination?.id === id ? "primary" : "secondary"}
+                          onPress={() => setBranchTransferDestination({
+                            kind,
+                            id,
+                            name: [recipient.display_name, recipient.username ? `@${recipient.username}` : null].filter(Boolean).join(" · "),
+                            accountNumber: recipient.account_number ?? undefined,
+                          })}
+                        >
+                          {[recipient.display_name, recipient.username ? `@${recipient.username}` : null, recipient.account_number ? `${recipient.currency ?? "KES"} account ${recipient.account_number}` : "Wallet setup required"]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Button>
+                      );
+                    })}
+                  </View>
+                ) : null}
                 <BusinessSectionTitle title="Organization wallets" />
                 {branchTransferDestinations.organizations.map((destination) => (
                   <Button
                     key={destination.wallet_id}
                     disabled={financeActionBusy}
                     variant={branchTransferDestination?.id === destination.wallet_id ? "primary" : "secondary"}
-                    onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name })}
+                    onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name, accountNumber: destination.account_number })}
                   >
-                    {`${destination.organization_name} · ${destination.organization_kind.toUpperCase()} · ${formatMinorKes(destination.available_minor)}`}
+                    {`${destination.organization_name} · ${destination.organization_kind.toUpperCase()} · Account ${destination.account_number} · ${formatMinorKes(destination.available_minor)}`}
                   </Button>
                 ))}
                 <BusinessSectionTitle title="Active members" />
@@ -2112,7 +2225,7 @@ function FinanceContent({
             </ScrollView>
           ) : branchTransferStep === 2 ? (
             <View style={{ gap: 12 }}>
-              <NKText tone="muted">{`Destination: ${branchTransferDestination?.name ?? "Selected destination"}`}</NKText>
+              <NKText tone="muted">{`Destination: ${branchTransferDestination?.name ?? "Selected destination"}${branchTransferDestination?.accountNumber ? ` · Account ${branchTransferDestination.accountNumber}` : ""}`}</NKText>
               <TextField
                 label="Amount (KES)"
                 value={branchTransferAmount}
@@ -2133,7 +2246,7 @@ function FinanceContent({
             <View style={{ gap: 12 }}>
               <Surface style={{ gap: 8 }}>
                 <NKText variant="label">Confirm transfer details</NKText>
-                <NKText tone="muted">To: {branchTransferDestination?.name ?? "Choose a destination"}</NKText>
+                <NKText tone="muted">To: {branchTransferDestination?.name ?? "Choose a destination"}{branchTransferDestination?.accountNumber ? ` · Account ${branchTransferDestination.accountNumber}` : ""}</NKText>
                 <NKText tone="muted">Amount: KES {branchTransferAmount}</NKText>
                 {branchTransferJustification.trim() ? <NKText tone="muted">Reason: {branchTransferJustification.trim()}</NKText> : null}
                 <NKText tone="muted">This transfer posts from the authorized Branch wallet.</NKText>
@@ -2359,6 +2472,8 @@ function FinanceContent({
                               setTransferSourceWalletId(wallet.wallet_id);
                               setTransferDestinationWalletId("");
                               setTransferDestinationMemberId("");
+                              setRecipientLookupInput("");
+                              setRecipientLookupItems([]);
                               if (sourceChanged) {
                                 setTransferSplitDestinations([]);
                                 setTransferAllocationValues({});
@@ -2399,6 +2514,49 @@ function FinanceContent({
                   >
                     {transferSplitMode ? "Use one destination" : "Split or bulk transfer"}
                   </Button>
+                  <TextField
+                    label="Email, username, or account number"
+                    value={recipientLookupInput}
+                    onChangeText={(value) => {
+                      setRecipientLookupInput(value);
+                      setRecipientLookupItems([]);
+                      setFinanceActionNotice(null);
+                    }}
+                    maxLength={254}
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    editable={!recipientLookupBusy}
+                  />
+                  <Button
+                    fullWidth
+                    loading={recipientLookupBusy}
+                    disabled={recipientLookupBusy || recipientLookupInput.trim().length < 3}
+                    onPress={() => void searchFinanceRecipients(transferSourceWalletId)}
+                  >Find recipient</Button>
+                  {recipientLookupItems.length ? (
+                    <View style={{ gap: 8 }}>
+                      <BusinessSectionTitle title="Matching eligible wallets" />
+                      {recipientLookupItems.map((recipient) => {
+                        const id = recipient.wallet_id ?? recipient.member_id;
+                        if (!id) return null;
+                        const kind = recipient.wallet_id ? "wallet" : "member";
+                        const selected = transferSplitMode
+                          ? transferSplitDestinations.some((item) => item.id === id && item.kind === kind)
+                          : (kind === "wallet" ? transferDestinationWalletId : transferDestinationMemberId) === id;
+                        return (
+                          <Button
+                            key={`${kind}:${id}`}
+                            variant={selected ? "primary" : "secondary"}
+                            onPress={() => selectClientLookupRecipient(recipient)}
+                          >
+                            {[recipient.display_name, recipient.username ? `@${recipient.username}` : null, recipient.account_number ? `${recipient.currency ?? "KES"} account ${recipient.account_number}` : "Wallet setup required"]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </Button>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                   <ScrollView
                     keyboardShouldPersistTaps="handled"
                     style={{ maxHeight: 250 }}
@@ -2427,7 +2585,7 @@ function FinanceContent({
                               setTransferQuote(null);
                             }}
                           >
-                            {`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferSplitMode ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? " · included" : "" : transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}
+                            {`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · Account ${wallet.account_number} · ${formatMinorKes(wallet.available_minor)} available${transferSplitMode ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? " · included" : "" : transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}
                           </Button>
                         ))}
                       </View>
@@ -2558,9 +2716,14 @@ function FinanceContent({
                       <NKText>
                         Transfer {formatMinorKes(transferQuote.amount_minor)} · Fee {formatMinorKes(transferQuote.platform_fee_minor)} · Total {formatMinorKes(transferQuote.total_debit_minor)}
                       </NKText>
+                      {transferQuote.destination_account_number ? (
+                        <NKText tone="muted">
+                          Destination account · {transferQuote.destination_account_number}
+                        </NKText>
+                      ) : null}
                       {transferQuote.allocations?.map((leg, index) => (
                         <NKText key={`${transferQuote.quote_id}:${index}`} tone="muted">
-                          Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
+                          Destination {index + 1} · Account {leg.account_number} · {formatMinorKes(leg.amount_minor)}
                         </NKText>
                       ))}
                       <NKText tone="muted">
@@ -4700,6 +4863,11 @@ function BusinessPage({
                   ]
                     .filter(Boolean)
                     .join(" ")}
+                </NKText>
+              ) : null}
+              {screen === "account" && workspace.profile?.username ? (
+                <NKText style={{ color: theme.colors.muted }}>
+                  Username · @{workspace.profile.username}
                 </NKText>
               ) : null}
               {screen === "account" && workspace.profile ? (
