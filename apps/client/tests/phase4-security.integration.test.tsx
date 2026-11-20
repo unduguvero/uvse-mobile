@@ -203,7 +203,20 @@ async function enroll(screen: Awaited<ReturnType<typeof mount>>["screen"]) {
 it("enrolls TOTP, explicitly acknowledges the displayed bundle, then sets a mandatory six-digit PIN", async () => {
   const { screen, storage, fetchImpl } = await mount();
   await enroll(screen);
+  expect(
+    fetchImpl.mock.calls.filter(([url]) =>
+      String(url).endsWith("/totp/confirm"),
+    ),
+  ).toHaveLength(1);
   expect(screen.queryByText(secret)).toBeNull();
+  expect(screen.getByText(recovery[0]!)).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Hide recovery codes" }),
+  );
+  expect(screen.queryByText(recovery[0]!)).toBeNull();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Show recovery codes" }),
+  );
   expect(screen.getByText(recovery[0]!)).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "Continue to Wallet PIN" }).props
@@ -247,6 +260,41 @@ it("enrolls TOTP, explicitly acknowledges the displayed bundle, then sets a mand
       String(url).startsWith("https://api.example/api/v1/"),
     ),
   ).toBe(true);
+});
+it("does not issue a second recovery bundle when authenticator confirmation is tapped twice", async () => {
+  const gate = deferred<void>();
+  const { screen, fetchImpl } = await mount({ confirmGate: gate.promise });
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Set up authenticator" }),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Authenticator setup key").props.value).toBe(
+      secret,
+    ),
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Authenticator code"),
+    "123456",
+  );
+  const confirmButton = screen.getByRole("button", {
+    name: "Verify authenticator",
+  });
+  await fireEvent.press(confirmButton);
+  await fireEvent.press(confirmButton);
+  expect(
+    fetchImpl.mock.calls.filter(([url]) =>
+      String(url).endsWith("/totp/confirm"),
+    ),
+  ).toHaveLength(1);
+  await act(async () => gate.resolve());
+  await waitFor(() =>
+    expect(screen.getByText("Save your recovery codes")).toBeTruthy(),
+  );
+  expect(
+    fetchImpl.mock.calls.filter(([url]) =>
+      String(url).endsWith("/totp/confirm"),
+    ),
+  ).toHaveLength(1);
 });
 it.each(["enrollment", "recovery"] as const)(
   "does not reveal late %s material after local session removal",

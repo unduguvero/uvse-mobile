@@ -2,12 +2,12 @@ import { ApiError } from "@undugu/api";
 import type { CompletionRecoveryView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { OTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BrandHeader } from "@uvse/nativekit/components/people";
 import { AppState, ScrollView, View } from "react-native";
 import { useMobileSession } from "./session";
+import { OnboardingFeedback } from "./onboarding-chrome";
 
 export function MobileCompletionRecoveryScreen() {
   const session = useMobileSession();
@@ -64,6 +64,15 @@ export function MobileCompletionRecoveryScreen() {
       }
     }
   }
+  const challengeExpired =
+    !!challenge && Date.parse(challenge.expires_at) <= now;
+  const feedbackMessage =
+    error ??
+    session.error ??
+    (challengeExpired
+      ? "This recovery challenge expired. Start a new recovery request."
+      : null);
+  const feedbackTone = error || session.error ? "danger" : "warning";
   return (
     <Surface level="canvas" style={{ flex: 1 }}>
       <ScrollView
@@ -89,6 +98,7 @@ export function MobileCompletionRecoveryScreen() {
                 : "Secure recovery for community members.",
           }}
         />
+        <OnboardingFeedback message={feedbackMessage} tone={feedbackTone} />
         <View style={{ gap: 8 }}>
           <NKText accessibilityRole="header" variant="title">
             Recover account confirmation
@@ -98,7 +108,7 @@ export function MobileCompletionRecoveryScreen() {
             a new authenticator code to recover the initial authorized session.
           </NKText>
         </View>
-        <InlineAlert
+        <OnboardingFeedback
           message="This recovery is available for ten minutes after confirmation. It does not repeat account activation."
           tone="info"
         />
@@ -129,12 +139,6 @@ export function MobileCompletionRecoveryScreen() {
             >
               Recover authorized session
             </Button>
-            {Date.parse(challenge.expires_at) <= now ? (
-              <InlineAlert
-                message="This recovery challenge expired. Start a new recovery request."
-                tone="warning"
-              />
-            ) : null}
             <Button
               disabled={busy}
               variant="secondary"
@@ -171,9 +175,6 @@ export function MobileCompletionRecoveryScreen() {
             </Button>
           </>
         )}
-        {(error ?? session.error) ? (
-          <InlineAlert message={error ?? session.error ?? ""} tone="danger" />
-        ) : null}
         <Button
           disabled={busy}
           variant="secondary"

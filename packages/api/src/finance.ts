@@ -728,8 +728,8 @@ export function createFinanceApi(protectedClient: ApiClient) {
       }
       if (
         body.operation === "withdrawal" &&
-        (body.destination_wallet_id !== undefined && body.destination_wallet_id !== null) ||
-        (body.destination_member_id !== undefined && body.destination_member_id !== null)
+        ((body.destination_wallet_id !== undefined && body.destination_wallet_id !== null) ||
+          (body.destination_member_id !== undefined && body.destination_member_id !== null))
       )
         throw new Error("A withdrawal cannot have an internal destination.");
       if (!/^[1-9][0-9]{0,14}$/.test(body.amount_minor))

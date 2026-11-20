@@ -98,6 +98,44 @@ balances, activity and success messages remain illustrative.
   E2E verification used the separate `uvse_e2e` fixture. Alembic upgrade and
   `alembic check` also passed in a temporary schema on the disposable database.
 
+## Transfer stepper and current-source auth smoke — 2026-11-20
+
+- Client Send money now uses a fixed-action BottomSheet stepper for source,
+  destination, transfer details, one allocation per step for split transfers,
+  and review/confirmation. Quote creation remains before the final Wallet PIN
+  request. The review only submits when the user confirms; no device transfer
+  or quote was submitted during QA.
+- Returning to choose a different source clears selected destinations,
+  allocations and the prior Wallet PIN, so a quote cannot retain details from
+  the previous source wallet.
+- Fixed client-side quote validation so a single-member internal transfer is
+  accepted while an internal destination on a withdrawal is rejected. The
+  FastAPI service still owns authorization, quote freshness, idempotency and
+  execution.
+- Password reset success feedback stays visible after the sign-in screen
+  returns to credentials. Authenticator confirmation now ignores rapid
+  duplicate taps, preventing duplicate confirmation/recovery-code requests.
+  Compact onboarding errors remain beneath the brand/progress header.
+- Fresh full mobile checks passed: 22 NativeKit boundary checks; Client 15
+  suites/123 tests; Admin 13 suites/112 tests; mobile runtime 10 suites/67
+  tests; API client 72 tests; auth 64 tests; contracts 4 tests; 12 Turbo test
+  tasks. Contracts, lint (7 tasks), typecheck (12 tasks), build (7 tasks) and
+  `git diff --check` passed.
+- Client and Admin arm64 debug development-client APKs built and installed on
+  Samsung SM-A165F. Current Metro source rendered Welcome and Sign in for both
+  apps in Light and Dark. On-device login, password reset, onboarding, KYC,
+  profile, Wallet PIN and financial submissions were not performed.
+- The documented E2E start script refused to reseed because its saved file has
+  8 accounts while the database has 12 active identities. I preserved the
+  fixture and did not reset or reseed it. Device screen inspection used the
+  already-migrated local `uvse_e2e` schema through a manually launched API
+  process guarded to `127.0.0.1:5546/uvse_e2e`; production data was not involved.
+  Screenshots are ignored under
+  `../../../_local/device-qa/2026-11-20-auth-settings/`.
+- Screenshot parity remains deferred. Full onboarding completion on device,
+  TalkBack, dynamic type, tablet/iOS, production signing and independent P0
+  readiness evidence remain open; production is **NO-GO**.
+
 ## Current route matrix
 
 | App | Route family | NativeKit presentation | API contract / authority | Stage | Visual light/dark | Automated evidence | Physical device | Legacy imports removed | Owner / evidence |

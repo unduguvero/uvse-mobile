@@ -84,11 +84,18 @@ test("completion recovery uses only public NativeKit presentation components", (
     new URL("../../packages/mobile-runtime/src/completion-recovery-screen.tsx", import.meta.url),
     "utf8",
   );
+  const chrome = readFileSync(
+    new URL("../../packages/mobile-runtime/src/onboarding-chrome.tsx", import.meta.url),
+    "utf8",
+  );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
-  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
+  assert.match(source, /OnboardingFeedback/);
   assert.match(source, /@uvse\/nativekit\/components\/inputs/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/people/);
+  assert.match(chrome, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(chrome, /function OnboardingFeedback/);
+  assert.match(chrome, /<NKText/);
   assert.match(source, /\bOTPInput\b/);
   assert.match(source, /\bPasswordField\b/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
@@ -101,8 +108,8 @@ test("factor recovery uses only public NativeKit presentation components", () =>
     "utf8",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
-  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /OnboardingFeedback/);
   assert.match(source, /OnboardingField/);
   assert.match(source, /from "\.\/onboarding-chrome"/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);

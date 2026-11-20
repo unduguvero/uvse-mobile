@@ -3,7 +3,6 @@ import { AppState, Pressable, ScrollView, View } from "react-native";
 import { ShieldCheck } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { OTPInput } from "@uvse/nativekit/components/inputs";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Accordion } from "@uvse/nativekit/components/people";
@@ -12,6 +11,7 @@ import { pickPrivateDocument } from "./private-document";
 import { useMobileSession } from "./session";
 import {
   OnboardingBrandBar,
+  OnboardingFeedback,
   OnboardingField,
   OnboardingNote,
   OnboardingSectionLabel,
@@ -229,6 +229,8 @@ export function MobileFactorRecoveryScreen({
       >
         <OnboardingBrandBar audience={session.audience} />
         <OnboardingSectionLabel icon={ShieldCheck}>ACCOUNT PROTECTION</OnboardingSectionLabel>
+        <OnboardingFeedback message={error} tone="danger" />
+        <OnboardingFeedback message={notice} tone="info" />
         <View style={{ gap: 8 }}>
           <NKText
             accessibilityRole="header"
@@ -242,9 +244,6 @@ export function MobileFactorRecoveryScreen({
             create a business session.
           </NKText>
         </View>
-        {error ? <InlineAlert message={error} tone="danger" /> : null}
-        {notice ? <OnboardingNote>{notice}</OnboardingNote> : null}
-
         {stage === "request" ? (
           <>
             <OnboardingNote>

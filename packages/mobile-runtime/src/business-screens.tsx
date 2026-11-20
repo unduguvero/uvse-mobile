@@ -737,6 +737,7 @@ function FinanceContent({
   const [financeActionBusy, setFinanceActionBusy] = useState(false);
   const [financeActionError, setFinanceActionError] = useState<string | null>(null);
   const [financeActionNotice, setFinanceActionNotice] = useState<string | null>(null);
+  const [transferStep, setTransferStep] = useState(1);
   const [financeTab, setFinanceTab] = useState<"activity" | "savings" | "insights">("activity");
   const [decisionReason, setDecisionReason] = useState("");
   const [decisionTotp, setDecisionTotp] = useState("");
@@ -753,6 +754,16 @@ function FinanceContent({
   }
   function closeTransfer() {
     setTransferOpen(false);
+    setTransferStep(1);
+    setTransferSourceWalletId("");
+    setTransferDestinationWalletId("");
+    setTransferDestinationMemberId("");
+    setTransferSplitMode(false);
+    setTransferAllocationMode("amount");
+    setTransferAllocationValues({});
+    setTransferSplitDestinations([]);
+    setTransferAmount("");
+    setTransferJustification("");
     setTransferQuote(null);
     setTransferPin("");
   }
@@ -1118,6 +1129,49 @@ function FinanceContent({
     transferDestinations?.items.filter(
       (wallet) => wallet.wallet_id !== transferSourceWalletId,
     ) ?? [];
+  const transferReviewStep =
+    4 + (transferSplitMode ? transferSplitDestinations.length : 0);
+  const transferAllocationIndex = transferStep - 4;
+  const activeTransferAllocation =
+    transferSplitMode &&
+    transferAllocationIndex >= 0 &&
+    transferAllocationIndex < transferSplitDestinations.length
+      ? transferSplitDestinations[transferAllocationIndex]
+      : null;
+  const transferStepLabel =
+    transferStep === 1
+      ? "Choose source wallet"
+      : transferStep === 2
+        ? "Choose destinations"
+        : transferStep === 3
+          ? "Transfer details"
+          : transferStep === transferReviewStep
+            ? "Review and confirm"
+            : `Allocation ${transferAllocationIndex + 1} of ${transferSplitDestinations.length}`;
+  const activeAllocationValue = activeTransferAllocation
+    ? transferAllocationValues[
+        `${activeTransferAllocation.kind}:${activeTransferAllocation.id}`
+      ] ?? ""
+    : "";
+  const activeAllocationIsValid =
+    transferAllocationMode === "amount"
+      ? (parseFinanceMinorUnits(activeAllocationValue) ?? 0) > 0
+      : Number.isFinite(Number(activeAllocationValue)) &&
+        Number(activeAllocationValue) > 0 &&
+        Number(activeAllocationValue) <= 100;
+  const transferDestinationIsValid = transferSplitMode
+    ? transferSplitDestinations.length >= 2
+    : !!transferDestinationWalletId || !!transferDestinationMemberId;
+  const canAdvanceTransferStep =
+    transferStep === 1
+      ? !!transferSourceWalletId
+      : transferStep === 2
+        ? transferDestinationIsValid
+        : transferStep === 3
+          ? !!transferAmount.trim()
+          : transferStep === transferReviewStep
+            ? !!transferQuote && transferPin.length === 6
+            : !!activeTransferAllocation && activeAllocationIsValid;
 
   async function loadFinanceOverview() {
     const next = await financeReader.current(
@@ -1182,6 +1236,7 @@ function FinanceContent({
         createMobileIdempotencyKey(),
       );
       setTransferQuote(quote);
+      setTransferStep(transferReviewStep);
     } catch (failure) {
       setFinanceActionError(failure instanceof Error ? failure.message : failure instanceof ApiError ? failure.message : "A transfer quote could not be created.");
     } finally {
@@ -1210,6 +1265,7 @@ function FinanceContent({
       );
       setTransferQuote(null);
       setTransferPin("");
+      setTransferStep(1);
       setTransferAmount("");
       setTransferJustification("");
       await loadFinanceOverview();
@@ -1622,7 +1678,11 @@ function FinanceContent({
   function openFinanceAction(label: string) {
     setFinanceActionError(null);
     setFinanceActionNotice(null);
-    if (label === "Send") setTransferOpen(true);
+    if (label === "Send") {
+      setTransferStep(1);
+      setTransferQuote(null);
+      setTransferOpen(true);
+    }
     if (label === "Deposit") {
       setDepositReview(false);
       setDepositOpen(true);
@@ -2229,10 +2289,15 @@ function FinanceContent({
                   disabled={financeActionBusy}
                   leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
                   onPress={() => {
-                    if (transferQuote) {
+                    if (transferStep === 1) {
+                      closeTransfer();
+                    } else if (transferStep === transferReviewStep) {
                       setTransferQuote(null);
                       setTransferPin("");
-                    } else closeTransfer();
+                      setTransferStep(transferStep - 1);
+                    } else {
+                      setTransferStep(transferStep - 1);
+                    }
                   }}
                 >Back</Button>
               </View>
@@ -2240,185 +2305,284 @@ function FinanceContent({
                 <Button
                   fullWidth
                   loading={financeActionBusy}
-                  disabled={financeActionBusy || (transferQuote
-                    ? transferPin.length !== 6
-                    : !transferSourceWalletId || (transferSplitMode
-                      ? transferSplitDestinations.length < 2
-                      : !transferDestinationWalletId && !transferDestinationMemberId) || !transferAmount.trim())}
+                  disabled={financeActionBusy || !canAdvanceTransferStep}
                   trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
                   onPress={() => {
-                    if (transferQuote) void submitTransferRequest();
-                    else void createTransferQuote();
+                    if (transferStep === transferReviewStep) {
+                      void submitTransferRequest();
+                    } else if (transferStep === transferReviewStep - 1) {
+                      void createTransferQuote();
+                    } else {
+                      setFinanceActionError(null);
+                      setTransferStep(transferStep + 1);
+                    }
                   }}
-                >{transferQuote
-                  ? transferQuote.required_source_approvals > 0 ? "Request approval" : "Send transfer"
-                  : "Review transfer"}</Button>
+                >{transferStep === transferReviewStep
+                  ? transferQuote?.required_source_approvals
+                    ? "Request approval"
+                    : "Send transfer"
+                  : transferStep === transferReviewStep - 1
+                    ? "Review transfer"
+                    : "Continue"}</Button>
               </View>
             </View>
           )}
         >
           <FinanceActionStepper
-            step={transferQuote ? 2 : 1}
-            total={2}
-            label={transferQuote ? "Review and confirm" : "Transfer details"}
+            step={transferStep}
+            total={transferReviewStep}
+            label={transferStepLabel}
           />
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "58%" }}>
-            <SlideIn key={transferQuote ? "quoted" : "details"}>
-              <Surface style={{ gap: 12 }}>
-          <BusinessSectionTitle title="Internal transfer" />
-          <NKText style={{ color: theme.colors.muted, }}>
-            Personal transfers require Wallet PIN and recent authenticator verification. Organization transfers wait for an independent source approver.
-          </NKText>
-          <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-            From wallet
-          </NKText>
-          {transferSources.map((wallet) => (
-            <Button
-              key={wallet.wallet_id}
-              variant={transferSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
-              onPress={() => {
-                setTransferSourceWalletId(wallet.wallet_id);
-                setTransferDestinationWalletId("");
-                setTransferDestinationMemberId("");
-                setTransferQuote(null);
-              }}>{`${wallet.label}${transferSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}</Button>
-          ))}
-          {!transferSources.length ? (
-            <StateCard state="offline" title="No source wallet available" message="A personal wallet or current executive appointment is required to initiate a transfer." />
-          ) : null}
-          <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-            To wallet
-          </NKText>
-          <Button
-            variant="secondary"
-            onPress={() => {
-              setTransferSplitMode((enabled) => !enabled);
-              setTransferSplitDestinations([]);
-              setTransferAllocationValues({});
-              setTransferDestinationWalletId("");
-              setTransferDestinationMemberId("");
-              setTransferQuote(null);
-            }}>{transferSplitMode ? "Use one destination" : "Split or bulk transfer"}</Button>
-          {transferDestinationsForSource.map((wallet) => (
-            <Button
-              key={wallet.wallet_id}
-              variant={transferSplitMode
-                ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? "primary" : "secondary"
-                : transferDestinationWalletId === wallet.wallet_id ? "primary" : "secondary"}
-              onPress={() => {
-                if (transferSplitMode) {
-                  setTransferSplitDestinations((items) => {
-                    const exists = items.some((item) => item.id === wallet.wallet_id);
-                    return exists
-                      ? items.filter((item) => item.id !== wallet.wallet_id)
-                      : [...items, { id: wallet.wallet_id, kind: "wallet", label: wallet.organization_name }];
-                  });
-                } else {
-                  setTransferDestinationWalletId(wallet.wallet_id);
-                  setTransferDestinationMemberId("");
-                }
-                setTransferQuote(null);
-              }}>{`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferSplitMode ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? " · included" : "" : transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}</Button>
-          ))}
-          <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-            To a CBO member
-          </NKText>
-          {financeRecipients.map((recipient) => (
-            <Button
-              key={recipient.member_id}
-              variant={transferSplitMode
-                ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? "primary" : "secondary"
-                : transferDestinationMemberId === recipient.member_id ? "primary" : "secondary"}
-              onPress={() => {
-                if (transferSplitMode) {
-                  setTransferSplitDestinations((items) => {
-                    const exists = items.some((item) => item.id === recipient.member_id);
-                    return exists
-                      ? items.filter((item) => item.id !== recipient.member_id)
-                      : [...items, { id: recipient.member_id, kind: "member", label: recipient.display_name }];
-                  });
-                } else {
-                  setTransferDestinationMemberId(recipient.member_id);
-                  setTransferDestinationWalletId("");
-                }
-                setTransferQuote(null);
-              }}>{`${recipient.display_name}${recipient.group_id ? " · Group member" : " · CBO member"}${transferSplitMode ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? " · included" : "" : transferDestinationMemberId === recipient.member_id ? " · selected" : ""}`}</Button>
-          ))}
-          {transferSplitMode && transferSplitDestinations.length ? (
-            <View style={{ gap: 8 }}>
-              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-                Allocation by {transferAllocationMode === "amount" ? "amount" : "percentage"}
-              </NKText>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <Button variant={transferAllocationMode === "amount" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("amount"); setTransferAllocationValues({}); setTransferQuote(null); }}>{"Amounts"}</Button>
-                <Button variant={transferAllocationMode === "percentage" ? "primary" : "secondary"} onPress={() => { setTransferAllocationMode("percentage"); setTransferAllocationValues({}); setTransferQuote(null); }}>{"Percentages"}</Button>
-              </View>
-              {transferSplitDestinations.map((destination) => {
-                const key = `${destination.kind}:${destination.id}`;
-                return (
+          <View style={{ gap: 12 }}>
+            {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+            {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
+            {transferStep === 1 ? (
+              <SlideIn key="source-wallet">
+                <View style={{ gap: 12 }}>
+                  <BusinessSectionTitle title="Internal transfer" />
+                  <NKText tone="muted">
+                    Personal transfers require your Wallet PIN and recent authenticator verification.
+                  </NKText>
+                  <NKText variant="label">From wallet</NKText>
+                  {transferSources.length ? (
+                    <ScrollView
+                      keyboardShouldPersistTaps="handled"
+                      style={{ maxHeight: 220 }}
+                    >
+                      <View style={{ gap: 8 }}>
+                        {transferSources.map((wallet) => (
+                          <Button
+                            key={wallet.wallet_id}
+                            variant={transferSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
+                            onPress={() => {
+                              const sourceChanged = transferSourceWalletId !== wallet.wallet_id;
+                              setTransferSourceWalletId(wallet.wallet_id);
+                              setTransferDestinationWalletId("");
+                              setTransferDestinationMemberId("");
+                              if (sourceChanged) {
+                                setTransferSplitDestinations([]);
+                                setTransferAllocationValues({});
+                                setTransferPin("");
+                              }
+                              setTransferQuote(null);
+                            }}
+                          >
+                            {`${wallet.label}${transferSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}
+                          </Button>
+                        ))}
+                      </View>
+                    </ScrollView>
+                  ) : (
+                    <StateCard
+                      state="offline"
+                      title="No source wallet available"
+                      message="A personal wallet or current executive appointment is required to initiate a transfer."
+                    />
+                  )}
+                </View>
+              </SlideIn>
+            ) : null}
+            {transferStep === 2 ? (
+              <SlideIn key="destinations">
+                <View style={{ gap: 12 }}>
+                  <BusinessSectionTitle title="Choose destinations" />
+                  <Button
+                    variant="secondary"
+                    onPress={() => {
+                      setTransferSplitMode((enabled) => !enabled);
+                      setTransferSplitDestinations([]);
+                      setTransferAllocationValues({});
+                      setTransferDestinationWalletId("");
+                      setTransferDestinationMemberId("");
+                      setTransferQuote(null);
+                    }}
+                  >
+                    {transferSplitMode ? "Use one destination" : "Split or bulk transfer"}
+                  </Button>
+                  <ScrollView
+                    keyboardShouldPersistTaps="handled"
+                    style={{ maxHeight: 250 }}
+                  >
+                    <View style={{ gap: 12 }}>
+                      <View style={{ gap: 8 }}>
+                        <NKText variant="label">To wallet</NKText>
+                        {transferDestinationsForSource.map((wallet) => (
+                          <Button
+                            key={wallet.wallet_id}
+                            variant={transferSplitMode
+                              ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? "primary" : "secondary"
+                              : transferDestinationWalletId === wallet.wallet_id ? "primary" : "secondary"}
+                            onPress={() => {
+                              if (transferSplitMode) {
+                                setTransferSplitDestinations((items) => {
+                                  const exists = items.some((item) => item.id === wallet.wallet_id);
+                                  return exists
+                                    ? items.filter((item) => item.id !== wallet.wallet_id)
+                                    : [...items, { id: wallet.wallet_id, kind: "wallet", label: wallet.organization_name }];
+                                });
+                              } else {
+                                setTransferDestinationWalletId(wallet.wallet_id);
+                                setTransferDestinationMemberId("");
+                              }
+                              setTransferQuote(null);
+                            }}
+                          >
+                            {`${wallet.organization_name} · ${wallet.organization_kind.toUpperCase()} · ${formatMinorKes(wallet.available_minor)} available${transferSplitMode ? transferSplitDestinations.some((item) => item.id === wallet.wallet_id) ? " · included" : "" : transferDestinationWalletId === wallet.wallet_id ? " · selected" : ""}`}
+                          </Button>
+                        ))}
+                      </View>
+                      <View style={{ gap: 8 }}>
+                        <NKText variant="label">To a CBO member</NKText>
+                        {financeRecipients.map((recipient) => (
+                          <Button
+                            key={recipient.member_id}
+                            variant={transferSplitMode
+                              ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? "primary" : "secondary"
+                              : transferDestinationMemberId === recipient.member_id ? "primary" : "secondary"}
+                            onPress={() => {
+                              if (transferSplitMode) {
+                                setTransferSplitDestinations((items) => {
+                                  const exists = items.some((item) => item.id === recipient.member_id);
+                                  return exists
+                                    ? items.filter((item) => item.id !== recipient.member_id)
+                                    : [...items, { id: recipient.member_id, kind: "member", label: recipient.display_name }];
+                                });
+                              } else {
+                                setTransferDestinationMemberId(recipient.member_id);
+                                setTransferDestinationWalletId("");
+                              }
+                              setTransferQuote(null);
+                            }}
+                          >
+                            {`${recipient.display_name}${recipient.group_id ? " · Group member" : " · CBO member"}${transferSplitMode ? transferSplitDestinations.some((item) => item.id === recipient.member_id) ? " · included" : "" : transferDestinationMemberId === recipient.member_id ? " · selected" : ""}`}
+                          </Button>
+                        ))}
+                      </View>
+                      {!transferDestinationsForSource.length && !financeRecipients.length ? (
+                        <StateCard state="empty" title="No destinations available" message="There are no eligible recipients for this source wallet." />
+                      ) : null}
+                    </View>
+                  </ScrollView>
+                  {transferSplitMode ? (
+                    <NKText tone="muted">
+                      Select at least two destinations. You will set one allocation at a time in the next steps.
+                    </NKText>
+                  ) : null}
+                </View>
+              </SlideIn>
+            ) : null}
+            {transferStep === 3 ? (
+              <SlideIn key="transfer-details">
+                <View style={{ gap: 12 }}>
+                  <BusinessSectionTitle title="Transfer details" />
                   <TextField
-                    key={key}
-                    label={`${destination.label} · ${transferAllocationMode === "amount" ? "KES amount" : "percent"}`}
-                    value={transferAllocationValues[key] ?? ""}
+                    label="Amount (KES)"
+                    value={transferAmount}
                     onChangeText={(value) => {
-                      setTransferAllocationValues((previous) => ({ ...previous, [key]: value }));
+                      setTransferAmount(value);
                       setTransferQuote(null);
                     }}
                     keyboardType="decimal-pad"
-                    placeholder={transferAllocationMode === "amount" ? "0.00" : "0.00"}
+                    placeholder="0.00"
                     editable={!financeActionBusy}
                   />
-                );
-              })}
-            </View>
-          ) : null}
-          <TextField
-            label="Amount (KES)"
-            value={transferAmount}
-            onChangeText={(value) => {
-              setTransferAmount(value);
-              setTransferQuote(null);
-            }}
-            keyboardType="decimal-pad"
-            placeholder="0.00"
-            editable={!financeActionBusy}
-          />
-          <TextField
-            label="Reference or reason (optional)"
-            value={transferJustification}
-            onChangeText={setTransferJustification}
-            maxLength={240}
-            editable={!financeActionBusy}
-          />
-          {transferQuote ? (
-            <View style={{ gap: 8 }}>
-              <NKText style={{ color: theme.colors.foreground, }}>
-                Transfer {formatMinorKes(transferQuote.amount_minor)} · Fee {formatMinorKes(transferQuote.platform_fee_minor)} · Total {formatMinorKes(transferQuote.total_debit_minor)}
-              </NKText>
-              {transferQuote.allocations && transferQuote.allocations.length > 1 ? transferQuote.allocations.map((leg, index) => (
-                <NKText key={`${leg.destination_wallet_id}:${index}`} style={{ color: theme.colors.muted, }}>
-                  Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
-                </NKText>
-              )) : null}
-              <NKText style={{ color: theme.colors.muted, }}>
-                Quote valid until {new Date(transferQuote.expires_at).toLocaleTimeString()} · approval policy v{transferQuote.approval_policy_version}
-              </NKText>
-              <PasswordField
-                label="Wallet PIN"
-                value={transferPin}
-                onChangeText={(value) => setTransferPin(value.replace(/[^0-9]/g, "").slice(0, 6))}
-                keyboardType="number-pad"
-                maxLength={6}
-                autoComplete="off"
-                editable={!financeActionBusy}
-              />
-            </View>
-          ) : null}
-                {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
-                {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
-              </Surface>
-            </SlideIn>
-          </ScrollView>
+                  <TextField
+                    label="Reference or reason (optional)"
+                    value={transferJustification}
+                    onChangeText={setTransferJustification}
+                    maxLength={240}
+                    editable={!financeActionBusy}
+                  />
+                  {transferSplitMode ? (
+                    <View style={{ gap: 8 }}>
+                      <NKText variant="label">Allocation type</NKText>
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <View style={{ flex: 1 }}>
+                          <Button
+                            fullWidth
+                            variant={transferAllocationMode === "amount" ? "primary" : "secondary"}
+                            onPress={() => {
+                              setTransferAllocationMode("amount");
+                              setTransferAllocationValues({});
+                              setTransferQuote(null);
+                            }}
+                          >Amounts</Button>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Button
+                            fullWidth
+                            variant={transferAllocationMode === "percentage" ? "primary" : "secondary"}
+                            onPress={() => {
+                              setTransferAllocationMode("percentage");
+                              setTransferAllocationValues({});
+                              setTransferQuote(null);
+                            }}
+                          >Percentages</Button>
+                        </View>
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              </SlideIn>
+            ) : null}
+            {activeTransferAllocation ? (
+              <SlideIn key={`allocation-${activeTransferAllocation.kind}-${activeTransferAllocation.id}`}>
+                <View style={{ gap: 12 }}>
+                  <BusinessSectionTitle title={activeTransferAllocation.label} />
+                  <NKText tone="muted">
+                    Enter this destination’s {transferAllocationMode === "amount" ? "KES amount" : "percentage"} allocation.
+                  </NKText>
+                  <TextField
+                    label={`${activeTransferAllocation.label} · ${transferAllocationMode === "amount" ? "KES amount" : "percent"}`}
+                    value={activeAllocationValue}
+                    onChangeText={(value) => {
+                      setTransferAllocationValues((previous) => ({
+                        ...previous,
+                        [`${activeTransferAllocation.kind}:${activeTransferAllocation.id}`]: value,
+                      }));
+                      setTransferQuote(null);
+                    }}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    editable={!financeActionBusy}
+                  />
+                </View>
+              </SlideIn>
+            ) : null}
+            {transferStep === transferReviewStep ? (
+              <SlideIn key="transfer-review">
+                <View style={{ gap: 12 }}>
+                  <BusinessSectionTitle title="Review transfer" />
+                  {transferQuote ? (
+                    <View style={{ gap: 8 }}>
+                      <NKText>
+                        Transfer {formatMinorKes(transferQuote.amount_minor)} · Fee {formatMinorKes(transferQuote.platform_fee_minor)} · Total {formatMinorKes(transferQuote.total_debit_minor)}
+                      </NKText>
+                      {transferQuote.allocations?.map((leg, index) => (
+                        <NKText key={`${transferQuote.quote_id}:${index}`} tone="muted">
+                          Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
+                        </NKText>
+                      ))}
+                      <NKText tone="muted">
+                        Quote valid until {new Date(transferQuote.expires_at).toLocaleTimeString()} · approval policy v{transferQuote.approval_policy_version}
+                      </NKText>
+                      <PasswordField
+                        label="Wallet PIN"
+                        value={transferPin}
+                        onChangeText={(value) => setTransferPin(value.replace(/[^0-9]/g, "").slice(0, 6))}
+                        keyboardType="number-pad"
+                        maxLength={6}
+                        autoComplete="off"
+                        editable={!financeActionBusy}
+                      />
+                    </View>
+                  ) : (
+                    <StateCard state="loading" title="Preparing transfer quote" />
+                  )}
+                </View>
+              </SlideIn>
+            ) : null}
+          </View>
         </BottomSheet>
       ) : null}
       {withdrawalOpen && audience === "client" ? (

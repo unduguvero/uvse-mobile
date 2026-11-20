@@ -454,6 +454,7 @@ export function MobileReturningLogin({
             tone="danger"
           />
         ) : null}
+        {notice ? <InlineAlert message={notice} tone="info" /> : null}
 
         {stage === "credentials" ? (
           <>
@@ -574,7 +575,6 @@ export function MobileReturningLogin({
 
         {stage === "password_reset" ? (
           <>
-            {notice ? <InlineAlert message={notice} tone="info" /> : null}
             <OTPInput
               disabled={busy}
               label="Password reset code"

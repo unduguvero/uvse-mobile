@@ -597,6 +597,61 @@ describe("FastAPI finance overview transport", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
+  it("allows single-member internal transfer quotes and rejects withdrawal destinations", async () => {
+    const memberId = "00000000-0000-4000-8000-000000000032";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe("/api/v1/client/finance/quotes");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        operation: "internal_transfer",
+        source_wallet_id: id,
+        destination_member_id: memberId,
+        amount_minor: "1000",
+      });
+      return Response.json({
+        quote_id: "00000000-0000-4000-8000-000000000033",
+        operation: "internal_transfer",
+        source_wallet_id: id,
+        destination_wallet_id: null,
+        allocations: [],
+        amount_minor: "1000",
+        platform_fee_minor: "0",
+        provider_charge_minor: "0",
+        total_debit_minor: "1000",
+        fee_policy_version: 1,
+        approval_policy_version: 1,
+        required_source_approvals: 0,
+        snapshot_digest: "a".repeat(64),
+        state: "issued",
+        created_at: "2026-11-12T10:00:00Z",
+        expires_at: "2026-11-12T10:05:00Z",
+      }, { status: 201 });
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "c".repeat(43),
+    }));
+
+    await expect(api.createClientFinanceQuote({
+      operation: "internal_transfer",
+      source_wallet_id: id,
+      destination_member_id: memberId,
+      amount_minor: "1000",
+    }, "single-member-transfer-key")).resolves.toMatchObject({
+      operation: "internal_transfer",
+    });
+    expect(() => api.createClientFinanceQuote({
+      operation: "withdrawal",
+      source_wallet_id: id,
+      destination_member_id: memberId,
+      amount_minor: "1000",
+    }, "withdrawal-destination-key")).toThrow(
+      "A withdrawal cannot have an internal destination.",
+    );
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
   it("reads a Client wallet and statement using the protected audience route", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));

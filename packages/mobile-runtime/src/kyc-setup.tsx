@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { useMobileSession } from "./session";
-import { OnboardingNote } from "./onboarding-chrome";
+import { OnboardingFeedback, OnboardingNote } from "./onboarding-chrome";
 
 const statusLabels: Record<KycView["status"], string> = {
   not_submitted: "No identity documents submitted",
@@ -278,7 +278,9 @@ export function MobileKycSetup({
           />
         </View>
       ) : null}
-      {error && (!onFeedback || sheetMode) ? (
+      {error && sheetMode ? (
+        <OnboardingFeedback message={error} />
+      ) : error && !onFeedback ? (
         <InlineAlert tone="danger" message={error} />
       ) : null}
       {(!sheetMode || sheetStep === 1) ? (

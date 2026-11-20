@@ -61,6 +61,34 @@ upload/review, recovery completion, Wallet PIN changes, other Admin roles on
 device, dark-theme form inspection, accessibility and release signing remain
 unverified. No screenshot parity claim is made; production remains **NO-GO**.
 
+## Latest auth-surface smoke and transfer stepper — 2026-11-20
+
+Fresh arm64 debug development-client APKs were built sequentially from the
+canonical checkout's generated Android projects after confirming its native
+projects and app identifiers match the feature branch base. Client SHA-256:
+`700e6a202971c872e7c5f139aa14e3462656899fe1dd5535f45562528edc0503`; Admin
+SHA-256: `1d859e044c8a6691d16ecba74a7cbc82bfbeac20296660587b2af3a5da301e7a`.
+Both APKs installed successfully on Samsung SM-A165F (Android 16,
+arm64-v8a). Current JavaScript was served from the feature worktree's Metro
+servers on ports 8081/8082; the debug APKs are shells and do not embed this
+JavaScript.
+
+| App/state | Current-source evidence | Boundary |
+| --- | --- | --- |
+| Client Welcome/Sign in | Light and Dark screens rendered; sign-in shows password reset and invitation entry. | No login, password-reset request or onboarding action was submitted. Captures: `../../../_local/device-qa/2026-11-20-auth-settings/client-login-light.png` and `client-login-dark.png`. |
+| Admin Welcome/Sign in | Light and Dark screens rendered; sign-in shows password reset and invitation entry. | No login, password-reset request or onboarding action was submitted. Captures: `../../../_local/device-qa/2026-11-20-auth-settings/admin-welcome-light.png`, `admin-login-light.png` and `admin-login-dark.png`. |
+| Client Send money stepper | Automated navigation tests cover source, destinations, details, allocation and review. Regressions cover source-wallet changes clearing old split destinations, single-member internal-transfer quotes, and rejection of internal withdrawal destinations. | No transfer quote, finance request, provider call or money mutation was sent from the device. The stepper was not opened on the device in this pass. |
+| Auth/recovery and onboarding | Full Client/Admin/runtime tests pass, including the returning-login, factor-recovery, onboarding and security journeys. Six-digit codes use segmented NativeKit inputs; Wallet PINs use masked password inputs. | On-device MFA, recovery, consent, KYC, completion and Wallet PIN mutation were not submitted. |
+| Reusable E2E fixture startup | Read-only counts showed 8 saved fixture accounts and 12 active identities. The documented seed guard refused to seed. | The start script's migration command completed before the seed guard stopped startup. I did not rerun the seed or reset the volume. A temporary API was launched only after verifying `ENVIRONMENT=local` and the target `127.0.0.1:5546/uvse_e2e`. No app login, profile, KYC, PIN, onboarding or finance mutation was submitted. |
+| Full mobile verification | PASS: 22 NativeKit boundary checks; Client 15 suites/123 tests; Admin 13 suites/112 tests; runtime 10 suites/67 tests; API client 72 tests; auth 64 tests; contracts 4 tests; 12 Turbo test tasks. Contracts, lint, typecheck, build and `git diff --check` passed. | This verifies source and mocked UI journeys, not production services or app release readiness. |
+
+The screenshot-parity request remains deferred. Login UI was inspected in both
+themes for both audiences. On-device onboarding completion and the actual Send
+money steps remain unverified; their automated journeys pass. The standard
+E2E API launcher could not finish because the seed guard detected additional
+active identities, so no seed/reset path was used. Production remains
+**NO-GO**.
+
 ## Interactive HTML reference captures — 2026-11-17
 
 Captured the HTML prototype at

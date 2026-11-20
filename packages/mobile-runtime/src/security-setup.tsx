@@ -62,6 +62,7 @@ export function MobileSecuritySetup({
   const [materialNotice, setMaterialNotice] = useState<string | null>(null);
   const materialTask = useRef(0);
   const materialHandoff = useRef(false);
+  const actionPending = useRef(false);
   // Only a nonsecret acknowledgement identifier survives an explicit handoff.
   const retainedBundle = useRef<string | null>(null);
   const currentSubject = useRef<string | null>(null);
@@ -139,6 +140,8 @@ export function MobileSecuritySetup({
   const securitySubject = status.user_id;
   const configured = status.gates.totp_verified;
   async function run(command: (isCurrent: () => boolean) => Promise<void>) {
+    if (actionPending.current) return;
+    actionPending.current = true;
     const epoch = viewGeneration.current;
     const isCurrent = () => mounted.current && viewGeneration.current === epoch;
     setBusy(true);
@@ -155,11 +158,13 @@ export function MobileSecuritySetup({
             : "Unable to connect. Please retry.",
         );
     } finally {
+      actionPending.current = false;
       if (isCurrent()) setBusy(false);
     }
   }
   async function handoffRecovery(download: boolean) {
-    if (!recovery?.codes.length || busy) return;
+    if (!recovery?.codes.length || actionPending.current) return;
+    actionPending.current = true;
     const bundleId = recovery.bundle_id;
     const codes = [...recovery.codes];
     const subject = securitySubject;
@@ -205,6 +210,7 @@ export function MobileSecuritySetup({
         );
       }
     } finally {
+      actionPending.current = false;
       if (isCurrent()) {
         materialHandoff.current = false;
         setBusy(false);

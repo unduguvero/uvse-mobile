@@ -839,17 +839,23 @@ export function businessNavigation(
               source_wallet_id: "00000000-0000-4000-8000-000000000090",
               amount_minor: "1000",
             });
-            expect(body.allocations).toEqual(
-              body.allocations?.[0]?.basis_points !== undefined
-                ? [
-                    { destination_member_id: "00000000-0000-4000-8000-000000000096", basis_points: 5000 },
-                    { destination_member_id: "00000000-0000-4000-8000-000000000098", basis_points: 5000 },
-                  ]
-                : [
-                    { destination_member_id: "00000000-0000-4000-8000-000000000096", amount_minor: 500 },
-                    { destination_member_id: "00000000-0000-4000-8000-000000000098", amount_minor: 500 },
-                  ],
-            );
+            if (Array.isArray(body.allocations)) {
+              expect(body.allocations).toEqual(
+                body.allocations[0]?.basis_points !== undefined
+                  ? [
+                      { destination_member_id: "00000000-0000-4000-8000-000000000096", basis_points: 5000 },
+                      { destination_member_id: "00000000-0000-4000-8000-000000000098", basis_points: 5000 },
+                    ]
+                  : [
+                      { destination_member_id: "00000000-0000-4000-8000-000000000096", amount_minor: 500 },
+                      { destination_member_id: "00000000-0000-4000-8000-000000000098", amount_minor: 500 },
+                    ],
+              );
+            } else {
+              expect(body.destination_member_id).toBe(
+                "00000000-0000-4000-8000-000000000096",
+              );
+            }
             return Response.json({
               ...withdrawalQuote,
               operation: "internal_transfer",
@@ -1329,7 +1335,7 @@ export function businessNavigation(
       });
       await navigate("finance", { financeAction: "transfer" });
       await waitFor(() =>
-        expect(screen.getByText("Step 1 of 2 · Transfer details")).toBeTruthy(),
+        expect(screen.getByText("Step 1 of 4 · Choose source wallet")).toBeTruthy(),
       );
       await navigate("home");
       await waitFor(() => expect(screen.getByText("Quick access")).toBeTruthy());
@@ -1921,16 +1927,68 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
     await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
     await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
     await fireEvent.press(screen.getByRole("button", { name: /Zeus Member/ }));
-    await fireEvent.changeText(screen.getByLabelText("Athena Member · KES amount"), "5.00");
-    await fireEvent.changeText(screen.getByLabelText("Zeus Member · KES amount"), "5.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "10.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.changeText(screen.getByLabelText("Athena Member · KES amount"), "5.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.changeText(screen.getByLabelText("Zeus Member · KES amount"), "5.00");
     await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
     await waitFor(() => expect(screen.getByText(/Transfer KES 10.00/)).toBeTruthy());
     expect(screen.getByText("Destination 1 · KES 5.00")).toBeTruthy();
     expect(screen.getByText("Destination 2 · KES 5.00")).toBeTruthy();
+  });
+
+  it("keeps the internal transfer sheet in visible steps before creating a quote", async () => {
+    if (audience !== "client") return;
+    const { screen, requests } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
+
+    expect(screen.getByText("Step 1 of 4 · Choose source wallet")).toBeTruthy();
+    expect(screen.queryByLabelText("Amount (KES)")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(screen.getByText("Step 2 of 4 · Choose destinations")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(screen.getByText("Step 3 of 4 · Transfer details")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Athena Member/ })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "10.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
+
+    await waitFor(() => expect(screen.getByText("Step 4 of 4 · Review and confirm")).toBeTruthy());
+    expect(screen.getByLabelText("Wallet PIN")).toBeTruthy();
+    expect(requests).toContain("/api/v1/client/finance/quotes");
+    expect(
+      requests.filter((path) => path === "/api/v1/client/finance/requests"),
+    ).toHaveLength(1);
+  });
+
+  it("clears split destinations after changing the source wallet", async () => {
+    if (audience !== "client") return;
+    const { screen } = await mount("finance", "client", false, "foundation_admin", "chairperson");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
+    await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /Zeus Member/ }));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+    await fireEvent.press(screen.getByRole("button", { name: /QA Group · executive wallet/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+
+    expect(screen.getByText("Step 2 of 4 · Choose destinations")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Athena Member/ })).not.toHaveTextContent("included");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 
   it("quotes a percentage-based bulk member transfer in basis points", async () => {
@@ -1939,13 +1997,17 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
     await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · KES 200.00 available/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.press(screen.getByRole("button", { name: "Split or bulk transfer" }));
     await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
     await fireEvent.press(screen.getByRole("button", { name: /Zeus Member/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.press(screen.getByRole("button", { name: "Percentages" }));
-    await fireEvent.changeText(screen.getByLabelText("Athena Member · percent"), "50");
-    await fireEvent.changeText(screen.getByLabelText("Zeus Member · percent"), "50");
     await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "10.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.changeText(screen.getByLabelText("Athena Member · percent"), "50");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.changeText(screen.getByLabelText("Zeus Member · percent"), "50");
     await fireEvent.press(screen.getByRole("button", { name: "Review transfer" }));
     await waitFor(() => expect(screen.getByText(/Transfer KES 10.00/)).toBeTruthy());
     expect(screen.getByText("Destination 1 · KES 5.00")).toBeTruthy();

@@ -92,6 +92,7 @@ export function returningLogin(audience: "client" | "admin") {
       storage,
     });
     const onAuthenticated = jest.fn();
+    const onRecovery = jest.fn();
     let loginKey = "initial";
     const screen = await render(
       <MobileAppearanceProvider>
@@ -101,7 +102,7 @@ export function returningLogin(audience: "client" | "admin") {
             onAuthenticated={onAuthenticated}
             onJoin={jest.fn()}
             onBack={jest.fn()}
-            onRecovery={jest.fn()}
+            onRecovery={onRecovery}
             onResumeSetup={jest.fn()}
           />
         </MobileSessionProvider>
@@ -115,6 +116,9 @@ export function returningLogin(audience: "client" | "admin") {
     expect(
       screen.getByRole("header", { name: "Welcome back." }),
     ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Lost your authenticator?" }),
+    ).toBeNull();
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
     await fireEvent.changeText(
       screen.getByLabelText("Email address"),
@@ -129,6 +133,10 @@ export function returningLogin(audience: "client" | "admin") {
       expect(screen.getByText("Verify it’s you")).toBeTruthy(),
     );
     expect(screen.getByText("AUTHENTICATOR CHECK")).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Lost your authenticator?" }),
+    );
+    expect(onRecovery).toHaveBeenCalledTimes(1);
     expect(await storage.get()).toBeNull();
 
     await fireEvent.changeText(
@@ -178,6 +186,100 @@ export function returningLogin(audience: "client" | "admin") {
       expect(screen.getByLabelText("Email address")).toBeTruthy(),
     );
     expect(onAuthenticated).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets a password using the entered email without asking for it again", async () => {
+    const storage = createMemorySessionStorage();
+    const requests: Array<{ path: string; body: unknown }> = [];
+    const fetchImpl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      requests.push({ path, body });
+      if (path === "/api/v1/auth/password-reset/start")
+        return Response.json(
+          {
+            challenge_id: "00000000-0000-4000-8000-000000000020",
+            expires_at: "2099-01-01T00:10:00Z",
+          },
+          { status: 202 },
+        );
+      if (path === "/api/v1/auth/password-reset/confirm")
+        return new Response(null, { status: 204 });
+      throw new Error(`Unexpected API route ${path}`);
+    });
+    const services = createMobileServices(audience, {
+      baseUrl: "https://api.example.test",
+      fetchImpl,
+      storage,
+    });
+    const screen = await render(
+      <MobileAppearanceProvider>
+        <MobileSessionProvider audience={audience} services={services}>
+          <MobileReturningLogin
+            onAuthenticated={jest.fn()}
+            onJoin={jest.fn()}
+            onBack={jest.fn()}
+            onRecovery={jest.fn()}
+            onResumeSetup={jest.fn()}
+          />
+        </MobileSessionProvider>
+      </MobileAppearanceProvider>,
+    );
+
+    await fireEvent.changeText(
+      screen.getByLabelText("Email address"),
+      "member@example.test",
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Forgot your password?" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Password reset code")).toBeTruthy(),
+    );
+    expect(screen.queryByLabelText("Email address")).toBeNull();
+    expect(requests[0]).toEqual({
+      path: "/api/v1/auth/password-reset/start",
+      body: { audience, email: "member@example.test" },
+    });
+
+    await fireEvent.changeText(
+      screen.getByLabelText("Password reset code"),
+      "246810",
+    );
+    await fireEvent.changeText(screen.getByLabelText("New password"), "short7!");
+    await fireEvent.changeText(
+      screen.getByLabelText("Confirm new password"),
+      "short7!",
+    );
+    expect(
+      screen.getByRole("button", { name: "Reset password" }).props
+        .accessibilityState.disabled,
+    ).toBe(true);
+    await fireEvent.changeText(screen.getByLabelText("New password"), "minimum8");
+    await fireEvent.changeText(
+      screen.getByLabelText("Confirm new password"),
+      "minimum8",
+    );
+    expect(
+      screen.getByRole("button", { name: "Reset password" }).props
+        .accessibilityState.disabled,
+    ).toBe(false);
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Reset password" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Password updated. Sign in with your new password.")).toBeTruthy(),
+    );
+    expect(requests[1]).toEqual({
+      path: "/api/v1/auth/password-reset/confirm",
+      body: {
+        challenge_id: "00000000-0000-4000-8000-000000000020",
+        code: "246810",
+        new_password: "minimum8",
+      },
+    });
+    expect(screen.queryByLabelText("Email address")).toBeTruthy();
+    expect(await storage.get()).toBeNull();
   });
 
   it("shows audience denial without persisting a challenge or session", async () => {
