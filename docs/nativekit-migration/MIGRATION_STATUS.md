@@ -304,3 +304,18 @@ per-process logs contain no RangeError, `AssetRegistry.getAssetByID` or fatal
 exception. Expo LogBox third-party CSS warnings remain. Exact APK and
 screenshot hashes, logs and evidence limits are in the shared screenshot
 manifest.
+
+## MGR cycle history and participant statements — 2026-11-21
+
+Client and Admin Grow now load paginated cycle history on demand. Client views
+show only the signed-in member's own paid, refunded, remaining, overdue and
+payout-turn details. Group Leader views show the scoped Group roster's per-
+cycle balances. History uses generated OpenAPI types, bounded page requests,
+cursor-based loading, duplicate suppression and workspace-generation guards.
+
+Verification passed: OpenAPI contract check; workspace lint; typecheck; tests
+(22 NativeKit boundary checks, Client 134, Admin 122, shared runtime 71, API
+77, auth 64 and contracts 4); and Client/Admin Expo web exports. This slice
+has no new migration. Device history acceptance is `NOT_RUN`; Samsung E2E
+remains deferred until the four core business priorities and local checks are
+complete. No financial write or provider operation was triggered.

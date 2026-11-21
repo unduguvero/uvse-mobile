@@ -417,3 +417,14 @@ was performed.
 ## Evidence hierarchy
 
 Use these exact categories: `source exists`, `automated test verified this commit`, `physical device verified this APK`, `external provider sandbox verified`, `production operationally verified`, or `not verified`. Record commit/branch, package SHA, app/audience, route, theme/state, device/ABI, UTC time, output SHA-256, and reviewer. Do not include access tokens, callback URLs, personal numbers, KYC images or transaction secrets.
+
+## MGR cycle-history verification — 2026-11-21
+
+| Surface | Result | Evidence boundary |
+| --- | --- | --- |
+| Client cycle statements | PASS, automated | Client Grow loads pages on demand and renders only its own member row, recipient turn, paid/refunded/remaining values, overdue state and payout status. The mobile navigation tests verify initial load and older-cycle cursor paging. |
+| Group Leader statements | PASS, automated | Admin Grow renders all scoped Group roster rows with cycle balances and payout state. The test verifies the Admin history endpoint and the two participant rows. |
+| API client contract | PASS, automated | Generated OpenAPI types, query-bound validation and Client/Admin route transport tests pass. API scope and pagination behavior are also verified by the guarded PostgreSQL HTTP journey. |
+| Workspace checks | PASS | Contracts check, lint, typecheck, all mobile workspace tests and Client/Admin Expo web exports passed. Counts: boundary 22; Client 134; Admin 122; runtime 71; API 77; auth 64; contracts 4. |
+| Physical-device history | NOT_RUN | No MGR history screen was opened or captured on-device in this slice. Device acceptance is deferred until local implementation and automated tests cover the four business priorities. |
+| Financial/provider operations | NOT_RUN | These history checks are read-only. No ledger write or external provider operation was initiated. |

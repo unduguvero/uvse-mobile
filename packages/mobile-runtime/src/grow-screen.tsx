@@ -10,7 +10,9 @@ import type {
   ProgramView,
   ReleaseQueuePage,
   MerryGoRoundAdminStatus,
+  MerryGoRoundAdminHistoryPage,
   MerryGoRoundClientStatus,
+  MerryGoRoundClientHistoryPage,
 } from "@undugu/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -116,6 +118,10 @@ export function MobileGrowScreen({
   const [participants, setParticipants] = useState<Record<string, ParticipationPage["items"]>>({});
   const [clientRounds, setClientRounds] = useState<Record<string, MerryGoRoundClientStatus>>({});
   const [adminRounds, setAdminRounds] = useState<Record<string, MerryGoRoundAdminStatus>>({});
+  const [clientCycleHistory, setClientCycleHistory] = useState<Record<string, MerryGoRoundClientHistoryPage>>({});
+  const [adminCycleHistory, setAdminCycleHistory] = useState<Record<string, MerryGoRoundAdminHistoryPage>>({});
+  const [expandedCycleHistory, setExpandedCycleHistory] = useState<Record<string, boolean>>({});
+  const [historyLoading, setHistoryLoading] = useState<string | null>(null);
   const [selectedRoundMembers, setSelectedRoundMembers] = useState<Record<string, string[]>>({});
   const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
   const [workspaceKind, setWorkspaceKind] = useState<OrganizationKind | null>(null);
@@ -144,6 +150,7 @@ export function MobileGrowScreen({
   const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
   const [extensionReasons, setExtensionReasons] = useState<Record<string, string>>({});
   const loadGeneration = useRef(0);
+  const historyLoads = useRef(new Set<string>());
   const intent = useRef<{ body: string; key: string } | null>(null);
   const paymentIntents = useRef<Record<string, { body: string; key: string }>>({});
   const approvalIntents = useRef<Record<string, string>>({});
@@ -221,6 +228,10 @@ export function MobileGrowScreen({
     const generation = ++loadGeneration.current;
     setLoading(true);
     setError(null);
+    setClientCycleHistory({});
+    setAdminCycleHistory({});
+    setExpandedCycleHistory({});
+    setHistoryLoading(null);
     try {
       const workspace = await session.readWorkspace();
       if (!workspace || generation !== loadGeneration.current) return;
@@ -301,6 +312,74 @@ export function MobileGrowScreen({
         );
     } finally {
       if (generation === loadGeneration.current) setLoading(false);
+    }
+  }
+
+  async function loadMerryGoRoundHistory(
+    programId: string,
+    beforeCycleNumber?: number,
+  ) {
+    if (historyLoads.current.has(programId)) return;
+    historyLoads.current.add(programId);
+    const generation = loadGeneration.current;
+    setHistoryLoading(programId);
+    setError(null);
+    try {
+      if (session.audience === "client") {
+        const page = await session.services.finance.readClientMerryGoRoundHistory(
+          programId,
+          beforeCycleNumber,
+        );
+        if (generation !== loadGeneration.current) return;
+        setClientCycleHistory((current) => {
+          const previous = current[programId];
+          const items =
+            beforeCycleNumber === undefined
+              ? page.items
+              : [
+                  ...(previous?.items ?? []),
+                  ...page.items.filter(
+                    (item) =>
+                      !previous?.items.some(
+                        (existing) => existing.cycle.cycle_id === item.cycle.cycle_id,
+                      ),
+                  ),
+                ];
+          return { ...current, [programId]: { ...page, items } };
+        });
+      } else if (adminCanManage) {
+        const page = await session.services.finance.readAdminMerryGoRoundHistory(
+          programId,
+          beforeCycleNumber,
+        );
+        if (generation !== loadGeneration.current) return;
+        setAdminCycleHistory((current) => {
+          const previous = current[programId];
+          const items =
+            beforeCycleNumber === undefined
+              ? page.items
+              : [
+                  ...(previous?.items ?? []),
+                  ...page.items.filter(
+                    (item) =>
+                      !previous?.items.some(
+                        (existing) => existing.cycle.cycle_id === item.cycle.cycle_id,
+                      ),
+                  ),
+                ];
+          return { ...current, [programId]: { ...page, items } };
+        });
+      }
+    } catch (failure) {
+      if (generation === loadGeneration.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load merry-go-round cycle history. Please retry.",
+        );
+    } finally {
+      historyLoads.current.delete(programId);
+      setHistoryLoading((current) => (current === programId ? null : current));
     }
   }
 
@@ -1555,6 +1634,44 @@ export function MobileGrowScreen({
                   <View style={{ flexDirection: "row", gap: theme.spacing.md }}><View style={{ flex: 1 }}><Button loading={busyId === `restart:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "restart")}>{"Restart rotation"}</Button></View><View style={{ flex: 1 }}><Button variant="secondary" loading={busyId === `stop:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "stop")}>{"Stop rotation"}</Button></View></View>
                 </View>
               ) : null}
+              {session.audience === "admin" && program.program_type === "merry_go_round" && program.state !== "proposed" ? (
+                <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
+                  <Button
+                    variant="secondary"
+                    loading={historyLoading === program.program_id}
+                    disabled={historyLoading !== null}
+                    onPress={() => {
+                      const expanded = expandedCycleHistory[program.program_id] === true;
+                      setExpandedCycleHistory((current) => ({ ...current, [program.program_id]: !expanded }));
+                      if (!expanded && !adminCycleHistory[program.program_id])
+                        void loadMerryGoRoundHistory(program.program_id);
+                    }}>{expandedCycleHistory[program.program_id] ? "Hide cycle history" : "View cycle history"}</Button>
+                  {expandedCycleHistory[program.program_id] ? (
+                    <View style={{ gap: theme.spacing.md }}>
+                      {adminCycleHistory[program.program_id]?.items.map(({ cycle, participants: cycleParticipants }) => (
+                        <View key={cycle.cycle_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                          <NKText variant="label">{`Cycle ${cycle.cycle_number} · ${(cycle.round_state ?? cycle.cycle_state).replaceAll("_", " ")}`}</NKText>
+                          <NKText variant="body" tone="muted">{`Recipient: ${adminPeople.find((member) => member.membership_id === cycle.recipient_membership_id)?.display_name ?? "Member"} · escrow ${formatGrowKes(cycle.collected_minor)} / ${formatGrowKes(cycle.target_minor)}`}</NKText>
+                          <NKText variant="body" tone="muted">{cycle.payout_state ? `Payout ${cycle.payout_state.replaceAll("_", " ")} · ${formatGrowKes(cycle.payout_amount_minor ?? "0")}` : "No payout recorded"}</NKText>
+                          {cycleParticipants.map((participant) => (
+                            <NKText key={participant.membership_id} variant="caption" tone="muted">
+                              {`${participant.position}. ${adminPeople.find((member) => member.membership_id === participant.membership_id)?.display_name ?? "Member"}: paid ${formatGrowKes(participant.paid_minor)} · refunded ${formatGrowKes(participant.refunded_minor)} · remaining ${formatGrowKes(participant.remaining_minor ?? "0")}${participant.is_recipient ? " · recipient" : ""}${participant.is_overdue ? " · past due" : ""}`}
+                            </NKText>
+                          ))}
+                        </View>
+                      ))}
+                      {adminCycleHistory[program.program_id]?.items.length === 0 ? <NKText variant="body" tone="muted">No cycle statements are available yet.</NKText> : null}
+                      {adminCycleHistory[program.program_id]?.has_more && adminCycleHistory[program.program_id]?.next_before_cycle_number ? (
+                        <Button
+                          variant="secondary"
+                          loading={historyLoading === program.program_id}
+                          disabled={historyLoading !== null}
+                          onPress={() => void loadMerryGoRoundHistory(program.program_id, adminCycleHistory[program.program_id]!.next_before_cycle_number!)}>Load more cycles</Button>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
               {session.audience === "client" && program.program_type === "merry_go_round" && clientRounds[program.program_id] ? (
                 <View style={{ gap: theme.spacing.xs, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
                   <NKText variant="label">{clientRounds[program.program_id]!.round_number ? `Round ${clientRounds[program.program_id]!.round_number}` : "Rotation proposal"} · {clientRounds[program.program_id]!.program_state.replaceAll("_", " ")}</NKText>
@@ -1562,6 +1679,41 @@ export function MobileGrowScreen({
                   {clientRounds[program.program_id]!.assigned_minor ? <NKText variant="body" tone="muted">Your round amount {formatGrowKes(clientRounds[program.program_id]!.assigned_minor!)} · paid {formatGrowKes(clientRounds[program.program_id]!.paid_minor ?? "0")} · remaining {formatGrowKes(clientRounds[program.program_id]!.remaining_minor ?? "0")}</NKText> : null}
                   {clientRounds[program.program_id]!.is_overdue ? <NKText variant="label" tone="warning">Your rotation contribution is past due.</NKText> : null}
                   <NKText variant="body" tone="muted">Group escrow {formatGrowKes(clientRounds[program.program_id]!.collected_minor ?? "0")} / {formatGrowKes(clientRounds[program.program_id]!.target_minor ?? "0")}</NKText>
+                  {clientRounds[program.program_id]!.participation_state === "approved" ? (
+                    <>
+                      <Button
+                        variant="secondary"
+                        loading={historyLoading === program.program_id}
+                        disabled={historyLoading !== null}
+                        onPress={() => {
+                          const expanded = expandedCycleHistory[program.program_id] === true;
+                          setExpandedCycleHistory((current) => ({ ...current, [program.program_id]: !expanded }));
+                          if (!expanded && !clientCycleHistory[program.program_id])
+                            void loadMerryGoRoundHistory(program.program_id);
+                        }}>{expandedCycleHistory[program.program_id] ? "Hide cycle history" : "View cycle history"}</Button>
+                      {expandedCycleHistory[program.program_id] ? (
+                        <View style={{ gap: theme.spacing.md }}>
+                          {clientCycleHistory[program.program_id]?.items.map(({ cycle, participant }) => (
+                            <View key={cycle.cycle_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                              <NKText variant="label">{`Cycle ${cycle.cycle_number} · ${(cycle.round_state ?? cycle.cycle_state).replaceAll("_", " ")}`}</NKText>
+                              <NKText variant="body" tone="muted">{participant.is_recipient ? "Your payout turn" : `Recipient: ${clientDirectory.find((member) => member.membership_id === cycle.recipient_membership_id)?.display_name ?? "Group member"}`}</NKText>
+                              <NKText variant="body" tone="muted">{`You paid ${formatGrowKes(participant.paid_minor)} · refunded ${formatGrowKes(participant.refunded_minor)} · remaining ${formatGrowKes(participant.remaining_minor ?? "0")}`}</NKText>
+                              {cycle.payout_state ? <NKText variant="body" tone="muted">{`Payout ${cycle.payout_state.replaceAll("_", " ")} · ${formatGrowKes(cycle.payout_amount_minor ?? "0")}`}</NKText> : null}
+                              {participant.is_overdue ? <NKText variant="label" tone="warning">Your contribution is past due.</NKText> : null}
+                            </View>
+                          ))}
+                          {clientCycleHistory[program.program_id]?.items.length === 0 ? <NKText variant="body" tone="muted">No cycle statements are available yet.</NKText> : null}
+                          {clientCycleHistory[program.program_id]?.has_more && clientCycleHistory[program.program_id]?.next_before_cycle_number ? (
+                            <Button
+                              variant="secondary"
+                              loading={historyLoading === program.program_id}
+                              disabled={historyLoading !== null}
+                              onPress={() => void loadMerryGoRoundHistory(program.program_id, clientCycleHistory[program.program_id]!.next_before_cycle_number!)}>Load more cycles</Button>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </>
+                  ) : null}
                 </View>
               ) : null}
               {session.audience === "client" && (program.state === "active" || program.program_type === "merry_go_round") && program.participation_state === "requested" ? (

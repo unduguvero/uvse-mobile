@@ -1144,6 +1144,18 @@ export type MembershipEndRequest = {
   expected_version: number;
 };
 
+export type MerryGoRoundAdminCycleStatement = {
+  cycle: MerryGoRoundCycleSummary;
+  participants: Array<MerryGoRoundCycleParticipantStatement>;
+};
+
+export type MerryGoRoundAdminHistoryPage = {
+  program_id: string;
+  items: Array<MerryGoRoundAdminCycleStatement>;
+  has_more: boolean;
+  next_before_cycle_number?: number | null;
+};
+
 export type MerryGoRoundAdminParticipant = {
   membership_id: string;
   position: number;
@@ -1177,6 +1189,18 @@ export type MerryGoRoundApproval = {
   participant_membership_ids: Array<string>;
 };
 
+export type MerryGoRoundClientCycleStatement = {
+  cycle: MerryGoRoundCycleSummary;
+  participant: MerryGoRoundCycleParticipantStatement;
+};
+
+export type MerryGoRoundClientHistoryPage = {
+  program_id: string;
+  items: Array<MerryGoRoundClientCycleStatement>;
+  has_more: boolean;
+  next_before_cycle_number?: number | null;
+};
+
 export type MerryGoRoundClientStatus = {
   program_id: string;
   title: string;
@@ -1196,6 +1220,34 @@ export type MerryGoRoundClientStatus = {
   remaining_minor?: string | null;
   due_at?: string | null;
   is_overdue: boolean;
+};
+
+export type MerryGoRoundCycleParticipantStatement = {
+  membership_id: string;
+  position: number;
+  cycle_participation_state?: string | null;
+  assigned_minor?: string | null;
+  paid_minor: string;
+  refunded_minor: string;
+  remaining_minor?: string | null;
+  is_recipient: boolean;
+  is_overdue: boolean;
+};
+
+export type MerryGoRoundCycleSummary = {
+  cycle_id: string;
+  cycle_number: number;
+  cycle_state: string;
+  round_number?: number | null;
+  round_state?: string | null;
+  recipient_membership_id?: string | null;
+  target_minor: string;
+  collected_minor: string;
+  due_at: string;
+  ended_at?: string | null;
+  payout_state?: string | null;
+  payout_amount_minor?: string | null;
+  payout_posted_at?: string | null;
 };
 
 export type MerryGoRoundLifecycleRequest = {
@@ -3707,6 +3759,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/merry-go-rounds/{program_id}/cycles": {
+    get: {
+  operationId: "list_client_merry_go_round_cycles_api_v1_client_grow_merry_go_rounds__program_id__cycles_get";
+  requestBody: never;
+  responses: {
+    "200": MerryGoRoundClientHistoryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/cycles": {
+    get: {
+  operationId: "list_admin_merry_go_round_cycles_api_v1_admin_grow_merry_go_rounds__program_id__cycles_get";
+  requestBody: never;
+  responses: {
+    "200": MerryGoRoundAdminHistoryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/grow/merry-go-rounds/{program_id}/restart": {
     post: {
   operationId: "restart_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__restart_post";
@@ -4766,6 +4848,8 @@ export const openApiPaths = [
   "/api/v1/admin/grow/merry-go-rounds/{program_id}/approve",
   "/api/v1/client/grow/merry-go-rounds/{program_id}",
   "/api/v1/admin/grow/merry-go-rounds/{program_id}",
+  "/api/v1/client/grow/merry-go-rounds/{program_id}/cycles",
+  "/api/v1/admin/grow/merry-go-rounds/{program_id}/cycles",
   "/api/v1/admin/grow/merry-go-rounds/{program_id}/restart",
   "/api/v1/admin/grow/merry-go-rounds/{program_id}/stop",
   "/api/v1/{audience}/identity-links",
@@ -4960,6 +5044,8 @@ export const openApiOperationIds = [
   "approve_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__approve_post",
   "get_client_merry_go_round_api_v1_client_grow_merry_go_rounds__program_id__get",
   "get_admin_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__get",
+  "list_client_merry_go_round_cycles_api_v1_client_grow_merry_go_rounds__program_id__cycles_get",
+  "list_admin_merry_go_round_cycles_api_v1_admin_grow_merry_go_rounds__program_id__cycles_get",
   "restart_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__restart_post",
   "stop_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__stop_post",
   "request_identity_link_api_v1__audience__identity_links_post",

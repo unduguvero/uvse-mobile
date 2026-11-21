@@ -52,8 +52,10 @@ import type {
   CycleCommandView,
   ApprovalView,
   MerryGoRoundAdminStatus,
+  MerryGoRoundAdminHistoryPage,
   MerryGoRoundApproval,
   MerryGoRoundClientStatus,
+  MerryGoRoundClientHistoryPage,
   MerryGoRoundLifecycleRequest,
   MerryGoRoundLifecycleView,
   MerryGoRoundView,
@@ -84,6 +86,22 @@ function validatePage(cursor: string | undefined, limit: number) {
     throw new Error("Invalid finance page cursor.");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
     throw new Error("Invalid finance page size.");
+}
+
+function validateMerryGoRoundHistoryPage(
+  programId: string,
+  beforeCycleNumber: number | undefined,
+  limit: number,
+) {
+  if (!isUuid(programId)) throw new Error("Invalid merry-go-round program.");
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 50 ||
+    (beforeCycleNumber !== undefined &&
+      (!Number.isSafeInteger(beforeCycleNumber) || beforeCycleNumber < 1))
+  )
+    throw new Error("Invalid merry-go-round history page.");
 }
 
 function validateIdempotencyKey(key: string) {
@@ -126,6 +144,25 @@ export function createFinanceApi(protectedClient: ApiClient) {
       return protectedClient.request<MerryGoRoundClientStatus>(
         `/api/v1/client/grow/merry-go-rounds/${programId}`,
         { cache: "no-store" },
+      );
+    },
+    readClientMerryGoRoundHistory(
+      programId: string,
+      beforeCycleNumber?: number,
+      limit = 20,
+    ) {
+      validateMerryGoRoundHistoryPage(programId, beforeCycleNumber, limit);
+      return protectedClient.request<MerryGoRoundClientHistoryPage>(
+        `/api/v1/client/grow/merry-go-rounds/${programId}/cycles`,
+        {
+          query: {
+            limit,
+            ...(beforeCycleNumber === undefined
+              ? {}
+              : { before_cycle_number: beforeCycleNumber }),
+          },
+          cache: "no-store",
+        },
       );
     },
     readClientGrowInvitations(limit = 50) {
@@ -200,6 +237,25 @@ export function createFinanceApi(protectedClient: ApiClient) {
       return protectedClient.request<MerryGoRoundAdminStatus>(
         `/api/v1/admin/grow/merry-go-rounds/${programId}`,
         { cache: "no-store" },
+      );
+    },
+    readAdminMerryGoRoundHistory(
+      programId: string,
+      beforeCycleNumber?: number,
+      limit = 20,
+    ) {
+      validateMerryGoRoundHistoryPage(programId, beforeCycleNumber, limit);
+      return protectedClient.request<MerryGoRoundAdminHistoryPage>(
+        `/api/v1/admin/grow/merry-go-rounds/${programId}/cycles`,
+        {
+          query: {
+            limit,
+            ...(beforeCycleNumber === undefined
+              ? {}
+              : { before_cycle_number: beforeCycleNumber }),
+          },
+          cache: "no-store",
+        },
       );
     },
     approveAdminMerryGoRound(
