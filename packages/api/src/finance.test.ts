@@ -345,6 +345,17 @@ describe("FastAPI finance overview transport", () => {
         expect(url.searchParams.get("organization_id")).toBe(organizationId);
         return Response.json({ organization_id: organizationId, approval_side: "owner_admin", items: [] });
       }
+      if (url.pathname === "/api/v1/admin/grow/branch-escrow-cycles") {
+        expect(url.searchParams.get("organization_id")).toBe(organizationId);
+        expect(url.searchParams.get("before_cycle_id")).toBe(cycleId);
+        expect(url.searchParams.get("limit")).toBe("20");
+        return Response.json({
+          organization_id: organizationId,
+          items: [],
+          has_more: true,
+          next_before_cycle_id: cycleId,
+        });
+      }
       if (url.pathname === `/api/v1/admin/grow/contribution-cycles/${cycleId}/reconcile`) {
         expect(url.searchParams.get("organization_id")).toBe(organizationId);
         expect(headers.get("Idempotency-Key")).toBe("grow-reconcile-request-key");
@@ -399,6 +410,7 @@ describe("FastAPI finance overview transport", () => {
       "grow-decline-request-key",
     )).resolves.toMatchObject({ state: "declined", decline_reason: "Please revise the goal budget before resubmitting." });
     await expect(api.readAdminGrowReleases(organizationId)).resolves.toMatchObject({ approval_side: "owner_admin", items: [] });
+    await expect(api.readAdminBranchEscrowCycles(organizationId, cycleId)).resolves.toMatchObject({ has_more: true, next_before_cycle_id: cycleId });
     await expect(api.reconcileAdminGrowCycle(cycleId, organizationId, "grow-reconcile-request-key")).resolves.toMatchObject({ status: "balanced" });
     await expect(api.scheduleAdminGrowCycle(cycleId, {}, "grow-cycle-schedule-key")).resolves.toMatchObject({ state: "scheduled" });
     await expect(api.optOutClientGrowCycle(cycleId, "grow-cycle-opt-out-key")).resolves.toMatchObject({ state: "cancelled" });
@@ -407,7 +419,9 @@ describe("FastAPI finance overview transport", () => {
     await expect(api.payClientGrowCycle(cycleId, { participation_id: participationId, amount_minor: "500" }, "grow-payment-request-key")).resolves.toMatchObject({ collected_minor: "500" });
     await expect(api.requestClientGrowExtension(cycleId, { requested_due_at: "2027-01-14T20:59:59Z", reason: "The payment date changed." }, "grow-extension-request-key")).resolves.toMatchObject({ state: "pending" });
     await expect(api.decideAdminGrowExtension(extensionId, { decision: "approve" }, "grow-extension-decision-key")).resolves.toMatchObject({ state: "approved" });
-    expect(fetchImpl).toHaveBeenCalledTimes(14);
+    expect(fetchImpl).toHaveBeenCalledTimes(15);
+    expect(() => api.readAdminBranchEscrowCycles(organizationId, "invalid")).toThrow("Invalid finance page cursor.");
+    expect(() => api.readAdminBranchEscrowCycles(organizationId, undefined, 51)).toThrow("Invalid Branch escrow page size.");
   });
 
   it("uses scoped Branch transfer and contribution enrollment contracts", async () => {

@@ -19,6 +19,25 @@
   aggregates, not individual payment-allocation records; that history remains
   open. No ledger write or provider request was submitted.
 
+## Branch Admin escrow-cycle portfolio — 2026-11-21
+
+- PASS: Branch Admin Grow loads a bounded descendant-cycle portfolio with
+  scope organization, cycle state and collected/target totals, and invokes the
+  existing audited, idempotent reconciliation command for a selected cycle.
+  The UI does not expose payer identity or create ledger/provider actions from
+  the portfolio read.
+- API coverage verifies exact Branch scope, cursor paging, CBO denial and
+  successful reconciliation against guarded disposable PostgreSQL. Generated
+  OpenAPI types, API transport and Admin navigation tests cover the contract
+  and Branch Escrow flow.
+- Final workspace verification passed: contract parity, lint, typecheck, tests
+  (NativeKit boundary 22, Client 135, Admin 123, runtime 71, API transport 79,
+  auth 64 and contracts 4) and both Client/Admin Expo web exports. The guarded
+  API suite passed 974 tests with zero skips; API static checks passed.
+- Physical-device portfolio/reconciliation acceptance is `NOT_RUN`; existing
+  Branch screen captures predate this addition. No reusable E2E database or
+  external provider transaction was used.
+
 ## Client/Admin Finance activity pagination — 2026-11-21
 
 - PASS: Finance activity loads subsequent ledger pages with the API-returned

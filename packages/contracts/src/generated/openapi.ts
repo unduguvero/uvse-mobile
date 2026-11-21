@@ -199,6 +199,25 @@ export type Body_put_onboarding_avatar_api_v1_onboarding__audience__profile_avat
   expected_revision: number;
 };
 
+export type BranchEscrowCycleView = {
+  cycle_id: string;
+  program_id: string;
+  title: string;
+  scope_organization_id: string;
+  scope_organization_name: string;
+  cycle_number: number;
+  cycle_state: string;
+  target_minor: string;
+  collected_minor: string;
+};
+
+export type BranchEscrowCyclesPage = {
+  organization_id: string;
+  items: Array<BranchEscrowCycleView>;
+  has_more: boolean;
+  next_before_cycle_id?: string | null;
+};
+
 export type BranchFinanceTransferCreate = {
   source_wallet_id: string;
   destination_wallet_id?: string | null;
@@ -3801,6 +3820,21 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/grow/branch-escrow-cycles": {
+    get: {
+  operationId: "list_admin_branch_escrow_cycles_api_v1_admin_grow_branch_escrow_cycles_get";
+  requestBody: never;
+  responses: {
+    "200": BranchEscrowCyclesPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile": {
     post: {
   operationId: "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post";
@@ -5007,6 +5041,7 @@ export const openApiPaths = [
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/refunds",
   "/api/v1/admin/grow/contribution-refunds/{refund_id}/approve/{approval_side}",
   "/api/v1/admin/grow/contribution-releases",
+  "/api/v1/admin/grow/branch-escrow-cycles",
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile",
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/extensions",
   "/api/v1/admin/grow/contribution-extensions/{extension_id}/decision",
@@ -5208,6 +5243,7 @@ export const openApiOperationIds = [
   "request_refunds_api_v1_admin_grow_contribution_cycles__cycle_id__refunds_post",
   "approve_refund_api_v1_admin_grow_contribution_refunds__refund_id__approve__approval_side__post",
   "list_admin_contribution_releases_api_v1_admin_grow_contribution_releases_get",
+  "list_admin_branch_escrow_cycles_api_v1_admin_grow_branch_escrow_cycles_get",
   "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post",
   "request_client_contribution_extension_api_v1_client_grow_contribution_cycles__cycle_id__extensions_post",
   "decide_admin_contribution_extension_api_v1_admin_grow_contribution_extensions__extension_id__decision_post",

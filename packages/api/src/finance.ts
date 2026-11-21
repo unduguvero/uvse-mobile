@@ -46,6 +46,7 @@ import type {
   ExtensionDecisionBody,
   ExtensionView,
   ScheduleCycleRequest,
+  BranchEscrowCyclesPage,
   ReleaseQueuePage,
   ReconciliationView,
   ContributionPaymentRequest,
@@ -691,6 +692,26 @@ export function createFinanceApi(protectedClient: ApiClient) {
       return protectedClient.request<ReleaseQueuePage>(
         "/api/v1/admin/grow/contribution-releases",
         { query: { organization_id: organizationId, limit }, cache: "no-store" },
+      );
+    },
+    readAdminBranchEscrowCycles(
+      organizationId: string,
+      beforeCycleId?: string,
+      limit = 20,
+    ) {
+      if (!isUuid(organizationId)) throw new Error("Invalid Branch escrow workspace.");
+      validatePage(beforeCycleId, limit);
+      if (limit > 50) throw new Error("Invalid Branch escrow page size.");
+      return protectedClient.request<BranchEscrowCyclesPage>(
+        "/api/v1/admin/grow/branch-escrow-cycles",
+        {
+          query: {
+            organization_id: organizationId,
+            ...(beforeCycleId ? { before_cycle_id: beforeCycleId } : {}),
+            limit,
+          },
+          cache: "no-store",
+        },
       );
     },
     reconcileAdminGrowCycle(

@@ -13880,6 +13880,128 @@
         }
       }
     },
+    "/api/v1/admin/grow/branch-escrow-cycles": {
+      "get": {
+        "tags": [
+          "Grow contribution programs"
+        ],
+        "summary": "List Admin Branch Escrow Cycles",
+        "operationId": "list_admin_branch_escrow_cycles_api_v1_admin_grow_branch_escrow_cycles_get",
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Organization Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "before_cycle_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Cycle Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchEscrowCyclesPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile": {
       "post": {
         "tags": [
@@ -22439,6 +22561,103 @@
           "expected_revision"
         ],
         "title": "Body_put_onboarding_avatar_api_v1_onboarding__audience__profile_avatar_put"
+      },
+      "BranchEscrowCycleView": {
+        "properties": {
+          "cycle_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cycle Id"
+          },
+          "program_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Program Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "scope_organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scope Organization Id"
+          },
+          "scope_organization_name": {
+            "type": "string",
+            "title": "Scope Organization Name"
+          },
+          "cycle_number": {
+            "type": "integer",
+            "title": "Cycle Number"
+          },
+          "cycle_state": {
+            "type": "string",
+            "title": "Cycle State"
+          },
+          "target_minor": {
+            "type": "string",
+            "title": "Target Minor"
+          },
+          "collected_minor": {
+            "type": "string",
+            "title": "Collected Minor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cycle_id",
+          "program_id",
+          "title",
+          "scope_organization_id",
+          "scope_organization_name",
+          "cycle_number",
+          "cycle_state",
+          "target_minor",
+          "collected_minor"
+        ],
+        "title": "BranchEscrowCycleView"
+      },
+      "BranchEscrowCyclesPage": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BranchEscrowCycleView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "next_before_cycle_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Cycle Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "organization_id",
+          "items",
+          "has_more"
+        ],
+        "title": "BranchEscrowCyclesPage"
       },
       "BranchFinanceTransferCreate": {
         "properties": {

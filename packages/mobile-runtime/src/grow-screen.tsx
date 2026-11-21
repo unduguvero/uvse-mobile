@@ -8,6 +8,7 @@ import type {
   ProgramPage,
   ProgramProposal,
   ProgramView,
+  BranchEscrowCyclesPage,
   ReleaseQueuePage,
   ContributionAdminPaymentsPage,
   ContributionAdminHistoryPage,
@@ -134,6 +135,7 @@ export function MobileGrowScreen({
   const [historyLoading, setHistoryLoading] = useState<string | null>(null);
   const [selectedRoundMembers, setSelectedRoundMembers] = useState<Record<string, string[]>>({});
   const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
+  const [branchEscrowCycles, setBranchEscrowCycles] = useState<BranchEscrowCyclesPage | null>(null);
   const [workspaceKind, setWorkspaceKind] = useState<OrganizationKind | null>(null);
   const [clientExecutiveOffice, setClientExecutiveOffice] = useState<ClientCommunityResponse["group_executive_office"]>(null);
   const [scopeId, setScopeId] = useState<string | null>(null);
@@ -266,6 +268,7 @@ export function MobileGrowScreen({
           setClientDirectory(community.members);
           setClientExecutiveOffice(community.group_executive_office);
           setReleaseQueue(null);
+          setBranchEscrowCycles(null);
         }
         const roundStatuses = await Promise.all(
           page.items
@@ -280,7 +283,12 @@ export function MobileGrowScreen({
         supportsAdminGrowWorkspace(activeWorkspaceKind)
       ) {
         const workspaceKind = activeWorkspaceKind;
-        const releases = await session.services.finance.readAdminGrowReleases(organizationId);
+        const [releases, branchCycles] = await Promise.all([
+          session.services.finance.readAdminGrowReleases(organizationId),
+          workspaceKind === "branch"
+            ? session.services.finance.readAdminBranchEscrowCycles(organizationId)
+            : Promise.resolve(null),
+        ]);
         const [page, people, community, organizationInvitations] = workspaceKind === "branch"
           ? [
               { items: [] as ProgramPage["items"] },
@@ -302,6 +310,7 @@ export function MobileGrowScreen({
           setAdminOrganizations(community.organizations);
           setInvitations(organizationInvitations.items);
           setReleaseQueue(releases);
+          setBranchEscrowCycles(branchCycles);
         }
         const roundStatuses = await Promise.all(
           page.items
@@ -315,6 +324,7 @@ export function MobileGrowScreen({
         setInvitations([]);
         setAdminOrganizations([]);
         setReleaseQueue(null);
+        setBranchEscrowCycles(null);
       }
     } catch (failure) {
       if (generation === loadGeneration.current)
@@ -1054,20 +1064,49 @@ export function MobileGrowScreen({
     }
   }
 
-  async function reconcileCycle(program: ProgramView) {
-    if (!scopeId || !program.cycle_id) return;
-    setBusyId(`reconcile:${program.cycle_id}`);
+  async function reconcileCycle(cycleId: string) {
+    if (!scopeId) return;
+    setBusyId(`reconcile:${cycleId}`);
     setError(null);
     setNotice(null);
     try {
       const result = await session.services.finance.reconcileAdminGrowCycle(
-        program.cycle_id,
+        cycleId,
         scopeId,
         createMobileIdempotencyKey(),
       );
       setNotice(`Escrow balanced at ${formatGrowKes(result.ledger_balance_minor)}.`);
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "Escrow reconciliation could not be completed.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function loadMoreBranchEscrowCycles() {
+    if (
+      !scopeId ||
+      !branchEscrowCycles?.has_more ||
+      !branchEscrowCycles.next_before_cycle_id ||
+      busyId !== null
+    )
+      return;
+    const organizationId = scopeId;
+    const beforeCycleId = branchEscrowCycles.next_before_cycle_id;
+    setBusyId("branch-escrow-more");
+    setError(null);
+    try {
+      const page = await session.services.finance.readAdminBranchEscrowCycles(
+        organizationId,
+        beforeCycleId,
+      );
+      setBranchEscrowCycles((current) =>
+        current?.organization_id === organizationId
+          ? { ...page, items: [...current.items, ...page.items] }
+          : current,
+      );
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "More escrow cycles could not be loaded.");
     } finally {
       setBusyId(null);
     }
@@ -1544,6 +1583,43 @@ export function MobileGrowScreen({
                 onPress={() => void approveRelease(release.release_id, release.release_type)}>{releaseQueue.approval_side === "branch_custodian" ? "Approve Branch release" : "Approve goal-owner release"}</Button>
             </Surface>
           ))}
+          {workspaceKind === "branch" && branchEscrowCycles ? (
+            <>
+              <GrowSectionTitle
+                title="Branch escrow cycle portfolio"
+                action={`${branchEscrowCycles.items.length} cycles`}
+              />
+              {branchEscrowCycles.items.length === 0 ? (
+                <InlineAlert message="No contribution cycles are available in this Branch." />
+              ) : null}
+              {branchEscrowCycles.items.map((cycle) => (
+                <Surface key={cycle.cycle_id} style={{ gap: theme.spacing.md }}>
+                  <NKText variant="subtitle">{cycle.title}</NKText>
+                  <NKText variant="body" tone="muted">
+                    {cycle.scope_organization_name} · Cycle {cycle.cycle_number} · {cycle.cycle_state.replaceAll("_", " ")}
+                  </NKText>
+                  <NKText variant="body" tone="muted">
+                    Collected {formatGrowKes(cycle.collected_minor)} of {formatGrowKes(cycle.target_minor)}
+                  </NKText>
+                  <Button
+                    loading={busyId === `reconcile:${cycle.cycle_id}`}
+                    disabled={busyId !== null}
+                    onPress={() => void reconcileCycle(cycle.cycle_id)}>
+                    {"Reconcile escrow"}
+                  </Button>
+                </Surface>
+              ))}
+              {branchEscrowCycles.has_more ? (
+                <Button
+                  variant="secondary"
+                  loading={busyId === "branch-escrow-more"}
+                  disabled={busyId !== null}
+                  onPress={() => void loadMoreBranchEscrowCycles()}>
+                  {"Load more cycles"}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
         </>
       ) : null}
 
@@ -1734,7 +1810,7 @@ export function MobileGrowScreen({
                       variant="secondary"
                       loading={busyId === `reconcile:${program.cycle_id}`}
                       disabled={busyId !== null}
-                      onPress={() => void reconcileCycle(program)}>{"Reconcile escrow"}</Button>
+                      onPress={() => program.cycle_id && void reconcileCycle(program.cycle_id)}>{"Reconcile escrow"}</Button>
                   ) : null}
                   {program.cycle_id && BigInt(program.collected_minor) >= BigInt(program.target_minor) ? (
                     <Button

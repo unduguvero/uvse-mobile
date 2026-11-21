@@ -801,6 +801,41 @@ export function businessNavigation(
               created_at: "2026-11-15T20:00:00Z",
             }] : [],
           });
+        if (path === "/api/v1/admin/grow/branch-escrow-cycles") {
+          expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
+          expect(url.searchParams.get("limit")).toBe("20");
+          return Response.json({
+            organization_id: business.organization_id,
+            items: adminRoleOverride === "branch_admin" ? [{
+              cycle_id: "00000000-0000-4000-8000-000000000184",
+              program_id: "00000000-0000-4000-8000-000000000185",
+              title: "School fees cycle",
+              scope_organization_id: "00000000-0000-4000-8000-000000000186",
+              scope_organization_name: "Central CBO",
+              cycle_number: 2,
+              cycle_state: "active",
+              target_minor: "100000",
+              collected_minor: "25000",
+            }] : [],
+            has_more: false,
+            next_before_cycle_id: null,
+          });
+        }
+        if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/reconcile$/.test(path) && init?.method === "POST") {
+          expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            cycle_id: path.split("/").at(-2),
+            program_id: "00000000-0000-4000-8000-000000000185",
+            title: "School fees cycle",
+            currency: "KES",
+            cycle_state: "active",
+            collected_minor: "25000",
+            ledger_balance_minor: "25000",
+            status: "balanced",
+            checked_at: "2026-11-21T20:00:00Z",
+          });
+        }
         if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/participants$/.test(path)) {
           if (path.includes("00000000-0000-4000-8000-000000000281")) return Response.json({ items: [
             { program_id: "00000000-0000-4000-8000-000000000281", participation_id: "00000000-0000-4000-8000-000000000282", membership_id: "00000000-0000-4000-8000-000000000070", title: "Group rotation", state: "requested", program_version: 1, participation_version: 1 },
@@ -2957,10 +2992,18 @@ export function businessNavigation(
     const { screen, requests } = await mount("grow", "admin", false, "branch_admin");
     await waitFor(() => expect(screen.getByText("Branch release workspace")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/grow/contribution-releases");
+    expect(requests).toContain("/api/v1/admin/grow/branch-escrow-cycles");
     expect(requests).not.toContain("/api/v1/admin/grow/contribution-programs");
     expect(screen.getByText("Community roof")).toBeTruthy();
     expect(screen.getByText(/Goal payout · KES 1,000.00 · pending approval/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Approve Branch release" })).toBeTruthy();
+    expect(screen.getByText("Branch escrow cycle portfolio")).toBeTruthy();
+    expect(screen.getByText("School fees cycle")).toBeTruthy();
+    expect(screen.getByText(/Central CBO · Cycle 2 · active/)).toBeTruthy();
+    expect(screen.getByText(/Collected KES 250.00 of KES 1,000.00/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Reconcile escrow" }));
+    await waitFor(() => expect(screen.getByText("Escrow balanced at KES 250.00.")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/grow/contribution-cycles/00000000-0000-4000-8000-000000000184/reconcile");
   });
 
   it("submits a Branch transfer without a client PIN or approval prompt", async () => {
