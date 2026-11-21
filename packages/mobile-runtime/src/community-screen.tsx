@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { SwitchField, TextField } from "@uvse/nativekit/components/inputs";
+import { SelectField, SwitchField, TextField, type Choice } from "@uvse/nativekit/components/inputs";
 import { Card, NKText } from "@uvse/nativekit/components/layouts";
 import { Tabs } from "@uvse/nativekit/components/navigation";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
@@ -44,6 +44,7 @@ type CommunityTab =
   | "Recovery";
 
 const EXECUTIVE_OFFICES = ["chairperson", "secretary", "treasurer"] as const satisfies readonly ExecutiveOffice[];
+type StaffRoleChangeBody = OpenApiOperations["/api/v1/admin/community/staff/{assignment_id}/role-change"]["post"]["requestBody"];
 
 function officeLabel(office: ExecutiveOffice): string {
   return office.charAt(0).toUpperCase() + office.slice(1);
@@ -241,6 +242,7 @@ export function MobileCommunityScreen({
           archiveOrganization={session.archiveOrganization}
           readStaff={session.readAdminStaff}
           revokeStaff={session.revokeAdminStaff}
+          changeStaffRole={session.changeAdminStaffRole}
           readPeople={session.readAdminPeople}
           endMembership={session.endAdminMembership}
           appointExecutive={session.appointAdminExecutive}
@@ -437,6 +439,7 @@ function AdminCommunityContent({
   archiveOrganization,
   readStaff,
   revokeStaff,
+  changeStaffRole,
   readPeople,
   endMembership: endMembershipApi,
   appointExecutive,
@@ -479,6 +482,13 @@ function AdminCommunityContent({
   revokeStaff: (
     assignmentId: string,
     expectedVersion: number,
+    key: string,
+  ) => Promise<unknown>;
+  changeStaffRole: (
+    assignmentId: string,
+    expectedVersion: number,
+    organizationId: string,
+    role: OpenApiOperations["/api/v1/admin/community/staff/{assignment_id}/role-change"]["post"]["requestBody"]["role"],
     key: string,
   ) => Promise<unknown>;
   readPeople: (
@@ -555,7 +565,14 @@ function AdminCommunityContent({
   const [staffPage, setStaffPage] = useState<AdminStaffResponse | null>(null);
   const [staffBusy, setStaffBusy] = useState(false);
   const [staffFailure, setStaffFailure] = useState<string | null>(null);
+  const [staffNotice, setStaffNotice] = useState<string | null>(null);
   const [revokingAssignment, setRevokingAssignment] = useState<string | null>(null);
+  const [roleChangeDraft, setRoleChangeDraft] = useState<{
+    assignment: AdminStaffResponse["assignments"][number];
+    organizationId: string | null;
+  } | null>(null);
+  const [roleChangeBusy, setRoleChangeBusy] = useState(false);
+  const [roleChangeFailure, setRoleChangeFailure] = useState<string | null>(null);
   const [peopleOrganizationId, setPeopleOrganizationId] = useState(
     data.scope?.id ?? data.organizations[0]?.id ?? null,
   );
@@ -937,6 +954,95 @@ function AdminCommunityContent({
     if (data.role === "branch_admin") return role === "cbo_admin" || role === "group_leader";
     if (data.role === "cbo_admin") return role === "group_leader";
     return false;
+  }
+
+  function canGrant(role: StaffRoleChangeBody["role"]) {
+    if (data.role === "platform_admin" || data.role === "foundation_admin") return true;
+    if (data.role === "branch_admin") return role === "cbo_admin" || role === "group_leader";
+    if (data.role === "cbo_admin") return role === "group_leader";
+    return false;
+  }
+
+  function roleForOrganizationKind(kind: string): StaffRoleChangeBody["role"] | null {
+    switch (kind) {
+      case "foundation": return "foundation_admin";
+      case "branch": return "branch_admin";
+      case "cbo": return "cbo_admin";
+      case "group": return "group_leader";
+      default: return null;
+    }
+  }
+
+  function staffRoleChangeOptions(
+    assignment: AdminStaffResponse["assignments"][number],
+  ): Choice[] {
+    const now = Date.now();
+    const startsAt = Date.parse(assignment.starts_at);
+    const expiresAt = assignment.expires_at === null ? null : Date.parse(assignment.expires_at);
+    if (
+      assignment.state !== "active" ||
+      !Number.isFinite(startsAt) ||
+      startsAt > now ||
+      (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now)) ||
+      assignment.user_id === currentUserId ||
+      !canRevoke(assignment.role)
+    ) return [];
+    const organizations = [
+      ...(data.scope ? [data.scope] : []),
+      ...data.organizations,
+    ].filter((organization, index, all) =>
+      all.findIndex((candidate) => candidate.id === organization.id) === index,
+    );
+    return organizations.flatMap((organization) => {
+      if (organization.state !== "active") return [];
+      const role = roleForOrganizationKind(organization.kind);
+      if (!role || !canGrant(role)) return [];
+      if (organization.id === assignment.organization_id && role === assignment.role) return [];
+      return [{
+        value: organization.id,
+        label: `${organization.name} · ${role.replaceAll("_", " ")}`,
+        description: `${organization.kind.replaceAll("_", " ")} workspace`,
+      }];
+    });
+  }
+
+  function openStaffRoleChange(assignment: AdminStaffResponse["assignments"][number]) {
+    const options = staffRoleChangeOptions(assignment);
+    if (!options.length) return;
+    setRoleChangeFailure(null);
+    setRoleChangeDraft({ assignment, organizationId: null });
+  }
+
+  async function submitStaffRoleChange() {
+    if (!roleChangeDraft?.organizationId) return;
+    const destination = [
+      ...(data.scope ? [data.scope] : []),
+      ...data.organizations,
+    ].find((organization) => organization.id === roleChangeDraft.organizationId);
+    const role = destination ? roleForOrganizationKind(destination.kind) : null;
+    if (!destination || destination.state !== "active" || !role || !canGrant(role)) {
+      setRoleChangeFailure("Choose an authorized active workspace for this assignment.");
+      return;
+    }
+    setRoleChangeBusy(true);
+    setRoleChangeFailure(null);
+    try {
+      await changeStaffRole(
+        roleChangeDraft.assignment.assignment_id,
+        roleChangeDraft.assignment.version,
+        destination.id,
+        role,
+        createMobileIdempotencyKey(),
+      );
+      const name = roleChangeDraft.assignment.display_name;
+      setRoleChangeDraft(null);
+      setStaffNotice(`${name}'s assignment was updated.`);
+      await loadStaff();
+    } catch (error) {
+      setRoleChangeFailure(error instanceof Error ? error.message : "Unable to change this assignment.");
+    } finally {
+      setRoleChangeBusy(false);
+    }
   }
 
   async function revokeAssignment(assignmentId: string, version: number) {
@@ -1527,6 +1633,7 @@ function AdminCommunityContent({
       <>
         <CommunityHeading title="Staff assignments" />
         {staffFailure ? <CommunityState kind="error" title="Staff could not load" description={staffFailure} onRetry={() => void loadStaff()} /> : null}
+        {staffNotice ? <CommunityCard>{label(staffNotice)}</CommunityCard> : null}
         {data.organizations.length ? (
           <Tabs
             items={data.organizations.map((organization) => ({
@@ -1555,6 +1662,14 @@ function AdminCommunityContent({
                 {canRevoke(assignment.role) && assignment.state !== "revoked" && assignment.user_id !== currentUserId ? (
                   <CommunityButton label="Revoke assignment" variant="secondary" loading={revokingAssignment === assignment.assignment_id} disabled={revokingAssignment !== null} onPress={() => void revokeAssignment(assignment.assignment_id, assignment.version)} />
                 ) : null}
+                {staffRoleChangeOptions(assignment).length ? (
+                  <CommunityButton
+                    label="Change role or workspace"
+                    variant="secondary"
+                    disabled={roleChangeBusy || revokingAssignment !== null}
+                    onPress={() => openStaffRoleChange(assignment)}
+                  />
+                ) : null}
               </CommunityCard>
             ))}
             {staffPage.next_cursor ? <CommunityButton label="Load more staff" variant="secondary" loading={staffBusy} onPress={() => void loadStaff(staffPage.next_cursor ?? undefined)} /> : null}
@@ -1563,6 +1678,60 @@ function AdminCommunityContent({
           <CommunityState kind="empty" title="No staff assignments" description="No staff assignments are visible in this selected scope." />
         ) : null}
         {canInvite ? <CommunityButton label="Invite staff or members" variant="secondary" onPress={onInvite} /> : null}
+        <BottomSheet
+          visible={roleChangeDraft !== null}
+          title="Change assignment"
+          onClose={() => {
+            if (roleChangeBusy) return;
+            setRoleChangeDraft(null);
+            setRoleChangeFailure(null);
+          }}
+          size="half"
+          dismissible={!roleChangeBusy}
+          footer={(
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={roleChangeBusy}
+                  onPress={() => setRoleChangeDraft(null)}
+                >Cancel</Button>
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button
+                  fullWidth
+                  loading={roleChangeBusy}
+                  disabled={roleChangeBusy || !roleChangeDraft?.organizationId}
+                  onPress={() => void submitStaffRoleChange()}
+                >Save assignment</Button>
+              </View>
+            </View>
+          )}
+        >
+          <View style={{ gap: 12 }}>
+            {roleChangeFailure ? <InlineAlert tone="danger" message={roleChangeFailure} /> : null}
+            {roleChangeDraft ? (
+              <>
+                <NKText variant="body">{roleChangeDraft.assignment.display_name}</NKText>
+                <NKText variant="caption" tone="muted">
+                  The workspace determines the assigned Admin role. This change takes effect immediately.
+                </NKText>
+                <SelectField
+                  label="Workspace and role"
+                  options={staffRoleChangeOptions(roleChangeDraft.assignment)}
+                  value={roleChangeDraft.organizationId}
+                  placeholder="Select a workspace and role"
+                  onChange={(organizationId) => setRoleChangeDraft((current) =>
+                    current ? { ...current, organizationId } : current,
+                  )}
+                  searchable={false}
+                  disabled={roleChangeBusy}
+                />
+              </>
+            ) : null}
+          </View>
+        </BottomSheet>
       </>
     );
   if (tab === "Recovery")

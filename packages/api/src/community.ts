@@ -79,6 +79,26 @@ export function createCommunityApi(protectedClient: ApiClient) {
         },
       );
     },
+    changeAdminStaffRole(
+      assignmentId: string,
+      expectedVersion: number,
+      organizationId: string,
+      role: OpenApiOperations["/api/v1/admin/community/staff/{assignment_id}/role-change"]["post"]["requestBody"]["role"],
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(assignmentId)) throw new Error("Invalid staff assignment identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid staff assignment revision.");
+      if (!isUuid(organizationId)) throw new Error("Invalid staff destination scope identifier.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<
+        OpenApiOperations["/api/v1/admin/community/staff/{assignment_id}/role-change"]["post"]["responses"]["200"]
+      >(`/api/v1/admin/community/staff/${assignmentId}/role-change`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: { expected_version: expectedVersion, organization_id: organizationId, role },
+      });
+    },
     readAdminPeople(organizationId: string, cursor?: string, limit = 50, search?: string) {
       if (!isUuid(organizationId)) throw new Error("Invalid people scope identifier.");
       if (cursor !== undefined && !isUuid(cursor))

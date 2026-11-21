@@ -446,6 +446,56 @@ export function TextField({ label, ...props }: TextInputProps & { label: string 
   );
 }
 
+export function SelectField({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  placeholder = "Select an option",
+}: {
+  label: string;
+  options: readonly { value: string; label: string; description?: string; disabled?: boolean }[];
+  value: string | null;
+  onChange: (value: string | null) => void;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = options.find((option) => option.value === value);
+  const selectedLabel = selected?.label ?? placeholder;
+  return (
+    <View>
+      <Text>{label}</Text>
+      <Pressable
+        accessibilityLabel={`${label}: ${selectedLabel}`}
+        accessibilityRole="button"
+        accessibilityState={{ disabled, expanded: open }}
+        disabled={disabled}
+        onPress={() => setOpen(true)}
+      >
+        <Text>{selectedLabel}</Text>
+      </Pressable>
+      {open ? options.map((option) => (
+        <Pressable
+          key={option.value}
+          accessibilityLabel={option.label}
+          accessibilityRole="radio"
+          accessibilityState={{ selected: option.value === value, disabled: option.disabled }}
+          disabled={option.disabled}
+          onPress={() => {
+            onChange(option.value);
+            setOpen(false);
+          }}
+        >
+          <Text>{option.label}</Text>
+          {option.description ? <Text>{option.description}</Text> : null}
+        </Pressable>
+      )) : null}
+    </View>
+  );
+}
+
 export function SwitchField({
   description,
   disabled,

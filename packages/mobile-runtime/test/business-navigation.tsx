@@ -263,6 +263,7 @@ export function businessNavigation(
     };
     let invitations: typeof createdInvitation[] = [];
     let staffRevoked = false;
+    let staffRoleChanged: { organization_id: string; role: string } | null = null;
     let membershipEnded = false;
     let membershipApproved = false;
     const approvalOrganizationIds: string[] = [];
@@ -1407,11 +1408,11 @@ export function businessNavigation(
                 user_id: "00000000-0000-4000-8000-000000000061",
                 display_name: "Ruth Staff",
                 email: "ruth@example.test",
-                organization_id: business.organization_id,
-                organization_name: "Owned organization",
-                role: adminRoleOverride === "cbo_admin" ? "group_leader" : "branch_admin",
+                organization_id: staffRoleChanged?.organization_id ?? business.organization_id,
+                organization_name: staffRoleChanged ? "Test Foundation" : "Owned organization",
+                role: staffRoleChanged?.role ?? (adminRoleOverride === "cbo_admin" ? "group_leader" : "branch_admin"),
                 state: staffRevoked ? "revoked" : "active",
-                version: staffRevoked ? 2 : 1,
+                version: staffRevoked || staffRoleChanged ? 2 : 1,
                 starts_at: "2026-11-01T00:00:00Z",
                 expires_at: null,
               },
@@ -1430,6 +1431,25 @@ export function businessNavigation(
             organization_id: business.organization_id,
             role: "branch_admin",
             state: "revoked",
+            version: 2,
+          });
+        }
+        if (path === "/api/v1/admin/community/staff/00000000-0000-4000-8000-000000000060/role-change") {
+          expect(init?.method).toBe("POST");
+          const body = JSON.parse(String(init?.body)) as { expected_version: number; organization_id: string; role: string };
+          expect(body).toEqual({
+            expected_version: 1,
+            organization_id: business.organization_id,
+            role: "foundation_admin",
+          });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          staffRoleChanged = { organization_id: body.organization_id, role: body.role };
+          return Response.json({
+            assignment_id: "00000000-0000-4000-8000-000000000060",
+            user_id: "00000000-0000-4000-8000-000000000061",
+            organization_id: body.organization_id,
+            role: body.role,
+            state: "active",
             version: 2,
           });
         }
@@ -2394,6 +2414,21 @@ export function businessNavigation(
     expect(screen.getByText("ruth@example.test")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Revoke assignment" }));
     await waitFor(() => expect(screen.getByText("revoked", { exact: false })).toBeTruthy());
+  });
+
+  it("changes an authorized staff assignment role and workspace from a bottom sheet", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("community");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Staff" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Staff" }));
+    await waitFor(() => expect(screen.getByText("Ruth Staff")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Change role or workspace" }));
+    await waitFor(() => expect(screen.getByText("The workspace determines the assigned Admin role.", { exact: false })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Workspace and role: Select a workspace and role/ }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Test Foundation · foundation admin" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save assignment" }));
+    await waitFor(() => expect(screen.getByText("foundation admin · active")).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/community/staff/00000000-0000-4000-8000-000000000060/role-change");
   });
 
   it("lets a CBO Admin review and revoke Group Leader assignments", async () => {

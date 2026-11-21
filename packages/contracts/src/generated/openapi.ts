@@ -1798,6 +1798,8 @@ export type ScheduleCycleRequest = {
   due_at?: string | null;
 };
 
+export type ScopedRole = "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
+
 export type SecuritySummary = {
   email_verified: boolean;
   totp_verified: boolean;
@@ -1816,6 +1818,12 @@ export type SessionManagementRequest = {
 
 export type StaffRevokeRequest = {
   expected_version: number;
+};
+
+export type StaffRoleChangeRequest = {
+  expected_version: number;
+  organization_id: string;
+  role: ScopedRole;
 };
 
 export type StateVersion = number;
@@ -4437,6 +4445,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/staff/{assignment_id}/role-change": {
+    post: {
+  operationId: "change_staff_role_api_v1_admin_community_staff__assignment_id__role_change_post";
+  requestBody: StaffRoleChangeRequest;
+  responses: {
+    "200": AdminStaffStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/community/people": {
     get: {
   operationId: "admin_people_api_v1_admin_community_people_get";
@@ -5082,6 +5106,7 @@ export const openApiPaths = [
   "/api/v1/admin/community",
   "/api/v1/admin/community/staff",
   "/api/v1/admin/community/staff/{assignment_id}/revoke",
+  "/api/v1/admin/community/staff/{assignment_id}/role-change",
   "/api/v1/admin/community/people",
   "/api/v1/admin/community/organizations/{organization_id}/executives/{membership_id}",
   "/api/v1/admin/community/executives/{appointment_id}/demote",
@@ -5284,6 +5309,7 @@ export const openApiOperationIds = [
   "admin_community_api_v1_admin_community_get",
   "admin_staff_api_v1_admin_community_staff_get",
   "revoke_staff_api_v1_admin_community_staff__assignment_id__revoke_post",
+  "change_staff_role_api_v1_admin_community_staff__assignment_id__role_change_post",
   "admin_people_api_v1_admin_community_people_get",
   "put_executive_appointment_api_v1_admin_community_organizations__organization_id__executives__membership_id__put",
   "post_executive_demotion_api_v1_admin_community_executives__appointment_id__demote_post",

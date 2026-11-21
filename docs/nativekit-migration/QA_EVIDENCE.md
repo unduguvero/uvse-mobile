@@ -1,6 +1,28 @@
 # NativeKit Migration QA Evidence
 
-**Updated:** 2026-11-21. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
+**Updated:** 2026-11-22. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
+
+## Admin staff assignment role/workspace change — 2026-11-22
+
+- PASS: the Foundation Admin Staff screen exposes Change role or workspace for
+  an eligible active assignment. The NativeKit BottomSheet presents the
+  target, workspace/role selector, cancel action and disabled-until-selected
+  save action. Selecting an eligible CBO Admin destination enables save; the
+  device walkthrough cancelled without submitting the change.
+- PASS: the current-source Admin app was built for x86_64, installed on
+  `sdk_gphone64_x86_64` (API 37), and loaded from current Metro JavaScript.
+  Login/TOTP, workspace, staff-list and logout requests succeeded against the
+  loopback E2E API. No migration or seed command ran, and no role-change
+  request was submitted. Automated role/authorization behavior is covered by
+  the API and mobile navigation suites; no financial action was invoked.
+- PASS: mobile contract parity, all workspace tests (506), lint, typecheck and
+  Client/Admin Expo web exports passed. The API warning-strict PostgreSQL
+  suite passed 984 tests with zero skips; API lock, Ruff, formatting, strict
+  mypy, Pyright and architecture checks passed.
+- Screenshot evidence and SHA-256 are recorded in the local-only
+  [`2026-11-22-admin-assignment-role-change`](../../../_local/evidence/screenshots/mobile/2026-11-22-admin-assignment-role-change/README.md).
+  Physical Samsung acceptance remains `NOT_RUN`; this emulator check does not
+  establish production readiness.
 
 ## Standard contribution cycle statements — 2026-11-21
 

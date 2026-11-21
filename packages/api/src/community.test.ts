@@ -159,6 +159,55 @@ describe("FastAPI community transport", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
+  it("changes a staff assignment workspace and role with revision and idempotency", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe(
+        `/api/v1/admin/community/staff/${id}/role-change`,
+      );
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("staff-role-change-key");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        expected_version: 3,
+        organization_id: "00000000-0000-4000-8000-000000000002",
+        role: "group_leader",
+      });
+      return Response.json({
+        assignment_id: id,
+        user_id: id,
+        organization_id: "00000000-0000-4000-8000-000000000002",
+        role: "group_leader",
+        state: "active",
+        version: 4,
+      });
+    });
+    const client = createApiClient({ baseUrl: "https://api.example", fetchImpl });
+    await expect(
+      createCommunityApi(client).changeAdminStaffRole(
+        id,
+        3,
+        "00000000-0000-4000-8000-000000000002",
+        "group_leader",
+        "staff-role-change-key",
+      ),
+    ).resolves.toMatchObject({ role: "group_leader", version: 4 });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("validates role-change assignment, scope, and idempotency inputs before transport", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const client = createApiClient({ baseUrl: "https://api.example", fetchImpl });
+    const community = createCommunityApi(client);
+    expect(() => community.changeAdminStaffRole("bad", 1, id, "group_leader", "role-change-key"))
+      .toThrow("Invalid staff assignment identifier.");
+    expect(() => community.changeAdminStaffRole(id, 0, id, "group_leader", "role-change-key"))
+      .toThrow("Invalid staff assignment revision.");
+    expect(() => community.changeAdminStaffRole(id, 1, "bad", "group_leader", "role-change-key"))
+      .toThrow("Invalid staff destination scope identifier.");
+    expect(() => community.changeAdminStaffRole(id, 1, id, "group_leader", " "))
+      .toThrow("An idempotency key is required.");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("reads scoped Admin membership pages without returning member contact data", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));

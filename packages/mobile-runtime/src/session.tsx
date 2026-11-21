@@ -793,6 +793,26 @@ function useSessionValue(
         return services.community.revokeAdminStaff(assignmentId, expectedVersion, key) as Promise<AdminStaffStateView>;
       });
     },
+    changeAdminStaffRole: (
+      assignmentId: string,
+      expectedVersion: number,
+      organizationId: string,
+      role: OpenApiOperations["/api/v1/admin/community/staff/{assignment_id}/role-change"]["post"]["requestBody"]["role"],
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Scoped staff management is unavailable.");
+        return services.community.changeAdminStaffRole(
+          assignmentId,
+          expectedVersion,
+          organizationId,
+          role,
+          key,
+        ) as Promise<AdminStaffStateView>;
+      });
+    },
     readAdminPeople: (organizationId: string, cursor?: string, limit = 50, search?: string) => {
       const epoch = generation.current;
       return guarded(epoch, async () => {
