@@ -1,4 +1,5 @@
 import { redactSensitiveData } from "./redaction";
+import type { ZodType } from "zod";
 export interface RequestCredential {
   readonly accessToken: string;
   readonly revision: symbol;
@@ -14,6 +15,14 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   rawBody?: Blob | ArrayBuffer;
   query?: Record<string, string | number>;
 }
+export type ApiBinaryMediaType = "image/jpeg" | "image/png" | "application/pdf";
+type ImageMediaType = Exclude<ApiBinaryMediaType, "application/pdf">;
+const imageMediaTypes: readonly ImageMediaType[] = ["image/jpeg", "image/png"];
+const kycMediaTypes: readonly ApiBinaryMediaType[] = [
+  "image/jpeg",
+  "image/png",
+  "application/pdf",
+];
 export class ApiError extends Error {
   readonly requestCredentialRevision?: symbol;
   constructor(
@@ -53,6 +62,7 @@ export function createApiClient({
   async function request<T>(
     path: string,
     options: RequestOptions = {},
+    responseSchema?: ZodType<T>,
   ): Promise<T> {
     validateApiPath(path);
     const { body, rawBody, query, ...requestOptions } = options;
@@ -107,16 +117,30 @@ export function createApiClient({
         requestCredentialRevision,
       );
     }
+    if (responseSchema !== undefined) {
+      const result = responseSchema.safeParse(payload);
+      if (!result.success)
+        throw new ApiError(
+          "The server response did not match the expected format.",
+          response.status,
+          "response_invalid",
+          null,
+          null,
+          requestCredentialRevision,
+        );
+      return result.data;
+    }
     return payload as T;
   }
-  async function requestBinary(
+  async function requestBinary<Types extends readonly ApiBinaryMediaType[]>(
     path: string,
+    allowedTypes: Types,
     options: Omit<RequestOptions, "body" | "rawBody"> = {},
-  ): Promise<{ data: ArrayBuffer; mediaType: "image/jpeg" | "image/png" }> {
+  ): Promise<{ data: ArrayBuffer; mediaType: Types[number] }> {
     validateApiPath(path);
     const { query, ...requestOptions } = options;
     const headers = new Headers(options.headers);
-    headers.set("Accept", "image/jpeg, image/png");
+    headers.set("Accept", allowedTypes.join(", "));
     const credential = await accessTokenProvider?.();
     const lease =
       typeof credential === "object" && credential !== null ? credential : null;
@@ -165,7 +189,10 @@ export function createApiClient({
     }
     lease?.assertCurrent();
     const mediaType = response.headers.get("Content-Type")?.split(";")[0]?.trim();
-    if (mediaType !== "image/jpeg" && mediaType !== "image/png")
+    if (
+      typeof mediaType !== "string" ||
+      !allowedTypes.includes(mediaType as Types[number])
+    )
       throw new ApiError(
         "The private document response is invalid.",
         response.status,
@@ -174,34 +201,61 @@ export function createApiClient({
         null,
         requestCredentialRevision,
       );
-    return { data: await response.arrayBuffer(), mediaType };
+    return { data: await response.arrayBuffer(), mediaType: mediaType as Types[number] };
   }
+
+  function putBinary<T>(
+    path: string,
+    body: Blob | ArrayBuffer,
+    options: RequestOptions | undefined,
+    allowedTypes: readonly ApiBinaryMediaType[],
+    responseSchema?: ZodType<T>,
+  ) {
+    const headers = new Headers(options?.headers);
+    if (!(body instanceof ArrayBuffer)) headers.set("Content-Type", body.type);
+    if (!allowedTypes.includes(headers.get("Content-Type") as ApiBinaryMediaType))
+      throw new Error("The private document content type is not allowed.");
+    return request<T>(path, {
+      ...options,
+      headers,
+      rawBody: body,
+      method: "PUT",
+    }, responseSchema);
+  }
+
   return {
     request,
+    requestValidated: <T>(
+      path: string,
+      responseSchema: ZodType<T>,
+      options?: RequestOptions,
+    ) => request<T>(path, options, responseSchema),
     get: <T>(path: string, options?: RequestOptions) =>
       request<T>(path, { ...options, method: "GET" }),
-    getBinary: requestBinary,
+    getBinary: (path: string, options?: Omit<RequestOptions, "body" | "rawBody">) =>
+      requestBinary(path, imageMediaTypes, options),
+    getPrivateKycDocument: (
+      path: string,
+      options?: Omit<RequestOptions, "body" | "rawBody">,
+    ) => requestBinary(path, kycMediaTypes, options),
     put: <T>(path: string, body: unknown, options?: RequestOptions) =>
       request<T>(path, { ...options, body, method: "PUT" }),
     putBinary: <T>(
       path: string,
       body: Blob | ArrayBuffer,
       options?: RequestOptions,
-    ) => {
-      const headers = new Headers(options?.headers);
-      if (!(body instanceof ArrayBuffer))
-        headers.set("Content-Type", body.type);
-      if (
-        !["image/png", "image/jpeg"].includes(headers.get("Content-Type") ?? "")
-      )
-        throw new Error("A private image content type is required.");
-      return request<T>(path, {
-        ...options,
-        headers,
-        rawBody: body,
-        method: "PUT",
-      });
-    },
+    ) => putBinary<T>(path, body, options, imageMediaTypes),
+    putKycBinary: <T>(
+      path: string,
+      body: Blob | ArrayBuffer,
+      options?: RequestOptions,
+    ) => putBinary<T>(path, body, options, kycMediaTypes),
+    putKycBinaryValidated: <T>(
+      path: string,
+      body: Blob | ArrayBuffer,
+      responseSchema: ZodType<T>,
+      options?: RequestOptions,
+    ) => putBinary<T>(path, body, options, kycMediaTypes, responseSchema),
     postBinary: <T>(
       path: string,
       body: Blob | ArrayBuffer,

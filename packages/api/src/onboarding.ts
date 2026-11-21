@@ -11,6 +11,7 @@ import type {
   RecoveryView,
   ProofView,
   KycView,
+  KycReviewView,
   KycPendingResponse,
   KycDocumentType,
   OnboardingSummary,
@@ -32,6 +33,29 @@ import type {
   NotificationArchiveResponse,
 } from "@undugu/contracts";
 import { createApiClient } from "./client";
+import {
+  AdminInvitationViewSchema,
+  BusinessSessionResponseSchema,
+  BusinessSessionViewSchema,
+  ChallengeResponseSchema,
+  CompletionRecoveryViewSchema,
+  ContinuationResponseSchema,
+  CurrentLegalResponseSchema,
+  EnrollmentViewSchema,
+  InvitationListResponseSchema,
+  InvitationViewSchema,
+  KycPendingResponseSchema,
+  KycReviewViewSchema,
+  KycViewSchema,
+  OnboardingStateResponseSchema,
+  OnboardingSummarySchema,
+  OrganizationViewSchema,
+  PinViewSchema,
+  ProfileViewSchema,
+  ProofViewSchema,
+  RecoveryViewSchema,
+  WorkspaceViewSchema,
+} from "./runtime-schemas";
 type Request<Path extends keyof OpenApiOperations> =
   OpenApiOperations[Path] extends { post: { requestBody: infer Body } }
     ? Body
@@ -41,153 +65,223 @@ export interface PrivateImage {
   body: Blob | ArrayBuffer;
   contentType: "image/png" | "image/jpeg";
 }
+export interface PrivateKycDocument {
+  body: Blob | ArrayBuffer;
+  contentType: "image/png" | "image/jpeg" | "application/pdf";
+}
 export function createOnboardingApi(
   publicClient: ReturnType<typeof createApiClient>,
   protectedClient: ReturnType<typeof createApiClient>,
 ) {
   return {
     legal: () =>
-      publicClient.get<
+      publicClient.requestValidated<
         OpenApiOperations["/api/v1/legal/current"]["get"]["responses"]["200"]
-      >("/api/v1/legal/current"),
+      >("/api/v1/legal/current", CurrentLegalResponseSchema, { method: "GET" }),
     resolveInvitation: (body: Request<"/api/v1/invitations/resolve">) =>
-      publicClient.post<InvitationView>("/api/v1/invitations/resolve", body),
+      publicClient.requestValidated<InvitationView>(
+        "/api/v1/invitations/resolve",
+        InvitationViewSchema,
+        { method: "POST", body },
+      ),
     register: (
       body: Request<"/api/v1/auth/register">,
       idempotencyKey: string,
     ) =>
-      publicClient.post<ContinuationResponse>("/api/v1/auth/register", body, {
-        headers: { "Idempotency-Key": idempotencyKey },
-      }),
+      publicClient.requestValidated<ContinuationResponse>(
+        "/api/v1/auth/register",
+        ContinuationResponseSchema,
+        { method: "POST", body, headers: { "Idempotency-Key": idempotencyKey } },
+      ),
     resume: (body: Request<"/api/v1/auth/onboarding/resume">) =>
-      publicClient.post<ContinuationResponse>(
+      publicClient.requestValidated<ContinuationResponse>(
         "/api/v1/auth/onboarding/resume",
-        body,
+        ContinuationResponseSchema,
+        { method: "POST", body },
       ),
     state: (audience: Audience) =>
-      protectedClient.get<OnboardingStateResponse>(
+      protectedClient.requestValidated<OnboardingStateResponse>(
         `/api/v1/onboarding/${audience}/state`,
+        OnboardingStateResponseSchema,
+        { method: "GET" },
       ),
     consent: (
       audience: Audience,
       body: Request<"/api/v1/onboarding/{audience}/consent">,
     ) =>
-      protectedClient.post<OnboardingStateResponse>(
+      protectedClient.requestValidated<OnboardingStateResponse>(
         `/api/v1/onboarding/${audience}/consent`,
-        body,
+        OnboardingStateResponseSchema,
+        { method: "POST", body },
       ),
     sendVerification: (audience: Audience) =>
-      protectedClient.post<ChallengeResponse>(
+      protectedClient.requestValidated<ChallengeResponse>(
         `/api/v1/onboarding/${audience}/email-verification`,
-        {},
+        ChallengeResponseSchema,
+        { method: "POST", body: {} },
       ),
     confirmVerification: (
       audience: Audience,
       body: Request<"/api/v1/onboarding/{audience}/email-verification/confirm">,
     ) =>
-      protectedClient.post<OnboardingStateResponse>(
+      protectedClient.requestValidated<OnboardingStateResponse>(
         `/api/v1/onboarding/${audience}/email-verification/confirm`,
-        body,
+        OnboardingStateResponseSchema,
+        { method: "POST", body },
       ),
     saveProfile: (audience: Audience, body: ProfileWriteRequest) =>
-      protectedClient.put<ProfileView>(
+      protectedClient.requestValidated<ProfileView>(
         `/api/v1/onboarding/${audience}/profile`,
-        body,
+        ProfileViewSchema,
+        { method: "PUT", body },
       ),
     saveBusinessProfile: (audience: Audience, body: ProfileWriteRequest) =>
-      protectedClient.put<ProfileView>(`/api/v1/${audience}/profile`, body),
+      protectedClient.requestValidated<ProfileView>(
+        `/api/v1/${audience}/profile`,
+        ProfileViewSchema,
+        { method: "PUT", body },
+      ),
     startTotp: (audience: Audience) =>
-      protectedClient.post<EnrollmentView>(
+      protectedClient.requestValidated<EnrollmentView>(
         `/api/v1/onboarding/${audience}/totp/enrollment`,
+        EnrollmentViewSchema,
+        { method: "POST" },
       ),
     cancelTotp: (
       audience: Audience,
       body: Request<"/api/v1/onboarding/{audience}/totp/cancel">,
     ) =>
-      protectedClient.post<OnboardingStateResponse>(
+      protectedClient.requestValidated<OnboardingStateResponse>(
         `/api/v1/onboarding/${audience}/totp/cancel`,
-        body,
+        OnboardingStateResponseSchema,
+        { method: "POST", body },
       ),
     confirmTotp: (
       audience: Audience,
       body: Request<"/api/v1/onboarding/{audience}/totp/confirm">,
     ) =>
-      protectedClient.post<RecoveryView>(
+      protectedClient.requestValidated<RecoveryView>(
         `/api/v1/onboarding/${audience}/totp/confirm`,
-        body,
+        RecoveryViewSchema,
+        { method: "POST", body },
       ),
     proveTotp: (
       audience: Audience,
       body: Request<"/api/v1/onboarding/{audience}/totp/prove">,
     ) =>
-      protectedClient.post<ProofView>(
+      protectedClient.requestValidated<ProofView>(
         `/api/v1/onboarding/${audience}/totp/prove`,
-        body,
+        ProofViewSchema,
+        { method: "POST", body },
       ),
     acknowledgeRecovery: (
       audience: Audience,
       body: Request<"/api/v1/onboarding/{audience}/recovery/acknowledge">,
     ) =>
-      protectedClient.post<OnboardingStateResponse>(
+      protectedClient.requestValidated<OnboardingStateResponse>(
         `/api/v1/onboarding/${audience}/recovery/acknowledge`,
-        body,
+        OnboardingStateResponseSchema,
+        { method: "POST", body },
       ),
     regenerateRecovery: (audience: Audience) =>
-      protectedClient.post<RecoveryView>(
+      protectedClient.requestValidated<RecoveryView>(
         `/api/v1/onboarding/${audience}/recovery/regenerate`,
+        RecoveryViewSchema,
+        { method: "POST" },
       ),
     createPin: (
       audience: Audience,
       body: Request<"/api/v1/onboarding/{audience}/wallet-pin">,
     ) =>
-      protectedClient.post<OnboardingStateResponse>(
+      protectedClient.requestValidated<OnboardingStateResponse>(
         `/api/v1/onboarding/${audience}/wallet-pin`,
-        body,
+        OnboardingStateResponseSchema,
+        { method: "POST", body },
       ),
     kyc: (audience: Audience) =>
-      protectedClient.get<KycView>(`/api/v1/onboarding/${audience}/kyc`),
+      protectedClient.requestValidated<KycView>(
+        `/api/v1/onboarding/${audience}/kyc`,
+        KycViewSchema,
+        { method: "GET" },
+      ),
     skipKyc: (audience: Audience, expected_revision: number) =>
-      protectedClient.post<KycView>(`/api/v1/onboarding/${audience}/kyc/skip`, {
-        expected_revision,
-      }),
+      protectedClient.requestValidated<KycView>(
+        `/api/v1/onboarding/${audience}/kyc/skip`,
+        KycViewSchema,
+        { method: "POST", body: { expected_revision } },
+      ),
     uploadKyc: (
       audience: Audience,
       document_type: KycDocumentType,
       expected_revision: number,
-      image: PrivateImage,
+      document: PrivateKycDocument,
+      replace_submission = false,
     ) =>
-      protectedClient.putBinary<KycView>(
+      protectedClient.putKycBinaryValidated<KycView>(
         `/api/v1/onboarding/${audience}/kyc/documents/${document_type}`,
-        image.body,
+        document.body,
+        KycViewSchema,
         {
-          query: { expected_revision },
-          headers: { "Content-Type": image.contentType },
+          query: { expected_revision, replace_submission: String(replace_submission) },
+          headers: { "Content-Type": document.contentType },
         },
       ),
+    submitKyc: (
+      audience: Audience,
+      body: Request<"/api/v1/onboarding/{audience}/kyc/submit">,
+    ) =>
+      protectedClient.requestValidated<KycView>(
+        `/api/v1/onboarding/${audience}/kyc/submit`,
+        KycViewSchema,
+        { method: "POST", body },
+      ),
+    removeKycDocument: (
+      audience: Audience,
+      asset_id: string,
+      expected_revision: number,
+    ) => {
+      if (!/^[0-9a-f-]{36}$/i.test(asset_id))
+        throw new Error("Invalid KYC document identifier.");
+      return protectedClient.requestValidated<KycView>(
+        `/api/v1/onboarding/${audience}/kyc/documents/${asset_id}`,
+        KycViewSchema,
+        { method: "DELETE", body: { expected_revision } },
+      );
+    },
     summary: (audience: Audience) =>
-      protectedClient.get<OnboardingSummary>(
+      protectedClient.requestValidated<OnboardingSummary>(
         `/api/v1/onboarding/${audience}/summary`,
+        OnboardingSummarySchema,
+        { method: "GET" },
       ),
     confirmSummary: (audience: Audience, stateVersion: number, key: string) =>
-      protectedClient.post<BusinessSessionResponse>(
+      protectedClient.requestValidated<BusinessSessionResponse>(
         `/api/v1/onboarding/${audience}/confirm`,
-        { state_version: stateVersion, confirmed: true },
-        { headers: { "Idempotency-Key": key } },
+        BusinessSessionResponseSchema,
+        {
+          method: "POST",
+          body: { state_version: stateVersion, confirmed: true },
+          headers: { "Idempotency-Key": key },
+        },
       ),
     businessState: (audience: Audience) =>
-      protectedClient.get<BusinessSessionView>("/api/v1/auth/session", {
-        query: { audience },
-      }),
+      protectedClient.requestValidated<BusinessSessionView>(
+        "/api/v1/auth/session",
+        BusinessSessionViewSchema,
+        { method: "GET", query: { audience } },
+      ),
     startCompletionRecovery: (
       audience: Audience,
       token: string,
       key: string,
       password: string,
     ) =>
-      publicClient.post<CompletionRecoveryView>(
+      publicClient.requestValidated<CompletionRecoveryView>(
         "/api/v1/auth/onboarding/completion-recovery",
-        { audience, password },
+        CompletionRecoveryViewSchema,
         {
+          method: "POST",
+          body: { audience, password },
           headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": key },
         },
       ),
@@ -196,22 +290,26 @@ export function createOnboardingApi(
       challenge: CompletionRecoveryView,
       code: string,
     ) =>
-      publicClient.post<BusinessSessionResponse>(
+      publicClient.requestValidated<BusinessSessionResponse>(
         "/api/v1/auth/onboarding/completion-recovery/confirm",
-        { audience, challenge_id: challenge.challenge_id, code },
-        { headers: { Authorization: `Bearer ${challenge.access_token}` } },
+        BusinessSessionResponseSchema,
+        {
+          method: "POST",
+          body: { audience, challenge_id: challenge.challenge_id, code },
+          headers: { Authorization: `Bearer ${challenge.access_token}` },
+        },
       ),
     workspace: (audience: Audience) =>
-      protectedClient.get<WorkspaceView>(
-        audience === "client"
-          ? "/api/v1/client/home"
-          : "/api/v1/admin/workspace",
+      protectedClient.requestValidated<WorkspaceView>(
+        audience === "client" ? "/api/v1/client/home" : "/api/v1/admin/workspace",
+        WorkspaceViewSchema,
+        { method: "GET" },
       ),
     createOrganization: (body: OrganizationCreateRequest, key: string) =>
-      protectedClient.post<OrganizationView>(
+      protectedClient.requestValidated<OrganizationView>(
         "/api/v1/admin/organizations",
-        body,
-        { headers: { "Idempotency-Key": key } },
+        OrganizationViewSchema,
+        { method: "POST", body, headers: { "Idempotency-Key": key } },
       ),
     updateOrganization: (
       organization_id: string,
@@ -220,8 +318,9 @@ export function createOnboardingApi(
     ) => {
       if (!/^[0-9a-f-]{36}$/i.test(organization_id))
         throw new Error("Invalid organization identifier.");
-      return protectedClient.request<OrganizationView>(
+      return protectedClient.requestValidated<OrganizationView>(
         `/api/v1/admin/organizations/${organization_id}`,
+        OrganizationViewSchema,
         { method: "PATCH", body, headers: { "Idempotency-Key": key } },
       );
     },
@@ -232,27 +331,28 @@ export function createOnboardingApi(
     ) => {
       if (!/^[0-9a-f-]{36}$/i.test(organization_id))
         throw new Error("Invalid organization identifier.");
-      return protectedClient.post<OrganizationView>(
+      return protectedClient.requestValidated<OrganizationView>(
         `/api/v1/admin/organizations/${organization_id}/archive`,
-        body,
-        { headers: { "Idempotency-Key": key } },
+        OrganizationViewSchema,
+        { method: "POST", body, headers: { "Idempotency-Key": key } },
       );
     },
     listAdminInvitations: (organization_id: string, limit = 100) => {
       if (!/^[0-9a-f-]{36}$/i.test(organization_id))
         throw new Error("Invalid invitation organization identifier.");
-      return protectedClient.get<InvitationListResponse>(
+      return protectedClient.requestValidated<InvitationListResponse>(
         "/api/v1/admin/invitations",
-        { query: { organization_id, limit } },
+        InvitationListResponseSchema,
+        { method: "GET", query: { organization_id, limit } },
       );
     },
     createAdminInvitation: (body: CreateInvitationRequest, key: string) => {
       if (!/^[0-9a-f-]{36}$/i.test(body.organization_id))
         throw new Error("Invalid invitation organization identifier.");
-      return protectedClient.post<AdminInvitationView>(
+      return protectedClient.requestValidated<AdminInvitationView>(
         "/api/v1/admin/invitations",
-        body,
-        { headers: { "Idempotency-Key": key } },
+        AdminInvitationViewSchema,
+        { method: "POST", body, headers: { "Idempotency-Key": key } },
       );
     },
     changeAdminInvitation: (
@@ -262,25 +362,32 @@ export function createOnboardingApi(
     ) => {
       if (!/^[0-9a-f-]{36}$/i.test(invitation_id))
         throw new Error("Invalid invitation identifier.");
-      return protectedClient.post<AdminInvitationView>(
+      return protectedClient.requestValidated<AdminInvitationView>(
         `/api/v1/admin/invitations/${invitation_id}/${action}`,
-        undefined,
-        { headers: { "Idempotency-Key": key } },
+        AdminInvitationViewSchema,
+        { method: "POST", headers: { "Idempotency-Key": key } },
       );
     },
     businessKyc: (audience: Audience) =>
-      protectedClient.get<KycView>(`/api/v1/kyc/${audience}`),
+      protectedClient.requestValidated<KycView>(`/api/v1/kyc/${audience}`, KycViewSchema, {
+        method: "GET",
+      }),
     adminKyc: (subject_id: string) => {
       if (!/^[0-9a-f-]{36}$/i.test(subject_id))
         throw new Error("Invalid KYC subject identifier.");
-      return protectedClient.get<KycView>(`/api/v1/admin/kyc/${subject_id}`);
+      return protectedClient.requestValidated<KycReviewView>(
+        `/api/v1/admin/kyc/${subject_id}`,
+        KycReviewViewSchema,
+        { method: "GET" },
+      );
     },
     pendingAdminKyc: (organization_id: string, limit = 50) => {
       if (!/^[0-9a-f-]{36}$/i.test(organization_id))
         throw new Error("Invalid KYC organization identifier.");
-      return protectedClient.get<KycPendingResponse>(
+      return protectedClient.requestValidated<KycPendingResponse>(
         "/api/v1/admin/kyc/pending",
-        { query: { organization_id, limit } },
+        KycPendingResponseSchema,
+        { method: "GET", query: { organization_id, limit } },
       );
     },
     adminAudit: (organization_id: string, limit = 50) => {
@@ -326,56 +433,103 @@ export function createOnboardingApi(
     ) => {
       if (!/^[0-9a-f-]{36}$/i.test(subject_id))
         throw new Error("Invalid KYC subject identifier.");
-      return protectedClient.post<KycView>(
+      return protectedClient.requestValidated<KycView>(
         `/api/v1/admin/kyc/${subject_id}/review`,
-        body,
+        KycViewSchema,
+        { method: "POST", body },
+      );
+    },
+    reviewAdminKraPin: (
+      subject_id: string,
+      body: {
+        decision: "verified" | "needs_changes";
+        expected_revision: number;
+        reason_code: string;
+        manual_check_completed: true;
+      },
+    ) => {
+      if (!/^[0-9a-f-]{36}$/i.test(subject_id))
+        throw new Error("Invalid KYC subject identifier.");
+      return protectedClient.requestValidated<KycView>(
+        `/api/v1/admin/kyc/${subject_id}/kra-pin-review`,
+        KycViewSchema,
+        { method: "POST", body },
       );
     },
     downloadAdminKycDocument: (asset_id: string) => {
       if (!/^[0-9a-f-]{36}$/i.test(asset_id))
         throw new Error("Invalid KYC document identifier.");
-      return protectedClient.getBinary(
+      return protectedClient.getPrivateKycDocument(
         `/api/v1/kyc/admin/documents/${asset_id}`,
       );
     },
     skipBusinessKyc: (audience: Audience, expected_revision: number) =>
-      protectedClient.post<KycView>(`/api/v1/kyc/${audience}/skip`, {
-        expected_revision,
-      }),
+      protectedClient.requestValidated<KycView>(
+        `/api/v1/kyc/${audience}/skip`,
+        KycViewSchema,
+        { method: "POST", body: { expected_revision } },
+      ),
     uploadBusinessKyc: (
       audience: Audience,
       document_type: KycDocumentType,
       expected_revision: number,
-      image: PrivateImage,
+      document: PrivateKycDocument,
+      replace_submission = false,
     ) =>
-      protectedClient.putBinary<KycView>(
+      protectedClient.putKycBinaryValidated<KycView>(
         `/api/v1/kyc/${audience}/documents/${document_type}`,
-        image.body,
+        document.body,
+        KycViewSchema,
         {
-          query: { expected_revision },
-          headers: { "Content-Type": image.contentType },
+          query: { expected_revision, replace_submission: String(replace_submission) },
+          headers: { "Content-Type": document.contentType },
         },
       ),
+    submitBusinessKyc: (
+      audience: Audience,
+      body: Request<"/api/v1/kyc/{audience}/submit">,
+    ) =>
+      protectedClient.requestValidated<KycView>(
+        `/api/v1/kyc/${audience}/submit`,
+        KycViewSchema,
+        { method: "POST", body },
+      ),
+    removeBusinessKycDocument: (
+      audience: Audience,
+      asset_id: string,
+      expected_revision: number,
+    ) => {
+      if (!/^[0-9a-f-]{36}$/i.test(asset_id))
+        throw new Error("Invalid KYC document identifier.");
+      return protectedClient.requestValidated<KycView>(
+        `/api/v1/kyc/${audience}/documents/${asset_id}`,
+        KycViewSchema,
+        { method: "DELETE", body: { expected_revision } },
+      );
+    },
     proveBusinessTotp: (audience: Audience, code: string) =>
-      protectedClient.post<ProofView>(
+      protectedClient.requestValidated<ProofView>(
         `/api/v1/security/${audience}/totp/prove`,
-        { code },
+        ProofViewSchema,
+        { method: "POST", body: { code } },
       ),
     changePin: (
       audience: Audience,
       body: Request<"/api/v1/security/{audience}/wallet-pin/change">,
     ) =>
-      protectedClient.post<PinView>(
+      protectedClient.requestValidated<PinView>(
         `/api/v1/security/${audience}/wallet-pin/change`,
-        body,
+        PinViewSchema,
+        { method: "POST", body },
       ),
     resetPin: (
       audience: Audience,
       body: Request<"/api/v1/security/{audience}/wallet-pin/reset">,
     ) =>
-      protectedClient.post<PinView>(
+      protectedClient.requestValidated<PinView>(
         `/api/v1/security/${audience}/wallet-pin/reset`,
-        body,
+        PinViewSchema,
+        { method: "POST", body },
       ),
     logout: (audience: Audience) =>
       protectedClient.post<void>("/api/v1/auth/logout", { audience }),

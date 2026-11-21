@@ -62,7 +62,8 @@ describe("mobile protected transport", () => {
           audience: "client",
           refresh_token: initial.refresh_token,
         });
-        return Response.json(renewed);
+        const { receipt_id: _receiptId, ...refreshResponse } = renewed;
+        return Response.json(refreshResponse);
       }
       expect(url.pathname).toBe("/api/v1/auth/sessions");
       expect(url.searchParams.get("audience")).toBe("client");

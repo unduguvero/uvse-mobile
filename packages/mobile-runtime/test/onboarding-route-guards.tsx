@@ -56,6 +56,7 @@ export function onboardingRouteGuards(
       session_id: "00000000-0000-4000-8000-000000000001",
       user_id: "00000000-0000-4000-8000-000000000002",
       expires_at: "2099-01-01T00:00:00Z",
+      next_action: "verify_totp",
     };
     const fetchImpl = jest.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;

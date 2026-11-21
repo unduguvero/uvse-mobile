@@ -154,8 +154,22 @@ export function completionJourney(audience: "client" | "admin") {
         capabilities: ["organizations.read"],
         receipt_id: "00000000-0000-4000-8000-000000000009",
       };
+      const businessView = {
+        session_id: business.session_id,
+        user_id: business.user_id,
+        audience: business.audience,
+        purpose: business.purpose,
+        expires_at: business.expires_at,
+        role: business.role,
+        organization_id: business.organization_id,
+        organization_name: business.organization_name,
+        membership_id: business.membership_id,
+        assignment_id: business.assignment_id,
+        platform_grant_id: business.platform_grant_id,
+        capabilities: business.capabilities,
+      };
       const workspace: WorkspaceView = {
-        session: business,
+        session: businessView,
         profile,
         kyc: {
           status: "skipped",
@@ -228,7 +242,7 @@ export function completionJourney(audience: "client" | "admin") {
           }
           if (url.pathname === "/api/v1/auth/session") {
             expect(auth).toBe(`Bearer ${business.access_token}`);
-            return Response.json(business);
+            return Response.json(businessView);
           }
           if (
             url.pathname ===

@@ -34,6 +34,7 @@ const documents: LegalDocumentView[] = [
   title: index ? "Terms" : "Privacy",
   content: "Read this document before accepting.",
   published_at: "2026-10-01T00:00:00Z",
+  effective_at: "2026-10-01T00:00:00Z",
 }));
 const continuation = {
   access_token: "C".repeat(43),
@@ -103,7 +104,7 @@ function harness(
       if (path === "/api/v1/legal/current") return Response.json({ documents });
       if (path === "/api/v1/invitations/resolve")
         return Response.json({
-          id: "invitation",
+          id: "00000000-0000-4000-8000-000000000099",
           audience,
           target_role: "branch_admin",
           masked_email: "m***@example.test",

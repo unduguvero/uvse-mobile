@@ -1,4 +1,4 @@
-import { ApiError, type PrivateImage } from "@undugu/api";
+import { ApiError, type PrivateKycDocument } from "@undugu/api";
 import type {
   ContinuationResponse,
   OnboardingStateResponse,
@@ -567,7 +567,8 @@ function useSessionValue(
     uploadKyc: (
       documentType: KycDocumentType,
       expectedRevision: number,
-      image: PrivateImage,
+      document: PrivateKycDocument,
+      replaceSubmission = false,
     ) => {
       const epoch = generation.current;
       return guarded(epoch, async () => {
@@ -577,13 +578,45 @@ function useSessionValue(
               audience,
               documentType,
               expectedRevision,
-              image,
+              document,
+              replaceSubmission,
             )
           : services.api.uploadKyc(
               audience,
               documentType,
               expectedRevision,
-              image,
+              document,
+              replaceSubmission,
+            ));
+        if (isCurrent(epoch) && !business) await readState(epoch);
+        return result;
+      });
+    },
+    submitKyc: (body: Parameters<typeof services.api.submitKyc>[1]) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const business = credentials.current?.purpose === "business";
+        const result = await (business
+          ? services.api.submitBusinessKyc(audience, body)
+          : services.api.submitKyc(audience, body));
+        if (isCurrent(epoch) && !business) await readState(epoch);
+        return result;
+      });
+    },
+    removeKycDocument: (assetId: string, expectedRevision: number) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        const business = credentials.current?.purpose === "business";
+        const result = await (business
+          ? services.api.removeBusinessKycDocument(
+              audience,
+              assetId,
+              expectedRevision,
+            )
+          : services.api.removeKycDocument(
+              audience,
+              assetId,
+              expectedRevision,
             ));
         if (isCurrent(epoch) && !business) await readState(epoch);
         return result;
@@ -1118,6 +1151,17 @@ function useSessionValue(
       const epoch = generation.current;
       return guarded(epoch, () =>
         services.api.reviewAdminKyc(subject_id, body),
+      );
+    },
+    reviewAdminKraPin: (
+      subject_id: string,
+      body: Parameters<typeof services.api.reviewAdminKraPin>[1],
+    ) => {
+      if (audience !== "admin")
+        return Promise.reject(new Error("This feature is admin-only."));
+      const epoch = generation.current;
+      return guarded(epoch, () =>
+        services.api.reviewAdminKraPin(subject_id, body),
       );
     },
     downloadAdminKycDocument: (asset_id: string) => {

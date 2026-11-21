@@ -31,6 +31,8 @@ const continuation = {
   expires_at: "2099-01-01T00:00:00Z",
   next_action: "verify_totp",
 };
+const enrollmentId = "00000000-0000-4000-8000-000000000101";
+const bundleId = "00000000-0000-4000-8000-000000000102";
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
@@ -98,7 +100,7 @@ function harness(
       if (path === base + "/totp/enrollment") {
         await options.enrollmentGate;
         return Response.json({
-          enrollment_id: "enrollment",
+          enrollment_id: enrollmentId,
           expires_at: "2099-01-01T00:00:00Z",
           secret,
           otpauth_uri: `otpauth://totp/Undugu?secret=${secret}`,
@@ -119,7 +121,7 @@ function harness(
           );
         verified = true;
         version++;
-        return Response.json({ bundle_id: "bundle", codes: recovery });
+        return Response.json({ bundle_id: bundleId, codes: recovery });
       }
       if (path === base + "/totp/prove")
         return Response.json({ verified: true });
@@ -127,11 +129,11 @@ function harness(
         verified = true;
         acknowledged = false;
         version++;
-        return Response.json({ bundle_id: "replacement", codes: recovery });
+        return Response.json({ bundle_id: enrollmentId, codes: recovery });
       }
       if (path === base + "/recovery/acknowledge") {
         expect(JSON.parse(String(init?.body))).toEqual({
-          bundle_id: "bundle",
+          bundle_id: bundleId,
           acknowledged: true,
         });
         acknowledged = true;

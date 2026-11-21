@@ -1,0 +1,742 @@
+import type {
+  AccountSummary,
+  AuthenticatedSessionResponse,
+  AdminInvitationView,
+  BusinessSessionResponse,
+  BusinessSessionView,
+  ChallengeResponse,
+  CompletionRecoveryView,
+  ContextChoice,
+  ContinuationResponse,
+  CurrentLegalResponse,
+  DeliveryView,
+  EnrollmentView,
+  FactorRecoveryEmailResponse,
+  FactorRecoveryEnrollmentResponse,
+  FactorRecoveryEnrollmentVerifyResponse,
+  FactorRecoveryStartResponse,
+  FactorRecoverySubmissionResponse,
+  FinanceDecisionView,
+  FinanceMetricsView,
+  FinanceOverviewResponse,
+  FinanceQuoteAllocationView,
+  FinanceQuoteResponse,
+  FinanceQuoteValidation,
+  FinanceRecipient,
+  FinanceRecipientLookupItem,
+  FinanceRecipientLookupResponse,
+  FinanceRecipientPage,
+  FinanceRequestAllocationView,
+  FinanceRequestPage,
+  FinanceRequestView,
+  FinanceStatementItem,
+  FinanceTransferDestination,
+  FinanceTransferDestinations,
+  FinanceWalletView,
+  LegalAcceptanceSummary,
+  LegalDocumentView,
+  InvitationView,
+  InvitationListResponse,
+  LoginChallengeResponse,
+  LoginPreviewResponse,
+  LoginProofResponse,
+  OnboardingStateResponse,
+  OnboardingSummary,
+  OnboardingStatus,
+  OrganizationView,
+  OwnSessionPageResponse,
+  PasswordResetStartResponse,
+  PersonalSummary,
+  PinView,
+  ProfileAvatarView,
+  ProfileView,
+  ProofView,
+  RecoveryView,
+  SecuritySummary,
+  WorkspaceChoicesResponse,
+  WorkspaceView,
+  KycDocumentSetType,
+  KycDocumentType,
+  KycDocumentView,
+  KycPendingCase,
+  KycPendingResponse,
+  KycReviewView,
+  KycView,
+  KraPinStatus,
+  uvse_api__domains__compliance__kyc__contracts__KycStatus,
+} from "@undugu/contracts";
+import { z } from "zod";
+
+const uuidSchema = z.string().uuid();
+const dateTimeSchema = z.iso.datetime({ offset: true });
+const audienceSchema = z.enum(["client", "admin"]);
+
+const kycStatusValues = [
+  "not_submitted",
+  "skipped",
+  "submitted",
+  "pending_verification",
+  "verified",
+  "needs_changes",
+  "rejected",
+] as const satisfies readonly uvse_api__domains__compliance__kyc__contracts__KycStatus[];
+const kycStatusSchema = z.enum(kycStatusValues);
+
+const kycDocumentTypeValues = [
+  "national_id_front",
+  "national_id_back",
+  "national_id_combined",
+  "passport",
+  "kra_pin_certificate",
+] as const satisfies readonly KycDocumentType[];
+
+const kycDocumentSetTypeValues = [
+  "national_id",
+  "passport",
+] as const satisfies readonly KycDocumentSetType[];
+
+const kraPinStatusValues = [
+  "not_provided",
+  "pending_verification",
+  "verified",
+  "needs_changes",
+] as const satisfies readonly KraPinStatus[];
+
+const KycDocumentViewSchema = z.strictObject({
+  id: z.string().uuid(),
+  document_type: z.enum(kycDocumentTypeValues),
+  media_type: z.string().min(1),
+  byte_length: z.number().int().positive(),
+  created_at: z.iso.datetime({ offset: true }),
+  page_count: z.number().int().positive().nullable().optional(),
+}) satisfies z.ZodType<KycDocumentView>;
+
+const kycViewShape = {
+  status: z.enum(kycStatusValues),
+  revision: z.number().int().nonnegative(),
+  documents: z.array(KycDocumentViewSchema),
+  organization_id: z.string().uuid().nullable(),
+  document_set_type: z.enum(kycDocumentSetTypeValues).nullable().optional(),
+  can_submit: z.boolean().optional(),
+  combined_sides_confirmed: z.boolean().optional(),
+  has_national_id_number: z.boolean().optional(),
+  has_passport_number: z.boolean().optional(),
+  kra_pin_status: z.enum(kraPinStatusValues).optional(),
+  has_kra_pin_certificate: z.boolean().optional(),
+};
+
+export const KycViewSchema = z.strictObject(kycViewShape) satisfies z.ZodType<KycView>;
+
+export const KycReviewViewSchema = z.strictObject({
+  ...kycViewShape,
+  national_id_number: z.string().nullable().optional(),
+  passport_number: z.string().nullable().optional(),
+  kra_pin: z.string().nullable().optional(),
+}) satisfies z.ZodType<KycReviewView>;
+
+const KycPendingCaseSchema = z.strictObject({
+  subject_id: z.string().uuid(),
+  organization_id: z.string().uuid(),
+  status: z.enum(kycStatusValues),
+  revision: z.number().int().nonnegative(),
+  document_count: z.number().int().positive(),
+  updated_at: z.iso.datetime({ offset: true }),
+}) satisfies z.ZodType<KycPendingCase>;
+
+export const KycPendingResponseSchema = z.strictObject({
+  cases: z.array(KycPendingCaseSchema),
+}) satisfies z.ZodType<KycPendingResponse>;
+
+const selectedContextSchema = z.strictObject({
+  kind: z.enum(["membership", "admin_assignment", "platform_grant"]),
+  id: uuidSchema,
+});
+
+const legalDocumentSchema = z.strictObject({
+  id: uuidSchema,
+  document_type: z.enum(["privacy_policy", "terms_of_service"]),
+  version: z.string().min(1),
+  content_hash: z.string().regex(/^[0-9a-f]{64}$/i),
+  title: z.string(),
+  content: z.string(),
+  effective_at: dateTimeSchema,
+  published_at: dateTimeSchema,
+}) satisfies z.ZodType<LegalDocumentView>;
+
+const contextChoiceSchema = z.strictObject({
+  reference: selectedContextSchema,
+  role: z.string().min(1),
+  organization_id: uuidSchema.nullable(),
+  organization_name: z.string().nullable(),
+  organization_kind: z.enum(["foundation", "branch", "cbo", "group"]).nullable(),
+  capabilities: z.array(z.string()),
+}) satisfies z.ZodType<ContextChoice>;
+
+export const ChallengeResponseSchema = z.strictObject({
+  challenge_id: uuidSchema,
+  expires_at: dateTimeSchema,
+  retry_after_seconds: z.number().int().nonnegative(),
+  attempts_remaining: z.number().int().nonnegative(),
+}) satisfies z.ZodType<ChallengeResponse>;
+
+const profileAvatarSchema = z.strictObject({
+  id: uuidSchema,
+  version: z.number().int().positive(),
+  media_type: z.enum(["image/jpeg", "image/png"]),
+  byte_length: z.number().int().positive(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  updated_at: dateTimeSchema,
+}) satisfies z.ZodType<ProfileAvatarView>;
+
+export const ProfileViewSchema = z.strictObject({
+  first_name: z.string(),
+  middle_name: z.string().nullable(),
+  last_name: z.string(),
+  phone: z.string(),
+  revision: z.number().int().nonnegative(),
+  email: z.string().email(),
+  email_verified: z.boolean(),
+  username: z.string().nullable().optional(),
+  avatar: profileAvatarSchema.nullable().optional(),
+}) satisfies z.ZodType<ProfileView>;
+
+export const LoginChallengeResponseSchema = z.strictObject({
+  challenge_id: uuidSchema,
+  challenge_token: z.string().min(1),
+  purpose: z.literal("login_totp").optional(),
+  required_factor: z.literal("totp").optional(),
+  expires_at: dateTimeSchema,
+}) satisfies z.ZodType<LoginChallengeResponse>;
+
+export const LoginPreviewResponseSchema = z.strictObject({
+  user_id: uuidSchema,
+  audience: audienceSchema,
+  expires_at: dateTimeSchema,
+  missing_gates: z.array(z.string()),
+  ready: z.boolean(),
+  allowed_actions: z.array(z.string()),
+  legal_documents: z.array(legalDocumentSchema),
+  contexts: z.array(contextChoiceSchema),
+  next_cursor: uuidSchema.nullable(),
+  preferred_context: selectedContextSchema.nullable(),
+  selected_context: selectedContextSchema.nullable(),
+}) satisfies z.ZodType<LoginPreviewResponse>;
+
+export const LoginProofResponseSchema = z.strictObject({
+  challenge_id: uuidSchema,
+  proof_token: z.string().min(1),
+  purpose: z.literal("login_selection").optional(),
+  expires_at: dateTimeSchema,
+  preview: LoginPreviewResponseSchema,
+}) satisfies z.ZodType<LoginProofResponse>;
+
+export const AuthenticatedSessionResponseSchema = z.strictObject({
+  session_id: uuidSchema,
+  user_id: uuidSchema,
+  audience: audienceSchema,
+  purpose: z.literal("business").optional(),
+  expires_at: dateTimeSchema,
+  role: z.string().min(1),
+  organization_id: uuidSchema.nullable(),
+  organization_name: z.string().nullable(),
+  membership_id: uuidSchema.nullable(),
+  assignment_id: uuidSchema.nullable(),
+  platform_grant_id: uuidSchema.nullable(),
+  capabilities: z.array(z.string()),
+  access_token: z.string().min(1),
+  token_type: z.literal("Bearer").optional(),
+  refresh_token: z.string().min(1),
+  refresh_expires_at: dateTimeSchema,
+  refresh_absolute_expires_at: dateTimeSchema,
+  family_id: uuidSchema,
+}) satisfies z.ZodType<AuthenticatedSessionResponse>;
+
+export const BusinessSessionResponseSchema = z.strictObject({
+  ...AuthenticatedSessionResponseSchema.shape,
+  receipt_id: uuidSchema,
+}) satisfies z.ZodType<BusinessSessionResponse>;
+
+export const ContinuationResponseSchema = z.strictObject({
+  access_token: z.string().min(1),
+  token_type: z.literal("Bearer").optional(),
+  session_id: uuidSchema,
+  user_id: uuidSchema,
+  audience: audienceSchema,
+  purpose: z.literal("onboarding").optional(),
+  expires_at: dateTimeSchema,
+  next_action: z.enum([
+    "accept_legal",
+    "verify_email",
+    "complete_profile",
+    "verify_totp",
+    "acknowledge_recovery_codes",
+    "set_wallet_pin",
+    "review_summary",
+  ]),
+}) satisfies z.ZodType<ContinuationResponse>;
+
+export const CurrentLegalResponseSchema = z.strictObject({
+  documents: z.array(legalDocumentSchema),
+}) satisfies z.ZodType<CurrentLegalResponse>;
+
+export const InvitationViewSchema = z.strictObject({
+  id: uuidSchema,
+  audience: audienceSchema,
+  target_role: z.string().min(1),
+  masked_email: z.string().min(1),
+  scope_name: z.string().min(1),
+  expires_at: dateTimeSchema,
+  revision: z.number().int().positive(),
+}) satisfies z.ZodType<InvitationView>;
+
+export const OnboardingStateResponseSchema = z.strictObject({
+  user_id: uuidSchema,
+  audience: audienceSchema,
+  purpose: z.literal("onboarding").optional(),
+  email_verified: z.boolean(),
+  legal_current: z.boolean(),
+  next_action: z.enum([
+    "accept_legal",
+    "verify_email",
+    "complete_profile",
+    "verify_totp",
+    "acknowledge_recovery_codes",
+    "set_wallet_pin",
+    "review_summary",
+  ]),
+  mfa_recent: z.boolean().optional(),
+  mfa_proof_expires_at: dateTimeSchema.nullable().optional(),
+  kyc_status: z.string().optional(),
+  kyc_revision: z.number().int().nonnegative().optional(),
+  verification: ChallengeResponseSchema.nullable(),
+  state_version: z.number().int().nonnegative(),
+  gates: z.strictObject({
+    email_verified: z.boolean().optional(),
+    privacy_policy_current: z.boolean().optional(),
+    terms_of_service_current: z.boolean().optional(),
+    profile_complete: z.boolean().optional(),
+    totp_verified: z.boolean().optional(),
+    recovery_codes_acknowledged: z.boolean().optional(),
+    wallet_pin_configured: z.boolean().optional(),
+  }),
+  allowed_actions: z.array(z.string()),
+  profile: ProfileViewSchema.nullable().optional(),
+  capabilities: z.strictObject({
+    profile: z.boolean().optional(),
+    kyc: z.boolean().optional(),
+    totp: z.boolean().optional(),
+    wallet_pin: z.boolean().optional(),
+    complete: z.boolean().optional(),
+  }).optional(),
+}) satisfies z.ZodType<OnboardingStateResponse>;
+
+const legalAcceptanceSummarySchema = z.strictObject({
+  document_type: z.enum(["privacy_policy", "terms_of_service"]),
+  document_id: uuidSchema,
+  title: z.string(),
+  version: z.string(),
+  accepted_at: dateTimeSchema,
+}) satisfies z.ZodType<LegalAcceptanceSummary>;
+
+const accountSummarySchema = z.strictObject({
+  source_type: z.enum(["invitation", "bootstrap"]).optional(),
+  audience: audienceSchema,
+  invited_role: z.string(),
+  organization_name: z.string().nullable().optional(),
+  scope_id: uuidSchema.nullable().optional(),
+  assignment_id: uuidSchema.nullable().optional(),
+  membership_id: uuidSchema.nullable().optional(),
+  platform_grant_id: uuidSchema.nullable().optional(),
+  invitation_id: uuidSchema.nullable().optional(),
+}) satisfies z.ZodType<AccountSummary>;
+
+const personalSummarySchema = z.strictObject({
+  full_name: z.string(),
+  username: z.string(),
+  email: z.string().email(),
+  phone: z.string(),
+}) satisfies z.ZodType<PersonalSummary>;
+
+const securitySummarySchema = z.strictObject({
+  email_verified: z.boolean(),
+  totp_verified: z.boolean(),
+  recovery_codes_acknowledged: z.boolean(),
+  wallet_pin_configured: z.boolean(),
+}) satisfies z.ZodType<SecuritySummary>;
+
+const onboardingStatusSchema = z.strictObject({
+  state_version: z.number().int().nonnegative(),
+  gates: z.strictObject({
+    email_verified: z.boolean().optional(),
+    privacy_policy_current: z.boolean().optional(),
+    terms_of_service_current: z.boolean().optional(),
+    profile_complete: z.boolean().optional(),
+    totp_verified: z.boolean().optional(),
+    recovery_codes_acknowledged: z.boolean().optional(),
+    wallet_pin_configured: z.boolean().optional(),
+  }),
+  kyc_status: kycStatusSchema,
+  missing_gates: z.array(z.enum([
+    "email_verified",
+    "privacy_policy_current",
+    "terms_of_service_current",
+    "profile_complete",
+    "totp_verified",
+    "recovery_codes_acknowledged",
+    "wallet_pin_configured",
+  ])),
+  ready_for_confirmation: z.boolean(),
+  complete: z.boolean(),
+  allowed_actions: z.array(z.enum([
+    "verify_email",
+    "accept_privacy_policy",
+    "accept_terms_of_service",
+    "complete_profile",
+    "verify_totp",
+    "acknowledge_recovery_codes",
+    "set_wallet_pin",
+    "edit_profile",
+    "review_summary",
+    "confirm_summary",
+    "manage_kyc",
+    "continue_home",
+  ])),
+  next_action: z.enum([
+    "verify_email",
+    "accept_privacy_policy",
+    "accept_terms_of_service",
+    "complete_profile",
+    "verify_totp",
+    "acknowledge_recovery_codes",
+    "set_wallet_pin",
+    "edit_profile",
+    "review_summary",
+    "confirm_summary",
+    "manage_kyc",
+    "continue_home",
+  ]),
+}) satisfies z.ZodType<OnboardingStatus>;
+
+export const OnboardingSummarySchema = z.strictObject({
+  state_version: z.number().int().nonnegative(),
+  personal: personalSummarySchema,
+  account: accountSummarySchema,
+  kyc_status: kycStatusSchema,
+  kyc_document_types: z.array(z.string()),
+  security: securitySummarySchema,
+  legal_acceptances: z.array(legalAcceptanceSummarySchema),
+  status: onboardingStatusSchema,
+}) satisfies z.ZodType<OnboardingSummary>;
+
+export const EnrollmentViewSchema = z.strictObject({
+  enrollment_id: uuidSchema,
+  expires_at: dateTimeSchema,
+  secret: z.string().min(1),
+  otpauth_uri: z.string().min(1),
+}) satisfies z.ZodType<EnrollmentView>;
+
+export const RecoveryViewSchema = z.strictObject({
+  bundle_id: uuidSchema,
+  codes: z.array(z.string().min(1)),
+}) satisfies z.ZodType<RecoveryView>;
+
+export const ProofViewSchema = z.strictObject({
+  verified: z.boolean(),
+}) satisfies z.ZodType<ProofView>;
+
+export const PinViewSchema = z.strictObject({
+  configured: z.boolean(),
+  revision: z.number().int().nonnegative(),
+  attempts_remaining: z.number().int().nonnegative(),
+  retry_after_seconds: z.number().int().nonnegative(),
+}) satisfies z.ZodType<PinView>;
+
+export const CompletionRecoveryViewSchema = z.strictObject({
+  challenge_id: uuidSchema,
+  session_id: uuidSchema,
+  audience: audienceSchema,
+  purpose: z.literal("activation_recovery").optional(),
+  expires_at: dateTimeSchema,
+  access_token: z.string().min(1),
+  token_type: z.literal("Bearer").optional(),
+}) satisfies z.ZodType<CompletionRecoveryView>;
+
+export const BusinessSessionViewSchema = z.strictObject({
+  session_id: uuidSchema,
+  user_id: uuidSchema,
+  audience: audienceSchema,
+  purpose: z.literal("business").optional(),
+  expires_at: dateTimeSchema,
+  role: z.string(),
+  organization_id: uuidSchema.nullable(),
+  organization_name: z.string().nullable(),
+  membership_id: uuidSchema.nullable(),
+  assignment_id: uuidSchema.nullable(),
+  platform_grant_id: uuidSchema.nullable(),
+  capabilities: z.array(z.string()),
+}) satisfies z.ZodType<BusinessSessionView>;
+
+export const OrganizationViewSchema = z.strictObject({
+  id: uuidSchema,
+  kind: z.enum(["foundation", "branch", "cbo", "group"]),
+  name: z.string(),
+  parent_id: uuidSchema.nullable(),
+  state: z.string(),
+  version: z.number().int().nonnegative(),
+  contact_name: z.string().nullable(),
+  contact_email: z.string().email().nullable(),
+  contact_phone: z.string().nullable(),
+  contact_public: z.boolean(),
+}) satisfies z.ZodType<OrganizationView>;
+
+const deliveryViewSchema = z.strictObject({
+  id: uuidSchema,
+  state: z.string().min(1),
+  attempts: z.number().int().nonnegative(),
+  valid_until: dateTimeSchema,
+  completed_at: dateTimeSchema.nullable(),
+  last_error_code: z.string().nullable(),
+}) satisfies z.ZodType<DeliveryView>;
+
+export const AdminInvitationViewSchema = z.strictObject({
+  id: uuidSchema,
+  audience: audienceSchema,
+  target_role: z.string().min(1),
+  recipient_email: z.string().email(),
+  organization_id: uuidSchema,
+  revision: z.number().int().positive(),
+  state: z.string().min(1),
+  expires_at: dateTimeSchema,
+  delivery: deliveryViewSchema.nullable().optional(),
+}) satisfies z.ZodType<AdminInvitationView>;
+
+export const InvitationListResponseSchema = z.strictObject({
+  invitations: z.array(AdminInvitationViewSchema),
+}) satisfies z.ZodType<InvitationListResponse>;
+
+export const WorkspaceViewSchema = z.strictObject({
+  session: BusinessSessionViewSchema,
+  profile: ProfileViewSchema.nullable(),
+  kyc: KycViewSchema,
+  organizations: z.array(OrganizationViewSchema),
+}) satisfies z.ZodType<WorkspaceView>;
+
+export const OwnSessionPageResponseSchema = z.strictObject({
+  items: z.array(z.strictObject({
+    session_id: uuidSchema,
+    audience: audienceSchema,
+    purpose: z.literal("business"),
+    current: z.boolean(),
+    created_at: dateTimeSchema,
+    expires_at: dateTimeSchema,
+    family_id: uuidSchema.nullable(),
+    last_refreshed_at: dateTimeSchema.nullable(),
+    refresh_expires_at: dateTimeSchema.nullable(),
+    refresh_absolute_expires_at: dateTimeSchema.nullable(),
+    device_id: z.string().nullable(),
+    device_label: z.string().nullable(),
+    device_platform: z.enum(["android", "ios", "web"]).nullable(),
+    revoked_at: dateTimeSchema.nullable(),
+    status: z.enum(["active", "expired", "revoked"]),
+  })),
+  next_cursor: uuidSchema.nullable(),
+}) satisfies z.ZodType<OwnSessionPageResponse>;
+
+export const WorkspaceChoicesResponseSchema = z.strictObject({
+  items: z.array(contextChoiceSchema),
+}) satisfies z.ZodType<WorkspaceChoicesResponse>;
+
+export const PasswordResetStartResponseSchema = z.strictObject({
+  challenge_id: uuidSchema,
+  expires_at: dateTimeSchema,
+}) satisfies z.ZodType<PasswordResetStartResponse>;
+
+export const FactorRecoveryStartResponseSchema = z.strictObject({
+  request_token: z.string().min(1),
+  expires_at: dateTimeSchema,
+}) satisfies z.ZodType<FactorRecoveryStartResponse>;
+
+export const FactorRecoveryEmailResponseSchema = z.strictObject({
+  upload_token: z.string().min(1),
+  expires_at: dateTimeSchema,
+}) satisfies z.ZodType<FactorRecoveryEmailResponse>;
+
+export const FactorRecoveryEnrollmentResponseSchema = z.strictObject({
+  enrollment_token: z.string().min(1),
+  enrollment_id: uuidSchema,
+  expires_at: dateTimeSchema,
+  secret: z.string().min(1),
+  otpauth_uri: z.string().min(1),
+}) satisfies z.ZodType<FactorRecoveryEnrollmentResponse>;
+
+export const FactorRecoveryEnrollmentVerifyResponseSchema = z.strictObject({
+  bundle_id: uuidSchema,
+  recovery_codes: z.array(z.string().min(1)),
+}) satisfies z.ZodType<FactorRecoveryEnrollmentVerifyResponse>;
+
+export const FactorRecoverySubmissionResponseSchema = z.strictObject({
+  case_id: uuidSchema,
+  state: z.string(),
+  version: z.number().int().positive(),
+  submitted_at: dateTimeSchema,
+}) satisfies z.ZodType<FactorRecoverySubmissionResponse>;
+
+export const FinanceWalletViewSchema = z.strictObject({
+  wallet_id: uuidSchema,
+  account_number: z.string().min(1),
+  owner_kind: z.enum(["personal", "branch", "cbo", "group"]),
+  organization_id: uuidSchema.nullable(),
+  organization_name: z.string().nullable(),
+  currency: z.literal("KES"),
+  posted_minor: z.string().regex(/^-?[0-9]+$/),
+  held_minor: z.string().regex(/^-?[0-9]+$/),
+  available_minor: z.string().regex(/^-?[0-9]+$/),
+  version: z.number().int().nonnegative(),
+}) satisfies z.ZodType<FinanceWalletView>;
+
+const financeMetricsSchema = z.strictObject({
+  period_days: z.literal(30).optional(),
+  inflow_minor: z.string().regex(/^-?[0-9]+$/),
+  outflow_minor: z.string().regex(/^-?[0-9]+$/),
+}) satisfies z.ZodType<FinanceMetricsView>;
+
+const financeStatementItemSchema = z.strictObject({
+  entry_id: uuidSchema,
+  posted_at: dateTimeSchema,
+  direction: z.enum(["debit", "credit"]),
+  amount_minor: z.string().regex(/^-?[0-9]+$/),
+  operation: z.string().min(1),
+}) satisfies z.ZodType<FinanceStatementItem>;
+
+export const FinanceOverviewResponseSchema = z.strictObject({
+  wallet: FinanceWalletViewSchema,
+  metrics: financeMetricsSchema,
+  items: z.array(financeStatementItemSchema),
+  next_cursor: uuidSchema.nullable(),
+}) satisfies z.ZodType<FinanceOverviewResponse>;
+
+const financeQuoteAllocationSchema = z.strictObject({
+  destination_wallet_id: uuidSchema,
+  account_number: z.string().min(1),
+  amount_minor: z.string().regex(/^-?[0-9]+$/),
+}) satisfies z.ZodType<FinanceQuoteAllocationView>;
+
+export const FinanceQuoteResponseSchema = z.strictObject({
+  quote_id: uuidSchema,
+  operation: z.enum(["internal_transfer", "withdrawal"]),
+  currency: z.literal("KES").optional(),
+  source_wallet_id: uuidSchema,
+  destination_wallet_id: uuidSchema.nullable(),
+  destination_account_number: z.string().nullable().optional(),
+  allocations: z.array(financeQuoteAllocationSchema).optional(),
+  recipient_preview: z.string().nullable().optional(),
+  amount_minor: z.string().regex(/^[0-9]+$/),
+  platform_fee_minor: z.string().regex(/^[0-9]+$/),
+  provider_charge_minor: z.string().regex(/^[0-9]+$/),
+  total_debit_minor: z.string().regex(/^[0-9]+$/),
+  fee_policy_version: z.number().int().positive(),
+  approval_policy_version: z.number().int().positive(),
+  required_source_approvals: z.number().int().nonnegative(),
+  snapshot_digest: z.string().regex(/^[0-9a-f]{64}$/i),
+  state: z.enum(["issued", "expired", "invalidated", "consumed"]),
+  created_at: dateTimeSchema,
+  expires_at: dateTimeSchema,
+}) satisfies z.ZodType<FinanceQuoteResponse>;
+
+export const FinanceQuoteValidationSchema = z.strictObject({
+  valid: z.boolean(),
+  reason: z.enum(["current", "expired", "policy_changed", "authorization_changed"]),
+}) satisfies z.ZodType<FinanceQuoteValidation>;
+
+const financeRecipientSchema = z.strictObject({
+  member_id: uuidSchema,
+  display_name: z.string(),
+  group_id: uuidSchema.nullable(),
+}) satisfies z.ZodType<FinanceRecipient>;
+
+const financeRecipientLookupItemSchema = z.strictObject({
+  wallet_id: uuidSchema.nullable(),
+  member_id: uuidSchema.nullable(),
+  account_number: z.string().nullable(),
+  currency: z.literal("KES").nullable().optional(),
+  display_name: z.string(),
+  username: z.string().nullable(),
+  owner_kind: z.enum(["personal", "branch", "cbo", "group"]),
+  group_id: uuidSchema.optional().nullable(),
+  organization_id: uuidSchema.optional().nullable(),
+  organization_name: z.string().optional().nullable(),
+}) satisfies z.ZodType<FinanceRecipientLookupItem>;
+
+export const FinanceRecipientLookupResponseSchema = z.strictObject({
+  items: z.array(financeRecipientLookupItemSchema),
+}) satisfies z.ZodType<FinanceRecipientLookupResponse>;
+
+export const FinanceRecipientPageSchema = z.strictObject({
+  items: z.array(financeRecipientSchema),
+  next_cursor: uuidSchema.nullable(),
+}) satisfies z.ZodType<FinanceRecipientPage>;
+
+const financeRequestAllocationSchema = z.strictObject({
+  destination_wallet_id: uuidSchema,
+  account_number: z.string().min(1),
+  amount_minor: z.string().regex(/^-?[0-9]+$/),
+}) satisfies z.ZodType<FinanceRequestAllocationView>;
+
+export const FinanceRequestViewSchema = z.strictObject({
+  request_id: uuidSchema,
+  operation: z.enum(["internal_transfer", "withdrawal"]),
+  source_wallet_id: uuidSchema,
+  destination_wallet_id: uuidSchema.nullable(),
+  destination_account_number: z.string().nullable().optional(),
+  allocations: z.array(financeRequestAllocationSchema).optional(),
+  source_organization_id: uuidSchema.nullable(),
+  amount_minor: z.string().regex(/^[0-9]+$/),
+  platform_fee_minor: z.string().regex(/^[0-9]+$/),
+  total_debit_minor: z.string().regex(/^[0-9]+$/),
+  state: z.enum([
+    "pending_approval",
+    "approved",
+    "processing",
+    "needs_reconciliation",
+    "posted",
+    "failed",
+    "rejected",
+    "cancelled",
+    "expired",
+  ]),
+  required_approvals: z.number().int().nonnegative(),
+  completed_approvals: z.number().int().nonnegative(),
+  approval_policy_version: z.number().int().positive(),
+  justification: z.string().nullable(),
+  journal_batch_id: uuidSchema.nullable(),
+  created_at: dateTimeSchema,
+  expires_at: dateTimeSchema,
+  settled_at: dateTimeSchema.nullable(),
+}) satisfies z.ZodType<FinanceRequestView>;
+
+export const FinanceRequestPageSchema = z.strictObject({
+  items: z.array(FinanceRequestViewSchema),
+  next_cursor: uuidSchema.nullable(),
+}) satisfies z.ZodType<FinanceRequestPage>;
+
+export const FinanceDecisionViewSchema = z.strictObject({
+  request: FinanceRequestViewSchema,
+  completed_approvals: z.number().int().nonnegative(),
+}) satisfies z.ZodType<FinanceDecisionView>;
+
+const financeTransferDestinationSchema = z.strictObject({
+  wallet_id: uuidSchema,
+  account_number: z.string().min(1),
+  organization_id: uuidSchema,
+  organization_kind: z.enum(["branch", "cbo", "group"]),
+  organization_name: z.string(),
+  can_initiate: z.boolean(),
+  posted_minor: z.string().regex(/^-?[0-9]+$/),
+  held_minor: z.string().regex(/^-?[0-9]+$/),
+  available_minor: z.string().regex(/^-?[0-9]+$/),
+}) satisfies z.ZodType<FinanceTransferDestination>;
+
+export const FinanceTransferDestinationsSchema = z.strictObject({
+  items: z.array(financeTransferDestinationSchema),
+}) satisfies z.ZodType<FinanceTransferDestinations>;

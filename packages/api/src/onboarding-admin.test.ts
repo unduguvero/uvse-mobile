@@ -1,11 +1,49 @@
 import { describe, expect, it, vi } from "vitest";
-import { createApiClient } from "./client";
+import { ApiError, createApiClient } from "./client";
 import { createOnboardingApi } from "./onboarding";
 
 const subject = "00000000-0000-4000-8000-000000000001";
 const asset = "00000000-0000-4000-8000-000000000002";
 
 describe("scoped admin KYC transport", () => {
+  it("rejects malformed KYC responses without reflecting identity data", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        status: "pending_verification",
+        revision: "raw-national-id-12345678",
+        documents: [],
+        organization_id: null,
+        national_id_number: "12345678",
+        kra_pin: "A123456789Z",
+      }),
+    );
+    const protectedClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "reviewer-token",
+    });
+    const api = createOnboardingApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+      protectedClient,
+    );
+
+    try {
+      await api.businessKyc("client");
+      throw new Error("Expected malformed KYC response to be rejected");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({
+        code: "response_invalid",
+        status: 200,
+        message: "The server response did not match the expected format.",
+      });
+      const serialized = JSON.stringify(error);
+      expect(serialized).not.toContain("12345678");
+      expect(serialized).not.toContain("A123456789Z");
+      expect(serialized).not.toContain("raw-national-id");
+    }
+  });
+
   it("reads, reviews, and downloads private documents through protected FastAPI routes", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));

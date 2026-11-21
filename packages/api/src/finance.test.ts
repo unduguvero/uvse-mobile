@@ -4,6 +4,20 @@ import { createFinanceApi } from "./finance";
 
 const id = "00000000-0000-4000-8000-000000000001";
 
+it("rejects malformed recipient lookup results before finance can use them", async () => {
+  const api = createFinanceApi(
+    createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl: async () => Response.json({ items: [{ display_name: "Unknown" }] }),
+      accessTokenProvider: async () => "a".repeat(43),
+    }),
+  );
+
+  await expect(
+    api.lookupFinanceRecipients("client", id, "member@example.test"),
+  ).rejects.toMatchObject({ code: "response_invalid" });
+});
+
 describe("FastAPI finance overview transport", () => {
   it("uses scoped merry-go-round status, approval and lifecycle contracts", async () => {
     const programId = "00000000-0000-4000-8000-000000000020";
@@ -665,6 +679,7 @@ describe("FastAPI finance overview transport", () => {
       return Response.json({
         wallet: {
           wallet_id: id,
+          account_number: "UVSE-000000000001",
           owner_kind: "personal",
           organization_id: null,
           organization_name: null,
@@ -705,6 +720,7 @@ describe("FastAPI finance overview transport", () => {
       return Response.json({
         wallet: {
           wallet_id: id,
+          account_number: "UVSE-000000000001",
           owner_kind: "group",
           organization_id: id,
           organization_name: "Athena Group",
@@ -714,6 +730,7 @@ describe("FastAPI finance overview transport", () => {
           available_minor: "0",
           version: 1,
         },
+        metrics: { period_days: 30, inflow_minor: "0", outflow_minor: "0" },
         items: [],
         next_cursor: null,
       });
@@ -755,7 +772,7 @@ describe("FastAPI finance overview transport", () => {
       const headers = new Headers(init?.headers);
       if (url.pathname.endsWith("transfer-destinations")) {
         expect(init?.cache).toBe("no-store");
-        return Response.json({ items: [{ wallet_id: id, organization_id: id, organization_kind: "group", organization_name: "Athena Group", can_initiate: true }] });
+        return Response.json({ items: [{ wallet_id: id, account_number: "UVSE-000000000001", organization_id: id, organization_kind: "group", organization_name: "Athena Group", can_initiate: true, posted_minor: "10000", held_minor: "0", available_minor: "10000" }] });
       }
       if (url.pathname === "/api/v1/client/finance/requests" && init?.method === "POST") {
         expect(headers.get("Idempotency-Key")).toBe("finance-request-create-key");
@@ -816,8 +833,8 @@ describe("FastAPI finance overview transport", () => {
         source_wallet_id: id,
         destination_wallet_id: recipientId,
         allocations: [
-          { destination_wallet_id: recipientId, amount_minor: "5001" },
-          { destination_wallet_id: destinationWalletId, amount_minor: "5000" },
+          { destination_wallet_id: recipientId, account_number: "UVSE-000000000030", amount_minor: "5001" },
+          { destination_wallet_id: destinationWalletId, account_number: "UVSE-000000000031", amount_minor: "5000" },
         ],
         amount_minor: "10001",
         platform_fee_minor: "0",

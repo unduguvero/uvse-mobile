@@ -100,8 +100,22 @@ export function businessNavigation(
           : ["organizations.read"],
       receipt_id: "00000000-0000-4000-8000-000000000006",
     };
+    const businessSessionView = {
+      session_id: business.session_id,
+      user_id: business.user_id,
+      audience: business.audience,
+      purpose: business.purpose,
+      expires_at: business.expires_at,
+      role: business.role,
+      organization_id: business.organization_id,
+      organization_name: business.organization_name,
+      membership_id: business.membership_id,
+      assignment_id: business.assignment_id,
+      platform_grant_id: business.platform_grant_id,
+      capabilities: business.capabilities,
+    };
     const workspace: WorkspaceView = {
-      session: business,
+      session: businessSessionView,
       profile: {
         first_name: "Grace",
         middle_name: null,
@@ -304,7 +318,7 @@ export function businessNavigation(
         const path = url.pathname;
         requests.push(path);
         queryStrings.push(url.search);
-        if (path === "/api/v1/auth/session") return Response.json(business);
+        if (path === "/api/v1/auth/session") return Response.json(businessSessionView);
         if (path === "/api/v1/auth/logout") {
           expect(init?.method).toBe("POST");
           expect(JSON.parse(String(init?.body))).toEqual({ audience: providerAudience });
@@ -918,6 +932,8 @@ export function businessNavigation(
           });
           return Response.json(withdrawalQuote, { status: 201 });
         }
+        if (path === `/api/v1/client/finance/quotes/${withdrawalQuote.quote_id}/validate`)
+          return Response.json({ valid: true, reason: "current" });
         if (path === "/api/v1/client/finance/requests" && init?.method === "POST") {
           expect(JSON.parse(String(init.body))).toEqual({
             quote_id: withdrawalQuote.quote_id,
@@ -984,7 +1000,7 @@ export function businessNavigation(
           return Response.json({ request: adminFinanceRequest, completed_approvals: 1 });
         }
         if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
-          return Response.json({ valid_until: "2026-11-02T00:05:00Z" });
+          return Response.json({ verified: true });
         if (path === "/api/v1/admin/finance/policies" && init?.method === "GET")
           return Response.json({
             items: [

@@ -184,6 +184,21 @@ export type AuthenticatedSessionResponse = {
   family_id: string;
 };
 
+export type Body_put_admin_avatar_api_v1_admin_profile_avatar_put = {
+  image: string;
+  expected_revision: number;
+};
+
+export type Body_put_client_avatar_api_v1_client_profile_avatar_put = {
+  image: string;
+  expected_revision: number;
+};
+
+export type Body_put_onboarding_avatar_api_v1_onboarding__audience__profile_avatar_put = {
+  image: string;
+  expected_revision: number;
+};
+
 export type BranchFinanceTransferCreate = {
   source_wallet_id: string;
   destination_wallet_id?: string | null;
@@ -946,7 +961,11 @@ export type InvitationView = {
   revision: number;
 };
 
-export type KycDocumentType = "national_id_front" | "national_id_back" | "passport";
+export type KraPinStatus = "not_provided" | "pending_verification" | "verified" | "needs_changes";
+
+export type KycDocumentSetType = "national_id" | "passport";
+
+export type KycDocumentType = "national_id_front" | "national_id_back" | "national_id_combined" | "passport" | "kra_pin_certificate";
 
 export type KycDocumentView = {
   id: string;
@@ -954,6 +973,7 @@ export type KycDocumentView = {
   media_type: string;
   byte_length: number;
   created_at: string;
+  page_count?: number | null;
 };
 
 export type KycPendingCase = {
@@ -975,8 +995,41 @@ export type KycReviewRequest = {
   reason_code: string;
 };
 
+export type KycReviewView = {
+  status: uvse_api__domains__compliance__kyc__contracts__KycStatus;
+  revision: number;
+  documents: Array<KycDocumentView>;
+  organization_id: string | null;
+  document_set_type?: KycDocumentSetType | null;
+  can_submit?: boolean;
+  combined_sides_confirmed?: boolean;
+  has_national_id_number?: boolean;
+  has_passport_number?: boolean;
+  kra_pin_status?: KraPinStatus;
+  has_kra_pin_certificate?: boolean;
+  national_id_number?: string | null;
+  passport_number?: string | null;
+  kra_pin?: string | null;
+};
+
 export type KycRevisionRequest = {
   expected_revision: number;
+};
+
+export type KycSubmitRequest = {
+  expected_revision: number;
+  document_set_type: KycDocumentSetType;
+  confirm_combined_sides?: boolean;
+  national_id_number?: string | null;
+  passport_number?: string | null;
+  kra_pin?: string | null;
+};
+
+export type KycTaxPinReviewRequest = {
+  expected_revision: number;
+  decision: "verified" | "needs_changes";
+  reason_code: string;
+  manual_check_completed: true;
 };
 
 export type KycView = {
@@ -984,6 +1037,13 @@ export type KycView = {
   revision: number;
   documents: Array<KycDocumentView>;
   organization_id: string | null;
+  document_set_type?: KycDocumentSetType | null;
+  can_submit?: boolean;
+  combined_sides_confirmed?: boolean;
+  has_national_id_number?: boolean;
+  has_passport_number?: boolean;
+  kra_pin_status?: KraPinStatus;
+  has_kra_pin_certificate?: boolean;
 };
 
 export type LegalAcceptance = {
@@ -1011,6 +1071,7 @@ export type LegalDocumentView = {
   content_hash: string;
   title: string;
   content: string;
+  effective_at: string;
   published_at: string;
 };
 
@@ -1392,6 +1453,20 @@ export type PinView = {
   retry_after_seconds: number;
 };
 
+export type ProfileAvatarDeleteView = {
+  version: number;
+};
+
+export type ProfileAvatarView = {
+  id: string;
+  version: number;
+  media_type: "image/jpeg" | "image/png";
+  byte_length: number;
+  width: number;
+  height: number;
+  updated_at: string;
+};
+
 export type ProfileView = {
   first_name: string;
   middle_name: string | null;
@@ -1401,6 +1476,7 @@ export type ProfileView = {
   email: string;
   email_verified: boolean;
   username?: string | null;
+  avatar?: ProfileAvatarView | null;
 };
 
 export type ProfileWriteRequest = {
@@ -2309,7 +2385,69 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/onboarding/{audience}/kyc/submit": {
+    post: {
+  operationId: "submit_onboarding_kyc_api_v1_onboarding__audience__kyc_submit_post";
+  requestBody: KycSubmitRequest;
+  responses: {
+    "200": KycView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/kyc/{audience}/submit": {
+    post: {
+  operationId: "submit_business_kyc_api_v1_kyc__audience__submit_post";
+  requestBody: KycSubmitRequest;
+  responses: {
+    "200": KycView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/onboarding/{audience}/kyc/documents/{asset_id}": {
+    delete: {
+  operationId: "remove_onboarding_kyc_api_v1_onboarding__audience__kyc_documents__asset_id__delete";
+  requestBody: KycRevisionRequest;
+  responses: {
+    "200": KycView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/kyc/{audience}/documents/{asset_id}": {
+    delete: {
+  operationId: "remove_business_kyc_api_v1_kyc__audience__documents__asset_id__delete";
+  requestBody: KycRevisionRequest;
+  responses: {
+    "200": KycView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
     get: {
   operationId: "download_kyc_api_v1_kyc__audience__documents__asset_id__get";
   requestBody: never;
@@ -2329,6 +2467,22 @@ export interface OpenApiOperations {
     get: {
   operationId: "admin_read_kyc_api_v1_admin_kyc__subject_id__get";
   requestBody: never;
+  responses: {
+    "200": KycReviewView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/kyc/{subject_id}/kra-pin-review": {
+    post: {
+  operationId: "review_kyc_kra_pin_api_v1_admin_kyc__subject_id__kra_pin_review_post";
+  requestBody: KycTaxPinReviewRequest;
   responses: {
     "200": KycView;
     "401": ErrorResponse;
@@ -4256,6 +4410,204 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/onboarding/{audience}/profile/avatar": {
+    put: {
+  operationId: "put_onboarding_avatar_api_v1_onboarding__audience__profile_avatar_put";
+  requestBody: Body_put_onboarding_avatar_api_v1_onboarding__audience__profile_avatar_put;
+  responses: {
+    "200": ProfileAvatarView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    delete: {
+  operationId: "delete_onboarding_avatar_api_v1_onboarding__audience__profile_avatar_delete";
+  requestBody: never;
+  responses: {
+    "200": ProfileAvatarDeleteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/onboarding/{audience}/profile/avatar/{avatar_id}": {
+    get: {
+  operationId: "get_onboarding_avatar_api_v1_onboarding__audience__profile_avatar__avatar_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/onboarding/{audience}/profile/avatar/{avatar_id}/source": {
+    get: {
+  operationId: "get_onboarding_avatar_source_api_v1_onboarding__audience__profile_avatar__avatar_id__source_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/profile/avatar": {
+    put: {
+  operationId: "put_client_avatar_api_v1_client_profile_avatar_put";
+  requestBody: Body_put_client_avatar_api_v1_client_profile_avatar_put;
+  responses: {
+    "200": ProfileAvatarView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    delete: {
+  operationId: "delete_client_avatar_api_v1_client_profile_avatar_delete";
+  requestBody: never;
+  responses: {
+    "200": ProfileAvatarDeleteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/profile/avatar/{avatar_id}": {
+    get: {
+  operationId: "get_client_avatar_api_v1_client_profile_avatar__avatar_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/profile/avatar/{avatar_id}/source": {
+    get: {
+  operationId: "get_client_avatar_source_api_v1_client_profile_avatar__avatar_id__source_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/profile/avatar": {
+    put: {
+  operationId: "put_admin_avatar_api_v1_admin_profile_avatar_put";
+  requestBody: Body_put_admin_avatar_api_v1_admin_profile_avatar_put;
+  responses: {
+    "200": ProfileAvatarView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    delete: {
+  operationId: "delete_admin_avatar_api_v1_admin_profile_avatar_delete";
+  requestBody: never;
+  responses: {
+    "200": ProfileAvatarDeleteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/profile/avatar/{avatar_id}": {
+    get: {
+  operationId: "get_admin_avatar_api_v1_admin_profile_avatar__avatar_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/profile/avatar/{avatar_id}/source": {
+    get: {
+  operationId: "get_admin_avatar_source_api_v1_admin_profile_avatar__avatar_id__source_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/integrations/notifications/resend/webhook": {
     post: {
   operationId: "resend_webhook_api_v1_integrations_notifications_resend_webhook_post";
@@ -4310,8 +4662,12 @@ export const openApiPaths = [
   "/api/v1/kyc/{audience}/skip",
   "/api/v1/onboarding/{audience}/kyc/documents/{document_type}",
   "/api/v1/kyc/{audience}/documents/{document_type}",
+  "/api/v1/onboarding/{audience}/kyc/submit",
+  "/api/v1/kyc/{audience}/submit",
+  "/api/v1/onboarding/{audience}/kyc/documents/{asset_id}",
   "/api/v1/kyc/{audience}/documents/{asset_id}",
   "/api/v1/admin/kyc/{subject_id}",
+  "/api/v1/admin/kyc/{subject_id}/kra-pin-review",
   "/api/v1/admin/kyc/{subject_id}/review",
   "/api/v1/onboarding/{audience}/summary",
   "/api/v1/onboarding/{audience}/confirm",
@@ -4435,6 +4791,15 @@ export const openApiPaths = [
   "/api/v1/integrations/payments/mpesa/reversal/callback/{callback_token}/{event_kind}",
   "/api/v1/integrations/payments/mpesa/callback/{callback_token}/{event_kind}",
   "/api/v1/integrations/payments/mpesa/stk/callback/{callback_token}",
+  "/api/v1/onboarding/{audience}/profile/avatar",
+  "/api/v1/onboarding/{audience}/profile/avatar/{avatar_id}",
+  "/api/v1/onboarding/{audience}/profile/avatar/{avatar_id}/source",
+  "/api/v1/client/profile/avatar",
+  "/api/v1/client/profile/avatar/{avatar_id}",
+  "/api/v1/client/profile/avatar/{avatar_id}/source",
+  "/api/v1/admin/profile/avatar",
+  "/api/v1/admin/profile/avatar/{avatar_id}",
+  "/api/v1/admin/profile/avatar/{avatar_id}/source",
   "/api/v1/integrations/notifications/resend/webhook"
 ] as const;
 
@@ -4485,8 +4850,13 @@ export const openApiOperationIds = [
   "skip_business_kyc_api_v1_kyc__audience__skip_post",
   "upload_onboarding_kyc_api_v1_onboarding__audience__kyc_documents__document_type__put",
   "upload_business_kyc_api_v1_kyc__audience__documents__document_type__put",
+  "submit_onboarding_kyc_api_v1_onboarding__audience__kyc_submit_post",
+  "submit_business_kyc_api_v1_kyc__audience__submit_post",
+  "remove_onboarding_kyc_api_v1_onboarding__audience__kyc_documents__asset_id__delete",
+  "remove_business_kyc_api_v1_kyc__audience__documents__asset_id__delete",
   "download_kyc_api_v1_kyc__audience__documents__asset_id__get",
   "admin_read_kyc_api_v1_admin_kyc__subject_id__get",
+  "review_kyc_kra_pin_api_v1_admin_kyc__subject_id__kra_pin_review_post",
   "review_kyc_api_v1_admin_kyc__subject_id__review_post",
   "summary_api_v1_onboarding__audience__summary_get",
   "confirm_api_v1_onboarding__audience__confirm_post",
@@ -4614,6 +4984,18 @@ export const openApiOperationIds = [
   "mpesa_reversal_callback_api_v1_integrations_payments_mpesa_reversal_callback__callback_token___event_kind__post",
   "mpesa_b2c_callback_api_v1_integrations_payments_mpesa_callback__callback_token___event_kind__post",
   "mpesa_stk_callback_api_v1_integrations_payments_mpesa_stk_callback__callback_token__post",
+  "put_onboarding_avatar_api_v1_onboarding__audience__profile_avatar_put",
+  "delete_onboarding_avatar_api_v1_onboarding__audience__profile_avatar_delete",
+  "get_onboarding_avatar_api_v1_onboarding__audience__profile_avatar__avatar_id__get",
+  "get_onboarding_avatar_source_api_v1_onboarding__audience__profile_avatar__avatar_id__source_get",
+  "put_client_avatar_api_v1_client_profile_avatar_put",
+  "delete_client_avatar_api_v1_client_profile_avatar_delete",
+  "get_client_avatar_api_v1_client_profile_avatar__avatar_id__get",
+  "get_client_avatar_source_api_v1_client_profile_avatar__avatar_id__source_get",
+  "put_admin_avatar_api_v1_admin_profile_avatar_put",
+  "delete_admin_avatar_api_v1_admin_profile_avatar_delete",
+  "get_admin_avatar_api_v1_admin_profile_avatar__avatar_id__get",
+  "get_admin_avatar_source_api_v1_admin_profile_avatar__avatar_id__source_get",
   "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
 ] as const;
 

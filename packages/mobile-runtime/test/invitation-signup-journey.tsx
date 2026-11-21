@@ -27,6 +27,7 @@ const documents: LegalDocumentView[] = [
     version: "2026-1",
     content_hash: "a".repeat(64),
     published_at: "2026-11-01T00:00:00Z",
+    effective_at: "2026-11-01T00:00:00Z",
     content: "Canonical privacy policy content shown in full.",
   },
   {
@@ -36,6 +37,7 @@ const documents: LegalDocumentView[] = [
     version: "2026-3",
     content_hash: "b".repeat(64),
     published_at: "2026-11-02T00:00:00Z",
+    effective_at: "2026-11-02T00:00:00Z",
     content: "Canonical terms content shown in full.",
   },
 ];

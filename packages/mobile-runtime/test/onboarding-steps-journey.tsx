@@ -172,7 +172,16 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
     await fireEvent.press(screen.getByRole("button", { name: "Back to KYC" }));
     await waitFor(() => expect(screen.getByText("Step 5 of 7")).toBeTruthy());
     await fireEvent.press(
-      screen.getByRole("button", { name: "Continue to Security" }),
+      screen.getByRole("button", { name: "Continue to Add identity evidence" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Continue to Optional KRA verification" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Continue to Review and submit" }),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Continue after KYC" }),
     );
     await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
   });

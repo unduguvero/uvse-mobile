@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@undugu/auth": "workspace:*",
-    "@undugu/contracts": "workspace:*"
+    "@undugu/contracts": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@undugu/config": "workspace:*",

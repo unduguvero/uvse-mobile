@@ -75,6 +75,7 @@ describe.each(["client", "admin"] as const)(
           title: "Terms",
           content: "Current terms",
           published_at: "2026-11-01T00:00:00Z",
+          effective_at: "2026-11-01T00:00:00Z",
         },
       ],
       contexts: [
@@ -203,6 +204,23 @@ describe.each(["client", "admin"] as const)(
     });
   },
 );
+
+it("rejects a login response that does not satisfy the challenge contract", async () => {
+  const api = createAuthenticationApi(
+    createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl: async () => Response.json({ challenge_id: "not-a-uuid" }),
+    }),
+  );
+
+  await expect(
+    api.login({
+      audience: "client",
+      email: "synthetic@example.test",
+      password: "private-password",
+    }),
+  ).rejects.toMatchObject({ code: "response_invalid" });
+});
 
 it("lists and revokes only the caller's sessions through the protected client", async () => {
   const sessionId = "11111111-1111-4111-8111-111111111111";

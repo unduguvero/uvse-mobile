@@ -58,6 +58,17 @@ import type {
   MerryGoRoundView,
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
+import {
+  FinanceDecisionViewSchema,
+  FinanceOverviewResponseSchema,
+  FinanceQuoteResponseSchema,
+  FinanceQuoteValidationSchema,
+  FinanceRecipientLookupResponseSchema,
+  FinanceRecipientPageSchema,
+  FinanceRequestPageSchema,
+  FinanceRequestViewSchema,
+  FinanceTransferDestinationsSchema,
+} from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -737,8 +748,9 @@ export function createFinanceApi(protectedClient: ApiClient) {
         throw new Error("Invalid finance amount.");
       if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
         throw new Error("Invalid finance request key.");
-      return protectedClient.request<FinanceQuoteResponse>(
+      return protectedClient.requestValidated<FinanceQuoteResponse>(
         "/api/v1/client/finance/quotes",
+        FinanceQuoteResponseSchema,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
@@ -749,30 +761,35 @@ export function createFinanceApi(protectedClient: ApiClient) {
     },
     readClientFinanceQuote(quoteId: string) {
       if (!isUuid(quoteId)) throw new Error("Invalid finance quote.");
-      return protectedClient.request<FinanceQuoteResponse>(
+      return protectedClient.requestValidated<FinanceQuoteResponse>(
         `/api/v1/client/finance/quotes/${quoteId}`,
-        { cache: "no-store" },
+        FinanceQuoteResponseSchema,
+        { method: "GET", cache: "no-store" },
       );
     },
     validateClientFinanceQuote(quoteId: string) {
       if (!isUuid(quoteId)) throw new Error("Invalid finance quote.");
-      return protectedClient.request<FinanceQuoteValidation>(
+      return protectedClient.requestValidated<FinanceQuoteValidation>(
         `/api/v1/client/finance/quotes/${quoteId}/validate`,
+        FinanceQuoteValidationSchema,
         { method: "POST", cache: "no-store" },
       );
     },
     readClientFinanceTransferDestinations() {
-      return protectedClient.request<FinanceTransferDestinations>(
+      return protectedClient.requestValidated<FinanceTransferDestinations>(
         "/api/v1/client/finance/transfer-destinations",
-        { cache: "no-store" },
+        FinanceTransferDestinationsSchema,
+        { method: "GET", cache: "no-store" },
       );
     },
     readClientFinanceRecipients(cursor?: string, limit = 25) {
       validatePage(cursor, Math.min(limit, 50));
       if (limit > 50) throw new Error("Invalid finance recipient page size.");
-      return protectedClient.request<FinanceRecipientPage>(
+      return protectedClient.requestValidated<FinanceRecipientPage>(
         "/api/v1/client/finance/recipients",
+        FinanceRecipientPageSchema,
         {
+          method: "GET",
           query: { ...(cursor ? { cursor } : {}), limit },
           cache: "no-store",
         },
@@ -787,8 +804,9 @@ export function createFinanceApi(protectedClient: ApiClient) {
       if (!isUuid(sourceWalletId)) throw new Error("Choose a valid source wallet.");
       if (normalizedIdentifier.length < 3 || normalizedIdentifier.length > 254)
         throw new Error("Enter an email address, username, or account number.");
-      return protectedClient.request<FinanceRecipientLookupResponse>(
+      return protectedClient.requestValidated<FinanceRecipientLookupResponse>(
         "/api/v1/finance/recipients/lookup",
+        FinanceRecipientLookupResponseSchema,
         {
           method: "POST",
           query: { audience },
@@ -800,9 +818,11 @@ export function createFinanceApi(protectedClient: ApiClient) {
     readClientFinanceRequests(cursor?: string, limit = 20) {
       validatePage(cursor, Math.min(limit, 50));
       if (limit > 50) throw new Error("Invalid finance request page size.");
-      return protectedClient.request<FinanceRequestPage>(
+      return protectedClient.requestValidated<FinanceRequestPage>(
         "/api/v1/client/finance/requests",
+        FinanceRequestPageSchema,
         {
+          method: "GET",
           query: { ...(cursor ? { cursor } : {}), limit },
           cache: "no-store",
         },
@@ -845,8 +865,9 @@ export function createFinanceApi(protectedClient: ApiClient) {
         throw new Error("Enter your six-digit Wallet PIN.");
       if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
         throw new Error("Invalid finance request key.");
-      return protectedClient.request<FinanceRequestView>(
+      return protectedClient.requestValidated<FinanceRequestView>(
         "/api/v1/client/finance/requests",
+        FinanceRequestViewSchema,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
@@ -859,8 +880,9 @@ export function createFinanceApi(protectedClient: ApiClient) {
       if (!isUuid(requestId)) throw new Error("Invalid finance request.");
       if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
         throw new Error("Invalid finance request key.");
-      return protectedClient.request<FinanceRequestView>(
+      return protectedClient.requestValidated<FinanceRequestView>(
         `/api/v1/client/finance/requests/${requestId}/cancel`,
+        FinanceRequestViewSchema,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
@@ -872,9 +894,11 @@ export function createFinanceApi(protectedClient: ApiClient) {
       if (!isUuid(organizationId)) throw new Error("Invalid finance organization scope.");
       validatePage(cursor, Math.min(limit, 50));
       if (limit > 50) throw new Error("Invalid finance request page size.");
-      return protectedClient.request<FinanceRequestPage>(
+      return protectedClient.requestValidated<FinanceRequestPage>(
         "/api/v1/admin/finance/requests",
+        FinanceRequestPageSchema,
         {
+          method: "GET",
           query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
           cache: "no-store",
         },
@@ -919,8 +943,9 @@ export function createFinanceApi(protectedClient: ApiClient) {
       if (!isUuid(requestId)) throw new Error("Invalid finance request.");
       if (idempotencyKey.length < 16 || idempotencyKey.length > 128)
         throw new Error("Invalid finance request key.");
-      return protectedClient.request<FinanceDecisionView>(
+      return protectedClient.requestValidated<FinanceDecisionView>(
         `/api/v1/admin/finance/requests/${requestId}/decision`,
+        FinanceDecisionViewSchema,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
@@ -942,9 +967,10 @@ export function createFinanceApi(protectedClient: ApiClient) {
         ...(direction ? { direction } : {}),
         limit,
       };
-      return protectedClient.request<FinanceOverviewResponse>(
+      return protectedClient.requestValidated<FinanceOverviewResponse>(
         "/api/v1/client/finance",
-        { query, cache: "no-store" },
+        FinanceOverviewResponseSchema,
+        { method: "GET", query, cache: "no-store" },
       );
     },
     createClientFinanceDeposit(body: DepositCreate, idempotencyKey: string) {
@@ -985,9 +1011,10 @@ export function createFinanceApi(protectedClient: ApiClient) {
         ...(direction ? { direction } : {}),
         limit,
       };
-      return protectedClient.request<FinanceOverviewResponse>(
+      return protectedClient.requestValidated<FinanceOverviewResponse>(
         "/api/v1/admin/finance",
-        { query, cache: "no-store" },
+        FinanceOverviewResponseSchema,
+        { method: "GET", query, cache: "no-store" },
       );
     },
   };
