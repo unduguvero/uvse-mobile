@@ -1,9 +1,30 @@
 # NativeKit Route Migration Status
 
-**Updated:** 2026-11-20 (Africa/Nairobi). This is current-source status, not
+**Updated:** 2026-11-21 (Africa/Nairobi). This is current-source status, not
 release acceptance. `CODE_COMPLETE` means presentation and existing client
 behavior are represented in source and automated tests. It does not mean the
 route passed on a device or that every backend capability exists.
+
+## Community role access and scoped invitations — 2026-11-21
+
+- Platform Admin can create the first Foundation when no workspace exists.
+- CBO Admin has a Staff tab for reviewing and revoking Group Leader
+  assignments. Foundation and Branch Admin have an Approvals tab with a
+  selector restricted to active CBO and Group organizations returned by the
+  scoped Admin Community API; the screen can load additional pages.
+- Admin invitation management now loads the Admin Community API's paginated
+  assigned scopes, including nested CBOs and Groups, and de-duplicates the
+  response scope against listed organizations. Invitation roles remain limited
+  by the selected organization kind and the existing role checks.
+- Regression evidence: Admin business navigation 58/58. Root `pnpm test`
+  passed: 22 NativeKit boundary checks; Client 15 suites/129 tests; Admin 13
+  suites/118 tests; mobile runtime 10 suites/71 tests; 12 Turbo tasks. Root
+  `pnpm lint` (7 tasks), `pnpm typecheck` (12 tasks), generated contract check,
+  and `git diff --check` passed. These are automated checks; no new
+  physical-device acceptance is claimed.
+- Broader Community requirements remain open: organization documents,
+  suspension/reactivation and transfer/role-change APIs, member directory
+  search, and expanded all-role/device acceptance.
 
 ## HTML reference — INFORMATIONAL / DEFERRED (2026-11-20)
 

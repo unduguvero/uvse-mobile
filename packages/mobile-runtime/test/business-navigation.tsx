@@ -60,7 +60,11 @@ export function businessNavigation(
     growProgramSeed: ProgramView[] = [],
     growOrganizationInvitationSeed: ParticipationPage["items"] = [],
     contributionManagePermission = false,
+    adminCommunityOrganizationsSeed: WorkspaceView["organizations"] | null = null,
+    paginateAdminCommunity = false,
   ) {
+    const platformAdmin =
+      providerAudience === "admin" && adminRoleOverride === "platform_admin";
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
       token_type: "Bearer",
@@ -74,17 +78,19 @@ export function businessNavigation(
       purpose: "business",
       expires_at: "2099-01-01T00:00:00Z",
       role: providerAudience === "client" ? "member" : adminRoleOverride,
-      organization_id: "00000000-0000-4000-8000-000000000003",
-      organization_name: "Owned organization",
+      organization_id: platformAdmin ? null : "00000000-0000-4000-8000-000000000003",
+      organization_name: platformAdmin ? null : "Owned organization",
       membership_id:
         providerAudience === "client"
           ? "00000000-0000-4000-8000-000000000004"
           : null,
       assignment_id:
-        providerAudience === "admin"
+        providerAudience === "admin" && !platformAdmin
           ? "00000000-0000-4000-8000-000000000004"
           : null,
-      platform_grant_id: null,
+      platform_grant_id: platformAdmin
+        ? "00000000-0000-4000-8000-000000000005"
+        : null,
       capabilities:
         providerAudience === "admin"
           ? [
@@ -131,7 +137,7 @@ export function businessNavigation(
         organization_id: business.organization_id,
         documents: [],
       },
-      organizations: [
+      organizations: platformAdmin ? [] : [
         {
           id: business.organization_id!,
           kind:
@@ -253,6 +259,7 @@ export function businessNavigation(
     let staffRevoked = false;
     let membershipEnded = false;
     let membershipApproved = false;
+    const approvalOrganizationIds: string[] = [];
     let executiveOffice: "chairperson" | null = null;
     let createdFinanceRequest: Record<string, unknown> | null = null;
     let adminFinanceRequest: Record<string, unknown> | null = null;
@@ -554,7 +561,28 @@ export function businessNavigation(
           return Response.json(invitations[0]);
         }
         if (path === "/api/v1/admin/organizations" && init?.method === "POST") {
-          expect(JSON.parse(String(init.body))).toEqual({
+          const body = JSON.parse(String(init.body));
+          if (body.kind === "foundation") {
+            expect(body).toEqual({
+              kind: "foundation",
+              name: "Central Foundation",
+              parent_id: null,
+            });
+            expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+            return Response.json({
+              id: "00000000-0000-4000-8000-000000000062",
+              kind: "foundation",
+              name: "Central Foundation",
+              parent_id: null,
+              state: "active",
+              version: 1,
+              contact_name: null,
+              contact_email: null,
+              contact_phone: null,
+              contact_public: false,
+            }, { status: 201 });
+          }
+          expect(body).toEqual({
             kind: "branch",
             name: "North Branch",
             parent_id: business.organization_id,
@@ -1038,9 +1066,15 @@ export function businessNavigation(
         if (path === "/api/v1/admin/community")
           return Response.json({
             role: adminRoleOverride as "platform_admin" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader",
-            scope: {
+            scope: platformAdmin ? null : {
               id: business.organization_id,
-              kind: adminRoleOverride === "cbo_admin" ? "cbo" : adminRoleOverride === "group_leader" ? "group" : "foundation",
+              kind: adminRoleOverride === "cbo_admin"
+                ? "cbo"
+                : adminRoleOverride === "group_leader"
+                  ? "group"
+                  : adminRoleOverride === "branch_admin"
+                    ? "branch"
+                    : "foundation",
               name: "Test Foundation",
               parent_id: null,
               state: "active",
@@ -1050,30 +1084,60 @@ export function businessNavigation(
               contact_phone: null,
               contact_public: false,
             },
-            organizations: workspace.organizations.filter(
+            organizations: (adminCommunityOrganizationsSeed ?? workspace.organizations).filter(
               (organization) =>
                 url.searchParams.get("kind") === null ||
                 organization.kind === url.searchParams.get("kind"),
             ),
-            next_cursor: null,
+            next_cursor:
+              paginateAdminCommunity && !url.searchParams.has("cursor")
+                ? "00000000-0000-4000-8000-000000000098"
+                : null,
           });
         if (path === "/api/v1/admin/community/approvals") {
-          expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
+          const requestedOrganizationId = url.searchParams.get("organization_id");
+          if (adminCommunityOrganizationsSeed) {
+            expect(
+              adminCommunityOrganizationsSeed.some(
+                (organization) => organization.id === requestedOrganizationId,
+              ),
+            ).toBe(true);
+          } else {
+            expect(requestedOrganizationId).toBe(business.organization_id);
+          }
+          if (requestedOrganizationId) approvalOrganizationIds.push(requestedOrganizationId);
+          const requestedOrganization = adminCommunityOrganizationsSeed?.find(
+            (organization) => organization.id === requestedOrganizationId,
+          );
+          const groupScope = requestedOrganization?.kind === "group" || adminRoleOverride === "group_leader";
           return Response.json({
-            organization_id: business.organization_id,
-            memberships: membershipApproved ? [] : [
+            organization_id: requestedOrganizationId,
+            memberships: membershipApproved || groupScope ? [] : [
               {
                 membership_id: "00000000-0000-4000-8000-000000000070",
                 display_name: "Persephone Member",
-                organization_id: business.organization_id,
-                organization_name: "Owned organization",
-                decision_type: adminRoleOverride === "group_leader" ? "group_placement" : "cbo_admission",
+                organization_id: requestedOrganizationId,
+                organization_name: requestedOrganization?.name ?? "Owned organization",
+                decision_type: "cbo_admission",
                 state: "pending",
                 version: 1,
                 starts_at: "2026-11-01T00:00:00Z",
               },
             ],
+            placement_requests: groupScope ? [
+              {
+                request_id: "00000000-0000-4000-8000-000000000073",
+                membership_id: "00000000-0000-4000-8000-000000000070",
+                display_name: "Persephone Member",
+                organization_id: requestedOrganizationId,
+                organization_name: requestedOrganization?.name ?? "Owned organization",
+                state: "pending",
+                version: 1,
+                created_at: "2026-11-01T00:00:00Z",
+              },
+            ] : [],
             next_cursor: null,
+            next_placement_request_cursor: null,
           });
         }
         if (path === "/api/v1/admin/community/approvals/00000000-0000-4000-8000-000000000070/decision") {
@@ -1096,7 +1160,7 @@ export function businessNavigation(
                 email: "ruth@example.test",
                 organization_id: business.organization_id,
                 organization_name: "Owned organization",
-                role: "branch_admin",
+                role: adminRoleOverride === "cbo_admin" ? "group_leader" : "branch_admin",
                 state: staffRevoked ? "revoked" : "active",
                 version: staffRevoked ? 2 : 1,
                 starts_at: "2026-11-01T00:00:00Z",
@@ -1221,6 +1285,7 @@ export function businessNavigation(
       screen,
       requests,
       queryStrings,
+      approvalOrganizationIds,
       setLogoutFailure: (failure: boolean) => {
         logoutFailure = failure;
       },
@@ -1770,6 +1835,31 @@ export function businessNavigation(
     expect(requests).toContain("/api/v1/admin/organizations/00000000-0000-4000-8000-000000000020");
   });
 
+  it("lets a Platform Admin create the first Foundation", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount(
+      "community",
+      "admin",
+      false,
+      "platform_admin",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Branches" })).toBeTruthy(),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Add foundation" }),
+    );
+    await fireEvent.changeText(
+      screen.getByPlaceholderText("foundation name"),
+      "Central Foundation",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Save organization" }));
+    await waitFor(() =>
+      expect(screen.getByText("foundation created.")).toBeTruthy(),
+    );
+    expect(requests).toContain("/api/v1/admin/organizations");
+  });
+
   it("lists and revokes authorized staff assignments from Admin Community", async () => {
     if (audience !== "admin") return;
     const { screen } = await mount("community");
@@ -1779,6 +1869,72 @@ export function businessNavigation(
     expect(screen.getByText("ruth@example.test")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Revoke assignment" }));
     await waitFor(() => expect(screen.getByText("revoked", { exact: false })).toBeTruthy());
+  });
+
+  it("lets a CBO Admin review and revoke Group Leader assignments", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount(
+      "community",
+      "admin",
+      false,
+      "cbo_admin",
+    );
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Staff" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Staff" }));
+    await waitFor(() => expect(screen.getByText("Ruth Staff")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Revoke assignment" }));
+    await waitFor(() => expect(screen.getByText("revoked", { exact: false })).toBeTruthy());
+    expect(requests).toContain("/api/v1/admin/community/staff");
+  });
+
+  it("loads recursive assigned organizations for Admin invitation scopes", async () => {
+    if (audience !== "admin") return;
+    const descendants: WorkspaceView["organizations"] = [
+      {
+        id: "00000000-0000-4000-8000-000000000030",
+        kind: "cbo",
+        name: "Central CBO",
+        parent_id: "00000000-0000-4000-8000-000000000003",
+        state: "active",
+        version: 1,
+        contact_name: null,
+        contact_email: null,
+        contact_phone: null,
+        contact_public: false,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000031",
+        kind: "group",
+        name: "Central Group",
+        parent_id: "00000000-0000-4000-8000-000000000030",
+        state: "active",
+        version: 1,
+        contact_name: null,
+        contact_email: null,
+        contact_phone: null,
+        contact_public: false,
+      },
+    ];
+    const { screen, requests, queryStrings } = await mount(
+      "invite-member",
+      "admin",
+      false,
+      "foundation_admin",
+      null,
+      false,
+      false,
+      [],
+      [],
+      [],
+      [],
+      false,
+      descendants,
+      true,
+    );
+    await waitFor(() => expect(screen.getByText("Central CBO")).toBeTruthy());
+    expect(screen.getByText("Central Group")).toBeTruthy();
+    expect(requests).toContain("/api/v1/admin/community");
+    expect(queryStrings).toContain("?cursor=00000000-0000-4000-8000-000000000098&limit=100");
   });
 
   it("shows scoped people and ends a membership only from an authorized admin role", async () => {
@@ -1809,6 +1965,66 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Membership approved and saved.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/community/approvals");
     expect(requests).toContain("/api/v1/admin/community/approvals/00000000-0000-4000-8000-000000000070/decision");
+  });
+
+  it.each([
+    { role: "foundation_admin", label: "Foundation Admin" },
+    { role: "branch_admin", label: "Branch Admin" },
+  ] as const)("lets a $label review descendant CBO and Group approvals", async ({ role }) => {
+    if (audience !== "admin") return;
+    const descendants: WorkspaceView["organizations"] = [
+      {
+        id: "00000000-0000-4000-8000-000000000030",
+        kind: "cbo",
+        name: "Central CBO",
+        parent_id: "00000000-0000-4000-8000-000000000003",
+        state: "active",
+        version: 1,
+        contact_name: null,
+        contact_email: null,
+        contact_phone: null,
+        contact_public: false,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000031",
+        kind: "group",
+        name: "Central Group",
+        parent_id: "00000000-0000-4000-8000-000000000030",
+        state: "active",
+        version: 1,
+        contact_name: null,
+        contact_email: null,
+        contact_phone: null,
+        contact_public: false,
+      },
+    ];
+    const { screen, approvalOrganizationIds } = await mount(
+      "community",
+      "admin",
+      false,
+      role,
+      null,
+      false,
+      false,
+      [],
+      [],
+      [],
+      [],
+      false,
+      descendants,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Approvals" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("tab", { name: "Approvals" }));
+    await waitFor(() => expect(screen.getByText("Persephone Member")).toBeTruthy());
+    expect(approvalOrganizationIds).toContain("00000000-0000-4000-8000-000000000030");
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Central Group · group" }),
+    );
+    await waitFor(() =>
+      expect(approvalOrganizationIds).toContain("00000000-0000-4000-8000-000000000031"),
+    );
   });
 
   it("lets a CBO Admin assign and demote a member executive office", async () => {

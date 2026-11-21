@@ -182,12 +182,13 @@ export function MobileCommunityScreen({
     if (!data || !("role" in data)) return ["Organizations", "People", "Invitations"];
     switch (data.role) {
       case "platform_admin":
-      case "foundation_admin":
         return ["Branches", "CBOs", "Groups", "People", "Staff", "Invitations", "Recovery"];
+      case "foundation_admin":
+        return ["Branches", "CBOs", "Groups", "People", "Staff", "Invitations", "Approvals", "Recovery"];
       case "branch_admin":
-        return ["CBOs", "People", "Invitations", "Staff", "Recovery"];
+        return ["CBOs", "People", "Invitations", "Staff", "Approvals", "Recovery"];
       case "cbo_admin":
-        return ["Groups", "Members", "Invitations", "Approvals", "Recovery"];
+        return ["Groups", "Members", "Staff", "Invitations", "Approvals", "Recovery"];
       case "group_leader":
         return ["Members", "Invitations", "Requests", "Group"];
     }
@@ -253,6 +254,7 @@ export function MobileCommunityScreen({
           currentUserId={session.state.kind === "business" ? session.state.session?.user_id ?? null : null}
           refresh={() => load()}
           load={load}
+          loading={loading}
         />
       ) : null}
     </View>
@@ -448,6 +450,7 @@ function AdminCommunityContent({
   currentUserId,
   refresh,
   load,
+  loading,
 }: {
   data: AdminCommunityResponse;
   tab: string;
@@ -527,6 +530,7 @@ function AdminCommunityContent({
   currentUserId: string | null;
   refresh: () => Promise<void>;
   load: (cursor?: string, search?: string) => Promise<void>;
+  loading: boolean;
 }) {
   const theme = useNativeKitTheme();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -575,6 +579,11 @@ function AdminCommunityContent({
   const [approvalBusy, setApprovalBusy] = useState(false);
   const [approvalFailure, setApprovalFailure] = useState<string | null>(null);
   const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
+  const [approvalOrganizationId, setApprovalOrganizationId] = useState<string | null>(() =>
+    data.scope?.kind === "cbo" || data.scope?.kind === "group"
+      ? data.scope.id
+      : null,
+  );
   const [pendingMembershipDecision, setPendingMembershipDecision] = useState<{
     targetType: "membership" | "placement_request";
     targetId: string;
@@ -582,7 +591,19 @@ function AdminCommunityContent({
     decision: "approve" | "reject";
     version: number;
   } | null>(null);
-  const approvalOrganizationId = data.scope?.id ?? null;
+  const approvalOrganizationOptions = [
+    ...(data.scope && (data.scope.kind === "cbo" || data.scope.kind === "group")
+      ? [data.scope]
+      : []),
+    ...data.organizations.filter(
+      (organization) =>
+        organization.state === "active" &&
+        (organization.kind === "cbo" || organization.kind === "group"),
+    ),
+  ].filter(
+    (organization, index, all) =>
+      all.findIndex((candidate) => candidate.id === organization.id) === index,
+  );
   const [recoveryOrganizationId, setRecoveryOrganizationId] = useState(
     data.scope?.id ?? data.organizations[0]?.id ?? null,
   );
@@ -617,6 +638,13 @@ function AdminCommunityContent({
     if (!recoveryOrganizationId)
       setRecoveryOrganizationId(data.scope?.id ?? data.organizations[0]?.id ?? null);
   }, [data.scope?.id, data.organizations, recoveryOrganizationId]);
+
+  useEffect(() => {
+    const scopedIds = approvalOrganizationOptions.map((organization) => organization.id);
+    setApprovalOrganizationId((current) =>
+      current && scopedIds.includes(current) ? current : scopedIds[0] ?? null,
+    );
+  }, [data.scope?.id, data.scope?.kind, data.organizations]);
 
   async function loadRecoveryQueue() {
     if (!recoveryOrganizationId) return;
@@ -943,6 +971,7 @@ function AdminCommunityContent({
   }
 
   function childKind(parentKind: string | null) {
+    if (parentKind === null) return "foundation";
     if (parentKind === "foundation") return "branch";
     if (parentKind === "branch") return "cbo";
     if (parentKind === "cbo") return "group";
@@ -1314,6 +1343,48 @@ function AdminCommunityContent({
     return (
       <>
         <CommunityHeading title={tab === "Requests" ? "Group placement requests" : "Membership approvals"} />
+        {data.role === "foundation_admin" || data.role === "branch_admin" ? (
+          <View style={{ gap: 8 }}>
+            {label("Choose an assigned CBO or Group to review its pending requests.", true)}
+            {approvalOrganizationOptions.map((organization) => (
+              <CommunityButton
+                key={organization.id}
+                label={`${organization.name} · ${organization.kind}`}
+                variant={organization.id === approvalOrganizationId ? "primary" : "secondary"}
+                disabled={approvalBusy}
+                onPress={() => {
+                  setApprovalOrganizationId(organization.id);
+                  setApprovalPage(null);
+                  setApprovalFailure(null);
+                  setApprovalNotice(null);
+                }}
+              />
+            ))}
+            {data.next_cursor ? (
+              <CommunityButton
+                label="Load more approval scopes"
+                variant="secondary"
+                loading={loading}
+                disabled={loading}
+                onPress={() => void load(data.next_cursor ?? undefined)}
+              />
+            ) : null}
+            {!approvalOrganizationOptions.length && !data.next_cursor ? (
+              <CommunityState
+                kind="empty"
+                title="No approval scopes available"
+                description="Pending requests become available when an active CBO or Group is assigned below your scope."
+              />
+            ) : null}
+          </View>
+        ) : null}
+        {!approvalOrganizationId && data.role !== "foundation_admin" && data.role !== "branch_admin" ? (
+          <CommunityState
+            kind="empty"
+            title="No approval scope available"
+            description="This session has no active CBO or Group approval scope."
+          />
+        ) : null}
         {approvalNotice ? <CommunityCard>{label(approvalNotice)}</CommunityCard> : null}
         {approvalFailure ? <CommunityState kind="error" title="Approvals could not load" description={approvalFailure} onRetry={() => void loadApprovals()} /> : null}
         {approvalBusy && !approvalPage ? <CommunityState kind="loading" title="Loading requests" description="Checking pending memberships in this assigned scope." /> : null}

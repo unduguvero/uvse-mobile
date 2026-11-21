@@ -4,7 +4,8 @@ import type {
   CreateInvitationRequest,
   InvitationListResponse,
   OrganizationKind,
-  WorkspaceView,
+  AdminCommunityResponse,
+  CommunityOrganizationView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -41,18 +42,18 @@ const roleOptions: ReadonlyArray<{
   { value: "group_leader", label: "Group leader", organizations: ["group"] },
 ];
 
-function initialOrganization(workspace: WorkspaceView) {
+function initialOrganization(organizations: CommunityOrganizationView[]) {
   return (
-    workspace.organizations.find((organization) =>
+    organizations.find((organization) =>
       ["group", "cbo"].includes(organization.kind),
-    ) ?? workspace.organizations[0]
+    ) ?? organizations[0]
   );
 }
 
 export function MobileInvitationManagement() {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
-  const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
+  const [organizations, setOrganizations] = useState<CommunityOrganizationView[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [role, setRole] = useState<InvitationRole>("member");
   const [email, setEmail] = useState("");
@@ -85,31 +86,46 @@ export function MobileInvitationManagement() {
         generation.current++;
       };
     }
-    void session
-      .readWorkspace()
-      .then((result) => {
+    void (async () => {
+      const byId = new Map<string, CommunityOrganizationView>();
+      let cursor: string | undefined;
+      const seenCursors = new Set<string>();
+      do {
+        const result = await session.readCommunity(cursor, 100);
         if (!result || !mounted.current || generation.current !== ticket) return;
-        setWorkspace(result);
-        const first = initialOrganization(result);
-        if (first) {
-          setOrganizationId(first.id);
-          const firstRole = roleOptions.find((option) =>
-            option.organizations.includes(first.kind),
-          );
-          if (firstRole) setRole(firstRole.value);
-        } else {
-          setLoading(false);
-        }
-      })
-      .catch((failure: unknown) => {
-        if (!mounted.current || generation.current !== ticket) return;
-        setError(
-          failure instanceof ApiError
-            ? failure.message
-            : "Unable to load invitation scopes. Please retry.",
+        if (!("role" in result))
+          throw new Error("The Admin community response is unavailable.");
+        const community = result as AdminCommunityResponse;
+        if (community.scope) byId.set(community.scope.id, community.scope);
+        for (const organization of community.organizations)
+          byId.set(organization.id, organization);
+        cursor = community.next_cursor ?? undefined;
+        if (cursor && seenCursors.has(cursor))
+          throw new Error("The assigned organization list returned a repeated cursor.");
+        if (cursor) seenCursors.add(cursor);
+      } while (cursor);
+      if (!mounted.current || generation.current !== ticket) return;
+      const loadedOrganizations = [...byId.values()];
+      setOrganizations(loadedOrganizations);
+      const first = initialOrganization(loadedOrganizations);
+      if (first) {
+        setOrganizationId(first.id);
+        const firstRole = roleOptions.find((option) =>
+          option.organizations.includes(first.kind),
         );
+        if (firstRole) setRole(firstRole.value);
+      } else {
         setLoading(false);
-      });
+      }
+    })().catch((failure: unknown) => {
+      if (!mounted.current || generation.current !== ticket) return;
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to load invitation scopes. Please retry.",
+      );
+      setLoading(false);
+    });
     return () => {
       mounted.current = false;
       generation.current++;
@@ -140,7 +156,7 @@ export function MobileInvitationManagement() {
     if (organizationId && authorized) void loadInvitations(organizationId);
   }, [organizationId, authorized, session.services]);
 
-  const selectedOrganization = workspace?.organizations.find(
+  const selectedOrganization = organizations.find(
     (organization) => organization.id === organizationId,
   );
   const availableRoles = selectedOrganization
@@ -236,7 +252,7 @@ export function MobileInvitationManagement() {
       />
     );
 
-  if (!workspace && loading)
+  if (organizations.length === 0 && loading)
     return (
       <StateCard
         state="loading"
@@ -245,7 +261,7 @@ export function MobileInvitationManagement() {
       />
     );
 
-  if (workspace && workspace.organizations.length === 0)
+  if (organizations.length === 0 && !loading && !error)
     return (
       <StateCard
         state="empty"
@@ -270,7 +286,7 @@ export function MobileInvitationManagement() {
         <NKText accessibilityRole="header" variant="heading">
           Organization scope
         </NKText>
-        {workspace?.organizations.map((organization) => (
+        {organizations.map((organization) => (
           <Button
             key={organization.id}
             disabled={busy}
