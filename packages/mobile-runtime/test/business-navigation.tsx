@@ -173,6 +173,11 @@ export function businessNavigation(
     };
     const requests: string[] = [];
     const queryStrings: string[] = [];
+    const recipientLookupRequests: Array<{
+      audience: string | null;
+      source_wallet_id: string;
+      identifier: string;
+    }> = [];
     let clientContributionItems = clientContributionSeed;
     let growInvitations = growInvitationSeed;
     let growOrganizationInvitations = growOrganizationInvitationSeed;
@@ -1038,15 +1043,17 @@ export function businessNavigation(
             next_cursor: null,
           });
         if (path === "/api/v1/finance/recipients/lookup" && init?.method === "POST") {
-          const body = JSON.parse(String(init.body));
+          const body = JSON.parse(String(init.body)) as {
+            source_wallet_id: string;
+            identifier: string;
+          };
           expect(init.cache).toBe("no-store");
-          expect(url.searchParams.get("audience")).toBe(providerAudience);
+          recipientLookupRequests.push({
+            audience: url.searchParams.get("audience"),
+            source_wallet_id: body.source_wallet_id,
+            identifier: body.identifier,
+          });
           expect(body.source_wallet_id).toBe("00000000-0000-4000-8000-000000000090");
-          expect(body.identifier).toBe(
-            providerAudience === "client"
-              ? "new.member@example.test"
-              : "ATHN-CBO0-0000-0145",
-          );
           return Response.json({
             items: providerAudience === "client"
               ? [{
@@ -1527,6 +1534,7 @@ export function businessNavigation(
       screen,
       requests,
       queryStrings,
+      recipientLookupRequests,
       approvalOrganizationIds,
       setLogoutFailure: (failure: boolean) => {
         logoutFailure = failure;
@@ -2766,15 +2774,19 @@ export function businessNavigation(
     expect(screen.getByText("Destination 2 · Account ZEUS-MEMB-0000-0098 · KES 5.00")).toBeTruthy();
   });
 
-  it("looks up a Client recipient by exact email and reviews the selected wallet account", async () => {
+  it.each([
+    { kind: "email", identifier: "new.member@example.test", normalized: "new.member@example.test" },
+    { kind: "username", identifier: "  athena_member  ", normalized: "athena_member" },
+    { kind: "wallet account number", identifier: " ATHN-MEMB-0000-0096 ", normalized: "ATHN-MEMB-0000-0096" },
+  ])("looks up a Client recipient by $kind and reviews the selected wallet account", async ({ identifier, normalized }) => {
     if (audience !== "client") return;
-    const { screen, requests } = await mount("finance", "client");
+    const { screen, requests, recipientLookupRequests } = await mount("finance", "client");
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
     await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · Account A1B2-C3D4-E5F6-G7H8/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
 
-    await fireEvent.changeText(screen.getByLabelText("Email, username, or account number"), "new.member@example.test");
+    await fireEvent.changeText(screen.getByLabelText("Email, username, or account number"), identifier);
     await fireEvent.press(screen.getByRole("button", { name: "Find recipient" }));
     const result = await screen.findByRole("button", {
       name: /Athena Member · @athena_member · KES account ATHN-MEMB-0000-0096/,
@@ -2787,6 +2799,13 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Step 4 of 4 · Review and confirm")).toBeTruthy());
     expect(screen.getByText("Destination account · ATHN-MEMB-0000-0096")).toBeTruthy();
     expect(requests).toContain("/api/v1/finance/recipients/lookup");
+    expect(recipientLookupRequests).toEqual([
+      {
+        audience: "client",
+        source_wallet_id: "00000000-0000-4000-8000-000000000090",
+        identifier: normalized,
+      },
+    ]);
   });
 
   it("keeps the internal transfer sheet in visible steps before creating a quote", async () => {
@@ -3008,7 +3027,7 @@ export function businessNavigation(
 
   it("submits a Branch transfer without a client PIN or approval prompt", async () => {
     if (audience !== "admin") return;
-    const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
+    const { screen, requests, recipientLookupRequests } = await mount("finance", "admin", false, "branch_admin");
     await waitFor(() => expect(screen.getByText("Branch wallet transfer")).toBeTruthy());
     await fireEvent.press(
       screen.getByRole("button", {
@@ -3038,6 +3057,13 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Branch transfer posted. No approval was required.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/finance/branch-transfer-destinations");
     expect(requests).toContain("/api/v1/admin/finance/branch-transfers");
+    expect(recipientLookupRequests).toEqual([
+      {
+        audience: "admin",
+        source_wallet_id: "00000000-0000-4000-8000-000000000090",
+        identifier: "ATHN-CBO0-0000-0145",
+      },
+    ]);
     expect(screen.queryByLabelText("Wallet PIN")).toBeNull();
   });
 
