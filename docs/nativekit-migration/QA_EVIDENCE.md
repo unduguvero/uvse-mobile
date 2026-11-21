@@ -1,6 +1,23 @@
 # NativeKit Migration QA Evidence
 
-**Updated:** 2026-11-20. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
+**Updated:** 2026-11-21. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
+
+## MGR overdue contribution status — 2026-11-21
+
+- Client Grow Rotations shows a short warning when the API reports an unpaid
+  assignment past its deadline. Admin Grow marks only the affected roster
+  members. The warning is informational and does not imply a fee or penalty.
+- The API OpenAPI snapshot was exported from the current FastAPI app and its
+  TypeScript contract regenerated. Focused Client and Admin navigation tests
+  pass; the guarded full PostgreSQL API suite passed 960 tests with zero skips,
+  including overdue and fully paid status plus payment deadline enforcement.
+- Full mobile verification passed: root boundary checks 22; Client 132 tests;
+  Admin 120; runtime 71; API client 76; auth 64; contracts 4; lint (7 tasks),
+  typecheck (12 tasks), contracts check and web builds (7 tasks).
+- Physical-device QA is `NOT_RUN`: `adb devices -l` reported no attached device
+  or emulator. No reusable-E2E-data or external-provider transaction was
+  performed; financial commands exercised by the API integration test used
+  synthetic data in the guarded disposable database.
 
 ## Featured navigation and current route evidence — 2026-11-19
 

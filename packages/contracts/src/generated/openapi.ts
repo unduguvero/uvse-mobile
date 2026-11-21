@@ -1151,6 +1151,7 @@ export type MerryGoRoundAdminParticipant = {
   assigned_minor?: string | null;
   paid_minor: string;
   remaining_minor?: string | null;
+  is_overdue: boolean;
 };
 
 export type MerryGoRoundAdminStatus = {
@@ -1194,6 +1195,7 @@ export type MerryGoRoundClientStatus = {
   paid_minor?: string | null;
   remaining_minor?: string | null;
   due_at?: string | null;
+  is_overdue: boolean;
 };
 
 export type MerryGoRoundLifecycleRequest = {

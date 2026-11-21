@@ -26784,6 +26784,10 @@
               }
             ],
             "title": "Remaining Minor"
+          },
+          "is_overdue": {
+            "type": "boolean",
+            "title": "Is Overdue"
           }
         },
         "additionalProperties": false,
@@ -26792,7 +26796,8 @@
           "membership_id",
           "position",
           "participation_state",
-          "paid_minor"
+          "paid_minor",
+          "is_overdue"
         ],
         "title": "MerryGoRoundAdminParticipant"
       },
@@ -27125,6 +27130,10 @@
               }
             ],
             "title": "Due At"
+          },
+          "is_overdue": {
+            "type": "boolean",
+            "title": "Is Overdue"
           }
         },
         "additionalProperties": false,
@@ -27134,7 +27143,8 @@
           "title",
           "recurrence",
           "program_state",
-          "program_version"
+          "program_version",
+          "is_overdue"
         ],
         "title": "MerryGoRoundClientStatus"
       },

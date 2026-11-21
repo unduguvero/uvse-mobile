@@ -665,7 +665,7 @@ export function businessNavigation(
           return Response.json({ items: growPrograms });
         }
         if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
-          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000" });
+          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000", due_at: "2026-11-20T00:00:00Z", is_overdue: true });
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
         if (path === "/api/v1/client/grow/contribution-invitations")
@@ -718,7 +718,7 @@ export function businessNavigation(
           return Response.json(participation, { status: 201 });
         }
         if (/^\/api\/v1\/admin\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
-          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "proposed", program_version: 1, participants: [] });
+          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 2, cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", target_minor: "10000", collected_minor: "6000", due_at: "2026-11-20T00:00:00Z", participants: [{ membership_id: "00000000-0000-4000-8000-000000000070", position: 1, participation_state: "active", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", is_overdue: true }] });
         if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/decline$/.test(path) && init?.method === "POST") {
           expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
           const body = JSON.parse(String(init.body)) as { expected_version: number; reason: string };
@@ -1569,6 +1569,40 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
     });
 
+    it("shows when the Client has an unpaid overdue rotation contribution", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "6000",
+        due_at: "2026-11-20T00:00:00Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+      };
+      const { screen } = await mount(
+        "grow",
+        "client",
+        false,
+        "foundation_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
+      await waitFor(() => expect(screen.getByText("Your rotation contribution is past due.")).toBeTruthy());
+      expect(screen.getByText(/remaining KES 40.00/)).toBeTruthy();
+    });
+
     it("lets a Client accept or decline a Grow invitation before amount assignment", async () => {
       const invitation = {
         program_id: "00000000-0000-4000-8000-000000000250",
@@ -1651,6 +1685,37 @@ export function businessNavigation(
   }
 
   if (audience === "admin") {
+    it("shows which MGR participants still owe an overdue contribution", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "6000",
+        due_at: "2026-11-20T00:00:00Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+      };
+      const { screen } = await mount(
+        "grow",
+        "admin",
+        false,
+        "group_leader",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      await waitFor(() => expect(screen.getByText(/past due/i)).toBeTruthy());
+      expect(screen.getByText(/remaining KES 40.00/i)).toBeTruthy();
+    });
+
     it("lets a CBO Admin invite a direct child Group to an organization goal", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000181",

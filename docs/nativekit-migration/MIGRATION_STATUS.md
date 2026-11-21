@@ -5,6 +5,18 @@ release acceptance. `CODE_COMPLETE` means presentation and existing client
 behavior are represented in source and automated tests. It does not mean the
 route passed on a device or that every backend capability exists.
 
+## MGR overdue contribution visibility — 2026-11-21
+
+- The API status contract reports `is_overdue` when an active collection cycle
+  is past its due time and that participant still has an assigned balance.
+  Paid participants are not marked overdue; overdue status does not add fees or
+  alter payment eligibility.
+- Client Grow Rotations displays a concise warning while retaining the amount
+  remaining. Admin Grow marks each overdue roster participant individually.
+- Focused Client and Admin mocked navigation tests and the regenerated OpenAPI
+  contract check pass. Physical-device capture is `NOT_RUN` because no Android
+  device or emulator was connected during this verification.
+
 ## Community role access and scoped invitations — 2026-11-21
 
 - Platform Admin can create the first Foundation when no workspace exists.
