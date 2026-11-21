@@ -34,6 +34,7 @@ import type {
   BranchTransferDestinations,
   BranchFinanceTransferCreate,
   ProgramProposal,
+  ProgramDeclineRequest,
   ProgramPage,
   ProgramView,
   ParticipationAssignment,
@@ -237,6 +238,28 @@ export function createFinanceApi(protectedClient: ApiClient) {
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
+          cache: "no-store",
+        },
+      );
+    },
+    declineAdminGrowProgram(
+      programId: string,
+      body: ProgramDeclineRequest,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(programId)) throw new Error("Invalid contribution program.");
+      if (!Number.isInteger(body.expected_version) || body.expected_version < 1)
+        throw new Error("Refresh this contribution proposal before declining it.");
+      const reason = body.reason.trim();
+      if (reason.length < 10 || reason.length > 500)
+        throw new Error("Enter a reason between 10 and 500 characters.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ProgramView>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/decline`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: body.expected_version, reason },
           cache: "no-store",
         },
       );

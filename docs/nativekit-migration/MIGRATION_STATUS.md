@@ -26,6 +26,27 @@ route passed on a device or that every backend capability exists.
   suspension/reactivation and transfer/role-change APIs, member directory
   search, and expanded all-role/device acceptance.
 
+## Grow proposal decline workflow — 2026-11-21
+
+- Scoped CBO Admins and Group Leaders can decline a non-MGR contribution
+  proposal from its Grow card. The single-step NativeKit bottom sheet requires
+  a 10–500 character reason before enabling the decision button; the request
+  carries the current proposal version and a stable idempotency key for retries.
+- Client Grow displays the recorded Admin reason on the declined proposal. The
+  API remains authoritative for scope, state, version and reason validation;
+  MGR review stays on its dedicated roster workflow.
+- The API decline contract was regenerated from FastAPI into the mobile
+  OpenAPI snapshot and TypeScript types. Admin/Client Grow interactions and
+  transport coverage are included in the test suite.
+- Current mobile checks passed: `pnpm test` (22 NativeKit boundary checks;
+  Client 15 suites/131 tests; Admin 13 suites/119 tests; runtime 10 suites/71
+  tests; API 7 suites/76 tests; auth 64 tests; contracts 4 tests), `pnpm lint`
+  (7 tasks), `pnpm typecheck` (12 tasks), `pnpm build` (7 tasks),
+  `pnpm contracts:check`, and `git diff --check`.
+- These automated checks do not include physical-device acceptance. The
+  decline sheet and reason display remain for final Samsung E2E after the four
+  business priorities are complete.
+
 ## HTML reference — INFORMATIONAL / DEFERRED (2026-11-20)
 
 The user confirmed that matching the HTML screenshots is no longer an

@@ -198,6 +198,26 @@ describe("FastAPI finance overview transport", () => {
         expect(headers.get("Idempotency-Key")).toBe("grow-approval-request-key");
         return Response.json({ program_id: programId, scope_organization_id: organizationId, program_type: "personal_goal", funding_mode: "fixed_total", title: "School fees", target_minor: "10000", collected_minor: "0", due_at: "2026-12-31T20:59:59Z", state: "active", version: 2, cycle_id: cycleId });
       }
+      if (url.pathname === `/api/v1/admin/grow/contribution-programs/${programId}/decline`) {
+        expect(headers.get("Idempotency-Key")).toBe("grow-decline-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          expected_version: 1,
+          reason: "Please revise the goal budget before resubmitting.",
+        });
+        return Response.json({
+          program_id: programId,
+          scope_organization_id: organizationId,
+          program_type: "personal_goal",
+          funding_mode: "fixed_total",
+          title: "School fees",
+          target_minor: "10000",
+          collected_minor: "0",
+          due_at: "2026-12-31T20:59:59Z",
+          state: "declined",
+          version: 2,
+          decline_reason: "Please revise the goal budget before resubmitting.",
+        });
+      }
       if (url.pathname === "/api/v1/admin/grow/contribution-releases") {
         expect(url.searchParams.get("organization_id")).toBe(organizationId);
         return Response.json({ organization_id: organizationId, approval_side: "owner_admin", items: [] });
@@ -250,6 +270,11 @@ describe("FastAPI finance overview transport", () => {
     await expect(api.createClientGrowProgram({ scope_organization_id: organizationId, program_type: "personal_goal", funding_mode: "fixed_total", title: "School fees", description: "Term fees", target_minor: "10000", due_at: "2026-12-31T20:59:59Z" }, "grow-proposal-request-key")).resolves.toMatchObject({ state: "proposed" });
     await expect(api.readAdminGrowPrograms(organizationId)).resolves.toEqual({ items: [] });
     await expect(api.approveAdminGrowProgram(programId, "grow-approval-request-key")).resolves.toMatchObject({ state: "active", cycle_id: cycleId });
+    await expect(api.declineAdminGrowProgram(
+      programId,
+      { expected_version: 1, reason: "Please revise the goal budget before resubmitting." },
+      "grow-decline-request-key",
+    )).resolves.toMatchObject({ state: "declined", decline_reason: "Please revise the goal budget before resubmitting." });
     await expect(api.readAdminGrowReleases(organizationId)).resolves.toMatchObject({ approval_side: "owner_admin", items: [] });
     await expect(api.reconcileAdminGrowCycle(cycleId, organizationId, "grow-reconcile-request-key")).resolves.toMatchObject({ status: "balanced" });
     await expect(api.scheduleAdminGrowCycle(cycleId, {}, "grow-cycle-schedule-key")).resolves.toMatchObject({ state: "scheduled" });
@@ -259,7 +284,7 @@ describe("FastAPI finance overview transport", () => {
     await expect(api.payClientGrowCycle(cycleId, { participation_id: participationId, amount_minor: "500" }, "grow-payment-request-key")).resolves.toMatchObject({ collected_minor: "500" });
     await expect(api.requestClientGrowExtension(cycleId, { requested_due_at: "2027-01-14T20:59:59Z", reason: "The payment date changed." }, "grow-extension-request-key")).resolves.toMatchObject({ state: "pending" });
     await expect(api.decideAdminGrowExtension(extensionId, { decision: "approve" }, "grow-extension-decision-key")).resolves.toMatchObject({ state: "approved" });
-    expect(fetchImpl).toHaveBeenCalledTimes(13);
+    expect(fetchImpl).toHaveBeenCalledTimes(14);
   });
 
   it("uses scoped Branch transfer and contribution enrollment contracts", async () => {

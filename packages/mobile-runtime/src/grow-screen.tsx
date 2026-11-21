@@ -129,6 +129,8 @@ export function MobileGrowScreen({
   const [proposalOpen, setProposalOpen] = useState(false);
   const [growFormAction, setGrowFormAction] = useState<GrowFormAction | null>(null);
   const [growFormStep, setGrowFormStep] = useState(1);
+  const [programToDecline, setProgramToDecline] = useState<ProgramView | null>(null);
+  const [declineReason, setDeclineReason] = useState("");
   const [refundConfirmation, setRefundConfirmation] = useState<ProgramView | null>(null);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState("");
@@ -145,6 +147,7 @@ export function MobileGrowScreen({
   const intent = useRef<{ body: string; key: string } | null>(null);
   const paymentIntents = useRef<Record<string, { body: string; key: string }>>({});
   const approvalIntents = useRef<Record<string, string>>({});
+  const declineIntents = useRef<Record<string, { body: string; key: string }>>({});
   const merryApprovalIntents = useRef<Record<string, { body: string; key: string }>>({});
   const merryLifecycleIntents = useRef<Record<string, { version: number; key: string }>>({});
   const participationIntents = useRef<Record<string, string>>({});
@@ -474,6 +477,46 @@ export function MobileGrowScreen({
         failure instanceof ApiError
           ? failure.message
           : "The goal could not be approved. Refresh and check its current state.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function declineProgramProposal(program: ProgramView) {
+    const reason = declineReason.trim();
+    if (reason.length < 10 || reason.length > 500) {
+      setError("Enter a reason between 10 and 500 characters.");
+      return;
+    }
+    const body = { expected_version: program.version, reason };
+    const serialized = JSON.stringify(body);
+    const intent = declineIntents.current[program.program_id];
+    if (!intent || intent.body !== serialized) {
+      declineIntents.current[program.program_id] = {
+        body: serialized,
+        key: createMobileIdempotencyKey(),
+      };
+    }
+    setBusyId(`decline:${program.program_id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.declineAdminGrowProgram(
+        program.program_id,
+        body,
+        declineIntents.current[program.program_id]!.key,
+      );
+      delete declineIntents.current[program.program_id];
+      setProgramToDecline(null);
+      setDeclineReason("");
+      setNotice("The proposal was declined, and the member can review your reason.");
+      await load();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The proposal could not be declined. Refresh and check its current state.",
       );
     } finally {
       setBusyId(null);
@@ -1266,6 +1309,11 @@ export function MobileGrowScreen({
                       <NKText variant="caption" style={{ color: "#D5E9DD" }}>
                         {program.state.replaceAll("_", " ")} · target by {program.due_at.slice(0, 10)}
                       </NKText>
+                      {session.audience === "client" && program.decline_reason ? (
+                        <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                          Admin&apos;s reason: {program.decline_reason}
+                        </NKText>
+                      ) : null}
                     </View>
                     <View style={{ flexDirection: "row", alignItems: "baseline", gap: theme.spacing.xs }}>
                       <NKText variant="display" style={{ color: "#FFFFFF", fontSize: 25 }}>
@@ -1298,14 +1346,29 @@ export function MobileGrowScreen({
                     <NKText variant="body" tone="muted">Collected {formatGrowKes(program.collected_minor)}</NKText>
                     <NKText variant="body" tone="muted">{program.state.replaceAll("_", " ")}</NKText>
                     {program.recurrence ? <NKText variant="body" tone="muted">Cycle {program.cycle_number ?? 1} · repeats {program.recurrence}</NKText> : null}
+                    {session.audience === "client" && program.decline_reason ? <NKText variant="body" tone="muted">Admin&apos;s reason: {program.decline_reason}</NKText> : null}
                   </View>
                 </View>
               )}
               {session.audience === "admin" && program.state === "proposed" && program.program_type !== "merry_go_round" ? (
-                <Button
-                  loading={busyId === program.program_id}
-                  disabled={busyId !== null}
-                  onPress={() => void approveProgram(program.program_id)}>{"Approve and start cycle"}</Button>
+                <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      variant="secondary"
+                      disabled={busyId !== null}
+                      onPress={() => {
+                        setError(null);
+                        setDeclineReason("");
+                        setProgramToDecline(program);
+                      }}>{"Decline proposal"}</Button>
+                  </View>
+                  <View style={{ flex: 2 }}>
+                    <Button
+                      loading={busyId === program.program_id}
+                      disabled={busyId !== null}
+                      onPress={() => void approveProgram(program.program_id)}>{"Approve and start cycle"}</Button>
+                  </View>
+                </View>
               ) : null}
               {session.audience === "admin" && program.state === "proposed" && program.program_type === "merry_go_round" ? (
                 <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
@@ -1817,6 +1880,52 @@ export function MobileGrowScreen({
             )}
           </View>
         ) : null}
+      </BottomSheet>
+      <BottomSheet
+        visible={programToDecline !== null}
+        title="Decline contribution proposal"
+        onClose={() => {
+          setProgramToDecline(null);
+          setDeclineReason("");
+          setError(null);
+        }}
+        dismissible={busyId === null}
+        size="auto"
+        footer={programToDecline ? (
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                fullWidth
+                variant="secondary"
+                disabled={busyId !== null}
+                onPress={() => {
+                  setProgramToDecline(null);
+                  setDeclineReason("");
+                  setError(null);
+                }}>Cancel</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button
+                fullWidth
+                loading={busyId === `decline:${programToDecline.program_id}`}
+                disabled={busyId !== null || declineReason.trim().length < 10 || declineReason.trim().length > 500}
+                onPress={() => void declineProgramProposal(programToDecline)}>Confirm decline</Button>
+            </View>
+          </View>
+        ) : null}
+      >
+        <View style={{ gap: theme.spacing.md }}>
+          {error ? <InlineAlert message={error} tone="danger" /> : null}
+          {programToDecline ? <NKText variant="body" tone="muted">Give the member a clear reason they can use to revise and resubmit this proposal.</NKText> : null}
+          <TextField
+            label="Reason for declining"
+            value={declineReason}
+            onChangeText={setDeclineReason}
+            maxLength={500}
+            multiline
+            placeholder="Explain what needs to change"
+          />
+        </View>
       </BottomSheet>
       <Dialog
         visible={refundConfirmation !== null}

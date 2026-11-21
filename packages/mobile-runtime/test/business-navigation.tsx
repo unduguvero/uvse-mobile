@@ -719,6 +719,22 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/admin\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
           return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "proposed", program_version: 1, participants: [] });
+        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/decline$/.test(path) && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const body = JSON.parse(String(init.body)) as { expected_version: number; reason: string };
+          const programId = path.split("/").at(-2);
+          const index = growPrograms.findIndex((program) => program.program_id === programId);
+          if (index < 0) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+          expect(body.expected_version).toBe(growPrograms[index]?.version);
+          const updated: ProgramView = {
+            ...growPrograms[index]!,
+            state: "declined",
+            version: body.expected_version + 1,
+            decline_reason: body.reason,
+          };
+          growPrograms[index] = updated;
+          return Response.json(updated);
+        }
         if (path === "/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281/approve" && init?.method === "POST") {
           expect(JSON.parse(String(init.body))).toEqual({ expected_program_version: 1, participant_membership_ids: ["00000000-0000-4000-8000-000000000070", "00000000-0000-4000-8000-000000000071"], per_member_minor: "5000" });
           return Response.json({ program_id: "00000000-0000-4000-8000-000000000281", cycle_id: "00000000-0000-4000-8000-000000000284", round_id: "00000000-0000-4000-8000-000000000285", round_number: 1, recipient_membership_id: "00000000-0000-4000-8000-000000000070", per_member_minor: "5000", cycle_target_minor: "10000", due_at: "2026-12-31T20:59:59Z", state: "active", scope_organization_id: business.organization_id, participant_membership_ids: ["00000000-0000-4000-8000-000000000070", "00000000-0000-4000-8000-000000000071"] });
@@ -1599,6 +1615,39 @@ export function businessNavigation(
       await waitFor(() => expect(screen.getByText("You will not be included in this contribution cycle.")).toBeTruthy());
       expect(requests).toContain(`/api/v1/client/grow/contribution-cycles/${cycleId}/opt-out`);
     });
+
+    it("shows the Admin reason on a declined contribution proposal", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000194",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        title: "Revised savings plan",
+        target_minor: "10000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "declined",
+        version: 4,
+        decline_reason: "Please add a realistic due date before resubmitting.",
+      };
+      const { screen } = await mount(
+        "grow",
+        "client",
+        false,
+        "foundation_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByText("Admin's reason: Please add a realistic due date before resubmitting."),
+        ).toBeTruthy(),
+      );
+    });
   }
 
   if (audience === "admin") {
@@ -2341,6 +2390,50 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Approve and start cycle" }));
     await waitFor(() => expect(screen.getByText("The goal was approved and its first cycle is active.")).toBeTruthy());
     expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/approve");
+  });
+
+  it("lets a scoped Admin decline a Grow proposal with a required reason", async () => {
+    if (audience !== "admin") return;
+    const proposal: ProgramView = {
+      program_id: "00000000-0000-4000-8000-000000000193",
+      scope_organization_id: "00000000-0000-4000-8000-000000000003",
+      program_type: "personal_goal",
+      funding_mode: "fixed_total",
+      title: "Revised savings plan",
+      target_minor: "10000",
+      collected_minor: "0",
+      due_at: "2026-12-31T20:59:59Z",
+      state: "proposed",
+      version: 3,
+    };
+    const { screen, requests } = await mount(
+      "grow",
+      "admin",
+      false,
+      "cbo_admin",
+      null,
+      false,
+      false,
+      [],
+      [],
+      [proposal],
+    );
+    await waitFor(() => expect(screen.getByText("Revised savings plan")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Decline proposal" }));
+    expect(screen.getByText("Decline contribution proposal")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Confirm decline" })).toBeDisabled();
+    await fireEvent.changeText(
+      screen.getByLabelText("Reason for declining"),
+      "Please add a realistic due date before resubmitting.",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm decline" }));
+    await waitFor(() =>
+      expect(screen.getByText("The proposal was declined, and the member can review your reason.")).toBeTruthy(),
+    );
+    expect(requests).toContain(
+      "/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000193/decline",
+    );
+    expect(screen.queryByText(/^Admin's reason:/)).toBeNull();
   });
 
   it("keeps Foundation Admins out of unsupported contribution endpoints", async () => {

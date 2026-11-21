@@ -1487,6 +1487,11 @@ export type ProfileWriteRequest = {
   expected_revision: number;
 };
 
+export type ProgramDeclineRequest = {
+  expected_version: number;
+  reason: string;
+};
+
 export type ProgramPage = {
   items: Array<ProgramView>;
 };
@@ -1515,6 +1520,7 @@ export type ProgramView = {
   due_at: string;
   state: string;
   version: number;
+  decline_reason?: string | null;
   cycle_id?: string | null;
   participation_id?: string | null;
   participation_state?: string | null;
@@ -3474,6 +3480,21 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/decline": {
+    post: {
+  operationId: "decline_program_api_v1_admin_grow_contribution_programs__program_id__decline_post";
+  requestBody: ProgramDeclineRequest;
+  responses: {
+    "200": ProgramView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/payments": {
     post: {
   operationId: "pay_contribution_api_v1_client_grow_contribution_cycles__cycle_id__payments_post";
@@ -4728,6 +4749,7 @@ export const openApiPaths = [
   "/api/v1/client/grow/contribution-programs",
   "/api/v1/admin/grow/contribution-programs",
   "/api/v1/admin/grow/contribution-programs/{program_id}/approve",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/decline",
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/payments",
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/payout",
   "/api/v1/admin/grow/contribution-payouts/{payout_id}/approve/{approval_side}",
@@ -4921,6 +4943,7 @@ export const openApiOperationIds = [
   "propose_program_api_v1_client_grow_contribution_programs_post",
   "list_admin_programs_api_v1_admin_grow_contribution_programs_get",
   "approve_program_api_v1_admin_grow_contribution_programs__program_id__approve_post",
+  "decline_program_api_v1_admin_grow_contribution_programs__program_id__decline_post",
   "pay_contribution_api_v1_client_grow_contribution_cycles__cycle_id__payments_post",
   "request_payout_api_v1_admin_grow_contribution_cycles__cycle_id__payout_post",
   "approve_payout_api_v1_admin_grow_contribution_payouts__payout_id__approve__approval_side__post",
