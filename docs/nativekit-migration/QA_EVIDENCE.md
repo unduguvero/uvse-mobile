@@ -2,6 +2,23 @@
 
 **Updated:** 2026-11-21. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
 
+## Standard contribution cycle statements — 2026-11-21
+
+- PASS: the guarded PostgreSQL HTTP journey verifies descending cycle pages,
+  refund-aware remaining amounts, overdue state, Client self-only visibility,
+  exact Group Admin scope, bounded participant pages and their continuation
+  cursor. No migration or financial/provider action was required.
+- PASS: generated OpenAPI contract parity, API transport tests, and Client and
+  Admin Grow navigation suites. Full mobile workspace checks passed: NativeKit
+  boundary 22, Client 135, Admin 123, runtime 71, API client 78, auth 64 and
+  contracts 4; lint, typecheck and both Expo web exports also passed.
+- PASS: the final API verification reported 974 guarded PostgreSQL tests with
+  zero skips; lock, Ruff, formatting, strict mypy, Pyright and architecture
+  checks passed.
+- Physical-device capture is `NOT_RUN`. This screen shows cycle-level
+  aggregates, not individual payment-allocation records; that history remains
+  open. No ledger write or provider request was submitted.
+
 ## Client/Admin Finance activity pagination — 2026-11-21
 
 - PASS: Finance activity loads subsequent ledger pages with the API-returned

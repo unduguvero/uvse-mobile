@@ -9,6 +9,8 @@ import type {
   ProgramProposal,
   ProgramView,
   ReleaseQueuePage,
+  ContributionAdminHistoryPage,
+  ContributionClientHistoryPage,
   MerryGoRoundAdminStatus,
   MerryGoRoundAdminHistoryPage,
   MerryGoRoundClientStatus,
@@ -121,6 +123,9 @@ export function MobileGrowScreen({
   const [clientCycleHistory, setClientCycleHistory] = useState<Record<string, MerryGoRoundClientHistoryPage>>({});
   const [adminCycleHistory, setAdminCycleHistory] = useState<Record<string, MerryGoRoundAdminHistoryPage>>({});
   const [expandedCycleHistory, setExpandedCycleHistory] = useState<Record<string, boolean>>({});
+  const [clientContributionHistory, setClientContributionHistory] = useState<Record<string, ContributionClientHistoryPage>>({});
+  const [adminContributionHistory, setAdminContributionHistory] = useState<Record<string, ContributionAdminHistoryPage>>({});
+  const [expandedContributionHistory, setExpandedContributionHistory] = useState<Record<string, boolean>>({});
   const [historyLoading, setHistoryLoading] = useState<string | null>(null);
   const [selectedRoundMembers, setSelectedRoundMembers] = useState<Record<string, string[]>>({});
   const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
@@ -231,6 +236,9 @@ export function MobileGrowScreen({
     setClientCycleHistory({});
     setAdminCycleHistory({});
     setExpandedCycleHistory({});
+    setClientContributionHistory({});
+    setAdminContributionHistory({});
+    setExpandedContributionHistory({});
     setHistoryLoading(null);
     try {
       const workspace = await session.readWorkspace();
@@ -379,6 +387,124 @@ export function MobileGrowScreen({
         );
     } finally {
       historyLoads.current.delete(programId);
+      setHistoryLoading((current) => (current === programId ? null : current));
+    }
+  }
+
+  async function loadContributionCycleHistory(
+    programId: string,
+    beforeCycleNumber?: number,
+  ) {
+    if (historyLoads.current.has(programId)) return;
+    historyLoads.current.add(programId);
+    const generation = loadGeneration.current;
+    setHistoryLoading(programId);
+    setError(null);
+    try {
+      if (session.audience === "client") {
+        const page = await session.services.finance.readClientGrowContributionHistory(
+          programId,
+          beforeCycleNumber,
+        );
+        if (generation !== loadGeneration.current) return;
+        setClientContributionHistory((current) => {
+          const previous = current[programId];
+          const items =
+            beforeCycleNumber === undefined
+              ? page.items
+              : [
+                  ...(previous?.items ?? []),
+                  ...page.items.filter(
+                    (item) =>
+                      !previous?.items.some(
+                        (existing) => existing.cycle.cycle_id === item.cycle.cycle_id,
+                      ),
+                  ),
+                ];
+          return { ...current, [programId]: { ...page, items } };
+        });
+      } else if (adminCanManage) {
+        const page = await session.services.finance.readAdminGrowContributionHistory(
+          programId,
+          beforeCycleNumber,
+        );
+        if (generation !== loadGeneration.current) return;
+        setAdminContributionHistory((current) => {
+          const previous = current[programId];
+          const items =
+            beforeCycleNumber === undefined
+              ? page.items
+              : [
+                  ...(previous?.items ?? []),
+                  ...page.items.filter(
+                    (item) =>
+                      !previous?.items.some(
+                        (existing) => existing.cycle.cycle_id === item.cycle.cycle_id,
+                      ),
+                  ),
+                ];
+          return { ...current, [programId]: { ...page, items } };
+        });
+      }
+    } catch (failure) {
+      if (generation === loadGeneration.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load contribution cycle history. Please retry.",
+        );
+    } finally {
+      historyLoads.current.delete(programId);
+      setHistoryLoading((current) => (current === programId ? null : current));
+    }
+  }
+
+  async function loadAdminContributionParticipants(
+    programId: string,
+    cycleNumber: number,
+    beforeParticipationId: string,
+  ) {
+    const loadKey = `${programId}:participants:${cycleNumber}`;
+    if (historyLoads.current.has(programId) || historyLoads.current.has(loadKey)) return;
+    historyLoads.current.add(loadKey);
+    const generation = loadGeneration.current;
+    setHistoryLoading(programId);
+    setError(null);
+    try {
+      const page = await session.services.finance.readAdminGrowContributionCycleParticipants(
+        programId,
+        cycleNumber,
+        beforeParticipationId,
+      );
+      if (generation !== loadGeneration.current) return;
+      setAdminContributionHistory((current) => {
+        const history = current[programId];
+        if (!history) return current;
+        return {
+          ...current,
+          [programId]: {
+            ...history,
+            items: history.items.map((item) => {
+              if (item.cycle.cycle_number !== cycleNumber) return item;
+              return {
+                ...item,
+                participants: [...item.participants, ...page.items],
+                participants_has_more: page.has_more,
+                next_before_participation_id: page.next_before_participation_id,
+              };
+            }),
+          },
+        };
+      });
+    } catch (failure) {
+      if (generation === loadGeneration.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load contribution participants. Please retry.",
+        );
+    } finally {
+      historyLoads.current.delete(loadKey);
       setHistoryLoading((current) => (current === programId ? null : current));
     }
   }
@@ -1634,6 +1760,62 @@ export function MobileGrowScreen({
                   <View style={{ flexDirection: "row", gap: theme.spacing.md }}><View style={{ flex: 1 }}><Button loading={busyId === `restart:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "restart")}>{"Restart rotation"}</Button></View><View style={{ flex: 1 }}><Button variant="secondary" loading={busyId === `stop:${program.program_id}`} disabled={busyId !== null} onPress={() => void changeMerryGoRoundState(program, "stop")}>{"Stop rotation"}</Button></View></View>
                 </View>
               ) : null}
+              {session.audience === "admin" && program.program_type !== "merry_go_round" && program.cycle_id ? (
+                <View style={{ gap: theme.spacing.md, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                  <Button
+                    variant="secondary"
+                    loading={historyLoading === program.program_id}
+                    disabled={historyLoading !== null}
+                    onPress={() => {
+                      const expanded = expandedContributionHistory[program.program_id] === true;
+                      setExpandedContributionHistory((current) => ({ ...current, [program.program_id]: !expanded }));
+                      if (!expanded && !adminContributionHistory[program.program_id])
+                        void loadContributionCycleHistory(program.program_id);
+                    }}>{expandedContributionHistory[program.program_id] ? "Hide contribution history" : "View contribution history"}</Button>
+                  {expandedContributionHistory[program.program_id] ? (
+                    <View style={{ gap: theme.spacing.md }}>
+                      {adminContributionHistory[program.program_id]?.items.map((statement) => {
+                        const { cycle, participants: cycleParticipants } = statement;
+                        return (
+                          <View key={cycle.cycle_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                            <NKText variant="label">{`Cycle ${cycle.cycle_number} · ${cycle.cycle_state.replaceAll("_", " ")}`}</NKText>
+                            <NKText variant="body" tone="muted">{`Collected ${formatGrowKes(cycle.collected_minor)} / ${formatGrowKes(cycle.target_minor)}`}</NKText>
+                            {cycleParticipants.map((participant, index) => (
+                              <NKText key={participant.membership_id ?? `${cycle.cycle_id}:${index}`} variant="caption" tone="muted">
+                                {`${adminPeople.find((member) => member.membership_id === participant.membership_id)?.display_name ?? "Participant"}: paid ${formatGrowKes(participant.paid_minor)} · refunded ${formatGrowKes(participant.refunded_minor)} · remaining ${formatGrowKes(participant.remaining_minor ?? "0")}${participant.is_overdue ? " · past due" : ""}`}
+                              </NKText>
+                            ))}
+                            {statement.participants_has_more && statement.next_before_participation_id ? (
+                              <Button
+                                variant="secondary"
+                                loading={historyLoading === program.program_id}
+                                disabled={historyLoading !== null}
+                                onPress={() =>
+                                  void loadAdminContributionParticipants(
+                                    program.program_id,
+                                    cycle.cycle_number,
+                                    statement.next_before_participation_id!,
+                                  )
+                                }
+                              >
+                                Load more participants
+                              </Button>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                      {adminContributionHistory[program.program_id]?.items.length === 0 ? <NKText variant="body" tone="muted">No contribution statements are available yet.</NKText> : null}
+                      {adminContributionHistory[program.program_id]?.has_more && adminContributionHistory[program.program_id]?.next_before_cycle_number ? (
+                        <Button
+                          variant="secondary"
+                          loading={historyLoading === program.program_id}
+                          disabled={historyLoading !== null}
+                          onPress={() => void loadContributionCycleHistory(program.program_id, adminContributionHistory[program.program_id]!.next_before_cycle_number!)}>Load more cycles</Button>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
               {session.audience === "admin" && program.program_type === "merry_go_round" && program.state !== "proposed" ? (
                 <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
                   <Button
@@ -1667,6 +1849,40 @@ export function MobileGrowScreen({
                           loading={historyLoading === program.program_id}
                           disabled={historyLoading !== null}
                           onPress={() => void loadMerryGoRoundHistory(program.program_id, adminCycleHistory[program.program_id]!.next_before_cycle_number!)}>Load more cycles</Button>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+              {session.audience === "client" && program.program_type !== "merry_go_round" && program.participation_id ? (
+                <View style={{ gap: theme.spacing.md, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                  <Button
+                    variant="secondary"
+                    loading={historyLoading === program.program_id}
+                    disabled={historyLoading !== null}
+                    onPress={() => {
+                      const expanded = expandedContributionHistory[program.program_id] === true;
+                      setExpandedContributionHistory((current) => ({ ...current, [program.program_id]: !expanded }));
+                      if (!expanded && !clientContributionHistory[program.program_id])
+                        void loadContributionCycleHistory(program.program_id);
+                    }}>{expandedContributionHistory[program.program_id] ? "Hide contribution history" : "View contribution history"}</Button>
+                  {expandedContributionHistory[program.program_id] ? (
+                    <View style={{ gap: theme.spacing.md }}>
+                      {clientContributionHistory[program.program_id]?.items.map(({ cycle, participant }) => (
+                        <View key={cycle.cycle_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                          <NKText variant="label">{`Cycle ${cycle.cycle_number} · ${cycle.cycle_state.replaceAll("_", " ")}`}</NKText>
+                          <NKText variant="body" tone="muted">{`Collected ${formatGrowKes(cycle.collected_minor)} / ${formatGrowKes(cycle.target_minor)}`}</NKText>
+                          <NKText variant="body" tone="muted">{`You paid ${formatGrowKes(participant.paid_minor)} · refunded ${formatGrowKes(participant.refunded_minor)} · remaining ${formatGrowKes(participant.remaining_minor ?? "0")}`}</NKText>
+                          {participant.is_overdue ? <NKText variant="label" tone="warning">Your contribution is past due.</NKText> : null}
+                        </View>
+                      ))}
+                      {clientContributionHistory[program.program_id]?.items.length === 0 ? <NKText variant="body" tone="muted">No contribution statements are available yet.</NKText> : null}
+                      {clientContributionHistory[program.program_id]?.has_more && clientContributionHistory[program.program_id]?.next_before_cycle_number ? (
+                        <Button
+                          variant="secondary"
+                          loading={historyLoading === program.program_id}
+                          disabled={historyLoading !== null}
+                          onPress={() => void loadContributionCycleHistory(program.program_id, clientContributionHistory[program.program_id]!.next_before_cycle_number!)}>Load more cycles</Button>
                       ) : null}
                     </View>
                   ) : null}

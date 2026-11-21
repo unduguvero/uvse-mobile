@@ -51,6 +51,9 @@ import type {
   ContributionPaymentRequest,
   CycleCommandView,
   ApprovalView,
+  ContributionAdminHistoryPage,
+  ContributionAdminParticipantsPage,
+  ContributionClientHistoryPage,
   MerryGoRoundAdminStatus,
   MerryGoRoundAdminHistoryPage,
   MerryGoRoundApproval,
@@ -104,6 +107,22 @@ function validateMerryGoRoundHistoryPage(
     throw new Error("Invalid merry-go-round history page.");
 }
 
+function validateContributionHistoryPage(
+  programId: string,
+  beforeCycleNumber: number | undefined,
+  limit: number,
+) {
+  if (!isUuid(programId)) throw new Error("Invalid contribution program.");
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 50 ||
+    (beforeCycleNumber !== undefined &&
+      (!Number.isSafeInteger(beforeCycleNumber) || beforeCycleNumber < 1))
+  )
+    throw new Error("Invalid contribution history page.");
+}
+
 function validateIdempotencyKey(key: string) {
   if (key.length < 16 || key.length > 128)
     throw new Error("Invalid finance request key.");
@@ -154,6 +173,25 @@ export function createFinanceApi(protectedClient: ApiClient) {
       validateMerryGoRoundHistoryPage(programId, beforeCycleNumber, limit);
       return protectedClient.request<MerryGoRoundClientHistoryPage>(
         `/api/v1/client/grow/merry-go-rounds/${programId}/cycles`,
+        {
+          query: {
+            limit,
+            ...(beforeCycleNumber === undefined
+              ? {}
+              : { before_cycle_number: beforeCycleNumber }),
+          },
+          cache: "no-store",
+        },
+      );
+    },
+    readClientGrowContributionHistory(
+      programId: string,
+      beforeCycleNumber?: number,
+      limit = 20,
+    ) {
+      validateContributionHistoryPage(programId, beforeCycleNumber, limit);
+      return protectedClient.request<ContributionClientHistoryPage>(
+        `/api/v1/client/grow/contribution-programs/${programId}/cycles`,
         {
           query: {
             limit,
@@ -253,6 +291,54 @@ export function createFinanceApi(protectedClient: ApiClient) {
             ...(beforeCycleNumber === undefined
               ? {}
               : { before_cycle_number: beforeCycleNumber }),
+          },
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminGrowContributionHistory(
+      programId: string,
+      beforeCycleNumber?: number,
+      limit = 20,
+    ) {
+      validateContributionHistoryPage(programId, beforeCycleNumber, limit);
+      return protectedClient.request<ContributionAdminHistoryPage>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/cycles`,
+        {
+          query: {
+            limit,
+            ...(beforeCycleNumber === undefined
+              ? {}
+              : { before_cycle_number: beforeCycleNumber }),
+          },
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminGrowContributionCycleParticipants(
+      programId: string,
+      cycleNumber: number,
+      beforeParticipationId?: string,
+      limit = 20,
+    ) {
+      if (
+        !isUuid(programId) ||
+        !Number.isSafeInteger(cycleNumber) ||
+        cycleNumber < 1 ||
+        (beforeParticipationId !== undefined && !isUuid(beforeParticipationId)) ||
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 50
+      )
+        throw new Error("Invalid contribution participant page.");
+      return protectedClient.request<ContributionAdminParticipantsPage>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/cycles/${cycleNumber}/participants`,
+        {
+          query: {
+            limit,
+            ...(beforeParticipationId === undefined
+              ? {}
+              : { before_participation_id: beforeParticipationId }),
           },
           cache: "no-store",
         },

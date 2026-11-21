@@ -719,6 +719,34 @@ export function businessNavigation(
             next_before_cycle_number: pageNumber === 2 ? 2 : null,
           });
         }
+        if (/^\/api\/v1\/client\/grow\/contribution-programs\/[0-9a-f-]+\/cycles$/.test(path)) {
+          const pageNumber = new URL(String(input)).searchParams.has("before_cycle_number") ? 1 : 2;
+          return Response.json({
+            program_id: path.split("/").at(-2),
+            items: [{
+              cycle: {
+                cycle_id: `00000000-0000-4000-8000-00000000029${pageNumber}`,
+                cycle_number: pageNumber,
+                cycle_state: pageNumber === 2 ? "expired" : "completed",
+                target_minor: "5000",
+                collected_minor: pageNumber === 2 ? "3000" : "5000",
+                due_at: "2026-11-20T00:00:00Z",
+                ended_at: pageNumber === 2 ? null : "2026-11-21T00:00:00Z",
+              },
+              participant: {
+                membership_id: business.membership_id,
+                cycle_participation_state: "enrolled",
+                assigned_minor: "5000",
+                paid_minor: pageNumber === 2 ? "3000" : "5000",
+                refunded_minor: pageNumber === 2 ? "1000" : "0",
+                remaining_minor: pageNumber === 2 ? "3000" : "0",
+                is_overdue: pageNumber === 2,
+              },
+            }],
+            has_more: pageNumber === 2,
+            next_before_cycle_number: pageNumber === 2 ? 2 : null,
+          });
+        }
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
         if (path === "/api/v1/client/grow/contribution-invitations")
@@ -796,6 +824,54 @@ export function businessNavigation(
                 { membership_id: "00000000-0000-4000-8000-000000000070", position: 1, cycle_participation_state: "enrolled", assigned_minor: "5000", paid_minor: "5000", refunded_minor: "0", remaining_minor: "0", is_recipient: pageNumber === 1, is_overdue: false },
                 { membership_id: "00000000-0000-4000-8000-000000000071", position: 2, cycle_participation_state: "enrolled", assigned_minor: "5000", paid_minor: "5000", refunded_minor: "0", remaining_minor: "0", is_recipient: pageNumber === 2, is_overdue: false },
               ],
+            }],
+            has_more: pageNumber === 2,
+            next_before_cycle_number: pageNumber === 2 ? 2 : null,
+          });
+        }
+        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/cycles\/2\/participants$/.test(path))
+          return Response.json({
+            program_id: path.split("/")[6],
+            cycle_number: 2,
+            items: [{
+              membership_id: "00000000-0000-4000-8000-000000000071",
+              cycle_participation_state: "enrolled",
+              assigned_minor: "5000",
+              paid_minor: "0",
+              refunded_minor: "0",
+              remaining_minor: "5000",
+              is_overdue: true,
+            }],
+            has_more: false,
+            next_before_participation_id: null,
+          });
+        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/cycles$/.test(path)) {
+          const pageNumber = new URL(String(input)).searchParams.has("before_cycle_number") ? 1 : 2;
+          return Response.json({
+            program_id: path.split("/").at(-2),
+            items: [{
+              cycle: {
+                cycle_id: `00000000-0000-4000-8000-00000000029${pageNumber}`,
+                cycle_number: pageNumber,
+                cycle_state: pageNumber === 2 ? "expired" : "completed",
+                target_minor: "5000",
+                collected_minor: pageNumber === 2 ? "3000" : "5000",
+                due_at: "2026-11-20T00:00:00Z",
+                ended_at: pageNumber === 2 ? null : "2026-11-21T00:00:00Z",
+              },
+              participants: [{
+                membership_id: "00000000-0000-4000-8000-000000000070",
+                cycle_participation_state: "enrolled",
+                assigned_minor: "5000",
+                paid_minor: pageNumber === 2 ? "3000" : "5000",
+                refunded_minor: pageNumber === 2 ? "1000" : "0",
+                remaining_minor: pageNumber === 2 ? "3000" : "0",
+                is_overdue: pageNumber === 2,
+              }],
+              participants_has_more: pageNumber === 2,
+              next_before_participation_id: pageNumber === 2
+                ? "00000000-0000-4000-8000-000000000021"
+                : null,
             }],
             has_more: pageNumber === 2,
             next_before_cycle_number: pageNumber === 2 ? 2 : null,
@@ -1727,6 +1803,47 @@ export function businessNavigation(
       expect(queryStrings.some((query) => query.includes("before_cycle_number=2"))).toBe(true);
     });
 
+    it("shows Client contribution statements with arrears and older-cycle pagination", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000291",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        title: "School fees savings",
+        target_minor: "5000",
+        collected_minor: "3000",
+        due_at: "2026-11-20T00:00:00Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000292",
+        cycle_state: "expired",
+        participation_id: "00000000-0000-4000-8000-000000000293",
+        participation_state: "approved",
+        cycle_assigned_minor: "5000",
+      };
+      const { screen, requests, queryStrings } = await mount(
+        "grow",
+        "client",
+        false,
+        "foundation_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      await waitFor(() => expect(screen.getByRole("button", { name: "View contribution history" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "View contribution history" }));
+      await waitFor(() => expect(screen.getByText("Cycle 2 · expired")).toBeTruthy());
+      expect(screen.getByText(/You paid KES 30\.00 · refunded KES 10\.00 · remaining KES 30\.00/)).toBeTruthy();
+      expect(screen.getByText("Your contribution is past due.")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Load more cycles" }));
+      await waitFor(() => expect(screen.getByText("Cycle 1 · completed")).toBeTruthy());
+      expect(requests).toContain("/api/v1/client/grow/contribution-programs/00000000-0000-4000-8000-000000000291/cycles");
+      expect(queryStrings.some((query) => query.includes("before_cycle_number=2"))).toBe(true);
+    });
+
     it("lets a Client accept or decline a Grow invitation before amount assignment", async () => {
       const invitation = {
         program_id: "00000000-0000-4000-8000-000000000250",
@@ -1846,6 +1963,47 @@ export function businessNavigation(
       ).toHaveLength(2);
       expect(screen.getByText("Payout posted · KES 100.00")).toBeTruthy();
       expect(requests).toContain("/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281/cycles");
+    });
+
+    it("shows Group Admin contribution statements and paginates cycle history", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000294",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "organization_goal",
+        funding_mode: "fixed_total",
+        title: "Group school fees",
+        target_minor: "5000",
+        collected_minor: "3000",
+        due_at: "2026-11-20T00:00:00Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000295",
+      };
+      const { screen, requests, queryStrings } = await mount(
+        "grow",
+        "admin",
+        false,
+        "group_leader",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      await waitFor(() => expect(screen.getByRole("button", { name: "View contribution history" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "View contribution history" }));
+      await waitFor(() => expect(screen.getByText("Cycle 2 · expired")).toBeTruthy());
+      expect(screen.getByText(/paid KES 30\.00 · refunded KES 10\.00 · remaining KES 30\.00/)).toBeTruthy();
+      expect(screen.getByText(/past due/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Load more participants" }));
+      await waitFor(() => expect(screen.getByText(/paid KES 0\.00 · refunded KES 0\.00 · remaining KES 50\.00/)).toBeTruthy());
+      expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000294/cycles/2/participants");
+      expect(queryStrings.some((query) => query.includes("before_participation_id=00000000-0000-4000-8000-000000000021"))).toBe(true);
+      await fireEvent.press(screen.getByRole("button", { name: "Load more cycles" }));
+      await waitFor(() => expect(screen.getByText("Cycle 1 · completed")).toBeTruthy());
+      expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000294/cycles");
+      expect(queryStrings.some((query) => query.includes("before_cycle_number=2"))).toBe(true);
     });
 
     it("shows which MGR participants still owe an overdue contribution", async () => {

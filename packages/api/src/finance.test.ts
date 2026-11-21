@@ -49,6 +49,54 @@ describe("FastAPI finance overview transport", () => {
     expect(paths.map((url) => url.searchParams.get("limit"))).toEqual(["1", "1"]);
   });
 
+  it("reads paged Client and Admin contribution cycle statements", async () => {
+    const programId = "00000000-0000-4000-8000-000000000020";
+    const paths: URL[] = [];
+    const page = {
+      program_id: programId,
+      items: [],
+      has_more: true,
+      next_before_cycle_number: 3,
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      paths.push(url);
+      return Response.json(page);
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+
+    await expect(api.readClientGrowContributionHistory(programId, 3, 1)).resolves.toEqual(page);
+    await expect(api.readAdminGrowContributionHistory(programId, 3, 1)).resolves.toEqual(page);
+    await expect(
+      api.readAdminGrowContributionCycleParticipants(
+        programId,
+        2,
+        "00000000-0000-4000-8000-000000000021",
+        1,
+      ),
+    ).resolves.toEqual(page);
+    expect(paths.map((url) => url.pathname)).toEqual([
+      `/api/v1/client/grow/contribution-programs/${programId}/cycles`,
+      `/api/v1/admin/grow/contribution-programs/${programId}/cycles`,
+      `/api/v1/admin/grow/contribution-programs/${programId}/cycles/2/participants`,
+    ]);
+    expect(paths.map((url) => url.search)).toEqual([
+      "?limit=1&before_cycle_number=3",
+      "?limit=1&before_cycle_number=3",
+      "?limit=1&before_participation_id=00000000-0000-4000-8000-000000000021",
+    ]);
+    expect(() => api.readClientGrowContributionHistory(programId, 0)).toThrow(
+      "Invalid contribution history page.",
+    );
+    expect(() =>
+      api.readAdminGrowContributionCycleParticipants(programId, 2, "invalid"),
+    ).toThrow("Invalid contribution participant page.");
+  });
+
   it("uses scoped merry-go-round status, approval and lifecycle contracts", async () => {
     const programId = "00000000-0000-4000-8000-000000000020";
     const memberA = "00000000-0000-4000-8000-000000000021";

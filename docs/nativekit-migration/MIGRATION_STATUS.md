@@ -5,6 +5,20 @@ release acceptance. `CODE_COMPLETE` means presentation and existing client
 behavior are represented in source and automated tests. It does not mean the
 route passed on a device or that every backend capability exists.
 
+## Contribution cycle statements — 2026-11-21
+
+- Client Grow can open paginated cycle statements showing its own assigned,
+  paid, refunded, remaining and overdue amounts. Admin Grow shows exact-scope
+  participant statements with a bounded roster page per cycle and a
+  continuation control when more members exist.
+- The API contract is generated from FastAPI. Client/Admin Grow navigation
+  tests cover arrears and cycle paging; Admin coverage also exercises roster
+  continuation. The API transport validates program, cycle, cursor and page
+  size inputs before sending a request.
+- This slice reports cycle aggregates, not individual payment-allocation rows.
+  Device acceptance and transaction-level contribution history remain open;
+  no financial write was submitted.
+
 ## Finance activity pagination — 2026-11-21
 
 - Client and Admin Finance now expose cursor-based loading for activity beyond

@@ -388,6 +388,60 @@ export type ContinuationResponse = {
   next_action: NextAction;
 };
 
+export type ContributionAdminCycleStatement = {
+  cycle: ContributionCycleSummary;
+  participants: Array<ContributionCycleParticipantStatement>;
+  participants_has_more: boolean;
+  next_before_participation_id?: string | null;
+};
+
+export type ContributionAdminHistoryPage = {
+  program_id: string;
+  items: Array<ContributionAdminCycleStatement>;
+  has_more: boolean;
+  next_before_cycle_number?: number | null;
+};
+
+export type ContributionAdminParticipantsPage = {
+  program_id: string;
+  cycle_number: number;
+  items: Array<ContributionCycleParticipantStatement>;
+  has_more: boolean;
+  next_before_participation_id?: string | null;
+};
+
+export type ContributionClientCycleStatement = {
+  cycle: ContributionCycleSummary;
+  participant: ContributionCycleParticipantStatement;
+};
+
+export type ContributionClientHistoryPage = {
+  program_id: string;
+  items: Array<ContributionClientCycleStatement>;
+  has_more: boolean;
+  next_before_cycle_number?: number | null;
+};
+
+export type ContributionCycleParticipantStatement = {
+  membership_id?: string | null;
+  cycle_participation_state?: string | null;
+  assigned_minor?: string | null;
+  paid_minor: string;
+  refunded_minor: string;
+  remaining_minor?: string | null;
+  is_overdue: boolean;
+};
+
+export type ContributionCycleSummary = {
+  cycle_id: string;
+  cycle_number: number;
+  cycle_state: string;
+  target_minor: string;
+  collected_minor: string;
+  due_at: string;
+  ended_at?: string | null;
+};
+
 export type ContributionInvitationDecision = {
   accept: boolean;
 };
@@ -3431,6 +3485,51 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/contribution-programs/{program_id}/cycles": {
+    get: {
+  operationId: "list_client_contribution_cycles_api_v1_client_grow_contribution_programs__program_id__cycles_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionClientHistoryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/cycles": {
+    get: {
+  operationId: "list_admin_contribution_cycles_api_v1_admin_grow_contribution_programs__program_id__cycles_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionAdminHistoryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-programs/{program_id}/cycles/{cycle_number}/participants": {
+    get: {
+  operationId: "list_admin_contribution_cycle_participants_api_v1_admin_grow_contribution_programs__program_id__cycles__cycle_number__participants_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionAdminParticipantsPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/grow/contribution-programs/{program_id}/organizations/{organization_id}/invite": {
     post: {
   operationId: "invite_admin_contribution_organization_api_v1_admin_grow_contribution_programs__program_id__organizations__organization_id__invite_post";
@@ -4827,6 +4926,9 @@ export const openApiPaths = [
   "/api/v1/client/grow/contribution-programs/{program_id}/participation/suggestions",
   "/api/v1/client/grow/contribution-programs/{program_id}/participation/respond",
   "/api/v1/admin/grow/contribution-programs/{program_id}/participants",
+  "/api/v1/client/grow/contribution-programs/{program_id}/cycles",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/cycles",
+  "/api/v1/admin/grow/contribution-programs/{program_id}/cycles/{cycle_number}/participants",
   "/api/v1/admin/grow/contribution-programs/{program_id}/organizations/{organization_id}/invite",
   "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/invite",
   "/api/v1/admin/grow/contribution-programs/{program_id}/participants/{membership_id}/approve",
@@ -5022,6 +5124,9 @@ export const openApiOperationIds = [
   "suggest_client_participant_api_v1_client_grow_contribution_programs__program_id__participation_suggestions_post",
   "respond_to_participation_invitation_api_v1_client_grow_contribution_programs__program_id__participation_respond_post",
   "list_admin_contribution_participants_api_v1_admin_grow_contribution_programs__program_id__participants_get",
+  "list_client_contribution_cycles_api_v1_client_grow_contribution_programs__program_id__cycles_get",
+  "list_admin_contribution_cycles_api_v1_admin_grow_contribution_programs__program_id__cycles_get",
+  "list_admin_contribution_cycle_participants_api_v1_admin_grow_contribution_programs__program_id__cycles__cycle_number__participants_get",
   "invite_admin_contribution_organization_api_v1_admin_grow_contribution_programs__program_id__organizations__organization_id__invite_post",
   "invite_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__invite_post",
   "approve_admin_contribution_participant_api_v1_admin_grow_contribution_programs__program_id__participants__membership_id__approve_post",
