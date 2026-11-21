@@ -485,6 +485,7 @@ function AdminCommunityContent({
     organizationId: string,
     cursor?: string,
     limit?: number,
+    search?: string,
   ) => Promise<AdminPeopleResponse | undefined>;
   endMembership: (
     membershipId: string,
@@ -561,6 +562,8 @@ function AdminCommunityContent({
   const [peoplePage, setPeoplePage] = useState<AdminPeopleResponse | null>(null);
   const [peopleBusy, setPeopleBusy] = useState(false);
   const [peopleFailure, setPeopleFailure] = useState<string | null>(null);
+  const [peopleSearch, setPeopleSearch] = useState("");
+  const [peopleAppliedSearch, setPeopleAppliedSearch] = useState("");
   const [endingMembership, setEndingMembership] = useState<string | null>(null);
   const [changingExecutive, setChangingExecutive] = useState<string | null>(null);
   const [executiveFailure, setExecutiveFailure] = useState<string | null>(null);
@@ -717,12 +720,12 @@ function AdminCommunityContent({
     }
   }
 
-  async function loadPeople(cursor?: string) {
+  async function loadPeople(cursor?: string, search = peopleAppliedSearch) {
     if (!peopleOrganizationId) return;
     setPeopleBusy(true);
     setPeopleFailure(null);
     try {
-      const result = await readPeople(peopleOrganizationId, cursor, 50);
+      const result = await readPeople(peopleOrganizationId, cursor, 50, search || undefined);
       if (!result) return;
       setPeoplePage((previous) =>
         cursor && previous
@@ -734,6 +737,13 @@ function AdminCommunityContent({
     } finally {
       setPeopleBusy(false);
     }
+  }
+
+  function searchPeople() {
+    const search = peopleSearch.trim();
+    setPeopleAppliedSearch(search);
+    setPeoplePage(null);
+    void loadPeople(undefined, search);
   }
 
   async function loadApprovals(cursor?: string, placementCursor?: string) {
@@ -1236,6 +1246,30 @@ function AdminCommunityContent({
             }}
           />
         ) : null}
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <TextField
+              label="Search people"
+              placeholder="Member name"
+              value={peopleSearch}
+              onChangeText={setPeopleSearch}
+              autoCapitalize="words"
+              autoCorrect={false}
+              returnKeyType="search"
+              onSubmitEditing={searchPeople}
+              editable={!peopleBusy}
+            />
+          </View>
+          <Button
+            variant="secondary"
+            loading={peopleBusy}
+            disabled={peopleBusy}
+            style={{ alignSelf: "stretch" }}
+            onPress={searchPeople}
+          >
+            Search
+          </Button>
+        </View>
         {peopleBusy && !peoplePage ? <CommunityState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
         {peoplePage?.memberships.length ? (
           <View style={{ gap: 12 }}>
@@ -1335,7 +1369,13 @@ function AdminCommunityContent({
             {peoplePage.next_cursor ? <CommunityButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(peoplePage.next_cursor ?? undefined)} /> : null}
           </View>
         ) : peoplePage ? (
-          <CommunityState kind="empty" title="No people in this scope" description="No membership records are visible in this selected organization." />
+          <CommunityState
+            kind="empty"
+            title={peopleAppliedSearch ? "No matching people" : "No people in this scope"}
+            description={peopleAppliedSearch
+              ? "No member names match this search in the selected organization."
+              : "No membership records are visible in this selected organization."}
+          />
         ) : null}
       </>
     );

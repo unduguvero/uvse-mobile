@@ -793,12 +793,12 @@ function useSessionValue(
         return services.community.revokeAdminStaff(assignmentId, expectedVersion, key) as Promise<AdminStaffStateView>;
       });
     },
-    readAdminPeople: (organizationId: string, cursor?: string, limit = 50) => {
+    readAdminPeople: (organizationId: string, cursor?: string, limit = 50, search?: string) => {
       const epoch = generation.current;
       return guarded(epoch, async () => {
         if (audience !== "admin" || credentials.current?.purpose !== "business")
           throw new Error("Scoped people management is unavailable.");
-        return services.community.readAdminPeople(organizationId, cursor, limit) as Promise<AdminPeopleResponse>;
+        return services.community.readAdminPeople(organizationId, cursor, limit, search) as Promise<AdminPeopleResponse>;
       });
     },
     endAdminMembership: (membershipId: string, expectedVersion: number, key: string) => {

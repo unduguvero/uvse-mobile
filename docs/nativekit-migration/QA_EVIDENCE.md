@@ -2,6 +2,21 @@
 
 **Updated:** 2026-11-21. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
 
+## Scoped Admin Community member search — 2026-11-21
+
+- PASS: the Admin directory sends a trimmed search term and retains it for
+  pagination. The FastAPI directory test covers name matching, email
+  non-matching, literal wildcard handling and the 120-character bound; the
+  mobile Admin navigation test verifies the submitted query.
+- PASS: mobile OpenAPI contract parity, API transport tests, workspace tests,
+  lint, typecheck, and Client/Admin web exports. The guarded API suite passed
+  960 tests with zero skips; lock, Ruff lint/format, strict mypy, Pyright and
+  architecture checks passed. The full mobile workspace passed boundary checks
+  (22), Client (132), Admin (120), runtime (71), API transport (76), auth (64)
+  and contracts (4), plus lint, typecheck and both web exports.
+- Device capture is `NOT_RUN`; no Android device or emulator was connected.
+  This read-only search performs no financial or membership mutation.
+
 ## MGR overdue contribution status — 2026-11-21
 
 - Client Grow Rotations shows a short warning when the API reports an unpaid

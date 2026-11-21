@@ -79,16 +79,24 @@ export function createCommunityApi(protectedClient: ApiClient) {
         },
       );
     },
-    readAdminPeople(organizationId: string, cursor?: string, limit = 50) {
+    readAdminPeople(organizationId: string, cursor?: string, limit = 50, search?: string) {
       if (!isUuid(organizationId)) throw new Error("Invalid people scope identifier.");
       if (cursor !== undefined && !isUuid(cursor))
         throw new Error("Invalid people page cursor.");
       if (!Number.isInteger(limit) || limit < 1 || limit > 100)
         throw new Error("Invalid people page size.");
+      const normalizedSearch = search?.trim();
+      if (normalizedSearch && normalizedSearch.length > 120)
+        throw new Error("Invalid people search query.");
       return protectedClient.request<AdminPeopleResponse>(
         "/api/v1/admin/community/people",
         {
-          query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
+          query: {
+            organization_id: organizationId,
+            ...(cursor ? { cursor } : {}),
+            limit,
+            ...(normalizedSearch ? { search: normalizedSearch } : {}),
+          },
           cache: "no-store",
         },
       );

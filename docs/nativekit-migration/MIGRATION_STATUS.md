@@ -17,6 +17,24 @@ route passed on a device or that every backend capability exists.
   contract check pass. Physical-device capture is `NOT_RUN` because no Android
   device or emulator was connected during this verification.
 
+## Scoped Admin Community member search — 2026-11-21
+
+- Admin People now submits a trimmed name query to the authorized organization
+  scope. The API performs case-insensitive matching against display names only,
+  bounds queries to 120 characters, and escapes SQL wildcard characters. Email
+  and phone remain unavailable to the directory search and response.
+- The current query is retained for further pages and retry. Empty results name
+  the active search; the API remains responsible for descendant scope and
+  privacy enforcement.
+- FastAPI and mobile transport/navigation regressions cover query matching,
+  email non-match, wildcard/length handling, generated contract parity and the
+  Admin search interaction. No database migration was required.
+- Verification: guarded API PostgreSQL suite 960 passed/zero skipped; required
+  API Ruff, format, mypy, Pyright and architecture checks passed. Mobile
+  contract check, 22 NativeKit boundary checks, Client (132), Admin (120),
+  runtime (71), API transport (76), auth (64), contracts (4), lint, typecheck
+  and both web exports passed. No device test ran.
+
 ## Community role access and scoped invitations — 2026-11-21
 
 - Platform Admin can create the first Foundation when no workspace exists.
@@ -35,8 +53,8 @@ route passed on a device or that every backend capability exists.
   and `git diff --check` passed. These are automated checks; no new
   physical-device acceptance is claimed.
 - Broader Community requirements remain open: organization documents,
-  suspension/reactivation and transfer/role-change APIs, member directory
-  search, and expanded all-role/device acceptance.
+  suspension/reactivation and transfer/role-change APIs, and expanded all-role
+  and device acceptance.
 
 ## Grow proposal decline workflow — 2026-11-21
 

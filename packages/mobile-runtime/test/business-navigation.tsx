@@ -2053,7 +2053,7 @@ export function businessNavigation(
 
   it("shows scoped people and ends a membership only from an authorized admin role", async () => {
     if (audience !== "admin") return;
-    const { screen } = await mount("community");
+    const { screen, queryStrings } = await mount("community");
     await waitFor(() =>
       expect(screen.getAllByRole("tab", { name: "People" }).length).toBeGreaterThan(0),
     );
@@ -2063,6 +2063,13 @@ export function businessNavigation(
     expect(peopleTab).toBeTruthy();
     await fireEvent.press(peopleTab!);
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText("Search people"), " Nia ");
+    await fireEvent.press(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() =>
+      expect(queryStrings).toContain(
+        "?organization_id=00000000-0000-4000-8000-000000000003&limit=50&search=Nia",
+      ),
+    );
     await fireEvent.press(screen.getByRole("button", { name: "End membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm end membership" }));
     await waitFor(() => expect(screen.getByText("revoked · Owned organization")).toBeTruthy());

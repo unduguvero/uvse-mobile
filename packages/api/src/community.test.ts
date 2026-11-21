@@ -166,6 +166,7 @@ describe("FastAPI community transport", () => {
       expect(url.searchParams.get("organization_id")).toBe(id);
       expect(url.searchParams.get("cursor")).toBe(id);
       expect(url.searchParams.get("limit")).toBe("20");
+      expect(url.searchParams.get("search")).toBe("Nia Member");
       expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"f".repeat(43)}`);
       expect(init?.cache).toBe("no-store");
       return Response.json({ organization_id: id, memberships: [], next_cursor: null });
@@ -175,11 +176,15 @@ describe("FastAPI community transport", () => {
       fetchImpl,
       accessTokenProvider: async () => "f".repeat(43),
     });
-    await expect(createCommunityApi(client).readAdminPeople(id, id, 20)).resolves.toEqual({
+    const communityApi = createCommunityApi(client);
+    await expect(communityApi.readAdminPeople(id, id, 20, " Nia Member ")).resolves.toEqual({
       organization_id: id,
       memberships: [],
       next_cursor: null,
     });
+    expect(() => communityApi.readAdminPeople(id, undefined, 20, "x".repeat(121))).toThrow(
+      "Invalid people search query.",
+    );
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
