@@ -5,6 +5,19 @@ release acceptance. `CODE_COMPLETE` means presentation and existing client
 behavior are represented in source and automated tests. It does not mean the
 route passed on a device or that every backend capability exists.
 
+## Finance activity pagination — 2026-11-21
+
+- Client and Admin Finance now expose cursor-based loading for activity beyond
+  the first 50 ledger entries. Requests preserve the active organization,
+  search and direction filters.
+- Additional entries append to the current list and are de-duplicated by
+  ledger entry ID. Loading state prevents repeat requests; page failures show
+  an inline error and leave the cursor available for retry.
+- Client and Admin navigation tests verify cursor use, retaining prior
+  transactions, de-duplication and hiding the control at the end of the list.
+- This closes the mobile pagination gap only. Historical Grow/MGR statements,
+  Community Updates, device acceptance and production operations remain open.
+
 ## MGR overdue contribution visibility — 2026-11-21
 
 - The API status contract reports `is_overdue` when an active collection cycle

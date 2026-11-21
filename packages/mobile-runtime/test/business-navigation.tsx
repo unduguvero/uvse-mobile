@@ -212,6 +212,7 @@ export function businessNavigation(
         },
       ],
     };
+    const financeNextCursor = "00000000-0000-4000-8000-000000000092";
     const financeOverview: FinanceOverviewResponse = {
       wallet: {
         wallet_id: "00000000-0000-4000-8000-000000000090",
@@ -235,7 +236,7 @@ export function businessNavigation(
           operation: "internal_transfer.settled",
         },
       ],
-      next_cursor: null,
+      next_cursor: financeNextCursor,
     };
     const createdInvitation = {
       id: "00000000-0000-4000-8000-000000000030",
@@ -634,8 +635,24 @@ export function businessNavigation(
           return Response.json(workspace);
         if (path === `/api/v1/${providerAudience}/finance` && financeUnavailable)
           return Response.json({ detail: "temporarily unavailable" }, { status: 503 });
-        if (path === `/api/v1/${providerAudience}/finance`)
+        if (path === `/api/v1/${providerAudience}/finance`) {
+          if (url.searchParams.get("cursor") === financeNextCursor)
+            return Response.json({
+              ...financeOverview,
+              items: [
+                financeOverview.items[0]!,
+                {
+                  entry_id: "00000000-0000-4000-8000-000000000093",
+                  posted_at: "2026-11-03T00:00:00Z",
+                  direction: "debit",
+                  amount_minor: "500",
+                  operation: "mpesa deposit settled",
+                },
+              ],
+              next_cursor: null,
+            });
           return Response.json(financeOverview);
+        }
         if (path === "/api/v1/client/grow/contribution-programs") {
           if (init?.method === "POST") {
             expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
@@ -2265,6 +2282,32 @@ export function businessNavigation(
       ).toBeNull();
     }
     expect(requests).toContain(`/api/v1/${audience}/finance`);
+  });
+
+  it("loads another finance activity page with its cursor and keeps existing entries once", async () => {
+    const { screen, queryStrings } = await mount("finance");
+    await waitFor(() =>
+      expect(screen.getByText("internal transfer settled")).toBeTruthy(),
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Load more activity" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("mpesa deposit settled")).toBeTruthy(),
+    );
+    expect(screen.getAllByText("internal transfer settled")).toHaveLength(1);
+    expect(
+      queryStrings.some((query) => {
+        const params = new URLSearchParams(query);
+        return (
+          params.get("cursor") === "00000000-0000-4000-8000-000000000092" &&
+          params.get("limit") === "50"
+        );
+      }),
+    ).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Load more activity" }),
+    ).toBeNull();
   });
 
   it("requires an explicit deposit review before requesting an M-Pesa prompt", async () => {

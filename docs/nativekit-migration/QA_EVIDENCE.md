@@ -2,6 +2,22 @@
 
 **Updated:** 2026-11-21. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
 
+## Client/Admin Finance activity pagination — 2026-11-21
+
+- PASS: Finance activity loads subsequent ledger pages with the API-returned
+  cursor and current search/direction scope, appends them without repeating
+  entry IDs, and removes the control when the API returns no next cursor.
+  Page errors remain visible with the current cursor available for retry.
+- Regression evidence: Client business navigation 57/57 and Admin business
+  navigation 61/61. Full workspace tests passed: NativeKit boundary 22,
+  Client 133, Admin 121, runtime 71, API transport 76, auth 64, contracts 4.
+  `pnpm lint` (7 tasks), `pnpm typecheck` (12 tasks), and
+  `pnpm build` (both Expo web exports), `pnpm contracts:check`, and
+  `git diff --check` passed.
+- Physical-device capture is `NOT_RUN`; no Android device or emulator was
+  used for this change. The test transport is mocked and does not imply ledger
+  writes, provider settlement, or production readiness.
+
 ## Scoped Admin Community member search — 2026-11-21
 
 - PASS: the Admin directory sends a trimmed search term and retains it for

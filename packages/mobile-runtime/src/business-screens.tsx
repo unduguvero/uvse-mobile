@@ -678,6 +678,8 @@ function FinanceContent({
   const theme = useNativeKitTheme();
   const [overview, setOverview] = useState<FinanceOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [financeActivityLoadingMore, setFinanceActivityLoadingMore] = useState(false);
+  const [financeActivityError, setFinanceActivityError] = useState<string | null>(null);
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -751,6 +753,8 @@ function FinanceContent({
   const [reconciliationTotp, setReconciliationTotp] = useState("");
   const [clientStatusQueryTotp, setClientStatusQueryTotp] = useState("");
   const financeReader = useRef(session.readFinance);
+  const financeActivityGeneration = useRef(0);
+  const financeActivityLoadingMoreRef = useRef(false);
   const communityReader = useRef(session.readCommunity);
   function closeBranchTransfer() {
     setBranchTransferOpen(false);
@@ -947,11 +951,16 @@ function FinanceContent({
   }
   useEffect(() => {
     let active = true;
+    const generation = ++financeActivityGeneration.current;
+    financeActivityLoadingMoreRef.current = false;
+    setFinanceActivityLoadingMore(false);
+    setFinanceActivityError(null);
     if (needsOrganizationChoice && !organizationChoiceId) {
       setOverview(null);
       setLoading(false);
       return () => {
         active = false;
+        financeActivityGeneration.current += 1;
       };
     }
     setLoading(true);
@@ -964,11 +973,11 @@ function FinanceContent({
       direction,
     )
       .then((result) => {
-        if (!active) return;
+        if (!active || generation !== financeActivityGeneration.current) return;
         setOverview(result ?? null);
       })
       .catch((failure: unknown) => {
-        if (!active) return;
+        if (!active || generation !== financeActivityGeneration.current) return;
         setError(
           failure instanceof ApiError
             ? failure.message
@@ -976,12 +985,56 @@ function FinanceContent({
         );
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active && generation === financeActivityGeneration.current)
+          setLoading(false);
       });
     return () => {
       active = false;
+      financeActivityGeneration.current += 1;
     };
   }, [audience, appliedSearch, direction, needsOrganizationChoice, organizationChoiceId, sessionId]);
+  function loadMoreFinanceActivity() {
+    const cursor = overview?.next_cursor;
+    if (!cursor || financeActivityLoadingMoreRef.current) return;
+    const generation = financeActivityGeneration.current;
+    financeActivityLoadingMoreRef.current = true;
+    setFinanceActivityLoadingMore(true);
+    setFinanceActivityError(null);
+    void financeReader.current(
+      organizationChoiceId,
+      cursor,
+      50,
+      appliedSearch || undefined,
+      direction,
+    )
+      .then((page) => {
+        if (!page || generation !== financeActivityGeneration.current) return;
+        setOverview((current) => {
+          if (!current) return page;
+          const itemsById = new Map(
+            current.items.map((item) => [item.entry_id, item]),
+          );
+          for (const item of page.items) {
+            if (!itemsById.has(item.entry_id))
+              itemsById.set(item.entry_id, item);
+          }
+          return { ...page, items: [...itemsById.values()] };
+        });
+      })
+      .catch((failure: unknown) => {
+        if (generation !== financeActivityGeneration.current) return;
+        setFinanceActivityError(
+          failure instanceof ApiError
+            ? failure.message
+            : "More wallet activity could not be loaded.",
+        );
+      })
+      .finally(() => {
+        if (generation !== financeActivityGeneration.current) return;
+        financeActivityLoadingMoreRef.current = false;
+        setFinanceActivityLoadingMore(false);
+      });
+  }
   useEffect(() => {
     let active = true;
     if (audience === "client" && sessionId) {
@@ -2082,6 +2135,19 @@ function FinanceContent({
               title="No wallet activity yet"
               message="Your posted transactions will appear here."
             />
+          ) : null}
+          {financeActivityError ? (
+            <InlineAlert tone="danger" message={financeActivityError} />
+          ) : null}
+          {overview?.next_cursor ? (
+            <Button
+              variant="secondary"
+              loading={financeActivityLoadingMore}
+              disabled={financeActivityLoadingMore}
+              onPress={loadMoreFinanceActivity}
+            >
+              Load more activity
+            </Button>
           ) : null}
         </>
       ) : null}
