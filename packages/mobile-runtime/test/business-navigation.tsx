@@ -747,6 +747,22 @@ export function businessNavigation(
             next_before_cycle_number: pageNumber === 2 ? 2 : null,
           });
         }
+        if (/^\/api\/v1\/client\/grow\/contribution-programs\/[0-9a-f-]+\/payments$/.test(path)) {
+          const pageNumber = url.searchParams.has("before_payment_id") ? 1 : 2;
+          return Response.json({
+            program_id: path.split("/").at(-2),
+            items: [{
+              payment_id: `00000000-0000-4000-8000-00000000030${pageNumber}`,
+              cycle_number: pageNumber,
+              amount_minor: pageNumber === 2 ? "3000" : "5000",
+              refunded_minor: pageNumber === 2 ? "1000" : "0",
+              net_paid_minor: pageNumber === 2 ? "2000" : "5000",
+              created_at: pageNumber === 2 ? "2026-11-20T12:30:00Z" : "2026-11-19T12:30:00Z",
+            }],
+            has_more: pageNumber === 2,
+            next_before_payment_id: pageNumber === 2 ? "00000000-0000-4000-8000-000000000302" : null,
+          });
+        }
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
         if (path === "/api/v1/client/grow/contribution-invitations")
@@ -875,6 +891,23 @@ export function businessNavigation(
             }],
             has_more: pageNumber === 2,
             next_before_cycle_number: pageNumber === 2 ? 2 : null,
+          });
+        }
+        if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/payments$/.test(path)) {
+          const pageNumber = url.searchParams.has("before_payment_id") ? 1 : 2;
+          return Response.json({
+            program_id: path.split("/").at(-2),
+            items: [{
+              payment_id: `00000000-0000-4000-8000-00000000030${pageNumber}`,
+              cycle_number: pageNumber,
+              membership_id: "00000000-0000-4000-8000-000000000070",
+              amount_minor: pageNumber === 2 ? "3000" : "5000",
+              refunded_minor: pageNumber === 2 ? "1000" : "0",
+              net_paid_minor: pageNumber === 2 ? "2000" : "5000",
+              created_at: pageNumber === 2 ? "2026-11-20T12:30:00Z" : "2026-11-19T12:30:00Z",
+            }],
+            has_more: pageNumber === 2,
+            next_before_payment_id: pageNumber === 2 ? "00000000-0000-4000-8000-000000000302" : null,
           });
         }
         if (/^\/api\/v1\/admin\/grow\/contribution-programs\/[0-9a-f-]+\/decline$/.test(path) && init?.method === "POST") {
@@ -1803,7 +1836,7 @@ export function businessNavigation(
       expect(queryStrings.some((query) => query.includes("before_cycle_number=2"))).toBe(true);
     });
 
-    it("shows Client contribution statements with arrears and older-cycle pagination", async () => {
+    it("shows Client contribution and payment histories with pagination", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000291",
         scope_organization_id: "00000000-0000-4000-8000-000000000003",
@@ -1842,6 +1875,13 @@ export function businessNavigation(
       await waitFor(() => expect(screen.getByText("Cycle 1 · completed")).toBeTruthy());
       expect(requests).toContain("/api/v1/client/grow/contribution-programs/00000000-0000-4000-8000-000000000291/cycles");
       expect(queryStrings.some((query) => query.includes("before_cycle_number=2"))).toBe(true);
+      await fireEvent.press(screen.getByRole("button", { name: "View payment history" }));
+      await waitFor(() => expect(screen.getByText("Cycle 2 · 2026-11-20")).toBeTruthy());
+      expect(screen.getByText(/You paid KES 20\.00 · refunded KES 10\.00 · gross KES 30\.00/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Load more payments" }));
+      await waitFor(() => expect(screen.getByText("Cycle 1 · 2026-11-19")).toBeTruthy());
+      expect(requests).toContain("/api/v1/client/grow/contribution-programs/00000000-0000-4000-8000-000000000291/payments");
+      expect(queryStrings.some((query) => query.includes("before_payment_id=00000000-0000-4000-8000-000000000302"))).toBe(true);
     });
 
     it("lets a Client accept or decline a Grow invitation before amount assignment", async () => {
@@ -1965,7 +2005,7 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/admin/grow/merry-go-rounds/00000000-0000-4000-8000-000000000281/cycles");
     });
 
-    it("shows Group Admin contribution statements and paginates cycle history", async () => {
+    it("shows Group Admin contribution statements and paginates payment history", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000294",
         scope_organization_id: "00000000-0000-4000-8000-000000000003",
@@ -2004,6 +2044,13 @@ export function businessNavigation(
       await waitFor(() => expect(screen.getByText("Cycle 1 · completed")).toBeTruthy());
       expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000294/cycles");
       expect(queryStrings.some((query) => query.includes("before_cycle_number=2"))).toBe(true);
+      await fireEvent.press(screen.getByRole("button", { name: "View payment history" }));
+      await waitFor(() => expect(screen.getByText("Nia Member · Cycle 2 · 2026-11-20")).toBeTruthy());
+      expect(screen.getByText(/paid KES 20\.00 · refunded KES 10\.00 · gross KES 30\.00/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Load more payments" }));
+      await waitFor(() => expect(screen.getByText("Nia Member · Cycle 1 · 2026-11-19")).toBeTruthy());
+      expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000294/payments");
+      expect(queryStrings.some((query) => query.includes("before_payment_id=00000000-0000-4000-8000-000000000302"))).toBe(true);
     });
 
     it("shows which MGR participants still owe an overdue contribution", async () => {

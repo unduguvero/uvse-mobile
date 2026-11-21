@@ -97,6 +97,51 @@ describe("FastAPI finance overview transport", () => {
     ).toThrow("Invalid contribution participant page.");
   });
 
+  it("reads paged Client and Admin contribution payment histories", async () => {
+    const programId = "00000000-0000-4000-8000-000000000020";
+    const paymentId = "00000000-0000-4000-8000-000000000021";
+    const paths: URL[] = [];
+    const page = {
+      program_id: programId,
+      items: [{
+        payment_id: paymentId,
+        cycle_number: 2,
+        amount_minor: "300",
+        refunded_minor: "100",
+        net_paid_minor: "200",
+        created_at: "2026-11-21T12:30:00Z",
+      }],
+      has_more: true,
+      next_before_payment_id: paymentId,
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      paths.push(new URL(String(input)));
+      return Response.json(page);
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+
+    await expect(api.readClientGrowContributionPayments(programId, paymentId, 1)).resolves.toEqual(page);
+    await expect(api.readAdminGrowContributionPayments(programId, paymentId, 1)).resolves.toEqual(page);
+    expect(paths.map((url) => url.pathname)).toEqual([
+      `/api/v1/client/grow/contribution-programs/${programId}/payments`,
+      `/api/v1/admin/grow/contribution-programs/${programId}/payments`,
+    ]);
+    expect(paths.map((url) => url.search)).toEqual([
+      `?limit=1&before_payment_id=${paymentId}`,
+      `?limit=1&before_payment_id=${paymentId}`,
+    ]);
+    expect(() => api.readClientGrowContributionPayments(programId, "invalid")).toThrow(
+      "Invalid contribution payment page.",
+    );
+    expect(() => api.readAdminGrowContributionPayments(programId, undefined, 51)).toThrow(
+      "Invalid contribution payment page.",
+    );
+  });
+
   it("uses scoped merry-go-round status, approval and lifecycle contracts", async () => {
     const programId = "00000000-0000-4000-8000-000000000020";
     const memberA = "00000000-0000-4000-8000-000000000021";

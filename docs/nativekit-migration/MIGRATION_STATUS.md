@@ -15,9 +15,25 @@ route passed on a device or that every backend capability exists.
   tests cover arrears and cycle paging; Admin coverage also exercises roster
   continuation. The API transport validates program, cycle, cursor and page
   size inputs before sending a request.
-- This slice reports cycle aggregates, not individual payment-allocation rows.
-  Device acceptance and transaction-level contribution history remain open;
-  no financial write was submitted.
+- The initial cycle statement slice reported cycle aggregates. Itemized
+  payment-allocation history is now available in a separate paginated read.
+  Device acceptance remains open; no financial write was submitted.
+
+## Contribution payment histories — 2026-11-21
+
+- Client and Admin Grow expose a separate expandable payment history for
+  standard contribution programs. Client pages are limited to the signed-in
+  member's own allocations; Admin pages require exact program scope and return
+  membership IDs without payer identity details. MGR continues to use its
+  dedicated cycle statement endpoints.
+- Each page shows cycle, timestamp, gross amount, refunded amount and net paid
+  amount. API and mobile cursors are bounded to 50 rows, ordered by timestamp
+  and payment ID, and duplicate rows are removed when older pages append.
+- The FastAPI OpenAPI contract and TypeScript client are generated and checked.
+  Client/Admin Grow navigation tests cover both payment pages and cursor use.
+  This slice adds no migration, audit writer, ledger posting or provider call.
+- Device acceptance remains `NOT_RUN`; payment history is read-only and no
+  financial action was submitted.
 
 ## Finance activity pagination — 2026-11-21
 

@@ -445,3 +445,14 @@ Use these exact categories: `source exists`, `automated test verified this commi
 | Workspace checks | PASS | Contracts check, lint, typecheck, all mobile workspace tests and Client/Admin Expo web exports passed. Counts: boundary 22; Client 134; Admin 122; runtime 71; API 77; auth 64; contracts 4. |
 | Physical-device history | NOT_RUN | No MGR history screen was opened or captured on-device in this slice. Device acceptance is deferred until local implementation and automated tests cover the four business priorities. |
 | Financial/provider operations | NOT_RUN | These history checks are read-only. No ledger write or external provider operation was initiated. |
+
+## Contribution payment-history verification — 2026-11-21
+
+| Surface | Result | Evidence boundary |
+| --- | --- | --- |
+| Client Grow payment history | PASS, automated | Navigation test opens the expandable history, renders net paid/refunded/gross values and loads the next cursor page. Client API scope is verified separately by the guarded PostgreSQL HTTP journey. |
+| Admin Grow payment history | PASS, automated | Navigation test resolves the scoped membership label and loads the next cursor page. Admin API exact-scope access and parent-scope denial are verified by the guarded PostgreSQL HTTP journey. |
+| Generated API contract and transport | PASS, automated | FastAPI OpenAPI contract check, generated TypeScript types and Client/Admin endpoint/query validation tests pass. |
+| Mobile workspace checks | PASS | Contracts check, lint, typecheck, all tests and Client/Admin Expo web exports passed. Counts: boundary 22; Client 135; Admin 123; runtime 71; API 79; auth 64; contracts 4. |
+| Physical-device history | NOT_RUN | No contribution payment history was opened on Samsung in this slice; device E2E remains deferred until all four business priorities and local checks are complete. |
+| Financial/provider operations | NOT_RUN | These views are read-only. No ledger write, payment provider action or reusable E2E database mutation was performed. |

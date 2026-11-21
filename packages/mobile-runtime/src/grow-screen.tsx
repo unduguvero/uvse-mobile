@@ -9,7 +9,9 @@ import type {
   ProgramProposal,
   ProgramView,
   ReleaseQueuePage,
+  ContributionAdminPaymentsPage,
   ContributionAdminHistoryPage,
+  ContributionClientPaymentsPage,
   ContributionClientHistoryPage,
   MerryGoRoundAdminStatus,
   MerryGoRoundAdminHistoryPage,
@@ -126,6 +128,9 @@ export function MobileGrowScreen({
   const [clientContributionHistory, setClientContributionHistory] = useState<Record<string, ContributionClientHistoryPage>>({});
   const [adminContributionHistory, setAdminContributionHistory] = useState<Record<string, ContributionAdminHistoryPage>>({});
   const [expandedContributionHistory, setExpandedContributionHistory] = useState<Record<string, boolean>>({});
+  const [clientContributionPayments, setClientContributionPayments] = useState<Record<string, ContributionClientPaymentsPage>>({});
+  const [adminContributionPayments, setAdminContributionPayments] = useState<Record<string, ContributionAdminPaymentsPage>>({});
+  const [expandedContributionPayments, setExpandedContributionPayments] = useState<Record<string, boolean>>({});
   const [historyLoading, setHistoryLoading] = useState<string | null>(null);
   const [selectedRoundMembers, setSelectedRoundMembers] = useState<Record<string, string[]>>({});
   const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
@@ -452,6 +457,74 @@ export function MobileGrowScreen({
           failure instanceof ApiError
             ? failure.message
             : "Unable to load contribution cycle history. Please retry.",
+        );
+    } finally {
+      historyLoads.current.delete(programId);
+      setHistoryLoading((current) => (current === programId ? null : current));
+    }
+  }
+
+  async function loadContributionPaymentHistory(
+    programId: string,
+    beforePaymentId?: string,
+  ) {
+    if (historyLoads.current.has(programId)) return;
+    historyLoads.current.add(programId);
+    const generation = loadGeneration.current;
+    setHistoryLoading(programId);
+    setError(null);
+    try {
+      if (session.audience === "client") {
+        const page = await session.services.finance.readClientGrowContributionPayments(
+          programId,
+          beforePaymentId,
+        );
+        if (generation !== loadGeneration.current) return;
+        setClientContributionPayments((current) => {
+          const previous = current[programId];
+          const items =
+            beforePaymentId === undefined
+              ? page.items
+              : [
+                  ...(previous?.items ?? []),
+                  ...page.items.filter(
+                    (item) =>
+                      !previous?.items.some(
+                        (existing) => existing.payment_id === item.payment_id,
+                      ),
+                  ),
+                ];
+          return { ...current, [programId]: { ...page, items } };
+        });
+      } else if (adminCanManage) {
+        const page = await session.services.finance.readAdminGrowContributionPayments(
+          programId,
+          beforePaymentId,
+        );
+        if (generation !== loadGeneration.current) return;
+        setAdminContributionPayments((current) => {
+          const previous = current[programId];
+          const items =
+            beforePaymentId === undefined
+              ? page.items
+              : [
+                  ...(previous?.items ?? []),
+                  ...page.items.filter(
+                    (item) =>
+                      !previous?.items.some(
+                        (existing) => existing.payment_id === item.payment_id,
+                      ),
+                  ),
+                ];
+          return { ...current, [programId]: { ...page, items } };
+        });
+      }
+    } catch (failure) {
+      if (generation === loadGeneration.current)
+        setError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load contribution payment history. Please retry.",
         );
     } finally {
       historyLoads.current.delete(programId);
@@ -1814,6 +1887,40 @@ export function MobileGrowScreen({
                       ) : null}
                     </View>
                   ) : null}
+                  <Button
+                    variant="secondary"
+                    loading={historyLoading === program.program_id}
+                    disabled={historyLoading !== null}
+                    onPress={() => {
+                      const expanded = expandedContributionPayments[program.program_id] === true;
+                      setExpandedContributionPayments((current) => ({ ...current, [program.program_id]: !expanded }));
+                      if (!expanded && !adminContributionPayments[program.program_id])
+                        void loadContributionPaymentHistory(program.program_id);
+                    }}
+                  >{expandedContributionPayments[program.program_id] ? "Hide payment history" : "View payment history"}</Button>
+                  {expandedContributionPayments[program.program_id] ? (
+                    <View style={{ gap: theme.spacing.md }}>
+                      {adminContributionPayments[program.program_id]?.items.map((payment) => (
+                        <View key={payment.payment_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                          <NKText variant="label">
+                            {`${adminPeople.find((member) => member.membership_id === payment.membership_id)?.display_name ?? "Participant"} · Cycle ${payment.cycle_number} · ${payment.created_at.slice(0, 10)}`}
+                          </NKText>
+                          <NKText variant="caption" tone="muted">
+                            {`paid ${formatGrowKes(payment.net_paid_minor)} · refunded ${formatGrowKes(payment.refunded_minor)} · gross ${formatGrowKes(payment.amount_minor)}`}
+                          </NKText>
+                        </View>
+                      ))}
+                      {adminContributionPayments[program.program_id]?.items.length === 0 ? <NKText variant="body" tone="muted">No contribution payments are available yet.</NKText> : null}
+                      {adminContributionPayments[program.program_id]?.has_more && adminContributionPayments[program.program_id]?.next_before_payment_id ? (
+                        <Button
+                          variant="secondary"
+                          loading={historyLoading === program.program_id}
+                          disabled={historyLoading !== null}
+                          onPress={() => void loadContributionPaymentHistory(program.program_id, adminContributionPayments[program.program_id]!.next_before_payment_id!)}
+                        >Load more payments</Button>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
               {session.audience === "admin" && program.program_type === "merry_go_round" && program.state !== "proposed" ? (
@@ -1883,6 +1990,38 @@ export function MobileGrowScreen({
                           loading={historyLoading === program.program_id}
                           disabled={historyLoading !== null}
                           onPress={() => void loadContributionCycleHistory(program.program_id, clientContributionHistory[program.program_id]!.next_before_cycle_number!)}>Load more cycles</Button>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    loading={historyLoading === program.program_id}
+                    disabled={historyLoading !== null}
+                    onPress={() => {
+                      const expanded = expandedContributionPayments[program.program_id] === true;
+                      setExpandedContributionPayments((current) => ({ ...current, [program.program_id]: !expanded }));
+                      if (!expanded && !clientContributionPayments[program.program_id])
+                        void loadContributionPaymentHistory(program.program_id);
+                    }}
+                  >{expandedContributionPayments[program.program_id] ? "Hide payment history" : "View payment history"}</Button>
+                  {expandedContributionPayments[program.program_id] ? (
+                    <View style={{ gap: theme.spacing.md }}>
+                      {clientContributionPayments[program.program_id]?.items.map((payment) => (
+                        <View key={payment.payment_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
+                          <NKText variant="label">{`Cycle ${payment.cycle_number} · ${payment.created_at.slice(0, 10)}`}</NKText>
+                          <NKText variant="caption" tone="muted">
+                            {`You paid ${formatGrowKes(payment.net_paid_minor)} · refunded ${formatGrowKes(payment.refunded_minor)} · gross ${formatGrowKes(payment.amount_minor)}`}
+                          </NKText>
+                        </View>
+                      ))}
+                      {clientContributionPayments[program.program_id]?.items.length === 0 ? <NKText variant="body" tone="muted">No contribution payments are available yet.</NKText> : null}
+                      {clientContributionPayments[program.program_id]?.has_more && clientContributionPayments[program.program_id]?.next_before_payment_id ? (
+                        <Button
+                          variant="secondary"
+                          loading={historyLoading === program.program_id}
+                          disabled={historyLoading !== null}
+                          onPress={() => void loadContributionPaymentHistory(program.program_id, clientContributionPayments[program.program_id]!.next_before_payment_id!)}
+                        >Load more payments</Button>
                       ) : null}
                     </View>
                   ) : null}

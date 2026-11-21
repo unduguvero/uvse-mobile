@@ -53,7 +53,9 @@ import type {
   ApprovalView,
   ContributionAdminHistoryPage,
   ContributionAdminParticipantsPage,
+  ContributionAdminPaymentsPage,
   ContributionClientHistoryPage,
+  ContributionClientPaymentsPage,
   MerryGoRoundAdminStatus,
   MerryGoRoundAdminHistoryPage,
   MerryGoRoundApproval,
@@ -121,6 +123,21 @@ function validateContributionHistoryPage(
       (!Number.isSafeInteger(beforeCycleNumber) || beforeCycleNumber < 1))
   )
     throw new Error("Invalid contribution history page.");
+}
+
+function validateContributionPaymentPage(
+  programId: string,
+  beforePaymentId: string | undefined,
+  limit: number,
+) {
+  if (
+    !isUuid(programId) ||
+    (beforePaymentId !== undefined && !isUuid(beforePaymentId)) ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 50
+  )
+    throw new Error("Invalid contribution payment page.");
 }
 
 function validateIdempotencyKey(key: string) {
@@ -198,6 +215,25 @@ export function createFinanceApi(protectedClient: ApiClient) {
             ...(beforeCycleNumber === undefined
               ? {}
               : { before_cycle_number: beforeCycleNumber }),
+          },
+          cache: "no-store",
+        },
+      );
+    },
+    readClientGrowContributionPayments(
+      programId: string,
+      beforePaymentId?: string,
+      limit = 20,
+    ) {
+      validateContributionPaymentPage(programId, beforePaymentId, limit);
+      return protectedClient.request<ContributionClientPaymentsPage>(
+        `/api/v1/client/grow/contribution-programs/${programId}/payments`,
+        {
+          query: {
+            limit,
+            ...(beforePaymentId === undefined
+              ? {}
+              : { before_payment_id: beforePaymentId }),
           },
           cache: "no-store",
         },
@@ -310,6 +346,25 @@ export function createFinanceApi(protectedClient: ApiClient) {
             ...(beforeCycleNumber === undefined
               ? {}
               : { before_cycle_number: beforeCycleNumber }),
+          },
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminGrowContributionPayments(
+      programId: string,
+      beforePaymentId?: string,
+      limit = 20,
+    ) {
+      validateContributionPaymentPage(programId, beforePaymentId, limit);
+      return protectedClient.request<ContributionAdminPaymentsPage>(
+        `/api/v1/admin/grow/contribution-programs/${programId}/payments`,
+        {
+          query: {
+            limit,
+            ...(beforePaymentId === undefined
+              ? {}
+              : { before_payment_id: beforePaymentId }),
           },
           cache: "no-store",
         },
