@@ -33,6 +33,7 @@ type CommunityTab =
   | "Members"
   | "Invitations"
   | "Updates"
+  | "Foundations"
   | "Branches"
   | "CBOs"
   | "People"
@@ -183,7 +184,16 @@ export function MobileCommunityScreen({
     if (!data || !("role" in data)) return ["Organizations", "People", "Invitations"];
     switch (data.role) {
       case "platform_admin":
-        return ["Branches", "CBOs", "Groups", "People", "Staff", "Invitations", "Recovery"];
+        return [
+          "Foundations",
+          "Branches",
+          "CBOs",
+          "Groups",
+          "People",
+          "Staff",
+          "Invitations",
+          "Recovery",
+        ];
       case "foundation_admin":
         return ["Branches", "CBOs", "Groups", "People", "Staff", "Invitations", "Approvals", "Recovery"];
       case "branch_admin":
@@ -1187,7 +1197,14 @@ function AdminCommunityContent({
   }
 
   function canEdit(item: (typeof data.organizations)[number]) {
-    if (data.role === "platform_admin" || data.role === "foundation_admin")
+    if (data.role === "platform_admin")
+      return (
+        item.kind === "foundation" ||
+        item.kind === "branch" ||
+        item.kind === "cbo" ||
+        item.kind === "group"
+      );
+    if (data.role === "foundation_admin")
       return item.kind === "branch" || item.kind === "cbo" || item.kind === "group";
     if (data.role === "branch_admin") return item.kind === "cbo";
     if (data.role === "cbo_admin" || data.role === "group_leader")
@@ -1219,8 +1236,6 @@ function AdminCommunityContent({
   function childButton(parentId: string | null, parentKind: string | null) {
     const kind = childKind(parentKind);
     if (!kind || !canCreateUnder(parentKind)) return null;
-    if (data.role === "platform_admin" && data.organizations.some((item) => item.kind === "foundation"))
-      return null;
     return (
       <CommunityButton
         label={`Add ${kind}`}
@@ -1317,9 +1332,25 @@ function AdminCommunityContent({
     }
   }
 
-  const isOrganizationTab = ["Organizations", "Branches", "CBOs", "Groups", "Group"].includes(tab);
+  const isOrganizationTab = [
+    "Organizations",
+    "Foundations",
+    "Branches",
+    "CBOs",
+    "Groups",
+    "Group",
+  ].includes(tab);
   if (isOrganizationTab) {
-    const kind = tab === "Branches" ? "branch" : tab === "CBOs" ? "cbo" : tab === "Groups" || tab === "Group" ? "group" : undefined;
+    const kind =
+      tab === "Foundations"
+        ? "foundation"
+        : tab === "Branches"
+          ? "branch"
+          : tab === "CBOs"
+            ? "cbo"
+            : tab === "Groups" || tab === "Group"
+              ? "group"
+              : undefined;
     const rows = data.organizations.filter((organization) => !kind || organization.kind === kind);
     return (
       <>

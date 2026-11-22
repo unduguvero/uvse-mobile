@@ -583,16 +583,13 @@ export function businessNavigation(
         if (path === "/api/v1/admin/organizations" && init?.method === "POST") {
           const body = JSON.parse(String(init.body));
           if (body.kind === "foundation") {
-            expect(body).toEqual({
-              kind: "foundation",
-              name: "Central Foundation",
-              parent_id: null,
-            });
+            expect(body).toMatchObject({ kind: "foundation", parent_id: null });
+            expect(["Central Foundation", "Second Foundation"]).toContain(body.name);
             expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
             return Response.json({
               id: "00000000-0000-4000-8000-000000000062",
               kind: "foundation",
-              name: "Central Foundation",
+              name: body.name,
               parent_id: null,
               state: "active",
               version: 1,
@@ -645,6 +642,32 @@ export function businessNavigation(
             contact_email: null,
             contact_phone: null,
             contact_public: true,
+          });
+        }
+        if (
+          path === "/api/v1/admin/organizations/00000000-0000-4000-8000-000000000201" &&
+          init?.method === "PATCH"
+        ) {
+          expect(JSON.parse(String(init.body))).toEqual({
+            expected_version: 1,
+            name: "Updated Central Foundation",
+            contact_name: null,
+            contact_email: null,
+            contact_phone: null,
+            contact_public: false,
+          });
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            id: "00000000-0000-4000-8000-000000000201",
+            kind: "foundation",
+            name: "Updated Central Foundation",
+            parent_id: null,
+            state: "active",
+            version: 2,
+            contact_name: null,
+            contact_email: null,
+            contact_phone: null,
+            contact_public: false,
           });
         }
         if (
@@ -2941,6 +2964,66 @@ export function businessNavigation(
       expect(screen.getByText("foundation created.")).toBeTruthy(),
     );
     expect(requests).toContain("/api/v1/admin/organizations");
+  });
+
+  it("lists, creates, and edits Foundation roots for Platform Admins", async () => {
+    if (audience !== "admin") return;
+    const organizations: WorkspaceView["organizations"] = [
+      {
+        id: "00000000-0000-4000-8000-000000000201",
+        kind: "foundation",
+        name: "Central Foundation",
+        parent_id: null,
+        state: "active",
+        version: 1,
+        contact_name: null,
+        contact_email: null,
+        contact_phone: null,
+        contact_public: false,
+      },
+    ];
+    const { screen, requests } = await mount(
+      "community",
+      "admin",
+      false,
+      "platform_admin",
+      null,
+      false,
+      false,
+      [],
+      [],
+      [],
+      [],
+      false,
+      organizations,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Foundations" })).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole("tab", { name: "Foundations" }));
+    expect(screen.getByText("Central Foundation")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Add foundation" }));
+    await fireEvent.changeText(
+      screen.getByPlaceholderText("foundation name"),
+      "Second Foundation",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Save organization" }));
+    await waitFor(() => expect(screen.getByText("foundation created.")).toBeTruthy());
+
+    await fireEvent.press(screen.getByText("Central Foundation"));
+    await fireEvent.changeText(
+      screen.getByPlaceholderText("Organization name"),
+      "Updated Central Foundation",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(screen.getByText("Organization details saved.")).toBeTruthy(),
+    );
+    expect(requests).toContain(
+      "/api/v1/admin/organizations/00000000-0000-4000-8000-000000000201",
+    );
   });
 
   it("lists and revokes authorized staff assignments from Admin Community", async () => {
