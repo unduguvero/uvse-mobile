@@ -45,6 +45,9 @@ import type {
   ExtensionRequestBody,
   ExtensionDecisionBody,
   ExtensionView,
+  CloseoutDecisionBody,
+  CloseoutRequestBody,
+  CloseoutView,
   ScheduleCycleRequest,
   BranchEscrowCyclesPage,
   ReleaseQueuePage,
@@ -634,6 +637,52 @@ export function createFinanceApi(protectedClient: ApiClient) {
       validateIdempotencyKey(idempotencyKey);
       return protectedClient.request<ExtensionView>(
         `/api/v1/admin/grow/contribution-extensions/${extensionId}/decision`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    requestClientGrowCloseout(
+      cycleId: string,
+      body: CloseoutRequestBody,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      if (
+        !Number.isSafeInteger(body.expected_cycle_version) ||
+        body.expected_cycle_version < 1 ||
+        body.reason.trim().length < 10 ||
+        body.reason.trim().length > 500
+      )
+        throw new Error("Enter a valid reason and refresh the contribution cycle.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<CloseoutView>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/closeout`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    decideAdminGrowCloseout(
+      closeoutId: string,
+      body: CloseoutDecisionBody,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(closeoutId)) throw new Error("Invalid contribution closeout request.");
+      if (
+        !Number.isSafeInteger(body.expected_cycle_version) ||
+        body.expected_cycle_version < 1
+      )
+        throw new Error("Refresh this contribution cycle before deciding its closeout.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.request<CloseoutView>(
+        `/api/v1/admin/grow/contribution-closeouts/${closeoutId}/decision`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },

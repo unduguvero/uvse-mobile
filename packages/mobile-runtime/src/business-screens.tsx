@@ -27,7 +27,7 @@ import type {
   WorkspaceView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, SetStateAction } from "react";
 import { AppState, Image, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, IconButton } from "@uvse/nativekit/components/buttons";
@@ -57,6 +57,8 @@ import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
 import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
+
+const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
 
 export function MobileBusinessScreen({
   audience,
@@ -676,7 +678,10 @@ function FinanceContent({
   const { audience, state } = useMobileSession();
   const session = useMobileSession();
   const theme = useNativeKitTheme();
-  const [overview, setOverview] = useState<FinanceOverviewResponse | null>(null);
+  const [overviewSnapshot, setOverviewSnapshot] = useState<{
+    scopeKey: string;
+    value: FinanceOverviewResponse;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [financeActivityLoadingMore, setFinanceActivityLoadingMore] = useState(false);
   const [financeActivityError, setFinanceActivityError] = useState<string | null>(null);
@@ -686,12 +691,24 @@ function FinanceContent({
   const [appliedSearch, setAppliedSearch] = useState("");
   const [direction, setDirection] = useState<"debit" | "credit" | undefined>();
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [transferDestinations, setTransferDestinations] = useState<FinanceTransferDestinations | null>(null);
-  const [financeRecipients, setFinanceRecipients] = useState<FinanceRecipientPage["items"]>([]);
+  const [transferDestinationsSnapshot, setTransferDestinationsSnapshot] = useState<{
+    scopeKey: string;
+    value: FinanceTransferDestinations;
+  } | null>(null);
+  const [financeRecipientsSnapshot, setFinanceRecipientsSnapshot] = useState<{
+    scopeKey: string;
+    value: FinanceRecipientPage["items"];
+  } | null>(null);
   const [recipientLookupInput, setRecipientLookupInput] = useState("");
-  const [recipientLookupItems, setRecipientLookupItems] = useState<FinanceRecipientLookupItem[]>([]);
+  const [recipientLookupSnapshot, setRecipientLookupSnapshot] = useState<{
+    scopeKey: string;
+    value: FinanceRecipientLookupItem[];
+  } | null>(null);
   const [recipientLookupBusy, setRecipientLookupBusy] = useState(false);
-  const [financeRequests, setFinanceRequests] = useState<FinanceRequestView[]>([]);
+  const [financeRequestsSnapshot, setFinanceRequestsSnapshot] = useState<{
+    scopeKey: string;
+    value: FinanceRequestView[];
+  } | null>(null);
   const [reversalEligibility, setReversalEligibility] = useState<
     Record<string, ReversalEligibilityView>
   >({});
@@ -701,7 +718,10 @@ function FinanceContent({
   const [reversalPromptId, setReversalPromptId] = useState<string | null>(null);
   const [reversalIdempotencyKeys, setReversalIdempotencyKeys] = useState<Record<string, string>>({});
   const [requestDetailId, setRequestDetailId] = useState<string | null>(null);
-  const [financeReconciliations, setFinanceReconciliations] = useState<FinanceReconciliationItem[]>([]);
+  const [financeReconciliationsSnapshot, setFinanceReconciliationsSnapshot] = useState<{
+    scopeKey: string;
+    value: FinanceReconciliationItem[];
+  } | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
@@ -730,10 +750,17 @@ function FinanceContent({
   const [transferSplitDestinations, setTransferSplitDestinations] = useState<Array<{ id: string; kind: "wallet" | "member"; label: string }>>([]);
   const [transferAmount, setTransferAmount] = useState("");
   const [transferPin, setTransferPin] = useState("");
+  const [transferTotp, setTransferTotp] = useState("");
   const [transferJustification, setTransferJustification] = useState("");
   const [transferQuote, setTransferQuote] = useState<FinanceQuoteResponse | null>(null);
-  const [branchTransferDestinations, setBranchTransferDestinations] = useState<BranchTransferDestinations | null>(null);
-  const [branchTransferDestination, setBranchTransferDestination] = useState<{ kind: "wallet" | "member"; id: string; name: string; accountNumber?: string } | null>(null);
+  const [branchTransferDestinationsSnapshot, setBranchTransferDestinationsSnapshot] = useState<{
+    scopeKey: string;
+    value: BranchTransferDestinations;
+  } | null>(null);
+  const [branchTransferDestinationSnapshot, setBranchTransferDestinationSnapshot] = useState<{
+    scopeKey: string;
+    value: { kind: "wallet" | "member"; id: string; name: string; accountNumber?: string };
+  } | null>(null);
   const [branchTransferAmount, setBranchTransferAmount] = useState("");
   const [branchTransferJustification, setBranchTransferJustification] = useState("");
   const [withdrawalQuote, setWithdrawalQuote] = useState<FinanceQuoteResponse | null>(null);
@@ -757,15 +784,18 @@ function FinanceContent({
   const financeActivityLoadingMoreRef = useRef(false);
   const communityReader = useRef(session.readCommunity);
   function closeBranchTransfer() {
+    recipientLookupGeneration.current += 1;
     setBranchTransferOpen(false);
     setBranchTransferStep(1);
     setBranchTransferDestination(null);
     setRecipientLookupInput("");
     setRecipientLookupItems([]);
+    setRecipientLookupBusy(false);
     setBranchTransferAmount("");
     setBranchTransferJustification("");
   }
   function closeTransfer() {
+    recipientLookupGeneration.current += 1;
     setTransferOpen(false);
     setTransferStep(1);
     setTransferSourceWalletId("");
@@ -773,6 +803,7 @@ function FinanceContent({
     setTransferDestinationMemberId("");
     setRecipientLookupInput("");
     setRecipientLookupItems([]);
+    setRecipientLookupBusy(false);
     setTransferSplitMode(false);
     setTransferAllocationMode("amount");
     setTransferAllocationValues({});
@@ -781,6 +812,7 @@ function FinanceContent({
     setTransferJustification("");
     setTransferQuote(null);
     setTransferPin("");
+    setTransferTotp("");
   }
   function closeWithdrawal() {
     setWithdrawalOpen(false);
@@ -831,21 +863,12 @@ function FinanceContent({
   useEffect(() => {
     communityReader.current = session.readCommunity;
   }, [session.readCommunity]);
-  useEffect(() => {
-    if (audience !== "client" || !initialAction) return;
-    setDepositOpen(initialAction === "deposit");
-    setDepositReview(false);
-    setTransferOpen(initialAction === "transfer");
-    setWithdrawalOpen(initialAction === "withdrawal");
-    if (initialAction === "withdrawal" && overview) {
-      setWithdrawalSourceWalletId(overview.wallet.wallet_id);
-    }
-  }, [audience, initialAction, overview]);
   const organizationId =
     audience === "admin" && state.kind === "business"
       ? state.session?.organization_id ?? undefined
       : undefined;
   const role = state.kind === "business" ? state.session?.role : undefined;
+  const businessSession = state.kind === "business" ? state.session : null;
   const needsOrganizationChoice =
     audience === "admin" && role !== "cbo_admin" && role !== "group_leader";
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string>();
@@ -862,6 +885,143 @@ function FinanceContent({
     : organizationId;
   const sessionId =
     state.kind === "business" ? state.session?.session_id : undefined;
+  const financeScopeKey = JSON.stringify([
+    audience,
+    sessionId ?? null,
+    role ?? null,
+    businessSession?.organization_id ?? null,
+    businessSession?.membership_id ?? null,
+    businessSession?.assignment_id ?? null,
+    businessSession?.platform_grant_id ?? null,
+    organizationChoiceId ?? null,
+  ]);
+  const financeScopeKeyRef = useRef(financeScopeKey);
+  financeScopeKeyRef.current = financeScopeKey;
+  const recipientLookupGeneration = useRef(0);
+  const previousFinanceScopeKey = useRef(financeScopeKey);
+  const transferDestinations =
+    transferDestinationsSnapshot?.scopeKey === financeScopeKey
+      ? transferDestinationsSnapshot.value
+      : null;
+  const financeRecipients =
+    financeRecipientsSnapshot?.scopeKey === financeScopeKey
+      ? financeRecipientsSnapshot.value
+      : [];
+  const recipientLookupItems =
+    recipientLookupSnapshot?.scopeKey === financeScopeKey
+      ? recipientLookupSnapshot.value
+      : [];
+  const branchTransferDestinations =
+    branchTransferDestinationsSnapshot?.scopeKey === financeScopeKey
+      ? branchTransferDestinationsSnapshot.value
+      : null;
+  const branchTransferDestination =
+    branchTransferDestinationSnapshot?.scopeKey === financeScopeKey
+      ? branchTransferDestinationSnapshot.value
+      : null;
+  function setTransferDestinations(value: FinanceTransferDestinations | null) {
+    setTransferDestinationsSnapshot(
+      value === null ? null : { scopeKey: financeScopeKey, value },
+    );
+  }
+  function setFinanceRecipients(value: FinanceRecipientPage["items"]) {
+    setFinanceRecipientsSnapshot({ scopeKey: financeScopeKey, value });
+  }
+  function setRecipientLookupItems(value: FinanceRecipientLookupItem[]) {
+    setRecipientLookupSnapshot({ scopeKey: financeScopeKey, value });
+  }
+  function setBranchTransferDestinations(value: BranchTransferDestinations | null) {
+    setBranchTransferDestinationsSnapshot(
+      value === null ? null : { scopeKey: financeScopeKey, value },
+    );
+  }
+  function setBranchTransferDestination(
+    value: { kind: "wallet" | "member"; id: string; name: string; accountNumber?: string } | null,
+  ) {
+    setBranchTransferDestinationSnapshot(
+      value === null ? null : { scopeKey: financeScopeKey, value },
+    );
+  }
+  useEffect(() => {
+    if (previousFinanceScopeKey.current === financeScopeKey) return;
+    previousFinanceScopeKey.current = financeScopeKey;
+    recipientLookupGeneration.current += 1;
+    setRecipientLookupItems([]);
+    setRecipientLookupInput("");
+    setRecipientLookupBusy(false);
+    setTransferOpen(false);
+    setTransferStep(1);
+    setTransferSourceWalletId("");
+    setTransferDestinationWalletId("");
+    setTransferDestinationMemberId("");
+    setTransferSplitDestinations([]);
+    setTransferAllocationValues({});
+    setTransferAmount("");
+    setTransferQuote(null);
+    setTransferPin("");
+    setTransferTotp("");
+    setBranchTransferOpen(false);
+    setBranchTransferStep(1);
+    setBranchTransferDestination(null);
+    setBranchTransferAmount("");
+    setBranchTransferJustification("");
+    setFinanceActionError(null);
+    setFinanceActionNotice(null);
+  }, [financeScopeKey]);
+  const overview =
+    overviewSnapshot?.scopeKey === financeScopeKey
+      ? overviewSnapshot.value
+      : null;
+  const financeRequests =
+    financeRequestsSnapshot?.scopeKey === financeScopeKey
+      ? financeRequestsSnapshot.value
+      : EMPTY_FINANCE_REQUESTS;
+  const financeReconciliations =
+    financeReconciliationsSnapshot?.scopeKey === financeScopeKey
+      ? financeReconciliationsSnapshot.value
+      : [];
+  function setOverview(update: SetStateAction<FinanceOverviewResponse | null>) {
+    setOverviewSnapshot((currentSnapshot) => {
+      const current =
+        currentSnapshot?.scopeKey === financeScopeKey
+          ? currentSnapshot.value
+          : null;
+      const next = typeof update === "function" ? update(current) : update;
+      return next === null ? null : { scopeKey: financeScopeKey, value: next };
+    });
+  }
+  function setFinanceRequests(update: SetStateAction<FinanceRequestView[]>) {
+    setFinanceRequestsSnapshot((currentSnapshot) => {
+      const current =
+        currentSnapshot?.scopeKey === financeScopeKey
+          ? currentSnapshot.value
+          : [];
+      const next = typeof update === "function" ? update(current) : update;
+      return { scopeKey: financeScopeKey, value: next };
+    });
+  }
+  function setFinanceReconciliations(
+    update: SetStateAction<FinanceReconciliationItem[]>,
+  ) {
+    setFinanceReconciliationsSnapshot((currentSnapshot) => {
+      const current =
+        currentSnapshot?.scopeKey === financeScopeKey
+          ? currentSnapshot.value
+          : [];
+      const next = typeof update === "function" ? update(current) : update;
+      return { scopeKey: financeScopeKey, value: next };
+    });
+  }
+  useEffect(() => {
+    if (audience !== "client" || !initialAction) return;
+    setDepositOpen(initialAction === "deposit");
+    setDepositReview(false);
+    setTransferOpen(initialAction === "transfer");
+    setWithdrawalOpen(initialAction === "withdrawal");
+    if (initialAction === "withdrawal" && overview) {
+      setWithdrawalSourceWalletId(overview.wallet.wallet_id);
+    }
+  }, [audience, initialAction, overview]);
   useEffect(() => {
     if (!needsOrganizationChoice || audience !== "admin" || !sessionId) {
       setFinanceOrganizations([]);
@@ -914,7 +1074,7 @@ function FinanceContent({
     return () => {
       active = false;
     };
-  }, [audience, needsOrganizationChoice, sessionId]);
+  }, [audience, financeScopeKey, needsOrganizationChoice, sessionId]);
   function loadMoreFinanceOrganizations(kind: "cbo" | "group") {
     const cursor = financeScopeCursors[kind];
     if (!cursor) return;
@@ -992,7 +1152,15 @@ function FinanceContent({
       active = false;
       financeActivityGeneration.current += 1;
     };
-  }, [audience, appliedSearch, direction, needsOrganizationChoice, organizationChoiceId, sessionId]);
+  }, [
+    audience,
+    appliedSearch,
+    direction,
+    financeScopeKey,
+    needsOrganizationChoice,
+    organizationChoiceId,
+    sessionId,
+  ]);
   function loadMoreFinanceActivity() {
     const cursor = overview?.next_cursor;
     if (!cursor || financeActivityLoadingMoreRef.current) return;
@@ -1038,6 +1206,8 @@ function FinanceContent({
   useEffect(() => {
     let active = true;
     if (audience === "client" && sessionId) {
+      setTransferDestinations(null);
+      setFinanceRecipients([]);
       void Promise.all([
         session.services.finance.readClientFinanceTransferDestinations(),
         session.services.finance.readClientFinanceRecipients(),
@@ -1050,12 +1220,15 @@ function FinanceContent({
           setFinanceRequests(requests.items);
         })
         .catch((failure: unknown) => {
-          if (active)
+          if (active) {
+            setTransferDestinations(null);
+            setFinanceRecipients([]);
             setFinanceActionError(
               failure instanceof ApiError
                 ? failure.message
                 : "Finance requests could not be loaded.",
             );
+          }
         });
     } else if (
       audience === "admin" &&
@@ -1081,13 +1254,15 @@ function FinanceContent({
             );
         });
     } else {
+      setTransferDestinations(null);
+      setFinanceRecipients([]);
       setFinanceRequests([]);
       setFinanceReconciliations([]);
     }
     return () => {
       active = false;
     };
-  }, [audience, organizationChoiceId, role, session.services.finance, sessionId]);
+  }, [audience, financeScopeKey, organizationChoiceId, role, session.services.finance, sessionId]);
 
   useEffect(() => {
     let active = true;
@@ -1154,18 +1329,23 @@ function FinanceContent({
   useEffect(() => {
     let active = true;
     if (audience === "admin" && role === "branch_admin") {
+      setBranchTransferDestinations(null);
+      setBranchTransferDestination(null);
       void session.services.finance
         .readAdminBranchTransferDestinations()
         .then((result) => {
           if (active) setBranchTransferDestinations(result);
         })
         .catch((failure: unknown) => {
-          if (active)
+          if (active) {
+            setBranchTransferDestinations(null);
+            setBranchTransferDestination(null);
             setFinanceActionError(
               failure instanceof ApiError
                 ? failure.message
                 : "Branch transfer destinations could not be loaded.",
             );
+          }
         });
     } else {
       setBranchTransferDestinations(null);
@@ -1174,7 +1354,7 @@ function FinanceContent({
     return () => {
       active = false;
     };
-  }, [audience, role, session.services.finance, sessionId]);
+  }, [audience, financeScopeKey, role, session.services.finance, sessionId]);
 
   const canApproveFinance =
     audience === "admin" && (role === "group_leader" || role === "cbo_admin");
@@ -1234,7 +1414,7 @@ function FinanceContent({
         : transferStep === 3
           ? !!transferAmount.trim()
           : transferStep === transferReviewStep
-            ? !!transferQuote && transferPin.length === 6
+            ? !!transferQuote && transferPin.length === 6 && transferTotp.length === 6
             : !!activeTransferAllocation && activeAllocationIsValid;
 
   async function loadFinanceOverview() {
@@ -1253,6 +1433,8 @@ function FinanceContent({
       setFinanceActionError("Enter an email address, username, or account number.");
       return;
     }
+    const requestedScopeKey = financeScopeKey;
+    const generation = ++recipientLookupGeneration.current;
     setRecipientLookupBusy(true);
     setRecipientLookupItems([]);
     setFinanceActionError(null);
@@ -1262,10 +1444,20 @@ function FinanceContent({
         sourceWalletId,
         recipientLookupInput,
       );
+      if (
+        generation !== recipientLookupGeneration.current ||
+        financeScopeKeyRef.current !== requestedScopeKey
+      )
+        return;
       setRecipientLookupItems(result.items);
       if (!result.items.length) setFinanceActionNotice("No eligible recipient matched that identifier.");
       else setFinanceActionNotice(null);
     } catch (failure) {
+      if (
+        generation !== recipientLookupGeneration.current ||
+        financeScopeKeyRef.current !== requestedScopeKey
+      )
+        return;
       setFinanceActionError(
         failure instanceof ApiError
           ? failure.message
@@ -1274,7 +1466,11 @@ function FinanceContent({
             : "Recipient lookup could not be completed.",
       );
     } finally {
-      setRecipientLookupBusy(false);
+      if (
+        generation === recipientLookupGeneration.current &&
+        financeScopeKeyRef.current === requestedScopeKey
+      )
+        setRecipientLookupBusy(false);
     }
   }
 
@@ -1363,9 +1559,16 @@ function FinanceContent({
 
   async function submitTransferRequest() {
     if (!transferQuote) return;
+    if (!/^[0-9]{6}$/.test(transferTotp)) {
+      setFinanceActionError("Enter the current six-digit authenticator code.");
+      return;
+    }
     setFinanceActionBusy(true);
     setFinanceActionError(null);
     try {
+      const authenticatorCode = transferTotp;
+      setTransferTotp("");
+      await session.proveBusinessTotp(authenticatorCode);
       const result = await session.services.finance.createClientFinanceRequest(
         {
           quote_id: transferQuote.quote_id,
@@ -1382,6 +1585,7 @@ function FinanceContent({
       );
       setTransferQuote(null);
       setTransferPin("");
+      setTransferTotp("");
       setTransferStep(1);
       setTransferAmount("");
       setTransferJustification("");
@@ -2473,6 +2677,7 @@ function FinanceContent({
                     } else if (transferStep === transferReviewStep) {
                       setTransferQuote(null);
                       setTransferPin("");
+                      setTransferTotp("");
                       setTransferStep(transferStep - 1);
                     } else {
                       setTransferStep(transferStep - 1);
@@ -2544,6 +2749,7 @@ function FinanceContent({
                                 setTransferSplitDestinations([]);
                                 setTransferAllocationValues({});
                                 setTransferPin("");
+                                setTransferTotp("");
                               }
                               setTransferQuote(null);
                             }}
@@ -2803,6 +3009,13 @@ function FinanceContent({
                         maxLength={6}
                         autoComplete="off"
                         editable={!financeActionBusy}
+                      />
+                      <OTPInput
+                        label="Authenticator code"
+                        value={transferTotp}
+                        onChange={(value) => setTransferTotp(value.replace(/[^0-9]/g, "").slice(0, 6))}
+                        length={6}
+                        disabled={financeActionBusy}
                       />
                     </View>
                   ) : (

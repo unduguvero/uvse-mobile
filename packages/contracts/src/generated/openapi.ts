@@ -65,6 +65,22 @@ export type AdminGroupPlacementRequestView = {
   state: "pending";
   version: number;
   created_at: string;
+  source_group_id?: string | null;
+  source_group_name?: string | null;
+};
+
+export type AdminGroupTransferRequest = {
+  destination_group_id: string;
+  expected_version: number;
+};
+
+export type AdminGroupTransferView = {
+  request_id: string;
+  membership_id: string;
+  state: "pending";
+  version: number;
+  source_group_id: string;
+  destination_group_id: string;
 };
 
 export type AdminInvitationView = {
@@ -202,6 +218,7 @@ export type Body_put_onboarding_avatar_api_v1_onboarding__audience__profile_avat
 export type BranchEscrowCycleView = {
   cycle_id: string;
   program_id: string;
+  program_type: "personal_goal" | "organization_goal" | "welfare" | "merry_go_round";
   title: string;
   scope_organization_id: string;
   scope_organization_name: string;
@@ -332,6 +349,30 @@ export type ClientInvitationView = {
   revision: number;
   state?: "pending";
   expires_at: string;
+};
+
+export type CloseoutDecisionBody = {
+  decision: "approve" | "decline";
+  expected_cycle_version: number;
+};
+
+export type CloseoutRequestBody = {
+  request_type: "completion" | "end";
+  expected_cycle_version: number;
+  reason: string;
+};
+
+export type CloseoutView = {
+  closeout_id: string;
+  cycle_id: string;
+  request_type: "completion" | "end";
+  state: "pending" | "approved" | "declined";
+  cycle_state: string;
+  cycle_version: number;
+  reason: string;
+  resolution_type?: "payout" | "refund" | "cancelled" | null;
+  resolution_id?: string | null;
+  reviewed_at?: string | null;
 };
 
 export type CommunityMemberView = {
@@ -1658,7 +1699,7 @@ export type ProgramPage = {
 
 export type ProgramProposal = {
   scope_organization_id: string;
-  program_type: "personal_goal" | "organization_goal" | "welfare" | "merry_go_round";
+  program_type: "personal_goal" | "organization_goal" | "merry_go_round";
   funding_mode?: "fixed_total" | "matched_per_participant" | "rotation";
   recurrence?: "weekly" | "monthly" | null;
   title: string;
@@ -1682,6 +1723,7 @@ export type ProgramView = {
   version: number;
   decline_reason?: string | null;
   cycle_id?: string | null;
+  cycle_version?: number | null;
   participation_id?: string | null;
   participation_state?: string | null;
   assigned_minor?: string | null;
@@ -1694,6 +1736,12 @@ export type ProgramView = {
   extension_requested_due_at?: string | null;
   extension_reason?: string | null;
   can_request_extension?: boolean;
+  closeout_request_id?: string | null;
+  closeout_request_type?: "completion" | "end" | null;
+  closeout_state?: "pending" | "approved" | "declined" | null;
+  closeout_reason?: string | null;
+  can_request_completion?: boolean;
+  can_request_end?: boolean;
 };
 
 export type ProofView = {
@@ -1748,6 +1796,7 @@ export type ReleaseItemView = {
   release_id: string;
   release_type: "payout" | "refund";
   program_id: string;
+  program_type: "personal_goal" | "organization_goal" | "welfare" | "merry_go_round";
   cycle_id: string;
   title: string;
   amount_minor: string;
@@ -3888,6 +3937,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/closeout": {
+    post: {
+  operationId: "request_client_contribution_closeout_api_v1_client_grow_contribution_cycles__cycle_id__closeout_post";
+  requestBody: CloseoutRequestBody;
+  responses: {
+    "201": CloseoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/contribution-closeouts/{closeout_id}/decision": {
+    post: {
+  operationId: "decide_admin_contribution_closeout_api_v1_admin_grow_contribution_closeouts__closeout_id__decision_post";
+  requestBody: CloseoutDecisionBody;
+  responses: {
+    "200": CloseoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/opt-out": {
     post: {
   operationId: "opt_out_client_contribution_cycle_api_v1_client_grow_contribution_cycles__cycle_id__opt_out_post";
@@ -4524,6 +4603,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/people/{membership_id}/group-transfers": {
+    post: {
+  operationId: "create_admin_group_transfer_api_v1_admin_community_people__membership_id__group_transfers_post";
+  requestBody: AdminGroupTransferRequest;
+  responses: {
+    "201": AdminGroupTransferView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/community/approvals": {
     get: {
   operationId: "admin_membership_approvals_api_v1_admin_community_approvals_get";
@@ -5069,6 +5164,8 @@ export const openApiPaths = [
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/reconcile",
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/extensions",
   "/api/v1/admin/grow/contribution-extensions/{extension_id}/decision",
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/closeout",
+  "/api/v1/admin/grow/contribution-closeouts/{closeout_id}/decision",
   "/api/v1/client/grow/contribution-cycles/{cycle_id}/opt-out",
   "/api/v1/admin/grow/contribution-cycles/{cycle_id}/schedule",
   "/api/v1/admin/grow/merry-go-rounds/{program_id}/approve",
@@ -5111,6 +5208,7 @@ export const openApiPaths = [
   "/api/v1/admin/community/organizations/{organization_id}/executives/{membership_id}",
   "/api/v1/admin/community/executives/{appointment_id}/demote",
   "/api/v1/admin/community/people/{membership_id}/end",
+  "/api/v1/admin/community/people/{membership_id}/group-transfers",
   "/api/v1/admin/community/approvals",
   "/api/v1/admin/community/placement-requests/{placement_request_id}/decision",
   "/api/v1/admin/community/approvals/{membership_id}/decision",
@@ -5272,6 +5370,8 @@ export const openApiOperationIds = [
   "reconcile_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__reconcile_post",
   "request_client_contribution_extension_api_v1_client_grow_contribution_cycles__cycle_id__extensions_post",
   "decide_admin_contribution_extension_api_v1_admin_grow_contribution_extensions__extension_id__decision_post",
+  "request_client_contribution_closeout_api_v1_client_grow_contribution_cycles__cycle_id__closeout_post",
+  "decide_admin_contribution_closeout_api_v1_admin_grow_contribution_closeouts__closeout_id__decision_post",
   "opt_out_client_contribution_cycle_api_v1_client_grow_contribution_cycles__cycle_id__opt_out_post",
   "schedule_admin_contribution_cycle_api_v1_admin_grow_contribution_cycles__cycle_id__schedule_post",
   "approve_merry_go_round_api_v1_admin_grow_merry_go_rounds__program_id__approve_post",
@@ -5314,6 +5414,7 @@ export const openApiOperationIds = [
   "put_executive_appointment_api_v1_admin_community_organizations__organization_id__executives__membership_id__put",
   "post_executive_demotion_api_v1_admin_community_executives__appointment_id__demote_post",
   "end_membership_api_v1_admin_community_people__membership_id__end_post",
+  "create_admin_group_transfer_api_v1_admin_community_people__membership_id__group_transfers_post",
   "admin_membership_approvals_api_v1_admin_community_approvals_get",
   "decide_group_placement_api_v1_admin_community_placement_requests__placement_request_id__decision_post",
   "decide_membership_approval_api_v1_admin_community_approvals__membership_id__decision_post",

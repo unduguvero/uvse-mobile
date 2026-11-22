@@ -135,6 +135,25 @@ export function createCommunityApi(protectedClient: ApiClient) {
         },
       );
     },
+    createAdminGroupTransfer(
+      membershipId: string,
+      destinationGroupId: string,
+      expectedVersion: number,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(membershipId)) throw new Error("Invalid membership identifier.");
+      if (!isUuid(destinationGroupId)) throw new Error("Invalid destination Group identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid membership revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<
+        OpenApiOperations["/api/v1/admin/community/people/{membership_id}/group-transfers"]["post"]["responses"]["201"]
+      >(`/api/v1/admin/community/people/${membershipId}/group-transfers`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: { destination_group_id: destinationGroupId, expected_version: expectedVersion },
+      });
+    },
     appointAdminExecutive(
       organizationId: string,
       membershipId: string,

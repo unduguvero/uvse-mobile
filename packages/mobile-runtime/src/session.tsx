@@ -829,6 +829,24 @@ function useSessionValue(
         return services.community.endAdminMembership(membershipId, expectedVersion, key) as Promise<AdminMembershipStateView>;
       });
     },
+    createAdminGroupTransfer: (
+      membershipId: string,
+      destinationGroupId: string,
+      expectedVersion: number,
+      key: string,
+    ) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Group transfers are unavailable.");
+        return services.community.createAdminGroupTransfer(
+          membershipId,
+          destinationGroupId,
+          expectedVersion,
+          key,
+        );
+      });
+    },
     appointAdminExecutive: (
       organizationId: string,
       membershipId: string,

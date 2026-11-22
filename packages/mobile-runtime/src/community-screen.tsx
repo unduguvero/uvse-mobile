@@ -245,6 +245,8 @@ export function MobileCommunityScreen({
           changeStaffRole={session.changeAdminStaffRole}
           readPeople={session.readAdminPeople}
           endMembership={session.endAdminMembership}
+          canManageGroupTransfers={session.state.kind === "business" && session.state.session?.capabilities.includes("memberships.manage") === true}
+          createGroupTransfer={session.createAdminGroupTransfer}
           appointExecutive={session.appointAdminExecutive}
           demoteExecutive={session.demoteAdminExecutive}
           readApprovals={session.readAdminApprovals}
@@ -442,6 +444,8 @@ function AdminCommunityContent({
   changeStaffRole,
   readPeople,
   endMembership: endMembershipApi,
+  canManageGroupTransfers,
+  createGroupTransfer,
   appointExecutive,
   demoteExecutive,
   readApprovals,
@@ -502,6 +506,13 @@ function AdminCommunityContent({
     expectedVersion: number,
     key: string,
   ) => Promise<unknown>;
+  canManageGroupTransfers: boolean;
+  createGroupTransfer: (
+    membershipId: string,
+    destinationGroupId: string,
+    expectedVersion: number,
+    key: string,
+  ) => Promise<OpenApiOperations["/api/v1/admin/community/people/{membership_id}/group-transfers"]["post"]["responses"]["201"] | undefined>;
   appointExecutive: (
     organizationId: string,
     membershipId: string,
@@ -582,6 +593,13 @@ function AdminCommunityContent({
   const [peopleSearch, setPeopleSearch] = useState("");
   const [peopleAppliedSearch, setPeopleAppliedSearch] = useState("");
   const [endingMembership, setEndingMembership] = useState<string | null>(null);
+  const [groupTransferDraft, setGroupTransferDraft] = useState<{
+    membership: AdminPeopleResponse["memberships"][number];
+    destinationGroupId: string | null;
+  } | null>(null);
+  const [groupTransferBusy, setGroupTransferBusy] = useState(false);
+  const [groupTransferFailure, setGroupTransferFailure] = useState<string | null>(null);
+  const [groupTransferNotice, setGroupTransferNotice] = useState<string | null>(null);
   const [changingExecutive, setChangingExecutive] = useState<string | null>(null);
   const [executiveFailure, setExecutiveFailure] = useState<string | null>(null);
   const [executiveNotice, setExecutiveNotice] = useState<string | null>(null);
@@ -611,14 +629,14 @@ function AdminCommunityContent({
     decision: "approve" | "reject";
     version: number;
   } | null>(null);
+  const approvalOrganizationKind =
+    data.role === "group_leader" ? "group" : "cbo";
   const approvalOrganizationOptions = [
-    ...(data.scope && (data.scope.kind === "cbo" || data.scope.kind === "group")
-      ? [data.scope]
-      : []),
+    ...(data.scope?.kind === approvalOrganizationKind ? [data.scope] : []),
     ...data.organizations.filter(
       (organization) =>
         organization.state === "active" &&
-        (organization.kind === "cbo" || organization.kind === "group"),
+        organization.kind === approvalOrganizationKind,
     ),
   ].filter(
     (organization, index, all) =>
@@ -639,7 +657,20 @@ function AdminCommunityContent({
     decision: "approved" | "rejected";
   } | null>(null);
   const selected = data.organizations.find((item) => item.id === selectedId) ?? null;
-  const peopleOrganization = data.organizations.find((item) => item.id === peopleOrganizationId) ?? null;
+  const peopleOrganization = [
+    ...(data.scope ? [data.scope] : []),
+    ...data.organizations,
+  ].find((item) => item.id === peopleOrganizationId) ?? null;
+  const transferDestinationOptions: Choice[] = groupTransferDraft
+    ? data.organizations
+        .filter((organization) =>
+          organization.kind === "group" &&
+          organization.state === "active" &&
+          organization.parent_id === groupTransferDraft.membership.cbo_id &&
+          organization.id !== groupTransferDraft.membership.group_id,
+        )
+        .map((organization) => ({ value: organization.id, label: organization.name }))
+    : [];
   const canManageExecutives =
     (data.role === "cbo_admin" && peopleOrganization?.kind === "cbo") ||
     (data.role === "group_leader" && peopleOrganization?.kind === "group");
@@ -845,6 +876,39 @@ function AdminCommunityContent({
       setPeopleFailure(error instanceof Error ? error.message : "Unable to end this membership.");
     } finally {
       setEndingMembership(null);
+    }
+  }
+
+  async function submitGroupTransfer() {
+    if (!groupTransferDraft?.destinationGroupId) return;
+    const destination = data.organizations.find(
+      (organization) => organization.id === groupTransferDraft.destinationGroupId,
+    );
+    if (!destination) {
+      setGroupTransferFailure("Choose an active Group in this member's CBO.");
+      return;
+    }
+    const { membership } = groupTransferDraft;
+    setGroupTransferBusy(true);
+    setGroupTransferFailure(null);
+    setGroupTransferNotice(null);
+    try {
+      const result = await createGroupTransfer(
+        membership.membership_id,
+        destination.id,
+        membership.version,
+        createMobileIdempotencyKey(),
+      );
+      if (!result) throw new Error("The transfer request could not be confirmed. Retry from People.");
+      setGroupTransferDraft(null);
+      setGroupTransferNotice(
+        `Transfer request sent to ${destination.name} for Group Leader review. ${membership.display_name} remains in ${membership.organization_name} until approval.`,
+      );
+      await loadPeople();
+    } catch (error) {
+      setGroupTransferFailure(error instanceof Error ? error.message : "The Group transfer request could not be saved.");
+    } finally {
+      setGroupTransferBusy(false);
     }
   }
 
@@ -1335,6 +1399,7 @@ function AdminCommunityContent({
       <>
         <CommunityHeading title={tab === "Members" ? "Group members" : "People and memberships"} />
         {peopleFailure ? <CommunityState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
+        {groupTransferNotice ? <CommunityCard>{label(groupTransferNotice)}</CommunityCard> : null}
         {executiveNotice ? <CommunityCard>{label(executiveNotice)}</CommunityCard> : null}
         {executiveFailure ? <CommunityState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
         {data.organizations.length ? (
@@ -1444,6 +1509,22 @@ function AdminCommunityContent({
                     ) : null}
                   </View>
                 ) : null}
+                {canManageGroupTransfers &&
+                data.role !== "group_leader" &&
+                peopleOrganization?.kind === "cbo" &&
+                peopleOrganization.id === membership.cbo_id &&
+                membership.state === "active" &&
+                membership.group_id !== null ? (
+                  <CommunityButton
+                    label="Transfer to another Group"
+                    variant="secondary"
+                    disabled={groupTransferBusy}
+                    onPress={() => {
+                      setGroupTransferFailure(null);
+                      setGroupTransferDraft({ membership, destinationGroupId: null });
+                    }}
+                  />
+                ) : null}
                 {data.role !== "group_leader" && membership.state !== "revoked" ? (
                   <CommunityButton
                     label="End membership"
@@ -1483,6 +1564,67 @@ function AdminCommunityContent({
               : "No membership records are visible in this selected organization."}
           />
         ) : null}
+        <BottomSheet
+          visible={groupTransferDraft !== null}
+          title="Transfer member to another Group"
+          onClose={() => {
+            if (groupTransferBusy) return;
+            setGroupTransferDraft(null);
+            setGroupTransferFailure(null);
+          }}
+          size="half"
+          dismissible={!groupTransferBusy}
+          footer={(
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  fullWidth
+                  variant="secondary"
+                  disabled={groupTransferBusy}
+                  onPress={() => {
+                    setGroupTransferDraft(null);
+                    setGroupTransferFailure(null);
+                  }}
+                >Cancel</Button>
+              </View>
+              <View style={{ flex: 2 }}>
+                <Button
+                  fullWidth
+                  loading={groupTransferBusy}
+                  disabled={groupTransferBusy || !groupTransferDraft?.destinationGroupId}
+                  onPress={() => void submitGroupTransfer()}
+                >Request transfer</Button>
+              </View>
+            </View>
+          )}
+        >
+          <View style={{ gap: 12 }}>
+            {groupTransferFailure ? <InlineAlert tone="danger" message={groupTransferFailure} /> : null}
+            {groupTransferDraft ? (
+              <>
+                <NKText variant="body">
+                  {`${groupTransferDraft.membership.display_name} · ${groupTransferDraft.membership.organization_name}`}
+                </NKText>
+                <SelectField
+                  label="Destination Group"
+                  options={transferDestinationOptions}
+                  value={groupTransferDraft.destinationGroupId}
+                  placeholder="Select a Group in this CBO"
+                  onChange={(destinationGroupId) => setGroupTransferDraft((current) =>
+                    current ? { ...current, destinationGroupId } : current,
+                  )}
+                  searchable={false}
+                  disabled={groupTransferBusy || transferDestinationOptions.length === 0}
+                />
+                {transferDestinationOptions.length === 0 ? (
+                  <InlineAlert tone="info" message="No other active Groups in this CBO are available for transfer." />
+                ) : (
+                  <InlineAlert tone="info" message="The destination Group Leader must approve. Transfers pause while the member holds a source Group office or an open contribution or MGR commitment." />
+                )}
+              </>
+            ) : null}
+          </View>
+        </BottomSheet>
       </>
     );
   if (tab === "Approvals" || tab === "Requests")
@@ -1491,7 +1633,7 @@ function AdminCommunityContent({
         <CommunityHeading title={tab === "Requests" ? "Group placement requests" : "Membership approvals"} />
         {data.role === "foundation_admin" || data.role === "branch_admin" ? (
           <View style={{ gap: 8 }}>
-            {label("Choose an assigned CBO or Group to review its pending requests.", true)}
+            {label("Choose an assigned CBO to review pending admissions.", true)}
             {approvalOrganizationOptions.map((organization) => (
               <CommunityButton
                 key={organization.id}
@@ -1519,7 +1661,7 @@ function AdminCommunityContent({
               <CommunityState
                 kind="empty"
                 title="No approval scopes available"
-                description="Pending requests become available when an active CBO or Group is assigned below your scope."
+                description="Pending admissions become available when an active CBO is assigned below your scope."
               />
             ) : null}
           </View>
@@ -1581,13 +1723,22 @@ function AdminCommunityContent({
             {(approvalPage.placement_requests ?? []).map((placement) => (
               <CommunityCard key={placement.request_id}>
                 {label(placement.display_name)}
-                {label(`Group placement request · ${placement.organization_name}`, true)}
+                {label(
+                  placement.source_group_id
+                    ? `Group transfer · ${placement.source_group_name ?? "Current Group"} → ${placement.organization_name}`
+                    : `Group placement request · ${placement.organization_name}`,
+                  true,
+                )}
                 {pendingMembershipDecision?.targetType === "placement_request" && pendingMembershipDecision.targetId === placement.request_id ? (
                   <View style={{ gap: 8 }}>
                     {label(
                       pendingMembershipDecision.decision === "approve"
-                        ? "Confirm this Group placement. The member will be added to this Group and the decision audited."
-                        : "Confirm rejection. The member will remain a direct CBO member and the decision will be audited.",
+                        ? placement.source_group_id
+                          ? "Confirm this transfer. The member will move from the source Group after approval, and the decision will be audited."
+                          : "Confirm this Group placement. The member will be added to this Group and the decision audited."
+                        : placement.source_group_id
+                          ? "Confirm rejection. The member will remain in the source Group and the decision will be audited."
+                          : "Confirm rejection. The member will remain a direct CBO member and the decision will be audited.",
                       true,
                     )}
                     <CommunityButton

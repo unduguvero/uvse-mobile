@@ -70,6 +70,8 @@ const clientGrowTabIcons = {
 
 type GrowFormAction =
   | { kind: "merry_approval" | "contribution" | "extension"; program: ProgramView }
+  | { kind: "closeout"; program: ProgramView; requestType: "completion" | "end" }
+  | { kind: "closeout_decision"; program: ProgramView; decision: "approve" | "decline" }
   | {
       kind: "participant_approval";
       program: ProgramView;
@@ -137,7 +139,9 @@ export function MobileGrowScreen({
   const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
   const [branchEscrowCycles, setBranchEscrowCycles] = useState<BranchEscrowCyclesPage | null>(null);
   const [workspaceKind, setWorkspaceKind] = useState<OrganizationKind | null>(null);
-  const [clientExecutiveOffice, setClientExecutiveOffice] = useState<ClientCommunityResponse["group_executive_office"]>(null);
+  const [clientExecutiveOffice, setClientExecutiveOffice] = useState<
+    Pick<ClientCommunityResponse, "cbo_executive_office" | "group_executive_office">
+  >({ cbo_executive_office: null, group_executive_office: null });
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -156,11 +160,12 @@ export function MobileGrowScreen({
   const [targetAmount, setTargetAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [recurrence, setRecurrence] = useState<ProgramProposal["recurrence"]>(null);
-  const [proposalType, setProposalType] = useState<"personal_goal" | "merry_go_round">("personal_goal");
+  const [proposalType, setProposalType] = useState<"personal_goal" | "organization_goal" | "merry_go_round">("personal_goal");
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
   const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
   const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
   const [extensionReasons, setExtensionReasons] = useState<Record<string, string>>({});
+  const [closeoutReasons, setCloseoutReasons] = useState<Record<string, string>>({});
   const loadGeneration = useRef(0);
   const historyLoads = useRef(new Set<string>());
   const intent = useRef<{ body: string; key: string } | null>(null);
@@ -171,6 +176,8 @@ export function MobileGrowScreen({
   const merryLifecycleIntents = useRef<Record<string, { version: number; key: string }>>({});
   const participationIntents = useRef<Record<string, string>>({});
   const extensionIntents = useRef<Record<string, { body: string; key: string }>>({});
+  const closeoutIntents = useRef<Record<string, { body: string; key: string }>>({});
+  const closeoutDecisionIntents = useRef<Record<string, string>>({});
   const cycleScheduleIntents = useRef<Record<string, string>>({});
   const cycleOptOutIntents = useRef<Record<string, string>>({});
   const organizationInviteIntents = useRef<Record<string, string>>({});
@@ -194,7 +201,7 @@ export function MobileGrowScreen({
           {
             id: "goals",
             label: "Goals",
-            description: "Start or review a personal goal.",
+            description: "Start or review personal and organization goals.",
             icon: <Ionicons color={theme.colors.primary} name="flag-outline" size={20} />,
             onPress: () => {
               setActiveTab("goals");
@@ -266,7 +273,10 @@ export function MobileGrowScreen({
           setItems(page.items);
           setInvitations(invitePage.items);
           setClientDirectory(community.members);
-          setClientExecutiveOffice(community.group_executive_office);
+          setClientExecutiveOffice({
+            cbo_executive_office: community.cbo_executive_office,
+            group_executive_office: community.group_executive_office,
+          });
           setReleaseQueue(null);
           setBranchEscrowCycles(null);
         }
@@ -624,7 +634,7 @@ export function MobileGrowScreen({
     }
     const body: ProgramProposal = {
       scope_organization_id: scopeId,
-      program_type: "personal_goal",
+      program_type: proposalType,
       funding_mode: proposalType === "merry_go_round" ? "rotation" : "fixed_total",
       title: title.trim(),
       description: description.trim(),
@@ -633,7 +643,6 @@ export function MobileGrowScreen({
       recurrence: recurrence ?? null,
     };
     if (proposalType === "merry_go_round") {
-      body.program_type = "merry_go_round";
       if (!recurrence) {
         setError("Choose weekly or monthly rounds for a merry-go-round.");
         return;
@@ -798,7 +807,9 @@ export function MobileGrowScreen({
       delete declineIntents.current[program.program_id];
       setProgramToDecline(null);
       setDeclineReason("");
-      setNotice("The proposal was declined, and the member can review your reason.");
+      setNotice(program.program_type === "merry_go_round"
+        ? "The rotation proposal was declined, and the Group Executive can review your reason."
+        : "The proposal was declined, and the member can review your reason.");
       await load();
     } catch (failure) {
       setError(
@@ -957,6 +968,84 @@ export function MobileGrowScreen({
       await load();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "The extension decision could not be saved.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function requestCloseout(
+    program: ProgramView,
+    requestType: "completion" | "end",
+  ) {
+    const cycleId = program.cycle_id;
+    const cycleVersion = program.cycle_version;
+    if (!cycleId || cycleVersion === undefined || cycleVersion === null) return;
+    const reason = (closeoutReasons[cycleId] ?? "").trim();
+    if (reason.length < 10 || reason.length > 500) {
+      setError("Explain why the goal should close (10 to 500 characters).");
+      return;
+    }
+    const body = { request_type: requestType, expected_cycle_version: cycleVersion, reason };
+    const bodyKey = JSON.stringify(body);
+    const prior = closeoutIntents.current[cycleId];
+    const key = prior?.body === bodyKey ? prior.key : createMobileIdempotencyKey();
+    closeoutIntents.current[cycleId] = { body: bodyKey, key };
+    setBusyId(`closeout:${cycleId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.requestClientGrowCloseout(cycleId, body, key);
+      delete closeoutIntents.current[cycleId];
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setCloseoutReasons((current) => {
+        const next = { ...current };
+        delete next[cycleId];
+        return next;
+      });
+      setNotice(
+        requestType === "completion"
+          ? "Your completion request was sent to the Admin for review."
+          : "Your request to end the goal was sent to the Admin for review.",
+      );
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The closeout request could not be sent.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function decideCloseout(
+    program: ProgramView,
+    decision: "approve" | "decline",
+  ) {
+    const closeoutId = program.closeout_request_id;
+    const cycleVersion = program.cycle_version;
+    if (!closeoutId || cycleVersion === undefined || cycleVersion === null) return;
+    const intentId = `${closeoutId}:${decision}`;
+    setBusyId(intentId);
+    setError(null);
+    setNotice(null);
+    try {
+      const key = closeoutDecisionIntents.current[intentId] ?? createMobileIdempotencyKey();
+      closeoutDecisionIntents.current[intentId] = key;
+      await session.services.finance.decideAdminGrowCloseout(
+        closeoutId,
+        { decision, expected_cycle_version: cycleVersion },
+        key,
+      );
+      delete closeoutDecisionIntents.current[intentId];
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setNotice(
+        decision === "approve"
+          ? "The closeout was approved. Any payout or refunds continue through their separate approval workflow."
+          : "The closeout request was declined.",
+      );
+      await load();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "The closeout decision could not be saved.");
     } finally {
       setBusyId(null);
     }
@@ -1122,7 +1211,11 @@ export function MobileGrowScreen({
         program.cycle_id,
         createMobileIdempotencyKey(),
       );
-      setNotice("Payout sent to the Branch and goal-owner approval queue.");
+      setNotice(
+        program.program_type === "merry_go_round"
+          ? "Rotation payout sent to the Branch custodian and Group Leader approval queue."
+          : "Payout sent to the Branch custodian and goal-owner Admin approval queue.",
+      );
       await load();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "The payout request could not be created.");
@@ -1294,6 +1387,21 @@ export function MobileGrowScreen({
         const reason = (extensionReasons[cycleId] ?? "").trim();
         return Boolean(dueAt && new Date(dueAt) > new Date(growFormAction.program.due_at) && reason.length >= 10 && reason.length <= 500);
       }
+      case "closeout": {
+        const cycleId = growFormAction.program.cycle_id;
+        const reason = (closeoutReasons[cycleId ?? ""] ?? "").trim();
+        return Boolean(
+          cycleId &&
+            growFormAction.program.cycle_version &&
+            reason.length >= 10 &&
+            reason.length <= 500,
+        );
+      }
+      case "closeout_decision":
+        return Boolean(
+          growFormAction.program.closeout_request_id &&
+            growFormAction.program.cycle_version,
+        );
     }
   }
 
@@ -1303,6 +1411,8 @@ export function MobileGrowScreen({
       if (!growFormReady()) {
         setError(growFormAction.kind === "extension"
           ? "Choose a deadline after the current one and explain the request in 10 to 500 characters."
+          : growFormAction.kind === "closeout"
+            ? "Explain why the goal should close (10 to 500 characters)."
           : growFormAction.kind === "merry_approval"
             ? "Select at least two eligible members and enter the amount per member."
             : "Enter a valid amount in KES.");
@@ -1324,6 +1434,12 @@ export function MobileGrowScreen({
         break;
       case "extension":
         void requestExtension(growFormAction.program);
+        break;
+      case "closeout":
+        void requestCloseout(growFormAction.program, growFormAction.requestType);
+        break;
+      case "closeout_decision":
+        void decideCloseout(growFormAction.program, growFormAction.decision);
         break;
     }
   }
@@ -1382,6 +1498,9 @@ export function MobileGrowScreen({
     }
     return selectedTab === "programs" || selectedTab === "participation";
   });
+  const canProposeOrganizationGoal =
+    (workspaceKind === "cbo" && clientExecutiveOffice.cbo_executive_office !== null)
+    || (workspaceKind === "group" && clientExecutiveOffice.group_executive_office !== null);
 
   return (
     <View style={{ gap: 20 }}>
@@ -1473,7 +1592,7 @@ export function MobileGrowScreen({
                     setProposalOpen(true);
                   }}
                 >
-                  Start a personal goal
+                  {canProposeOrganizationGoal ? "Start a goal" : "Start a personal goal"}
                 </Button>
               ) : null}
             </>
@@ -1568,21 +1687,36 @@ export function MobileGrowScreen({
           {releaseQueue.items.length === 0 ? (
             <InlineAlert message="No payout or refund approvals are waiting in this workspace." />
           ) : null}
-          {releaseQueue.items.map((release) => (
-            <Surface key={`${release.release_type}:${release.release_id}`} style={{ gap: theme.spacing.md }}>
-              <NKText variant="subtitle">{release.title}</NKText>
-              <NKText variant="body" tone="muted">
-                {release.release_type === "payout" ? "Goal payout" : "Payer refunds"} · {formatGrowKes(release.amount_minor)} · {release.state.replaceAll("_", " ")}
-              </NKText>
-              <NKText variant="body" tone="muted">
-                Branch {release.branch_approved ? "approved" : "waiting"} · Goal owner {release.owner_approved ? "approved" : "waiting"}
-              </NKText>
-              <Button
-                loading={busyId === release.release_id}
-                disabled={busyId !== null}
-                onPress={() => void approveRelease(release.release_id, release.release_type)}>{releaseQueue.approval_side === "branch_custodian" ? "Approve Branch release" : "Approve goal-owner release"}</Button>
-            </Surface>
-          ))}
+          {releaseQueue.items.map((release) => {
+            const isMerryGoRound = release.program_type === "merry_go_round";
+            const ownerLabel = isMerryGoRound ? "Group Leader" : "Goal owner";
+
+            return (
+              <Surface key={`${release.release_type}:${release.release_id}`} style={{ gap: theme.spacing.md }}>
+                <NKText variant="subtitle">{release.title}</NKText>
+                <NKText variant="body" tone="muted">
+                  {release.release_type === "payout"
+                    ? isMerryGoRound
+                      ? "Rotation payout"
+                      : "Goal payout"
+                    : "Payer refunds"} · {formatGrowKes(release.amount_minor)} · {release.state.replaceAll("_", " ")}
+                </NKText>
+                <NKText variant="body" tone="muted">
+                  Branch {release.branch_approved ? "approved" : "waiting"} · {ownerLabel} {release.owner_approved ? "approved" : "waiting"}
+                </NKText>
+                <Button
+                  loading={busyId === release.release_id}
+                  disabled={busyId !== null}
+                  onPress={() => void approveRelease(release.release_id, release.release_type)}>
+                  {releaseQueue.approval_side === "branch_custodian"
+                    ? "Approve Branch release"
+                    : isMerryGoRound
+                      ? `Approve ${ownerLabel} release`
+                      : "Approve goal-owner release"}
+                </Button>
+              </Surface>
+            );
+          })}
           {workspaceKind === "branch" && branchEscrowCycles ? (
             <>
               <GrowSectionTitle
@@ -1730,6 +1864,14 @@ export function MobileGrowScreen({
                   <NKText variant="body" tone="muted">Only members who requested to join or accepted an invitation can be selected. The proposal starter is included first by default; arrange the remaining recipient order before approval. At least two members are required.</NKText>
                   <Button
                     variant="secondary"
+                    disabled={busyId !== null}
+                    onPress={() => {
+                      setError(null);
+                      setDeclineReason("");
+                      setProgramToDecline(program);
+                    }}>Decline rotation proposal</Button>
+                  <Button
+                    variant="secondary"
                     loading={busyId === `participants:${program.program_id}`}
                     disabled={busyId !== null}
                     onPress={() => void loadParticipants(program.program_id, true)}>{participants[program.program_id] ? "Refresh member requests" : "Load member requests"}</Button>
@@ -1795,6 +1937,30 @@ export function MobileGrowScreen({
                   </View>
                 </View>
               ) : null}
+              {session.audience === "admin" &&
+              program.closeout_request_id &&
+              program.closeout_state === "pending" ? (
+                <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
+                  <NKText variant="label">{program.closeout_request_type === "completion" ? "Goal completion request" : "Request to end goal"}</NKText>
+                  <NKText variant="body" tone="muted">{program.closeout_reason}</NKText>
+                  <NKText variant="caption" tone="muted">Approval may start the separate payout or refund approval process.</NKText>
+                  <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        variant="secondary"
+                        loading={busyId === `${program.closeout_request_id}:decline`}
+                        disabled={busyId !== null}
+                        onPress={() => openGrowForm({ kind: "closeout_decision", program, decision: "decline" })}>Decline</Button>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        loading={busyId === `${program.closeout_request_id}:approve`}
+                        disabled={busyId !== null}
+                        onPress={() => openGrowForm({ kind: "closeout_decision", program, decision: "approve" })}>Review closeout</Button>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
               {session.audience === "admin" && program.state === "active" ? (
                 <>
                   {program.program_type === "merry_go_round" && adminRounds[program.program_id] ? (
@@ -1812,13 +1978,13 @@ export function MobileGrowScreen({
                       disabled={busyId !== null}
                       onPress={() => program.cycle_id && void reconcileCycle(program.cycle_id)}>{"Reconcile escrow"}</Button>
                   ) : null}
-                  {program.cycle_id && BigInt(program.collected_minor) >= BigInt(program.target_minor) ? (
+                  {program.cycle_id && program.cycle_state === "active" && BigInt(program.collected_minor) >= BigInt(program.target_minor) ? (
                     <Button
                       loading={busyId === program.program_id}
                       disabled={busyId !== null}
-                      onPress={() => void requestPayout(program)}>{"Request goal payout"}</Button>
+                      onPress={() => void requestPayout(program)}>{program.program_type === "merry_go_round" ? "Request rotation payout" : "Request goal payout"}</Button>
                   ) : null}
-                  {program.cycle_id && BigInt(program.collected_minor) > 0n && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
+                  {program.cycle_id && ["active", "expired"].includes(program.cycle_state ?? "") && BigInt(program.collected_minor) > 0n && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
                     <Button
                       variant="secondary"
                       loading={busyId === program.program_id}
@@ -2156,6 +2322,32 @@ export function MobileGrowScreen({
               {session.audience === "client" && program.extension_request_id ? (
                 <InlineAlert message="Your deadline extension request is waiting for Admin review. Contributions are paused until it is decided." />
               ) : null}
+              {session.audience === "client" &&
+              program.closeout_request_id &&
+              program.closeout_state === "pending" ? (
+                <InlineAlert message="Your closeout request is waiting for Admin review. Contributions are paused until it is decided." />
+              ) : null}
+              {session.audience === "client" &&
+              program.state === "active" &&
+              program.cycle_id &&
+              program.cycle_version &&
+              (program.can_request_completion || program.can_request_end) ? (
+                <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
+                  <NKText variant="label">Close this goal</NKText>
+                  <NKText variant="body" tone="muted">An Admin reviews the request. Any payout or refunds still follow their separate approval workflow.</NKText>
+                  {program.can_request_completion && BigInt(program.collected_minor) >= BigInt(program.target_minor) ? (
+                    <Button
+                      variant="secondary"
+                      disabled={busyId !== null}
+                      onPress={() => openGrowForm({ kind: "closeout", program, requestType: "completion" })}>Request completion</Button>
+                  ) : program.can_request_end ? (
+                    <Button
+                      variant="secondary"
+                      disabled={busyId !== null}
+                      onPress={() => openGrowForm({ kind: "closeout", program, requestType: "end" })}>Request to end</Button>
+                  ) : null}
+                </View>
+              ) : null}
               {session.audience === "client" && program.can_request_extension && program.cycle_id && !program.extension_request_id && (program.cycle_state === "active" || program.cycle_state === "expired") && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
                 <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
                   <NKText variant="label">Need more time?</NKText>
@@ -2225,7 +2417,11 @@ export function MobileGrowScreen({
       ) : null}
       <BottomSheet
         visible={proposalOpen}
-        title={proposalType === "merry_go_round" ? "Propose a merry-go-round" : "Create a personal goal"}
+        title={proposalType === "merry_go_round"
+          ? "Propose a merry-go-round"
+          : proposalType === "organization_goal"
+            ? "Propose an organization goal"
+            : "Create a personal goal"}
         onClose={() => setProposalOpen(false)}
         size="large"
         footer={(
@@ -2269,20 +2465,19 @@ export function MobileGrowScreen({
         >
           <View style={{ gap: theme.spacing.xs }}>
             <NKText variant="caption" tone="muted">{`Step ${step} of 3`}</NKText>
-            <NKText variant="label" tone="muted">{step === 1 ? "Your goal" : step === 2 ? "Target and deadline" : "Review"}</NKText>
+              <NKText variant="label" tone="muted">{step === 1 ? "Your goal" : step === 2 ? "Target and deadline" : "Review"}</NKText>
             <AnimatedProgressBar value={step} max={3} accessibilityLabel={`Goal setup, step ${step} of 3`} />
           </View>
           {step === 1 ? (
             <>
               <NKText variant="label">What would you like to start?</NKText>
-              <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
-                <View style={{ flex: 1 }}>
-                  <Button variant={proposalType === "personal_goal" ? "primary" : "secondary"} onPress={() => { setProposalType("personal_goal"); setRecurrence(null); }}>Personal goal</Button>
-                </View>
-                {clientExecutiveOffice ? (
-                  <View style={{ flex: 1 }}>
-                    <Button variant={proposalType === "merry_go_round" ? "primary" : "secondary"} disabled={workspaceKind !== "group"} onPress={() => { setProposalType("merry_go_round"); setRecurrence("monthly"); }}>Merry-go-round</Button>
-                  </View>
+              <View style={{ gap: theme.spacing.sm }}>
+                <Button fullWidth variant={proposalType === "personal_goal" ? "primary" : "secondary"} onPress={() => { setProposalType("personal_goal"); setRecurrence(null); }}>Personal goal</Button>
+                {canProposeOrganizationGoal ? (
+                  <Button fullWidth variant={proposalType === "organization_goal" ? "primary" : "secondary"} onPress={() => { setProposalType("organization_goal"); setRecurrence(null); }}>Organization goal</Button>
+                ) : null}
+                {workspaceKind === "group" && clientExecutiveOffice.group_executive_office ? (
+                  <Button fullWidth variant={proposalType === "merry_go_round" ? "primary" : "secondary"} onPress={() => { setProposalType("merry_go_round"); setRecurrence("monthly"); }}>Merry-go-round</Button>
                 ) : null}
               </View>
               {proposalType === "merry_go_round" ? <InlineAlert message="A Group Executive can propose a recurring rotation. Members request or accept invitations first; the Group Leader approves the roster and equal per-round amount." /> : null}
@@ -2321,7 +2516,7 @@ export function MobileGrowScreen({
               <View style={{ gap: theme.spacing.sm }}>
                 <NKText variant="label">Repeat this goal</NKText>
                 <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
-                  {proposalType === "personal_goal" ? <View style={{ flex: 1 }}><Button variant={recurrence === null ? "primary" : "secondary"} onPress={() => setRecurrence(null)}>No repeat</Button></View> : null}
+                  {proposalType !== "merry_go_round" ? <View style={{ flex: 1 }}><Button variant={recurrence === null ? "primary" : "secondary"} onPress={() => setRecurrence(null)}>No repeat</Button></View> : null}
                   <View style={{ flex: 1 }}><Button variant={recurrence === "weekly" ? "primary" : "secondary"} onPress={() => setRecurrence("weekly")}>Weekly</Button></View>
                   <View style={{ flex: 1 }}><Button variant={recurrence === "monthly" ? "primary" : "secondary"} onPress={() => setRecurrence("monthly")}>Monthly</Button></View>
                 </View>
@@ -2331,15 +2526,14 @@ export function MobileGrowScreen({
           ) : null}
           {step === 3 ? (
             <>
-              <NKText variant="subtitle">{title}</NKText>
-              <NKText variant="body" tone="muted">{description || (proposalType === "merry_go_round" ? "Member rotation" : "Personal goal")}</NKText>
-              <NKText variant="body">{proposalType === "merry_go_round" ? "Proposed amount per member:" : "Target:"} {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</NKText>
+              <NKText variant="subtitle">{proposalType === "organization_goal" ? `Organization goal · ${title}` : title}</NKText>
+              <NKText variant="body" tone="muted">{description || (proposalType === "merry_go_round" ? "Member rotation" : proposalType === "organization_goal" ? "Organization goal" : "Personal goal")}</NKText>
+              <NKText variant="body">{proposalType === "merry_go_round" ? "Proposed amount per member:" : proposalType === "organization_goal" ? "Organization target:" : "Target:"} {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</NKText>
               <NKText variant="body">Deadline: {dueDate}</NKText>
               {recurrence ? <NKText variant="body">Repeats: {recurrence}</NKText> : null}
-              <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
+              <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : proposalType === "organization_goal" ? "An Admin must approve this organization goal before its first contribution cycle begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
             </>
           ) : null}
-          {!clientExecutiveOffice ? <InlineAlert message="Merry-go-round proposals are available to the appointed Group Executives. Ask your Group Admin to assign an Executive office if you should have this responsibility." /> : null}
         </ScrollView>
       </BottomSheet>
       <BottomSheet
@@ -2350,6 +2544,10 @@ export function MobileGrowScreen({
             ? "Set contribution amount"
             : growFormAction?.kind === "contribution"
               ? "Contribute to goal"
+              : growFormAction?.kind === "closeout"
+                ? growFormAction.requestType === "completion" ? "Request goal completion" : "Request to end goal"
+                : growFormAction?.kind === "closeout_decision"
+                  ? growFormAction.decision === "approve" ? "Approve closeout request" : "Decline closeout request"
               : "Request more time"}
         onClose={closeGrowForm}
         dismissible={busyId === null}
@@ -2383,7 +2581,13 @@ export function MobileGrowScreen({
                     ? "Approve amount"
                     : growFormAction.kind === "contribution"
                       ? "Pay from my wallet"
-                      : "Send extension request"}</Button>
+                      : growFormAction.kind === "extension"
+                        ? "Send extension request"
+                        : growFormAction.kind === "closeout"
+                          ? growFormAction.requestType === "completion" ? "Send completion request" : "Send end request"
+                          : growFormAction.kind === "closeout_decision"
+                            ? growFormAction.decision === "approve" ? "Approve closeout" : "Decline closeout"
+                            : "Continue"}</Button>
             </View>
           </View>
         ) : null}
@@ -2443,6 +2647,23 @@ export function MobileGrowScreen({
                     />
                   </>
                 ) : null}
+                {growFormAction.kind === "closeout" && growFormAction.program.cycle_id ? (
+                  <TextField
+                    label="Why should this goal close?"
+                    value={closeoutReasons[growFormAction.program.cycle_id] ?? ""}
+                    onChangeText={(value) => setCloseoutReasons((current) => ({ ...current, [growFormAction.program.cycle_id!]: value }))}
+                    maxLength={500}
+                    multiline
+                    placeholder="Explain the decision so the Admin can review it"
+                  />
+                ) : null}
+                {growFormAction.kind === "closeout_decision" ? (
+                  <>
+                    <NKText variant="body">{growFormAction.program.closeout_request_type === "completion" ? "Approve this goal completion request?" : "Approve this request to end the goal?"}</NKText>
+                    <NKText variant="body" tone="muted">{growFormAction.program.closeout_reason}</NKText>
+                    <NKText variant="caption" tone="muted">Approving may create a payout or refunds. Those releases require their own approvals.</NKText>
+                  </>
+                ) : null}
               </View>
             ) : (
               <View style={{ gap: theme.spacing.sm }}>
@@ -2467,6 +2688,24 @@ export function MobileGrowScreen({
                     <NKText variant="body" tone="muted">{extensionReasons[growFormAction.program.cycle_id]}</NKText>
                   </>
                 ) : null}
+                {growFormAction.kind === "closeout" ? (
+                  <>
+                    <NKText variant="body">
+                      {growFormAction.requestType === "completion"
+                        ? `Request Admin approval to complete ${growFormAction.program.title}.`
+                        : `Request Admin approval to end ${growFormAction.program.title}.`}
+                    </NKText>
+                    <NKText variant="body" tone="muted">{closeoutReasons[growFormAction.program.cycle_id ?? ""]}</NKText>
+                    <NKText variant="caption" tone="muted">Any payout or refunds use the separate release approval workflow.</NKText>
+                  </>
+                ) : null}
+                {growFormAction.kind === "closeout_decision" ? (
+                  <NKText variant="body">
+                    {growFormAction.decision === "approve"
+                      ? "Confirm approval. Any resulting payout or refund still requires separate release approvals."
+                      : "Confirm that this closeout request should be declined."}
+                  </NKText>
+                ) : null}
               </View>
             )}
           </View>
@@ -2474,7 +2713,9 @@ export function MobileGrowScreen({
       </BottomSheet>
       <BottomSheet
         visible={programToDecline !== null}
-        title="Decline contribution proposal"
+        title={programToDecline?.program_type === "merry_go_round"
+          ? "Decline Group rotation proposal"
+          : "Decline contribution proposal"}
         onClose={() => {
           setProgramToDecline(null);
           setDeclineReason("");
@@ -2507,7 +2748,11 @@ export function MobileGrowScreen({
       >
         <View style={{ gap: theme.spacing.md }}>
           {error ? <InlineAlert message={error} tone="danger" /> : null}
-          {programToDecline ? <NKText variant="body" tone="muted">Give the member a clear reason they can use to revise and resubmit this proposal.</NKText> : null}
+          {programToDecline ? <NKText variant="body" tone="muted">
+            {programToDecline.program_type === "merry_go_round"
+              ? "Give the Group Executive a clear reason they can use to revise and resubmit this rotation proposal."
+              : "Give the member a clear reason they can use to revise and resubmit this proposal."}
+          </NKText> : null}
           <TextField
             label="Reason for declining"
             value={declineReason}

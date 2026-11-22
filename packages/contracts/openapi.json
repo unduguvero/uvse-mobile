@@ -14344,6 +14344,234 @@
         }
       }
     },
+    "/api/v1/client/grow/contribution-cycles/{cycle_id}/closeout": {
+      "post": {
+        "tags": [
+          "Grow contribution programs"
+        ],
+        "summary": "Request Client Contribution Closeout",
+        "operationId": "request_client_contribution_closeout_api_v1_client_grow_contribution_cycles__cycle_id__closeout_post",
+        "parameters": [
+          {
+            "name": "cycle_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cycle Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseoutRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseoutView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/grow/contribution-closeouts/{closeout_id}/decision": {
+      "post": {
+        "tags": [
+          "Grow contribution programs"
+        ],
+        "summary": "Decide Admin Contribution Closeout",
+        "operationId": "decide_admin_contribution_closeout_api_v1_admin_grow_contribution_closeouts__closeout_id__decision_post",
+        "parameters": [
+          {
+            "name": "closeout_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Closeout Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseoutDecisionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseoutView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/client/grow/contribution-cycles/{cycle_id}/opt-out": {
       "post": {
         "tags": [
@@ -18805,6 +19033,130 @@
         }
       }
     },
+    "/api/v1/admin/community/people/{membership_id}/group-transfers": {
+      "post": {
+        "tags": [
+          "Community"
+        ],
+        "summary": "Create Admin Group Transfer",
+        "operationId": "create_admin_group_transfer_api_v1_admin_community_people__membership_id__group_transfers_post",
+        "parameters": [
+          {
+            "name": "membership_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Membership Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminGroupTransferRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupTransferView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/api/v1/admin/community/approvals": {
       "get": {
         "tags": [
@@ -21909,6 +22261,29 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "source_group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Group Id"
+          },
+          "source_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Group Name"
           }
         },
         "additionalProperties": false,
@@ -21924,6 +22299,71 @@
           "created_at"
         ],
         "title": "AdminGroupPlacementRequestView"
+      },
+      "AdminGroupTransferRequest": {
+        "properties": {
+          "destination_group_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Destination Group Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "destination_group_id",
+          "expected_version"
+        ],
+        "title": "AdminGroupTransferRequest"
+      },
+      "AdminGroupTransferView": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "state": {
+            "type": "string",
+            "const": "pending",
+            "title": "State"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "source_group_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Group Id"
+          },
+          "destination_group_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Destination Group Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "membership_id",
+          "state",
+          "version",
+          "source_group_id",
+          "destination_group_id"
+        ],
+        "title": "AdminGroupTransferView"
       },
       "AdminInvitationView": {
         "properties": {
@@ -22698,6 +23138,16 @@
             "format": "uuid",
             "title": "Program Id"
           },
+          "program_type": {
+            "type": "string",
+            "enum": [
+              "personal_goal",
+              "organization_goal",
+              "welfare",
+              "merry_go_round"
+            ],
+            "title": "Program Type"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -22733,6 +23183,7 @@
         "required": [
           "cycle_id",
           "program_id",
+          "program_type",
           "title",
           "scope_organization_id",
           "scope_organization_name",
@@ -23541,6 +23992,156 @@
           "expires_at"
         ],
         "title": "ClientInvitationView"
+      },
+      "CloseoutDecisionBody": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "decline"
+            ],
+            "title": "Decision"
+          },
+          "expected_cycle_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Cycle Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision",
+          "expected_cycle_version"
+        ],
+        "title": "CloseoutDecisionBody"
+      },
+      "CloseoutRequestBody": {
+        "properties": {
+          "request_type": {
+            "type": "string",
+            "enum": [
+              "completion",
+              "end"
+            ],
+            "title": "Request Type"
+          },
+          "expected_cycle_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Cycle Version"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_type",
+          "expected_cycle_version",
+          "reason"
+        ],
+        "title": "CloseoutRequestBody"
+      },
+      "CloseoutView": {
+        "properties": {
+          "closeout_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Closeout Id"
+          },
+          "cycle_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cycle Id"
+          },
+          "request_type": {
+            "type": "string",
+            "enum": [
+              "completion",
+              "end"
+            ],
+            "title": "Request Type"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "declined"
+            ],
+            "title": "State"
+          },
+          "cycle_state": {
+            "type": "string",
+            "title": "Cycle State"
+          },
+          "cycle_version": {
+            "type": "integer",
+            "title": "Cycle Version"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "resolution_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payout",
+                  "refund",
+                  "cancelled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Type"
+          },
+          "resolution_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Id"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "closeout_id",
+          "cycle_id",
+          "request_type",
+          "state",
+          "cycle_state",
+          "cycle_version",
+          "reason"
+        ],
+        "title": "CloseoutView"
       },
       "CommunityMemberView": {
         "properties": {
@@ -30774,7 +31375,6 @@
             "enum": [
               "personal_goal",
               "organization_goal",
-              "welfare",
               "merry_go_round"
             ],
             "title": "Program Type"
@@ -30939,6 +31539,17 @@
             ],
             "title": "Cycle Id"
           },
+          "cycle_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Version"
+          },
           "participation_id": {
             "anyOf": [
               {
@@ -31067,6 +31678,70 @@
           "can_request_extension": {
             "type": "boolean",
             "title": "Can Request Extension",
+            "default": false
+          },
+          "closeout_request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closeout Request Id"
+          },
+          "closeout_request_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completion",
+                  "end"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closeout Request Type"
+          },
+          "closeout_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "declined"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closeout State"
+          },
+          "closeout_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closeout Reason"
+          },
+          "can_request_completion": {
+            "type": "boolean",
+            "title": "Can Request Completion",
+            "default": false
+          },
+          "can_request_end": {
+            "type": "boolean",
+            "title": "Can Request End",
             "default": false
           }
         },
@@ -31346,6 +32021,16 @@
             "format": "uuid",
             "title": "Program Id"
           },
+          "program_type": {
+            "type": "string",
+            "enum": [
+              "personal_goal",
+              "organization_goal",
+              "welfare",
+              "merry_go_round"
+            ],
+            "title": "Program Type"
+          },
           "cycle_id": {
             "type": "string",
             "format": "uuid",
@@ -31388,6 +32073,7 @@
           "release_id",
           "release_type",
           "program_id",
+          "program_type",
           "cycle_id",
           "title",
           "amount_minor",

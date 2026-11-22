@@ -62,6 +62,7 @@ export function businessNavigation(
     contributionManagePermission = false,
     adminCommunityOrganizationsSeed: WorkspaceView["organizations"] | null = null,
     paginateAdminCommunity = false,
+    clientFinanceRequestsLoading = false,
   ) {
     const platformAdmin =
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
@@ -102,6 +103,7 @@ export function businessNavigation(
                 ? ["finance.contribution.manage"]
                 : []),
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
+              ...(adminRoleOverride !== "platform_admin" ? ["memberships.manage"] : []),
             ]
           : ["organizations.read"],
       receipt_id: "00000000-0000-4000-8000-000000000006",
@@ -185,6 +187,7 @@ export function businessNavigation(
     const growPrograms = growProgramSeed;
     let remoteRevoked = false;
     let logoutFailure = false;
+    let financeUnavailableNow = financeUnavailable;
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
     let kycStatus = "pending_verification";
@@ -243,6 +246,7 @@ export function businessNavigation(
       ],
       next_cursor: financeNextCursor,
     };
+    const payoutRequestedCycleIds = new Set<string>();
     const createdInvitation = {
       id: "00000000-0000-4000-8000-000000000030",
       audience: "client",
@@ -639,7 +643,7 @@ export function businessNavigation(
           path === "/api/v1/admin/workspace"
         )
           return Response.json(workspace);
-        if (path === `/api/v1/${providerAudience}/finance` && financeUnavailable)
+        if (path === `/api/v1/${providerAudience}/finance` && financeUnavailableNow)
           return Response.json({ detail: "temporarily unavailable" }, { status: 503 });
         if (path === `/api/v1/${providerAudience}/finance`) {
           if (url.searchParams.get("cursor") === financeNextCursor)
@@ -666,10 +670,10 @@ export function businessNavigation(
             expect(body).toMatchObject({
               scope_organization_id: business.organization_id,
               due_at: "2026-12-31T20:59:59.000Z",
-              recurrence: "monthly",
             });
-            if (body.program_type === "merry_go_round") expect(body).toMatchObject({ target_minor: "5000", title: "Monthly group rotation", description: "Take turns supporting each member", funding_mode: "rotation" });
-            else expect(body).toMatchObject({ target_minor: "10000", title: "School fees", description: "Term fees", program_type: "personal_goal", funding_mode: "fixed_total" });
+            if (body.program_type === "merry_go_round") expect(body).toMatchObject({ target_minor: "5000", title: "Monthly group rotation", description: "Take turns supporting each member", funding_mode: "rotation", recurrence: "monthly" });
+            else if (body.program_type === "organization_goal") expect(body).toMatchObject({ target_minor: "25000", title: "Community roof", description: "Repair the shared roof", funding_mode: "fixed_total", recurrence: null });
+            else expect(body).toMatchObject({ target_minor: "10000", title: "School fees", description: "Term fees", program_type: "personal_goal", funding_mode: "fixed_total", recurrence: "monthly" });
             return Response.json({
               program_id: "00000000-0000-4000-8000-000000000180",
               scope_organization_id: business.organization_id,
@@ -771,6 +775,36 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
+        if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/closeout$/.test(path) && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const body = JSON.parse(String(init.body)) as { request_type: "completion" | "end"; expected_cycle_version: number; reason: string };
+          const cycleId = path.split("/").at(-2);
+          const index = growPrograms.findIndex((program) => program.cycle_id === cycleId);
+          const program = growPrograms[index];
+          if (!program || !cycleId) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+          const closeoutId = "00000000-0000-4000-8000-000000000401";
+          expect(body.expected_cycle_version).toBe(program.cycle_version);
+          growPrograms[index] = {
+            ...program,
+            cycle_version: body.expected_cycle_version + 1,
+            cycle_state: body.request_type === "completion" ? "completion_requested" : "end_requested",
+            closeout_request_id: closeoutId,
+            closeout_request_type: body.request_type,
+            closeout_state: "pending",
+            closeout_reason: body.reason,
+            can_request_completion: false,
+            can_request_end: false,
+          };
+          return Response.json({
+            closeout_id: closeoutId,
+            cycle_id: cycleId,
+            request_type: body.request_type,
+            state: "pending",
+            cycle_state: growPrograms[index]?.cycle_state,
+            cycle_version: body.expected_cycle_version + 1,
+            reason: body.reason,
+          }, { status: 201 });
+        }
         if (path === "/api/v1/client/grow/contribution-invitations")
           return Response.json({ items: growInvitations });
         if (path === "/api/v1/admin/grow/contribution-organization-invitations" && init?.method !== "POST")
@@ -793,19 +827,50 @@ export function businessNavigation(
           return Response.json({
             organization_id: business.organization_id,
             approval_side: adminRoleOverride === "branch_admin" ? "branch_custodian" : "owner_admin",
-            items: adminRoleOverride === "branch_admin" ? [{
-              release_id: "00000000-0000-4000-8000-000000000183",
-              release_type: "payout",
-              program_id: "00000000-0000-4000-8000-000000000181",
-              cycle_id: "00000000-0000-4000-8000-000000000182",
-              title: "Community roof",
-              amount_minor: "100000",
-              currency: "KES",
-              state: "pending_approval",
-              branch_approved: false,
-              owner_approved: false,
-              created_at: "2026-11-15T20:00:00Z",
-            }] : [],
+            items: adminRoleOverride === "branch_admin"
+              ? [{
+                  release_id: "00000000-0000-4000-8000-000000000183",
+                  release_type: "payout",
+                  program_id: "00000000-0000-4000-8000-000000000181",
+                  program_type: "organization_goal",
+                  cycle_id: "00000000-0000-4000-8000-000000000182",
+                  title: "Community roof",
+                  amount_minor: "100000",
+                  currency: "KES",
+                  state: "pending_approval",
+                  branch_approved: false,
+                  owner_approved: false,
+                  created_at: "2026-11-15T20:00:00Z",
+                }, {
+                  release_id: "00000000-0000-4000-8000-000000000384",
+                  release_type: "payout",
+                  program_id: "00000000-0000-4000-8000-000000000385",
+                  program_type: "merry_go_round",
+                  cycle_id: "00000000-0000-4000-8000-000000000386",
+                  title: "Monthly group rotation",
+                  amount_minor: "10000",
+                  currency: "KES",
+                  state: "pending_approval",
+                  branch_approved: false,
+                  owner_approved: true,
+                  created_at: "2026-11-16T20:00:00Z",
+                }]
+              : adminRoleOverride === "group_leader"
+                ? [{
+                    release_id: "00000000-0000-4000-8000-000000000383",
+                    release_type: "payout",
+                    program_id: "00000000-0000-4000-8000-000000000381",
+                    program_type: "merry_go_round",
+                    cycle_id: "00000000-0000-4000-8000-000000000382",
+                    title: "Group rotation",
+                    amount_minor: "10000",
+                    currency: "KES",
+                    state: "pending_approval",
+                    branch_approved: true,
+                    owner_approved: false,
+                    created_at: "2026-11-21T20:00:00Z",
+                  }]
+                : [],
           });
         if (path === "/api/v1/admin/grow/branch-escrow-cycles") {
           expect(url.searchParams.get("organization_id")).toBe(business.organization_id);
@@ -815,6 +880,7 @@ export function businessNavigation(
             items: adminRoleOverride === "branch_admin" ? [{
               cycle_id: "00000000-0000-4000-8000-000000000184",
               program_id: "00000000-0000-4000-8000-000000000185",
+              program_type: "organization_goal",
               title: "School fees cycle",
               scope_organization_id: "00000000-0000-4000-8000-000000000186",
               scope_organization_name: "Central CBO",
@@ -973,12 +1039,49 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/schedule$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "scheduled" });
+        if (/^\/api\/v1\/admin\/grow\/contribution-closeouts\/[0-9a-f-]+\/decision$/.test(path) && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const body = JSON.parse(String(init.body)) as { decision: "approve" | "decline"; expected_cycle_version: number };
+          const closeoutId = path.split("/").at(-2);
+          const index = growPrograms.findIndex((program) => program.closeout_request_id === closeoutId);
+          const program = growPrograms[index];
+          if (!program?.cycle_id || !closeoutId) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+          expect(body.expected_cycle_version).toBe(program.cycle_version);
+          growPrograms[index] = {
+            ...program,
+            state: body.decision === "approve" ? "cancelled" : "active",
+            cycle_state: body.decision === "approve" ? "cancelled" : "active",
+            cycle_version: body.expected_cycle_version + 1,
+            closeout_state: body.decision === "approve" ? "approved" : "declined",
+          };
+          return Response.json({
+            closeout_id: closeoutId,
+            cycle_id: program.cycle_id,
+            request_type: program.closeout_request_type ?? "end",
+            state: body.decision === "approve" ? "approved" : "declined",
+            cycle_state: growPrograms[index]?.cycle_state,
+            cycle_version: body.expected_cycle_version + 1,
+            reason: program.closeout_reason ?? "Closeout reason",
+            resolution_type: body.decision === "approve" ? "cancelled" : null,
+            resolution_id: null,
+          });
+        }
+        if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/payout$/.test(path) && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const cycleId = path.split("/").at(-2);
+          if (cycleId) payoutRequestedCycleIds.add(cycleId);
+          return Response.json({ record_id: "00000000-0000-4000-8000-000000000383", state: "pending_approval" });
+        }
         if (/^\/api\/v1\/admin\/grow\/contribution-cycles\/[0-9a-f-]+\/refunds$/.test(path) && init?.method === "POST") {
           expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
           return Response.json([]);
         }
         if (path === "/api/v1/admin/grow/contribution-programs" && growPrograms.length > 0)
-          return Response.json({ items: growPrograms });
+          return Response.json({ items: growPrograms.map((program) =>
+            program.cycle_id && payoutRequestedCycleIds.has(program.cycle_id)
+              ? { ...program, cycle_state: "release_pending" }
+              : program,
+          ) });
         if (path === "/api/v1/admin/grow/contribution-programs")
           return Response.json({ items: [{
             program_id: "00000000-0000-4000-8000-000000000181",
@@ -1162,8 +1265,10 @@ export function businessNavigation(
             settled_at: null,
           }, { status: 202 });
         }
-        if (path === "/api/v1/client/finance/requests" && (!init?.method || init.method === "GET"))
+        if (path === "/api/v1/client/finance/requests" && (!init?.method || init.method === "GET")) {
+          if (clientFinanceRequestsLoading) return await new Promise<Response>(() => undefined);
           return Response.json({ items: createdFinanceRequest ? [createdFinanceRequest] : [], next_cursor: null });
+        }
         if (path === "/api/v1/client/finance/quotes" && init?.method === "POST") {
           const body = JSON.parse(String(init.body));
           if (body.operation === "internal_transfer") {
@@ -1384,6 +1489,8 @@ export function businessNavigation(
                 state: "pending",
                 version: 1,
                 created_at: "2026-11-01T00:00:00Z",
+                source_group_id: "00000000-0000-4000-8000-000000000021",
+                source_group_name: "Source Group",
               },
             ] : [],
             next_cursor: null,
@@ -1463,8 +1570,8 @@ export function businessNavigation(
                 membership_id: "00000000-0000-4000-8000-000000000070",
                 display_name: "Nia Member",
                 cbo_id: business.organization_id,
-                group_id: null,
-                organization_name: "Owned organization",
+                group_id: adminRoleOverride === "cbo_admin" ? "00000000-0000-4000-8000-000000000021" : null,
+                organization_name: adminRoleOverride === "cbo_admin" ? "Current Group" : "Owned organization",
                 state: membershipEnded ? "revoked" : "active",
                 version: membershipEnded ? 2 : 1,
                 starts_at: "2026-11-01T00:00:00Z",
@@ -1501,6 +1608,22 @@ export function businessNavigation(
             state: "revoked",
             version: 2,
           });
+        }
+        if (path === "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/group-transfers") {
+          expect(init?.method).toBe("POST");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            destination_group_id: "00000000-0000-4000-8000-000000000020",
+            expected_version: 1,
+          });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          return Response.json({
+            request_id: "00000000-0000-4000-8000-000000000074",
+            membership_id: "00000000-0000-4000-8000-000000000070",
+            state: "pending",
+            version: 1,
+            source_group_id: "00000000-0000-4000-8000-000000000021",
+            destination_group_id: "00000000-0000-4000-8000-000000000020",
+          }, { status: 201 });
         }
         if (path === `/api/v1/admin/community/organizations/${business.organization_id}/executives/00000000-0000-4000-8000-000000000070`) {
           expect(init?.method).toBe("PUT");
@@ -1558,6 +1681,9 @@ export function businessNavigation(
       approvalOrganizationIds,
       setLogoutFailure: (failure: boolean) => {
         logoutFailure = failure;
+      },
+      setFinanceUnavailable: (unavailable: boolean) => {
+        financeUnavailableNow = unavailable;
       },
       navigate: async (
         name: keyof Routes,
@@ -1700,6 +1826,40 @@ export function businessNavigation(
   });
 
   if (audience === "client") {
+    it("does not update reversal state repeatedly while Client finance requests are loading", async () => {
+      const consoleError = jest
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      try {
+        const { screen, requests } = await mount(
+          "finance",
+          "client",
+          false,
+          "foundation_admin",
+          null,
+          false,
+          false,
+          [],
+          [],
+          [],
+          [],
+          false,
+          null,
+          false,
+          true,
+        );
+        await waitFor(() =>
+          expect(requests).toContain("/api/v1/client/finance/requests"),
+        );
+        await waitFor(() => expect(screen.getByRole("tab", { name: "Home" })).toBeTruthy());
+        expect(
+          consoleError.mock.calls.flat().map(String).join(" "),
+        ).not.toContain("Maximum update depth exceeded");
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
     it("shows API-backed personal finance on Home and routes Send and Withdraw to Finance", async () => {
       const { screen, navigate } = await mount();
       await waitFor(() =>
@@ -1789,6 +1949,8 @@ export function businessNavigation(
       await waitFor(() => expect(screen.getByText("Your personal goals")).toBeTruthy());
       await fireEvent.press(screen.getByRole("button", { name: "Start a personal goal" }));
       expect(screen.getByText("Create a personal goal")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Organization goal" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Merry-go-round" })).toBeNull();
       await fireEvent.changeText(screen.getByLabelText("Goal name"), "School fees");
       await fireEvent.changeText(screen.getByLabelText("What are you saving toward?"), "Term fees");
       await fireEvent.press(screen.getByRole("button", { name: "Next" }));
@@ -1805,10 +1967,31 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
     });
 
+    it("lets a CBO Executive propose an organization goal in the active CBO scope", async () => {
+      const { screen, requests } = await mount("grow", "client", false, "cbo_admin", "chairperson");
+      await waitFor(() => expect(screen.getByText("Your personal goals")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Start a goal" }));
+      expect(screen.getByRole("button", { name: "Organization goal" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Merry-go-round" })).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Organization goal" }));
+      expect(screen.getByText("Propose an organization goal")).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Goal name"), "Community roof");
+      await fireEvent.changeText(screen.getByLabelText("What are you saving toward?"), "Repair the shared roof");
+      await fireEvent.press(screen.getByRole("button", { name: "Next" }));
+      await fireEvent.changeText(screen.getByLabelText("Target amount (KES)"), "250.00");
+      await fireEvent.changeText(screen.getByLabelText("Deadline (YYYY-MM-DD)"), "2026-12-31");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByText("Organization goal · Community roof")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Submit goal" }));
+      await waitFor(() => expect(screen.getByText("Your goal was submitted for Admin review.")).toBeTruthy());
+      expect(requests).toContain("/api/v1/client/grow/contribution-programs");
+    });
+
     it("lets an appointed Group Executive propose a recurring merry-go-round", async () => {
       const { screen, requests } = await mount("grow", "client", false, "group_leader", "chairperson");
       await waitFor(() => expect(screen.getByText("Your personal goals")).toBeTruthy());
-      await fireEvent.press(screen.getByRole("button", { name: "Start a personal goal" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Start a goal" }));
+      expect(screen.getByRole("button", { name: "Organization goal" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Merry-go-round" })).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Merry-go-round" }));
       await fireEvent.changeText(screen.getByLabelText("Rotation name"), "Monthly group rotation");
@@ -1840,7 +2023,7 @@ export function businessNavigation(
         participation_id: "00000000-0000-4000-8000-000000000283",
         participation_state: "approved",
       };
-      const { screen } = await mount(
+      const { screen, requests } = await mount(
         "grow",
         "client",
         false,
@@ -1994,6 +2177,45 @@ export function businessNavigation(
       expect(requests).toContain(`/api/v1/client/grow/contribution-cycles/${cycleId}/opt-out`);
     });
 
+    it("lets a Client request contribution closeout through a reviewed bottom sheet", async () => {
+      if (audience !== "client") return;
+      const cycleId = "00000000-0000-4000-8000-000000000402";
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000403",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        title: "School fees goal",
+        target_minor: "10000",
+        collected_minor: "4000",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: cycleId,
+        cycle_version: 4,
+        cycle_state: "active",
+        can_request_end: true,
+      };
+      const { screen, requests } = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program],
+      );
+      await waitFor(() => expect(screen.getByText("School fees goal")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Request to end" }));
+      expect(screen.getByText("Request to end goal")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Review" })).toBeDisabled();
+      await fireEvent.changeText(
+        screen.getByLabelText("Why should this goal close?"),
+        "The group decided to close this goal before its target was reached.",
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByText("Request Admin approval to end School fees goal.")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Send end request" }));
+      await waitFor(() =>
+        expect(screen.getByText("Your request to end the goal was sent to the Admin for review.")).toBeTruthy(),
+      );
+      expect(requests).toContain(`/api/v1/client/grow/contribution-cycles/${cycleId}/closeout`);
+    });
+
     it("shows the Admin reason on a declined contribution proposal", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000194",
@@ -2029,6 +2251,94 @@ export function businessNavigation(
   }
 
   if (audience === "admin") {
+    it("labels an MGR escrow approval for the Group Leader", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000381",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "10000",
+        due_at: "2026-11-20T00:00:00Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000382",
+        cycle_state: "release_pending",
+      };
+      const { screen } = await mount(
+        "grow",
+        "admin",
+        false,
+        "group_leader",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      await waitFor(() => expect(screen.getByRole("tab", { name: "Escrow" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("tab", { name: "Escrow" }));
+
+      expect(screen.getByText("Rotation payout · KES 100.00 · pending approval")).toBeTruthy();
+      expect(screen.getByText("Branch approved · Group Leader waiting")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Approve Group Leader release" })).toBeTruthy();
+    });
+
+    it("labels an MGR release for its recipient and hides it after release is requested", async () => {
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000381",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "10000",
+        due_at: "2026-11-20T00:00:00Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000382",
+        cycle_state: "active",
+      };
+      const { screen, requests } = await mount(
+        "grow",
+        "admin",
+        false,
+        "group_leader",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [program],
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Request rotation payout" }),
+        ).toBeTruthy(),
+      );
+      expect(screen.queryByRole("button", { name: "Request goal payout" })).toBeNull();
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Request rotation payout" }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Request rotation payout" }),
+        ).toBeNull(),
+      );
+      expect(
+        screen.getByText(
+          "Rotation payout sent to the Branch custodian and Group Leader approval queue.",
+        ),
+      ).toBeTruthy();
+      expect(requests).toContain(
+        "/api/v1/admin/grow/contribution-cycles/00000000-0000-4000-8000-000000000382/payout",
+      );
+    });
+
     it("shows Group Leader cycle history with participant balances", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000281",
@@ -2237,6 +2547,7 @@ export function businessNavigation(
         state: "active",
         version: 2,
         cycle_id: cycleId,
+        cycle_state: "active",
       };
       const { screen, requests } = await mount(
         "grow",
@@ -2521,6 +2832,47 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("revoked · Owned organization")).toBeTruthy());
   });
 
+  it("requests a same-CBO Group transfer from Admin People with destination Leader review", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("community", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Members" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Members" }));
+    await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Transfer to another Group" }));
+    const destination = screen.getByRole("button", {
+      name: "Destination Group: Select a Group in this CBO",
+    });
+    await fireEvent.press(destination);
+    await fireEvent.press(screen.getByRole("radio", { name: "QA Group" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Request transfer" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Transfer request sent to QA Group for Group Leader review/)).toBeTruthy(),
+    );
+    expect(requests).toContain(
+      "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/group-transfers",
+    );
+  });
+
+  it("does not offer a CBO Group transfer to a Group Leader", async () => {
+    if (audience !== "admin") return;
+    const { screen } = await mount("community", "admin", false, "group_leader");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Members" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Members" }));
+    await waitFor(() => expect(screen.getByText("Zeus Member")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Transfer to another Group" })).toBeNull();
+  });
+
+  it("shows Group Leaders the source and destination for a transfer review", async () => {
+    if (audience !== "admin") return;
+    const { screen } = await mount("community", "admin", false, "group_leader");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Requests" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("tab", { name: "Requests" }));
+    await waitFor(() => expect(screen.getByText("Persephone Member")).toBeTruthy());
+    expect(screen.getByText("Group transfer · Source Group → Owned organization")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    expect(screen.getByText(/Confirm this transfer\. The member will move from the source Group/)).toBeTruthy();
+  });
+
   it("approves a pending CBO admission through the saved role scoped queue", async () => {
     if (audience !== "admin") return;
     const { screen, requests } = await mount("community", "admin", false, "cbo_admin");
@@ -2537,7 +2889,7 @@ export function businessNavigation(
   it.each([
     { role: "foundation_admin", label: "Foundation Admin" },
     { role: "branch_admin", label: "Branch Admin" },
-  ] as const)("lets a $label review descendant CBO and Group approvals", async ({ role }) => {
+  ] as const)("lets a $label review descendant CBO admissions only", async ({ role }) => {
     if (audience !== "admin") return;
     const descendants: WorkspaceView["organizations"] = [
       {
@@ -2586,11 +2938,11 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("tab", { name: "Approvals" }));
     await waitFor(() => expect(screen.getByText("Persephone Member")).toBeTruthy());
     expect(approvalOrganizationIds).toContain("00000000-0000-4000-8000-000000000030");
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Central Group · group" }),
-    );
-    await waitFor(() =>
-      expect(approvalOrganizationIds).toContain("00000000-0000-4000-8000-000000000031"),
+    expect(
+      screen.queryByRole("button", { name: "Central Group · group" }),
+    ).toBeNull();
+    expect(approvalOrganizationIds).not.toContain(
+      "00000000-0000-4000-8000-000000000031",
     );
   });
 
@@ -2711,6 +3063,62 @@ export function businessNavigation(
       ).toBeNull();
     }
     expect(requests).toContain(`/api/v1/${audience}/finance`);
+  });
+
+  it("hides the previous organization balance when a new finance scope fails to load", async () => {
+    if (audience !== "admin") return;
+    const organizations: WorkspaceView["organizations"] = [
+      {
+        id: "00000000-0000-4000-8000-000000000101",
+        kind: "cbo",
+        name: "North CBO",
+        parent_id: null,
+        state: "active",
+        version: 1,
+        contact_name: null,
+        contact_email: null,
+        contact_phone: null,
+        contact_public: false,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000102",
+        kind: "group",
+        name: "South Group",
+        parent_id: "00000000-0000-4000-8000-000000000101",
+        state: "active",
+        version: 1,
+        contact_name: null,
+        contact_email: null,
+        contact_phone: null,
+        contact_public: false,
+      },
+    ];
+    const { screen, setFinanceUnavailable } = await mount(
+      "finance",
+      "admin",
+      false,
+      "foundation_admin",
+      null,
+      false,
+      false,
+      [],
+      [],
+      [],
+      [],
+      false,
+      organizations,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "View wallet" })).toHaveLength(1),
+    );
+    await waitFor(() => expect(screen.getByText("KES 200.00")).toBeTruthy());
+
+    setFinanceUnavailable(true);
+    await fireEvent.press(screen.getByRole("button", { name: "View wallet" }));
+    await waitFor(() =>
+      expect(screen.getByText("Request failed (503).")).toBeTruthy(),
+    );
+    expect(screen.queryByText("KES 200.00")).toBeNull();
   });
 
   it("loads another finance activity page with its cursor and keeps existing entries once", async () => {
@@ -2947,6 +3355,42 @@ export function businessNavigation(
     expect(requests).toContain("/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000181/approve");
   });
 
+  it("lets a scoped Admin review a pending contribution closeout", async () => {
+    if (audience !== "admin") return;
+    const closeoutId = "00000000-0000-4000-8000-000000000401";
+    const program: ProgramView = {
+      program_id: "00000000-0000-4000-8000-000000000404",
+      scope_organization_id: "00000000-0000-4000-8000-000000000003",
+      program_type: "personal_goal",
+      funding_mode: "fixed_total",
+      title: "School fees goal",
+      target_minor: "10000",
+      collected_minor: "4000",
+      due_at: "2026-12-31T20:59:59Z",
+      state: "active",
+      version: 2,
+      cycle_id: "00000000-0000-4000-8000-000000000405",
+      cycle_version: 5,
+      cycle_state: "end_requested",
+      closeout_request_id: closeoutId,
+      closeout_request_type: "end",
+      closeout_state: "pending",
+      closeout_reason: "The group decided to close before the target.",
+    };
+    const { screen, requests } = await mount(
+      "grow", "admin", false, "cbo_admin", null, false, false, [], [], [program],
+    );
+    await waitFor(() => expect(screen.getByText("Request to end goal")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review closeout" }));
+    expect(screen.getByText("Approve closeout request")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Approve closeout" }));
+    await waitFor(() =>
+      expect(screen.getByText(/The closeout was approved/)).toBeTruthy(),
+    );
+    expect(requests).toContain(`/api/v1/admin/grow/contribution-closeouts/${closeoutId}/decision`);
+  });
+
   it("lets a scoped Admin decline a Grow proposal with a required reason", async () => {
     if (audience !== "admin") return;
     const proposal: ProgramView = {
@@ -2989,6 +3433,51 @@ export function businessNavigation(
       "/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000193/decline",
     );
     expect(screen.queryByText(/^Admin's reason:/)).toBeNull();
+  });
+
+  it("lets a Group Leader decline a pending merry-go-round proposal with a reason", async () => {
+    if (audience !== "admin") return;
+    const proposal: ProgramView = {
+      program_id: "00000000-0000-4000-8000-000000000405",
+      scope_organization_id: "00000000-0000-4000-8000-000000000003",
+      program_type: "merry_go_round",
+      funding_mode: "rotation",
+      recurrence: "monthly",
+      title: "Ithaca rotation",
+      target_minor: "10000",
+      collected_minor: "0",
+      due_at: "2026-12-31T20:59:59Z",
+      state: "proposed",
+      version: 1,
+    };
+    const { screen, requests } = await mount(
+      "grow",
+      "admin",
+      false,
+      "group_leader",
+      null,
+      false,
+      false,
+      [],
+      [],
+      [proposal],
+    );
+
+    await waitFor(() => expect(screen.getByText("Review rotation roster")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Decline rotation proposal" }));
+    expect(screen.getByText("Decline Group rotation proposal")).toBeTruthy();
+    await fireEvent.changeText(
+      screen.getByLabelText("Reason for declining"),
+      "Please confirm the proposed Group participants first.",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm decline" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("The rotation proposal was declined, and the Group Executive can review your reason.")).toBeTruthy(),
+    );
+    expect(requests).toContain(
+      "/api/v1/admin/grow/contribution-programs/00000000-0000-4000-8000-000000000405/decline",
+    );
   });
 
   it("keeps Foundation Admins out of unsupported contribution endpoints", async () => {
@@ -3041,7 +3530,7 @@ export function businessNavigation(
     expect(requests).toContain(`/api/v1/admin/grow/contribution-cycles/${cycleId}/schedule`);
   });
 
-  it("shows Branch custody approvals without loading CBO goal administration", async () => {
+  it("labels goal and MGR Branch approvals without loading CBO goal administration", async () => {
     if (audience !== "admin") return;
     const { screen, requests } = await mount("grow", "admin", false, "branch_admin");
     await waitFor(() => expect(screen.getByText("Branch release workspace")).toBeTruthy());
@@ -3050,7 +3539,10 @@ export function businessNavigation(
     expect(requests).not.toContain("/api/v1/admin/grow/contribution-programs");
     expect(screen.getByText("Community roof")).toBeTruthy();
     expect(screen.getByText(/Goal payout · KES 1,000.00 · pending approval/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Approve Branch release" })).toBeTruthy();
+    expect(screen.getByText("Monthly group rotation")).toBeTruthy();
+    expect(screen.getByText(/Rotation payout · KES 100.00 · pending approval/)).toBeTruthy();
+    expect(screen.getByText("Branch waiting · Group Leader approved")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Approve Branch release" })).toHaveLength(2);
     expect(screen.getByText("Branch escrow cycle portfolio")).toBeTruthy();
     expect(screen.getByText("School fees cycle")).toBeTruthy();
     expect(screen.getByText(/Central CBO · Cycle 2 · active/)).toBeTruthy();

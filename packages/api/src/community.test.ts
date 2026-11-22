@@ -159,6 +159,48 @@ describe("FastAPI community transport", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
+  it("requests a same-CBO Group transfer with the membership revision and idempotency key", async () => {
+    const destinationId = "00000000-0000-4000-8000-000000000003";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe(
+        `/api/v1/admin/community/people/${id}/group-transfers`,
+      );
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("group-transfer-key");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        destination_group_id: destinationId,
+        expected_version: 4,
+      });
+      return Response.json({
+        request_id: "00000000-0000-4000-8000-000000000004",
+        membership_id: id,
+        state: "pending",
+        version: 1,
+        source_group_id: "00000000-0000-4000-8000-000000000005",
+        destination_group_id: destinationId,
+      }, { status: 201 });
+    });
+    const client = createApiClient({ baseUrl: "https://api.example", fetchImpl });
+    await expect(
+      createCommunityApi(client).createAdminGroupTransfer(id, destinationId, 4, "group-transfer-key"),
+    ).resolves.toMatchObject({ state: "pending", destination_group_id: destinationId });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("validates Group transfer inputs before transport", () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const community = createCommunityApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+    expect(() => community.createAdminGroupTransfer("bad", id, 1, "transfer-key"))
+      .toThrow("Invalid membership identifier.");
+    expect(() => community.createAdminGroupTransfer(id, "bad", 1, "transfer-key"))
+      .toThrow("Invalid destination Group identifier.");
+    expect(() => community.createAdminGroupTransfer(id, id, 0, "transfer-key"))
+      .toThrow("Invalid membership revision.");
+    expect(() => community.createAdminGroupTransfer(id, id, 1, " "))
+      .toThrow("An idempotency key is required.");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("changes a staff assignment workspace and role with revision and idempotency", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       expect(new URL(String(input)).pathname).toBe(

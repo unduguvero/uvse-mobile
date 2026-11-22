@@ -470,6 +470,79 @@ describe("FastAPI finance overview transport", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(7);
   });
 
+  it("requests and decides contribution closeouts with scoped idempotent contracts", async () => {
+    const cycleId = "00000000-0000-4000-8000-000000000021";
+    const closeoutId = "00000000-0000-4000-8000-000000000026";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname === `/api/v1/client/grow/contribution-cycles/${cycleId}/closeout`) {
+        expect(init?.method).toBe("POST");
+        expect(headers.get("Idempotency-Key")).toBe("grow-closeout-request-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          request_type: "end",
+          expected_cycle_version: 4,
+          reason: "The group decided to end this goal.",
+        });
+        return Response.json({
+          closeout_id: closeoutId,
+          cycle_id: cycleId,
+          request_type: "end",
+          state: "pending",
+          cycle_state: "end_requested",
+          cycle_version: 5,
+          reason: "The group decided to end this goal.",
+        }, { status: 201 });
+      }
+      if (url.pathname === `/api/v1/admin/grow/contribution-closeouts/${closeoutId}/decision`) {
+        expect(init?.method).toBe("POST");
+        expect(headers.get("Idempotency-Key")).toBe("grow-closeout-decision-key");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          decision: "approve",
+          expected_cycle_version: 5,
+        });
+        return Response.json({
+          closeout_id: closeoutId,
+          cycle_id: cycleId,
+          request_type: "end",
+          state: "approved",
+          cycle_state: "cancelled",
+          cycle_version: 6,
+          reason: "The group decided to end this goal.",
+          resolution_type: "refund",
+          resolution_id: "00000000-0000-4000-8000-000000000027",
+        });
+      }
+      throw new Error(`Unexpected request: ${url.pathname}`);
+    });
+    const client = createApiClient({ baseUrl: "https://api.example", fetchImpl, accessTokenProvider: async () => "a".repeat(43) });
+    const api = createFinanceApi(client);
+
+    await expect(api.requestClientGrowCloseout(
+      cycleId,
+      { request_type: "end", expected_cycle_version: 4, reason: "The group decided to end this goal." },
+      "grow-closeout-request-key",
+    )).resolves.toMatchObject({ state: "pending", cycle_version: 5 });
+    await expect(api.decideAdminGrowCloseout(
+      closeoutId,
+      { decision: "approve", expected_cycle_version: 5 },
+      "grow-closeout-decision-key",
+    )).resolves.toMatchObject({ state: "approved", resolution_type: "refund" });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(() => api.requestClientGrowCloseout(
+      "invalid",
+      { request_type: "end", expected_cycle_version: 4, reason: "The group decided to end this goal." },
+      "grow-closeout-request-key",
+    )).toThrow("Invalid contribution cycle.");
+    expect(() => api.decideAdminGrowCloseout(
+      closeoutId,
+      { decision: "approve", expected_cycle_version: 0 },
+      "grow-closeout-decision-key",
+    )).toThrow("Refresh this contribution cycle before deciding its closeout.");
+  });
+
   it("creates and reads an idempotent Client STK deposit without caching", async () => {
     const depositId = "00000000-0000-4000-8000-000000000030";
     const payload = {

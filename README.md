@@ -28,6 +28,17 @@ the API scheduler must be configured before deadline reminders are operational.
 Unmigrated routes cannot submit legacy requests. **Resume setup** remains the
 credentials entry for pending accounts; verified email alone grants no business access.
 
+CBO Admins can request same-CBO transfers for members already placed in a
+Group. The destination Group Leader reviews the request before membership
+changes; the API blocks transfers with open contribution or MGR commitments
+and rejects destinations outside the CBO. The Admin People screen collects the
+destination in a BottomSheet, and pending Group Leader approvals show both
+source and destination. Cross-CBO transfer and membership suspension/reactivation
+are not available. Client internal wallet transfers require a fresh TOTP at
+confirmation. Admin Finance state is scoped to the selected workspace, and Grow
+supports scoped contribution closeout requests and decisions through the API's
+ledger-backed release or refund workflow.
+
 ## Identity and recipient selection
 
 The API assigns each completed profile one stable globally unique username made
