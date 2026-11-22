@@ -13,4 +13,9 @@ describe("Grow KES entry", () => {
   it("formats integer minor units for review", () => {
     expect(formatGrowKes("10025")).toBe("KES 100.25");
   });
+
+  it("formats the full PostgreSQL/API range used by matched targets", () => {
+    expect(formatGrowKes("9223372036854775807")).toBe("KES 92,233,720,368,547,758.07");
+    expect(formatGrowKes("9223372036854775808")).toBe("KES —");
+  });
 });

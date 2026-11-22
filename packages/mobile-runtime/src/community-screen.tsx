@@ -245,6 +245,8 @@ export function MobileCommunityScreen({
           changeStaffRole={session.changeAdminStaffRole}
           readPeople={session.readAdminPeople}
           endMembership={session.endAdminMembership}
+          suspendMembership={session.suspendAdminMembership}
+          reactivateMembership={session.reactivateAdminMembership}
           canManageGroupTransfers={session.state.kind === "business" && session.state.session?.capabilities.includes("memberships.manage") === true}
           createGroupTransfer={session.createAdminGroupTransfer}
           appointExecutive={session.appointAdminExecutive}
@@ -444,6 +446,8 @@ function AdminCommunityContent({
   changeStaffRole,
   readPeople,
   endMembership: endMembershipApi,
+  suspendMembership,
+  reactivateMembership,
   canManageGroupTransfers,
   createGroupTransfer,
   appointExecutive,
@@ -502,6 +506,16 @@ function AdminCommunityContent({
     search?: string,
   ) => Promise<AdminPeopleResponse | undefined>;
   endMembership: (
+    membershipId: string,
+    expectedVersion: number,
+    key: string,
+  ) => Promise<unknown>;
+  suspendMembership: (
+    membershipId: string,
+    expectedVersion: number,
+    key: string,
+  ) => Promise<unknown>;
+  reactivateMembership: (
     membershipId: string,
     expectedVersion: number,
     key: string,
@@ -593,6 +607,9 @@ function AdminCommunityContent({
   const [peopleSearch, setPeopleSearch] = useState("");
   const [peopleAppliedSearch, setPeopleAppliedSearch] = useState("");
   const [endingMembership, setEndingMembership] = useState<string | null>(null);
+  const [changingMembershipLifecycle, setChangingMembershipLifecycle] = useState<string | null>(null);
+  const [membershipLifecycleFailure, setMembershipLifecycleFailure] = useState<string | null>(null);
+  const [membershipLifecycleNotice, setMembershipLifecycleNotice] = useState<string | null>(null);
   const [groupTransferDraft, setGroupTransferDraft] = useState<{
     membership: AdminPeopleResponse["memberships"][number];
     destinationGroupId: string | null;
@@ -612,6 +629,11 @@ function AdminCommunityContent({
   const [pendingMembershipEnd, setPendingMembershipEnd] = useState<{
     membershipId: string;
     version: number;
+  } | null>(null);
+  const [pendingMembershipLifecycle, setPendingMembershipLifecycle] = useState<{
+    membershipId: string;
+    version: number;
+    action: "suspend" | "reactivate";
   } | null>(null);
   const [approvalPage, setApprovalPage] = useState<AdminApprovalsResponse | null>(null);
   const [approvalBusy, setApprovalBusy] = useState(false);
@@ -876,6 +898,33 @@ function AdminCommunityContent({
       setPeopleFailure(error instanceof Error ? error.message : "Unable to end this membership.");
     } finally {
       setEndingMembership(null);
+    }
+  }
+
+  async function changeMembershipLifecycle(
+    membershipId: string,
+    version: number,
+    action: "suspend" | "reactivate",
+  ) {
+    setChangingMembershipLifecycle(membershipId);
+    setMembershipLifecycleFailure(null);
+    setMembershipLifecycleNotice(null);
+    try {
+      const operation = action === "suspend" ? suspendMembership : reactivateMembership;
+      await operation(membershipId, version, createMobileIdempotencyKey());
+      setPendingMembershipLifecycle(null);
+      setMembershipLifecycleNotice(
+        action === "suspend"
+          ? "Membership suspended. Access is blocked and current sessions are closed; financial obligations remain in place."
+          : "Membership reactivated. The member must sign in again to regain access.",
+      );
+      await loadPeople();
+    } catch (error) {
+      setMembershipLifecycleFailure(
+        error instanceof Error ? error.message : "Unable to update this membership.",
+      );
+    } finally {
+      setChangingMembershipLifecycle(null);
     }
   }
 
@@ -1399,6 +1448,8 @@ function AdminCommunityContent({
       <>
         <CommunityHeading title={tab === "Members" ? "Group members" : "People and memberships"} />
         {peopleFailure ? <CommunityState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
+        {membershipLifecycleFailure ? <CommunityState kind="error" title="Membership access could not change" description={membershipLifecycleFailure} /> : null}
+        {membershipLifecycleNotice ? <CommunityCard>{label(membershipLifecycleNotice)}</CommunityCard> : null}
         {groupTransferNotice ? <CommunityCard>{label(groupTransferNotice)}</CommunityCard> : null}
         {executiveNotice ? <CommunityCard>{label(executiveNotice)}</CommunityCard> : null}
         {executiveFailure ? <CommunityState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
@@ -1525,14 +1576,75 @@ function AdminCommunityContent({
                     }}
                   />
                 ) : null}
+                {data.role !== "group_leader" && membership.state === "active" ? (
+                  <CommunityButton
+                    label="Suspend membership"
+                    variant="secondary"
+                    loading={changingMembershipLifecycle === membership.membership_id}
+                    disabled={changingMembershipLifecycle !== null || endingMembership !== null}
+                    onPress={() => {
+                      setPendingMembershipEnd(null);
+                      setPendingMembershipLifecycle({
+                        membershipId: membership.membership_id,
+                        version: membership.version,
+                        action: "suspend",
+                      });
+                    }}
+                  />
+                ) : null}
+                {data.role !== "group_leader" && membership.state === "suspended" ? (
+                  <CommunityButton
+                    label="Reactivate membership"
+                    variant="secondary"
+                    loading={changingMembershipLifecycle === membership.membership_id}
+                    disabled={changingMembershipLifecycle !== null || endingMembership !== null}
+                    onPress={() => {
+                      setPendingMembershipEnd(null);
+                      setPendingMembershipLifecycle({
+                        membershipId: membership.membership_id,
+                        version: membership.version,
+                        action: "reactivate",
+                      });
+                    }}
+                  />
+                ) : null}
                 {data.role !== "group_leader" && membership.state !== "revoked" ? (
                   <CommunityButton
                     label="End membership"
                     variant="secondary"
                     loading={endingMembership === membership.membership_id}
-                    disabled={endingMembership !== null}
-                    onPress={() => setPendingMembershipEnd({ membershipId: membership.membership_id, version: membership.version })}
+                    disabled={endingMembership !== null || changingMembershipLifecycle !== null}
+                    onPress={() => {
+                      setPendingMembershipLifecycle(null);
+                      setPendingMembershipEnd({ membershipId: membership.membership_id, version: membership.version });
+                    }}
                   />
+                ) : null}
+                {pendingMembershipLifecycle?.membershipId === membership.membership_id ? (
+                  <View style={{ gap: 8 }}>
+                    {label(
+                      pendingMembershipLifecycle.action === "suspend"
+                        ? "This blocks membership access and closes current sessions. Financial obligations and schedules stay in place."
+                        : "This restores membership access. The member must sign in again; old sessions stay closed.",
+                      true,
+                    )}
+                    <CommunityButton
+                      label={pendingMembershipLifecycle.action === "suspend" ? "Confirm suspension" : "Confirm reactivation"}
+                      loading={changingMembershipLifecycle === membership.membership_id}
+                      disabled={changingMembershipLifecycle !== null}
+                      onPress={() => void changeMembershipLifecycle(
+                        membership.membership_id,
+                        pendingMembershipLifecycle.version,
+                        pendingMembershipLifecycle.action,
+                      )}
+                    />
+                    <CommunityButton
+                      label="Cancel"
+                      variant="secondary"
+                      disabled={changingMembershipLifecycle !== null}
+                      onPress={() => setPendingMembershipLifecycle(null)}
+                    />
+                  </View>
                 ) : null}
                 {pendingMembershipEnd?.membershipId === membership.membership_id ? (
                   <View style={{ gap: 8 }}>

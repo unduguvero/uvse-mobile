@@ -135,6 +135,34 @@ export function createCommunityApi(protectedClient: ApiClient) {
         },
       );
     },
+    suspendAdminMembership(membershipId: string, expectedVersion: number, idempotencyKey: string) {
+      if (!isUuid(membershipId)) throw new Error("Invalid membership identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid membership revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<AdminMembershipStateView>(
+        `/api/v1/admin/community/people/${membershipId}/suspend`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+        },
+      );
+    },
+    reactivateAdminMembership(membershipId: string, expectedVersion: number, idempotencyKey: string) {
+      if (!isUuid(membershipId)) throw new Error("Invalid membership identifier.");
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid membership revision.");
+      if (!idempotencyKey.trim()) throw new Error("An idempotency key is required.");
+      return protectedClient.request<AdminMembershipStateView>(
+        `/api/v1/admin/community/people/${membershipId}/reactivate`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+        },
+      );
+    },
     createAdminGroupTransfer(
       membershipId: string,
       destinationGroupId: string,

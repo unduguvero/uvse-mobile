@@ -97,7 +97,7 @@ export type AdminInvitationView = {
 
 export type AdminMembershipStateView = {
   membership_id: string;
-  state: string;
+  state: "active" | "suspended" | "revoked";
   version: number;
 };
 
@@ -107,7 +107,7 @@ export type AdminPeopleMemberView = {
   cbo_id: string;
   group_id: string | null;
   organization_name: string;
-  state: string;
+  state: "pending" | "active" | "suspended" | "revoked";
   version: number;
   starts_at: string;
   expires_at: string | null;
@@ -462,6 +462,19 @@ export type ContributionAdminHistoryPage = {
   next_before_cycle_number?: number | null;
 };
 
+export type ContributionAdminObligationPaymentItem = {
+  payment_id: string;
+  amount_minor: string;
+  created_at: string;
+  payer_display_name: string;
+};
+
+export type ContributionAdminObligationPaymentPage = {
+  items: Array<ContributionAdminObligationPaymentItem>;
+  has_more: boolean;
+  next_before_payment_id: string | null;
+};
+
 export type ContributionAdminParticipantsPage = {
   program_id: string;
   cycle_number: number;
@@ -544,6 +557,18 @@ export type ContributionObligationCreate = {
 
 export type ContributionObligationPage = {
   items: Array<ContributionObligationView>;
+};
+
+export type ContributionObligationPaymentItem = {
+  payment_id: string;
+  amount_minor: string;
+  created_at: string;
+};
+
+export type ContributionObligationPaymentPage = {
+  items: Array<ContributionObligationPaymentItem>;
+  has_more: boolean;
+  next_before_payment_id: string | null;
 };
 
 export type ContributionObligationView = {
@@ -3395,6 +3420,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/contributions/{obligation_id}/payments": {
+    get: {
+  operationId: "list_client_contribution_obligation_payments_api_v1_client_finance_contributions__obligation_id__payments_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionObligationPaymentPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/contributions/{obligation_id}/payments": {
+    get: {
+  operationId: "list_admin_contribution_obligation_payments_api_v1_admin_finance_contributions__obligation_id__payments_get";
+  requestBody: never;
+  responses: {
+    "200": ContributionAdminObligationPaymentPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/contributions/{obligation_id}/subscriptions": {
     post: {
   operationId: "invite_contribution_member_api_v1_admin_finance_contributions__obligation_id__subscriptions_post";
@@ -4603,6 +4660,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/community/people/{membership_id}/suspend": {
+    post: {
+  operationId: "suspend_admin_membership_api_v1_admin_community_people__membership_id__suspend_post";
+  requestBody: MembershipEndRequest;
+  responses: {
+    "200": AdminMembershipStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/community/people/{membership_id}/reactivate": {
+    post: {
+  operationId: "reactivate_admin_membership_api_v1_admin_community_people__membership_id__reactivate_post";
+  requestBody: MembershipEndRequest;
+  responses: {
+    "200": AdminMembershipStateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/community/people/{membership_id}/group-transfers": {
     post: {
   operationId: "create_admin_group_transfer_api_v1_admin_community_people__membership_id__group_transfers_post";
@@ -5130,6 +5219,8 @@ export const openApiPaths = [
   "/api/v1/admin/finance/contributions/obligations",
   "/api/v1/client/finance/contributions",
   "/api/v1/admin/finance/contributions",
+  "/api/v1/client/finance/contributions/{obligation_id}/payments",
+  "/api/v1/admin/finance/contributions/{obligation_id}/payments",
   "/api/v1/admin/finance/contributions/{obligation_id}/subscriptions",
   "/api/v1/client/finance/contributions/{obligation_id}/join",
   "/api/v1/client/finance/contributions/{obligation_id}/invitation",
@@ -5208,6 +5299,8 @@ export const openApiPaths = [
   "/api/v1/admin/community/organizations/{organization_id}/executives/{membership_id}",
   "/api/v1/admin/community/executives/{appointment_id}/demote",
   "/api/v1/admin/community/people/{membership_id}/end",
+  "/api/v1/admin/community/people/{membership_id}/suspend",
+  "/api/v1/admin/community/people/{membership_id}/reactivate",
   "/api/v1/admin/community/people/{membership_id}/group-transfers",
   "/api/v1/admin/community/approvals",
   "/api/v1/admin/community/placement-requests/{placement_request_id}/decision",
@@ -5334,6 +5427,8 @@ export const openApiOperationIds = [
   "create_contribution_obligation_api_v1_admin_finance_contributions_obligations_post",
   "list_client_contributions_api_v1_client_finance_contributions_get",
   "list_admin_contributions_api_v1_admin_finance_contributions_get",
+  "list_client_contribution_obligation_payments_api_v1_client_finance_contributions__obligation_id__payments_get",
+  "list_admin_contribution_obligation_payments_api_v1_admin_finance_contributions__obligation_id__payments_get",
   "invite_contribution_member_api_v1_admin_finance_contributions__obligation_id__subscriptions_post",
   "list_contribution_subscriptions_api_v1_admin_finance_contributions__obligation_id__subscriptions_get",
   "request_contribution_membership_api_v1_client_finance_contributions__obligation_id__join_post",
@@ -5414,6 +5509,8 @@ export const openApiOperationIds = [
   "put_executive_appointment_api_v1_admin_community_organizations__organization_id__executives__membership_id__put",
   "post_executive_demotion_api_v1_admin_community_executives__appointment_id__demote_post",
   "end_membership_api_v1_admin_community_people__membership_id__end_post",
+  "suspend_admin_membership_api_v1_admin_community_people__membership_id__suspend_post",
+  "reactivate_admin_membership_api_v1_admin_community_people__membership_id__reactivate_post",
   "create_admin_group_transfer_api_v1_admin_community_people__membership_id__group_transfers_post",
   "admin_membership_approvals_api_v1_admin_community_approvals_get",
   "decide_group_placement_api_v1_admin_community_placement_requests__placement_request_id__decision_post",

@@ -3,6 +3,8 @@ import type {
   DepositView,
   ContributionObligationCreate,
   ContributionObligationPage,
+  ContributionObligationPaymentPage,
+  ContributionAdminObligationPaymentPage,
   ContributionObligationView,
   ContributionInviteCreate,
   ContributionInvitationDecision,
@@ -142,6 +144,21 @@ function validateContributionPaymentPage(
     limit > 50
   )
     throw new Error("Invalid contribution payment page.");
+}
+
+function validateContributionObligationPaymentPage(
+  obligationId: string,
+  beforePaymentId: string | undefined,
+  limit: number,
+) {
+  if (
+    !isUuid(obligationId) ||
+    (beforePaymentId !== undefined && !isUuid(beforePaymentId)) ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw new Error("Invalid contribution obligation payment page.");
 }
 
 function validateIdempotencyKey(key: string) {
@@ -929,6 +946,23 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { query: { limit }, cache: "no-store" },
       );
     },
+    readClientContributionObligationPayments(
+      obligationId: string,
+      beforePaymentId?: string,
+      limit = 20,
+    ) {
+      validateContributionObligationPaymentPage(obligationId, beforePaymentId, limit);
+      return protectedClient.request<ContributionObligationPaymentPage>(
+        `/api/v1/client/finance/contributions/${obligationId}/payments`,
+        {
+          query: {
+            limit,
+            ...(beforePaymentId === undefined ? {} : { before_payment_id: beforePaymentId }),
+          },
+          cache: "no-store",
+        },
+      );
+    },
     readAdminContributions(organizationId: string, limit = 50) {
       if (!isUuid(organizationId))
         throw new Error("Invalid contribution organization.");
@@ -938,6 +972,23 @@ export function createFinanceApi(protectedClient: ApiClient) {
         "/api/v1/admin/finance/contributions",
         {
           query: { organization_id: organizationId, limit },
+          cache: "no-store",
+        },
+      );
+    },
+    readAdminContributionObligationPayments(
+      obligationId: string,
+      beforePaymentId?: string,
+      limit = 20,
+    ) {
+      validateContributionObligationPaymentPage(obligationId, beforePaymentId, limit);
+      return protectedClient.request<ContributionAdminObligationPaymentPage>(
+        `/api/v1/admin/finance/contributions/${obligationId}/payments`,
+        {
+          query: {
+            limit,
+            ...(beforePaymentId === undefined ? {} : { before_payment_id: beforePaymentId }),
+          },
           cache: "no-store",
         },
       );

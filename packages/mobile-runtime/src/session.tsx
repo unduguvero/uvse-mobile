@@ -829,6 +829,30 @@ function useSessionValue(
         return services.community.endAdminMembership(membershipId, expectedVersion, key) as Promise<AdminMembershipStateView>;
       });
     },
+    suspendAdminMembership: (membershipId: string, expectedVersion: number, key: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Scoped membership management is unavailable.");
+        return services.community.suspendAdminMembership(
+          membershipId,
+          expectedVersion,
+          key,
+        ) as Promise<AdminMembershipStateView>;
+      });
+    },
+    reactivateAdminMembership: (membershipId: string, expectedVersion: number, key: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || credentials.current?.purpose !== "business")
+          throw new Error("Scoped membership management is unavailable.");
+        return services.community.reactivateAdminMembership(
+          membershipId,
+          expectedVersion,
+          key,
+        ) as Promise<AdminMembershipStateView>;
+      });
+    },
     createAdminGroupTransfer: (
       membershipId: string,
       destinationGroupId: string,

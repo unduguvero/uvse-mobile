@@ -142,6 +142,56 @@ describe("FastAPI finance overview transport", () => {
     );
   });
 
+  it("reads paged obligation contribution payment histories by audience", async () => {
+    const obligationId = "00000000-0000-4000-8000-000000000120";
+    const paymentId = "00000000-0000-4000-8000-000000000121";
+    const paths: URL[] = [];
+    const page = {
+      items: [{
+        payment_id: paymentId,
+        amount_minor: "500",
+        created_at: "2026-11-21T12:30:00Z",
+      }],
+      has_more: true,
+      next_before_payment_id: paymentId,
+    };
+    const adminPage = {
+      ...page,
+      items: [{ ...page.items[0], payer_display_name: "Athena Member" }],
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      paths.push(url);
+      return Response.json(url.pathname.startsWith("/api/v1/admin/") ? adminPage : page);
+    });
+    const api = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+
+    await expect(
+      api.readClientContributionObligationPayments(obligationId, paymentId, 1),
+    ).resolves.toEqual(page);
+    await expect(
+      api.readAdminContributionObligationPayments(obligationId, paymentId, 1),
+    ).resolves.toEqual(adminPage);
+    expect(paths.map((url) => url.pathname)).toEqual([
+      `/api/v1/client/finance/contributions/${obligationId}/payments`,
+      `/api/v1/admin/finance/contributions/${obligationId}/payments`,
+    ]);
+    expect(paths.map((url) => url.search)).toEqual([
+      `?limit=1&before_payment_id=${paymentId}`,
+      `?limit=1&before_payment_id=${paymentId}`,
+    ]);
+    expect(() => api.readClientContributionObligationPayments(obligationId, "invalid")).toThrow(
+      "Invalid contribution obligation payment page.",
+    );
+    expect(() => api.readAdminContributionObligationPayments(obligationId, undefined, 101)).toThrow(
+      "Invalid contribution obligation payment page.",
+    );
+  });
+
   it("uses scoped merry-go-round status, approval and lifecycle contracts", async () => {
     const programId = "00000000-0000-4000-8000-000000000020";
     const memberA = "00000000-0000-4000-8000-000000000021";

@@ -349,3 +349,9 @@ Verification passed: OpenAPI contract check; workspace lint; typecheck; tests
 has no new migration. Device history acceptance is `NOT_RUN`; Samsung E2E
 remains deferred until the four core business priorities and local checks are
 complete. No financial write or provider operation was triggered.
+
+## Membership suspension and reactivation — 2026-11-22
+
+Admin Community People now exposes suspend/reactivate actions to Foundation, Branch and CBO Admin roles; Group Leaders cannot perform either action. The confirmation explains that suspension blocks access and closes current member sessions while existing financial obligations and schedules remain in place. Reactivation restores access eligibility after a fresh sign-in; old sessions remain revoked. The list retains suspended members and updates after a command succeeds.
+
+The generated OpenAPI contract and API client include the revision-checked, idempotent lifecycle endpoints. API migration `0056_membership_suspension` supports the persisted state. Mobile tests cover both commands and the Admin People action flow. Physical-device acceptance for these controls is `NOT_RUN`; production readiness remains **NO-GO**.

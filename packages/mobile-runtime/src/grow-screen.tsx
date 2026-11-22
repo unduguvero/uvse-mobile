@@ -14,6 +14,12 @@ import type {
   ContributionAdminHistoryPage,
   ContributionClientPaymentsPage,
   ContributionClientHistoryPage,
+  ContributionAdminObligationPaymentPage,
+  ContributionObligationPage,
+  ContributionObligationPaymentPage,
+  ContributionSubscriptionAdminPage,
+  ContributionSubscriptionDecision,
+  FinanceQuoteResponse,
   MerryGoRoundAdminStatus,
   MerryGoRoundAdminHistoryPage,
   MerryGoRoundClientStatus,
@@ -23,14 +29,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, Target, TrendingUp } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, Target, TrendingUp, WalletCards } from "lucide-react-native";
 import {
   Button,
   FloatingActionMenu,
 } from "@uvse/nativekit/components/buttons";
 import { BottomSheet, Dialog } from "@uvse/nativekit/components/overlays";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { TextField } from "@uvse/nativekit/components/inputs";
+import { OTPInput, PasswordField, TextField } from "@uvse/nativekit/components/inputs";
 import {
   NKText,
   SectionHeader,
@@ -43,7 +49,7 @@ import { GradientBackground } from "@uvse/nativekit-charts";
 import { Icon } from "@uvse/nativekit-icons";
 import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { createMobileIdempotencyKey } from "./idempotency";
-import { formatGrowKes, parseGrowKesMinor } from "./grow-money";
+import { formatGrowKes, MAX_GROW_MINOR_UNITS, parseGrowKesMinor } from "./grow-money";
 import { useMobileSession } from "./session";
 
 function deadlineForDate(value: string): string | null {
@@ -65,8 +71,25 @@ const clientGrowTabIcons = {
   programs: Sparkles,
   goals: Target,
   rotations: RefreshCw,
+  contributions: WalletCards,
   investments: TrendingUp,
 };
+
+type ContributionObligation = ContributionObligationPage["items"][number];
+type ObligationPaymentHistory = {
+  items: Array<{
+    payment_id: string;
+    amount_minor: string;
+    created_at: string;
+    payer_display_name?: string;
+  }>;
+  has_more: boolean;
+  next_before_payment_id: string | null;
+};
+type ContributionDecisionAction = Extract<
+  ContributionSubscriptionDecision["action"],
+  "approve" | "decline" | "cancel"
+>;
 
 type GrowFormAction =
   | { kind: "merry_approval" | "contribution" | "extension"; program: ProgramView }
@@ -87,6 +110,23 @@ function goalProgressPercent(collectedMinor: string, targetMinor: string) {
 function goalRemainingMinor(collectedMinor: string, targetMinor: string) {
   const remaining = BigInt(targetMinor) - BigInt(collectedMinor);
   return remaining > 0n ? remaining.toString() : "0";
+}
+
+function matchedTargetAfterAssignment(program: ProgramView, amount: string) {
+  const assignedMinor = parseGrowKesMinor(amount);
+  if (!assignedMinor) return null;
+  const nextTarget = BigInt(program.target_minor) + BigInt(assignedMinor);
+  return nextTarget <= MAX_GROW_MINOR_UNITS ? nextTarget.toString() : null;
+}
+
+function minorToGrowInput(value: string) {
+  if (!/^(0|[1-9][0-9]{0,18})$/.test(value)) return "";
+  const minor = BigInt(value);
+  return `${minor / 100n}.${(minor % 100n).toString().padStart(2, "0")}`;
+}
+
+function isDefiniteApiRejection(failure: unknown) {
+  return failure instanceof ApiError && failure.status >= 400 && failure.status < 500 && failure.status !== 408;
 }
 
 function GrowSectionTitle({
@@ -118,6 +158,10 @@ export function MobileGrowScreen({
   const session = useMobileSession();
   const theme = useNativeKitTheme();
   const [items, setItems] = useState<ProgramPage["items"]>([]);
+  const [contributionObligations, setContributionObligations] = useState<ContributionObligation[]>([]);
+  const [adminObligationSubscriptions, setAdminObligationSubscriptions] = useState<Record<string, ContributionSubscriptionAdminPage["items"]>>({});
+  const [obligationPaymentHistory, setObligationPaymentHistory] = useState<Record<string, ObligationPaymentHistory>>({});
+  const [expandedObligationPayments, setExpandedObligationPayments] = useState<Record<string, boolean>>({});
   const [invitations, setInvitations] = useState<ParticipationPage["items"]>([]);
   const [clientDirectory, setClientDirectory] = useState<ClientCommunityResponse["members"]>([]);
   const [adminPeople, setAdminPeople] = useState<AdminPeopleResponse["memberships"]>([]);
@@ -144,11 +188,36 @@ export function MobileGrowScreen({
   >({ cbo_executive_office: null, group_executive_office: null });
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [initialLoadFailed, setInitialLoadFailed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("goals");
   const [proposalOpen, setProposalOpen] = useState(false);
+  const [contributionCreateOpen, setContributionCreateOpen] = useState(false);
+  const [contributionCreateStep, setContributionCreateStep] = useState(1);
+  const [contributionCreateRetryLocked, setContributionCreateRetryLocked] = useState(false);
+  const [contributionTitle, setContributionTitle] = useState("");
+  const [contributionDescription, setContributionDescription] = useState("");
+  const [contributionTarget, setContributionTarget] = useState("");
+  const [contributionDueDate, setContributionDueDate] = useState("");
+  const [contributionInviteObligation, setContributionInviteObligation] = useState<ContributionObligation | null>(null);
+  const [subscriptionDecision, setSubscriptionDecision] = useState<{
+    obligation: ContributionObligation;
+    subscription: ContributionSubscriptionAdminPage["items"][number];
+    action: ContributionDecisionAction;
+  } | null>(null);
+  const [subscriptionDecisionStep, setSubscriptionDecisionStep] = useState(1);
+  const [subscriptionDecisionRetryLocked, setSubscriptionDecisionRetryLocked] = useState(false);
+  const [subscriptionAmount, setSubscriptionAmount] = useState("");
+  const [obligationPayment, setObligationPayment] = useState<ContributionObligation | null>(null);
+  const [obligationPaymentStep, setObligationPaymentStep] = useState(1);
+  const [obligationPaymentAmount, setObligationPaymentAmount] = useState("");
+  const [obligationPaymentQuote, setObligationPaymentQuote] = useState<FinanceQuoteResponse | null>(null);
+  const [obligationPaymentPin, setObligationPaymentPin] = useState("");
+  const [obligationPaymentTotp, setObligationPaymentTotp] = useState("");
+  const [obligationPaymentRetryLocked, setObligationPaymentRetryLocked] = useState(false);
+  const [obligationInvitationRetryLocks, setObligationInvitationRetryLocks] = useState<Record<string, boolean>>({});
   const [growFormAction, setGrowFormAction] = useState<GrowFormAction | null>(null);
   const [growFormStep, setGrowFormStep] = useState(1);
   const [programToDecline, setProgramToDecline] = useState<ProgramView | null>(null);
@@ -161,11 +230,13 @@ export function MobileGrowScreen({
   const [dueDate, setDueDate] = useState("");
   const [recurrence, setRecurrence] = useState<ProgramProposal["recurrence"]>(null);
   const [proposalType, setProposalType] = useState<"personal_goal" | "organization_goal" | "merry_go_round">("personal_goal");
+  const [fundingMode, setFundingMode] = useState<"fixed_total" | "matched_per_participant">("fixed_total");
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
   const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
   const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
   const [extensionReasons, setExtensionReasons] = useState<Record<string, string>>({});
   const [closeoutReasons, setCloseoutReasons] = useState<Record<string, string>>({});
+  const hasLoadedOnce = useRef(false);
   const loadGeneration = useRef(0);
   const historyLoads = useRef(new Set<string>());
   const intent = useRef<{ body: string; key: string } | null>(null);
@@ -181,6 +252,12 @@ export function MobileGrowScreen({
   const cycleScheduleIntents = useRef<Record<string, string>>({});
   const cycleOptOutIntents = useRef<Record<string, string>>({});
   const organizationInviteIntents = useRef<Record<string, string>>({});
+  const obligationCreateIntent = useRef<{ body: string; key: string } | null>(null);
+  const obligationPaymentIntent = useRef<{ body: string; key: string } | null>(null);
+  const obligationJoinIntents = useRef<Record<string, string>>({});
+  const obligationInvitationIntents = useRef<Record<string, { accept: boolean; key: string }>>({});
+  const obligationInviteIntents = useRef<Record<string, string>>({});
+  const obligationDecisionIntents = useRef<Record<string, { body: string; key: string }>>({});
   const growActionMenu = useMemo(() => {
     if (session.audience !== "client") return null;
     return (
@@ -245,7 +322,9 @@ export function MobileGrowScreen({
 
   async function load() {
     const generation = ++loadGeneration.current;
+    let loadSucceeded = false;
     setLoading(true);
+    setInitialLoadFailed(false);
     setError(null);
     setClientCycleHistory({});
     setAdminCycleHistory({});
@@ -253,6 +332,10 @@ export function MobileGrowScreen({
     setClientContributionHistory({});
     setAdminContributionHistory({});
     setExpandedContributionHistory({});
+    setContributionObligations([]);
+    setAdminObligationSubscriptions({});
+    setObligationPaymentHistory({});
+    setExpandedObligationPayments({});
     setHistoryLoading(null);
     try {
       const workspace = await session.readWorkspace();
@@ -264,13 +347,15 @@ export function MobileGrowScreen({
       setScopeId(organizationId);
       setWorkspaceKind(activeWorkspaceKind);
       if (session.audience === "client") {
-        const [page, invitePage, community] = await Promise.all([
+        const [page, invitePage, community, contributionPage] = await Promise.all([
           session.services.finance.readClientGrowPrograms(),
           session.services.finance.readClientGrowInvitations(),
           session.services.community.readClientCommunity(undefined, 100),
+          session.services.finance.readClientContributions(),
         ]);
         if (generation === loadGeneration.current) {
           setItems(page.items);
+          setContributionObligations(contributionPage.items);
           setInvitations(invitePage.items);
           setClientDirectory(community.members);
           setClientExecutiveOffice({
@@ -299,12 +384,13 @@ export function MobileGrowScreen({
             ? session.services.finance.readAdminBranchEscrowCycles(organizationId)
             : Promise.resolve(null),
         ]);
-        const [page, people, community, organizationInvitations] = workspaceKind === "branch"
+        const [page, people, community, organizationInvitations, obligationPage] = workspaceKind === "branch"
           ? [
               { items: [] as ProgramPage["items"] },
               { memberships: [] as AdminPeopleResponse["memberships"] },
               { organizations: [] as AdminCommunityResponse["organizations"] },
               { items: [] as ParticipationPage["items"] },
+              { items: [] as ContributionObligationPage["items"] },
             ]
           : await Promise.all([
               session.services.finance.readAdminGrowPrograms(organizationId),
@@ -313,9 +399,11 @@ export function MobileGrowScreen({
               workspaceKind === "group"
                 ? session.services.finance.readAdminGrowOrganizationInvitations(organizationId)
                 : Promise.resolve({ items: [] as ParticipationPage["items"] }),
+              session.services.finance.readAdminContributions(organizationId),
             ]);
         if (generation === loadGeneration.current) {
           setItems(page.items);
+          setContributionObligations(obligationPage.items);
           setAdminPeople(people.memberships);
           setAdminOrganizations(community.organizations);
           setInvitations(organizationInvitations.items);
@@ -331,20 +419,378 @@ export function MobileGrowScreen({
           setAdminRounds(Object.fromEntries(roundStatuses));
       } else {
         setItems([]);
+        setContributionObligations([]);
         setInvitations([]);
         setAdminOrganizations([]);
         setReleaseQueue(null);
         setBranchEscrowCycles(null);
       }
+      loadSucceeded = true;
     } catch (failure) {
-      if (generation === loadGeneration.current)
+      if (generation === loadGeneration.current) {
+        setInitialLoadFailed(!hasLoadedOnce.current);
         setError(
           failure instanceof ApiError
             ? failure.message
             : "Unable to load Grow programs. Please retry.",
         );
+      }
     } finally {
-      if (generation === loadGeneration.current) setLoading(false);
+      if (generation === loadGeneration.current) {
+        if (loadSucceeded) hasLoadedOnce.current = true;
+        setLoading(false);
+      }
+    }
+  }
+
+  async function loadObligationPayments(obligationId: string, beforePaymentId?: string) {
+    const loadKey = `obligation:${obligationId}`;
+    if (historyLoads.current.has(loadKey)) return;
+    historyLoads.current.add(loadKey);
+    const generation = loadGeneration.current;
+    setHistoryLoading(loadKey);
+    setError(null);
+    try {
+      const page: ContributionObligationPaymentPage | ContributionAdminObligationPaymentPage = session.audience === "client"
+        ? await session.services.finance.readClientContributionObligationPayments(obligationId, beforePaymentId)
+        : await session.services.finance.readAdminContributionObligationPayments(obligationId, beforePaymentId);
+      if (generation !== loadGeneration.current) return;
+      setObligationPaymentHistory((current) => {
+        const previous = current[obligationId];
+        const nextItems: ObligationPaymentHistory["items"] = page.items.map((item) => {
+          const common = {
+            payment_id: item.payment_id,
+            amount_minor: item.amount_minor,
+            created_at: item.created_at,
+          };
+          return "payer_display_name" in item && typeof item.payer_display_name === "string"
+            ? { ...common, payer_display_name: item.payer_display_name }
+            : common;
+        });
+        const items = beforePaymentId === undefined
+          ? nextItems
+          : [
+              ...(previous?.items ?? []),
+              ...nextItems.filter((item) => !previous?.items.some((existing) => existing.payment_id === item.payment_id)),
+            ];
+        return { ...current, [obligationId]: { ...page, items } };
+      });
+    } catch (failure) {
+      if (generation === loadGeneration.current)
+        setError(failure instanceof ApiError ? failure.message : "Contribution payment history could not be loaded.");
+    } finally {
+      historyLoads.current.delete(loadKey);
+      setHistoryLoading((current) => current === loadKey ? null : current);
+    }
+  }
+
+  async function toggleAdminObligationSubscriptions(obligationId: string) {
+    const loadKey = `subscriptions:${obligationId}`;
+    setHistoryLoading(loadKey);
+    setError(null);
+    try {
+      const page = await session.services.finance.readAdminContributionSubscriptions(obligationId);
+      setAdminObligationSubscriptions((current) => ({ ...current, [obligationId]: page.items }));
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Contribution participants could not be loaded.");
+    } finally {
+      setHistoryLoading((current) => current === loadKey ? null : current);
+    }
+  }
+
+  async function requestContributionJoin(obligation: ContributionObligation) {
+    const id = obligation.obligation_id;
+    const key = obligationJoinIntents.current[id] ?? createMobileIdempotencyKey();
+    obligationJoinIntents.current[id] = key;
+    setBusyId(`obligation:${id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.requestClientContributionJoin(id, key);
+      delete obligationJoinIntents.current[id];
+      setNotice("Your request to join was sent to the contribution Admin.");
+      await load();
+    } catch (failure) {
+      if (isDefiniteApiRejection(failure)) delete obligationJoinIntents.current[id];
+      setError(failure instanceof ApiError ? failure.message : "Your contribution join request could not be confirmed. Retry this request before starting another.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function decideContributionInvitation(obligation: ContributionObligation, accept: boolean) {
+    const id = obligation.obligation_id;
+    const existingIntent = obligationInvitationIntents.current[id];
+    if (existingIntent && existingIntent.accept !== accept) return;
+    const key = existingIntent?.key ?? createMobileIdempotencyKey();
+    obligationInvitationIntents.current[id] = { accept, key };
+    setBusyId(`obligation:${id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.decideClientContributionInvitation(id, { accept }, key);
+      delete obligationInvitationIntents.current[id];
+      setObligationInvitationRetryLocks((current) => ({ ...current, [id]: false }));
+      setNotice(accept ? "You accepted the contribution invitation." : "You declined the contribution invitation.");
+      await load();
+    } catch (failure) {
+      if (isDefiniteApiRejection(failure)) {
+        delete obligationInvitationIntents.current[id];
+        setObligationInvitationRetryLocks((current) => ({ ...current, [id]: false }));
+      } else {
+        setObligationInvitationRetryLocks((current) => ({ ...current, [id]: true }));
+      }
+      setError(failure instanceof ApiError ? failure.message : "Your invitation response could not be confirmed. Retry this response before making another decision.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function openObligationPayment(obligation: ContributionObligation) {
+    const maxMinor = obligation.member_remaining_minor ?? obligation.remaining_minor;
+    setObligationPayment(obligation);
+    setObligationPaymentStep(1);
+    setObligationPaymentAmount(minorToGrowInput(maxMinor));
+    setObligationPaymentQuote(null);
+    setObligationPaymentPin("");
+    setObligationPaymentTotp("");
+    setObligationPaymentRetryLocked(false);
+    obligationPaymentIntent.current = null;
+    setError(null);
+  }
+
+  function closeObligationPayment() {
+    if (busyId !== null || obligationPaymentRetryLocked) return;
+    setObligationPayment(null);
+    setObligationPaymentStep(1);
+    setObligationPaymentAmount("");
+    setObligationPaymentQuote(null);
+    setObligationPaymentPin("");
+    setObligationPaymentTotp("");
+    setError(null);
+  }
+
+  async function createObligationPaymentQuote() {
+    if (!obligationPayment) return;
+    const amount = parseGrowKesMinor(obligationPaymentAmount);
+    if (!amount) {
+      setError("Enter a valid contribution amount in KES.");
+      return;
+    }
+    const maximumMinor = BigInt(obligationPayment.member_remaining_minor ?? obligationPayment.remaining_minor);
+    if (BigInt(amount) > maximumMinor) {
+      setError(`Enter an amount up to ${formatGrowKes(maximumMinor.toString())}.`);
+      return;
+    }
+    setBusyId(`quote:${obligationPayment.obligation_id}`);
+    setError(null);
+    try {
+      const [overview, destinations] = await Promise.all([
+        session.services.finance.readClientFinance(),
+        session.services.finance.readClientFinanceTransferDestinations(),
+      ]);
+      const destination = destinations.items.find((item) =>
+        item.organization_id === obligationPayment.organization_id && item.can_initiate,
+      );
+      if (!destination) throw new Error("The contribution wallet is unavailable for your current membership.");
+      const quote = await session.services.finance.createClientFinanceQuote(
+        {
+          operation: "internal_transfer",
+          source_wallet_id: overview.wallet.wallet_id,
+          destination_wallet_id: destination.wallet_id,
+          amount_minor: amount,
+        },
+        createMobileIdempotencyKey(),
+      );
+      setObligationPaymentQuote(quote);
+      setObligationPaymentStep(2);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : failure instanceof Error ? failure.message : "A contribution quote could not be created.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function submitObligationPayment() {
+    if (!obligationPayment || !obligationPaymentQuote) return;
+    if (!/^[0-9]{6}$/.test(obligationPaymentPin)) {
+      setError("Enter your six-digit Wallet PIN.");
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(obligationPaymentTotp)) {
+      setError("Enter the current six-digit authenticator code.");
+      return;
+    }
+    const requestBody = {
+      quote_id: obligationPaymentQuote.quote_id,
+      contribution_obligation_id: obligationPayment.obligation_id,
+      wallet_pin: obligationPaymentPin,
+      justification: obligationPayment.title,
+    };
+    const bodyKey = JSON.stringify(requestBody);
+    if (!obligationPaymentIntent.current || obligationPaymentIntent.current.body !== bodyKey) {
+      obligationPaymentIntent.current = { body: bodyKey, key: createMobileIdempotencyKey() };
+    }
+    const requestKey = obligationPaymentIntent.current.key;
+    setBusyId(`payment:${obligationPayment.obligation_id}`);
+    setError(null);
+    setNotice(null);
+    setObligationPaymentTotp("");
+    let requestAttempted = false;
+    try {
+      await session.proveBusinessTotp(obligationPaymentTotp);
+      requestAttempted = true;
+      const result = await session.services.finance.createClientFinanceRequest(requestBody, requestKey);
+      obligationPaymentIntent.current = null;
+      setObligationPaymentRetryLocked(false);
+      setNotice(result.state === "posted" ? "Your contribution payment was posted." : "Your contribution payment request was submitted for review.");
+      setObligationPayment(null);
+      setObligationPaymentQuote(null);
+      setObligationPaymentPin("");
+      setObligationPaymentStep(1);
+      await load();
+    } catch (failure) {
+      if (requestAttempted && !isDefiniteApiRejection(failure)) {
+        setObligationPaymentRetryLocked(true);
+        setError("We could not confirm whether this payment was accepted. Retry the same payment with a fresh authenticator code.");
+      } else {
+        if (requestAttempted && isDefiniteApiRejection(failure)) {
+          obligationPaymentIntent.current = null;
+          setObligationPaymentQuote(null);
+          setObligationPaymentStep(1);
+          setObligationPaymentPin("");
+        }
+        setError(failure instanceof ApiError ? failure.message : "Your contribution payment could not be submitted.");
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function createContributionObligation() {
+    if (!scopeId) return;
+    const dueAt = deadlineForDate(contributionDueDate);
+    const targetMinor = parseGrowKesMinor(contributionTarget);
+    if (!contributionTitle.trim() || contributionTitle.trim().length > 120) {
+      setError("Enter a contribution title between 1 and 120 characters.");
+      return;
+    }
+    if (!targetMinor || !dueAt || new Date(dueAt) <= new Date()) {
+      setError("Enter a valid target amount and a future deadline.");
+      return;
+    }
+    const body = {
+      organization_id: scopeId,
+      title: contributionTitle.trim(),
+      description: contributionDescription.trim() || null,
+      target_minor: targetMinor,
+      due_at: dueAt,
+    };
+    const bodyKey = JSON.stringify(body);
+    if (!obligationCreateIntent.current || obligationCreateIntent.current.body !== bodyKey)
+      obligationCreateIntent.current = { body: bodyKey, key: createMobileIdempotencyKey() };
+    setBusyId("contribution-create");
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.createAdminContributionObligation(body, obligationCreateIntent.current.key);
+      obligationCreateIntent.current = null;
+      setContributionCreateRetryLocked(false);
+      setContributionCreateOpen(false);
+      setContributionCreateStep(1);
+      setContributionTitle("");
+      setContributionDescription("");
+      setContributionTarget("");
+      setContributionDueDate("");
+      setNotice("The contribution request was created.");
+      await load();
+    } catch (failure) {
+      if (isDefiniteApiRejection(failure)) {
+        obligationCreateIntent.current = null;
+        setContributionCreateRetryLocked(false);
+      } else {
+        setContributionCreateRetryLocked(true);
+      }
+      setError(failure instanceof ApiError ? failure.message : "Contribution creation could not be confirmed. Retry with the same details.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function openSubscriptionDecision(
+    obligation: ContributionObligation,
+    subscription: ContributionSubscriptionAdminPage["items"][number],
+    action: ContributionDecisionAction,
+  ) {
+    setSubscriptionDecision({ obligation, subscription, action });
+    setSubscriptionDecisionStep(1);
+    setSubscriptionDecisionRetryLocked(false);
+    setSubscriptionAmount(action === "approve" ? minorToGrowInput(subscription.assigned_amount_minor ?? obligation.remaining_minor) : "");
+    setError(null);
+  }
+
+  async function submitSubscriptionDecision() {
+    if (!subscriptionDecision) return;
+    const assignedAmount = subscriptionDecision.action === "approve"
+      ? parseGrowKesMinor(subscriptionAmount)
+      : undefined;
+    if (subscriptionDecision.action === "approve" && !assignedAmount) {
+      setError("Enter a valid assigned amount in KES.");
+      return;
+    }
+    const body = {
+      action: subscriptionDecision.action,
+      ...(assignedAmount ? { assigned_amount_minor: assignedAmount } : {}),
+    } satisfies ContributionSubscriptionDecision;
+    const bodyKey = JSON.stringify(body);
+    const subscriptionId = subscriptionDecision.subscription.subscription_id;
+    const currentIntent = obligationDecisionIntents.current[subscriptionId];
+    if (!currentIntent || currentIntent.body !== bodyKey)
+      obligationDecisionIntents.current[subscriptionId] = { body: bodyKey, key: createMobileIdempotencyKey() };
+    const intent = obligationDecisionIntents.current[subscriptionId]!;
+    setBusyId(`decision:${subscriptionId}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.decideAdminContributionSubscription(subscriptionId, body, intent.key);
+      delete obligationDecisionIntents.current[subscriptionId];
+      setSubscriptionDecisionRetryLocked(false);
+      setSubscriptionDecision(null);
+      setNotice(subscriptionDecision.action === "approve" ? "The member was approved with an assigned amount." : subscriptionDecision.action === "decline" ? "The contribution request was declined." : "The member's contribution access was cancelled.");
+      await load();
+      await toggleAdminObligationSubscriptions(subscriptionDecision.obligation.obligation_id);
+    } catch (failure) {
+      if (isDefiniteApiRejection(failure)) {
+        delete obligationDecisionIntents.current[subscriptionId];
+        setSubscriptionDecisionRetryLocked(false);
+      } else {
+        setSubscriptionDecisionRetryLocked(true);
+      }
+      setError(failure instanceof ApiError ? failure.message : "The participant decision could not be confirmed. Retry the same decision.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function inviteContributionMember(obligation: ContributionObligation, membershipId: string) {
+    const keyName = `${obligation.obligation_id}:${membershipId}`;
+    const key = obligationInviteIntents.current[keyName] ?? createMobileIdempotencyKey();
+    obligationInviteIntents.current[keyName] = key;
+    setBusyId(`invite:${keyName}`);
+    setError(null);
+    setNotice(null);
+    try {
+      await session.services.finance.inviteAdminContributionMember(obligation.obligation_id, { membership_id: membershipId }, key);
+      delete obligationInviteIntents.current[keyName];
+      setContributionInviteObligation(null);
+      setNotice("The member was invited to this contribution request.");
+      await load();
+      await toggleAdminObligationSubscriptions(obligation.obligation_id);
+    } catch (failure) {
+      if (isDefiniteApiRejection(failure)) delete obligationInviteIntents.current[keyName];
+      setError(failure instanceof ApiError ? failure.message : "The contribution invitation could not be confirmed. Retry before inviting again.");
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -635,7 +1081,7 @@ export function MobileGrowScreen({
     const body: ProgramProposal = {
       scope_organization_id: scopeId,
       program_type: proposalType,
-      funding_mode: proposalType === "merry_go_round" ? "rotation" : "fixed_total",
+      funding_mode: proposalType === "merry_go_round" ? "rotation" : fundingMode,
       title: title.trim(),
       description: description.trim(),
       target_minor: targetMinor,
@@ -663,6 +1109,7 @@ export function MobileGrowScreen({
       setDueDate("");
       setRecurrence(null);
       setProposalType("personal_goal");
+      setFundingMode("fixed_total");
       setStep(1);
       setProposalOpen(false);
       setNotice("Your goal was submitted for Admin review.");
@@ -1371,7 +1818,18 @@ export function MobileGrowScreen({
 
   function growFormReady() {
     if (!growFormAction) return false;
-    if (growFormStep === 2) return true;
+    if (growFormStep === 2) {
+      if (
+        growFormAction.kind === "participant_approval" &&
+        growFormAction.program.funding_mode === "matched_per_participant"
+      ) {
+        return matchedTargetAfterAssignment(
+          growFormAction.program,
+          assignmentAmounts[growFormAction.participant.participation_id] ?? "",
+        ) !== null;
+      }
+      return true;
+    }
     switch (growFormAction.kind) {
       case "merry_approval":
         return (selectedRoundMembers[growFormAction.program.program_id] ?? []).length >= 2 &&
@@ -1444,6 +1902,14 @@ export function MobileGrowScreen({
     }
   }
 
+  const matchedTargetPreview = growFormAction?.kind === "participant_approval" &&
+    growFormAction.program.funding_mode === "matched_per_participant"
+    ? matchedTargetAfterAssignment(
+        growFormAction.program,
+        assignmentAmounts[growFormAction.participant.participation_id] ?? "",
+      )
+    : null;
+
   if (!authorized)
     return (
       <StateCard
@@ -1453,12 +1919,12 @@ export function MobileGrowScreen({
       />
     );
   if (loading) return <StateCard state="loading" title="Loading Grow programs" />;
-  if (error && items.length === 0)
+  if (initialLoadFailed && items.length === 0)
     return (
       <StateCard
         state="error"
         title="Grow programs did not load"
-        message={error}
+        message={error ?? "Unable to load Grow programs. Please retry."}
         onAction={() => void load()}
        actionLabel="Try again"/>
     );
@@ -1480,11 +1946,13 @@ export function MobileGrowScreen({
         { id: "programs", label: "Programs", count: items.filter((item) => item.program_type === "organization_goal").length },
         { id: "goals", label: "Goals", count: items.filter((item) => item.program_type === "personal_goal").length },
         { id: "rotations", label: "Rotations", count: items.filter((item) => item.program_type === "merry_go_round").length },
+        { id: "contributions", label: "Contributions", count: contributionObligations.length },
         { id: "investments", label: "Investments", count: 0 },
       ]
     : [
         { id: "programs", label: "Programs", count: items.length },
         { id: "participation", label: "Participation", count: invitations.length },
+        ...(workspaceKind === "branch" ? [] : [{ id: "contributions", label: "Contributions", count: contributionObligations.length }]),
         { id: "escrow", label: "Escrow", count: releaseQueue?.items.length ?? 0 },
       ];
   const selectedTab = tabs.some((tab) => tab.id === activeTab)
@@ -1625,6 +2093,59 @@ export function MobileGrowScreen({
               </Surface>
             </>
           ) : null}
+          {selectedTab === "contributions" ? (
+            <>
+              <GrowSectionTitle title="Community contributions" action={`${contributionObligations.length} available`} />
+              {contributionObligations.length === 0 ? (
+                <InlineAlert message="There are no community contribution requests in your active CBO or Group workspace." />
+              ) : contributionObligations.map((obligation) => (
+                <Surface key={obligation.obligation_id} style={{ gap: theme.spacing.md }}>
+                  <View style={{ gap: theme.spacing.xs }}>
+                    <NKText variant="subtitle">{obligation.title}</NKText>
+                    {obligation.description ? <NKText variant="body" tone="muted">{obligation.description}</NKText> : null}
+                    <NKText variant="caption" tone="muted">{obligation.organization_kind.toUpperCase()} · Due {obligation.due_at?.slice(0, 10) ?? "No due date"} · {obligation.state}</NKText>
+                  </View>
+                  <NKText variant="body">{formatGrowKes(obligation.paid_minor)} raised of {formatGrowKes(obligation.target_minor)} · {formatGrowKes(obligation.remaining_minor)} remaining</NKText>
+                  {obligation.subscription_state === "invited" ? (
+                    <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                      <View style={{ flex: 1 }}><Button disabled={busyId !== null || (obligationInvitationRetryLocks[obligation.obligation_id] === true && obligationInvitationIntents.current[obligation.obligation_id]?.accept !== true)} loading={busyId === `obligation:${obligation.obligation_id}`} onPress={() => void decideContributionInvitation(obligation, true)}>{obligationInvitationRetryLocks[obligation.obligation_id] === true && obligationInvitationIntents.current[obligation.obligation_id]?.accept === true ? "Retry acceptance" : "Accept invitation"}</Button></View>
+                      <View style={{ flex: 1 }}><Button variant="secondary" disabled={busyId !== null || (obligationInvitationRetryLocks[obligation.obligation_id] === true && obligationInvitationIntents.current[obligation.obligation_id]?.accept !== false)} loading={busyId === `obligation:${obligation.obligation_id}`} onPress={() => void decideContributionInvitation(obligation, false)}>{obligationInvitationRetryLocks[obligation.obligation_id] === true && obligationInvitationIntents.current[obligation.obligation_id]?.accept === false ? "Retry decline" : "Decline"}</Button></View>
+                    </View>
+                  ) : obligation.subscription_state === "requested" ? (
+                    <InlineAlert message="Your request to join is waiting for Admin review." />
+                  ) : obligation.subscription_state === "not_subscribed" && obligation.state === "open" ? (
+                    <Button disabled={busyId !== null} loading={busyId === `obligation:${obligation.obligation_id}`} onPress={() => void requestContributionJoin(obligation)}>Request to join</Button>
+                  ) : null}
+                  {obligation.can_pay ? (
+                    <Button disabled={busyId !== null} onPress={() => openObligationPayment(obligation)}>{`Pay contribution${obligation.member_remaining_minor ? ` · ${formatGrowKes(obligation.member_remaining_minor)} assigned remaining` : ""}`}</Button>
+                  ) : null}
+                  <Button
+                    variant="secondary"
+                    loading={historyLoading === `obligation:${obligation.obligation_id}`}
+                    onPress={() => {
+                      const expanded = expandedObligationPayments[obligation.obligation_id] === true;
+                      setExpandedObligationPayments((current) => ({ ...current, [obligation.obligation_id]: !expanded }));
+                      if (!expanded && !obligationPaymentHistory[obligation.obligation_id]) void loadObligationPayments(obligation.obligation_id);
+                    }}
+                  >{expandedObligationPayments[obligation.obligation_id] ? "Hide my payment history" : "Show my payment history"}</Button>
+                  {expandedObligationPayments[obligation.obligation_id] ? (
+                    <View style={{ gap: theme.spacing.sm }}>
+                      {(obligationPaymentHistory[obligation.obligation_id]?.items ?? []).map((payment) => (
+                        <View key={payment.payment_id} style={{ flexDirection: "row", justifyContent: "space-between", gap: theme.spacing.sm }}>
+                          <NKText variant="caption" tone="muted">{new Date(payment.created_at).toLocaleDateString()}</NKText>
+                          <NKText variant="caption">{formatGrowKes(payment.amount_minor)}</NKText>
+                        </View>
+                      ))}
+                      {obligationPaymentHistory[obligation.obligation_id]?.has_more ? (
+                        <Button variant="secondary" loading={historyLoading === `obligation:${obligation.obligation_id}`} onPress={() => void loadObligationPayments(obligation.obligation_id, obligationPaymentHistory[obligation.obligation_id]?.next_before_payment_id ?? undefined)}>Load older payments</Button>
+                      ) : null}
+                      {obligationPaymentHistory[obligation.obligation_id]?.items.length === 0 ? <NKText variant="caption" tone="muted">No payments yet.</NKText> : null}
+                    </View>
+                  ) : null}
+                </Surface>
+              ))}
+            </>
+          ) : null}
           {selectedTab === "programs" && invitations.length > 0 ? (
             <>
               <GrowSectionTitle title="Contribution invitations" action={`${invitations.length} pending`} />
@@ -1673,6 +2194,65 @@ export function MobileGrowScreen({
                 <View style={{ flex: 1 }}><Button loading={busyId === invitation.participation_id} disabled={busyId !== null} onPress={() => void respondToOrganizationInvitation(invitation.participation_id, "accept")}>{"Accept Group invite"}</Button></View>
                 <View style={{ flex: 1 }}><Button variant="secondary" loading={busyId === invitation.participation_id} disabled={busyId !== null} onPress={() => void respondToOrganizationInvitation(invitation.participation_id, "decline")}>{"Decline"}</Button></View>
               </View>
+            </Surface>
+          ))}
+        </>
+      ) : null}
+
+      {session.audience === "admin" && selectedTab === "contributions" ? (
+        <>
+          <GrowSectionTitle title="Contribution obligations" action={`${contributionObligations.length} in this scope`} />
+          <Button onPress={() => { setContributionCreateStep(1); setContributionCreateOpen(true); setError(null); }}>Create contribution request</Button>
+          {contributionObligations.length === 0 ? <InlineAlert message="No contribution requests are available in this CBO or Group workspace." /> : null}
+          {contributionObligations.map((obligation) => (
+            <Surface key={obligation.obligation_id} style={{ gap: theme.spacing.md }}>
+              <View style={{ gap: theme.spacing.xs }}>
+                <NKText variant="subtitle">{obligation.title}</NKText>
+                {obligation.description ? <NKText variant="body" tone="muted">{obligation.description}</NKText> : null}
+                <NKText variant="caption" tone="muted">Due {obligation.due_at?.slice(0, 10) ?? "No due date"} · {obligation.state}</NKText>
+              </View>
+              <NKText variant="body">{formatGrowKes(obligation.paid_minor)} raised of {formatGrowKes(obligation.target_minor)} · {formatGrowKes(obligation.remaining_minor)} remaining</NKText>
+              <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                <View style={{ flex: 1 }}><Button variant="secondary" disabled={busyId !== null} loading={historyLoading === `subscriptions:${obligation.obligation_id}`} onPress={() => void toggleAdminObligationSubscriptions(obligation.obligation_id)}>{adminObligationSubscriptions[obligation.obligation_id] ? "Refresh participants" : "Manage participants"}</Button></View>
+                <View style={{ flex: 1 }}><Button variant="secondary" disabled={busyId !== null} onPress={() => setContributionInviteObligation(obligation)}>Invite member</Button></View>
+              </View>
+              {adminObligationSubscriptions[obligation.obligation_id]?.map((subscription) => (
+                <View key={subscription.subscription_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.sm }}>
+                  <NKText variant="label">{subscription.display_name}</NKText>
+                  <NKText variant="caption" tone="muted">{subscription.state} · paid {formatGrowKes(subscription.member_paid_minor)}{subscription.assigned_amount_minor ? ` of ${formatGrowKes(subscription.assigned_amount_minor)} assigned` : ""}</NKText>
+                  {subscription.state === "requested" ? (
+                    <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                      <View style={{ flex: 1 }}><Button disabled={busyId !== null} onPress={() => openSubscriptionDecision(obligation, subscription, "approve")}>Assign & approve</Button></View>
+                      <View style={{ flex: 1 }}><Button variant="secondary" disabled={busyId !== null} onPress={() => openSubscriptionDecision(obligation, subscription, "decline")}>Decline</Button></View>
+                    </View>
+                  ) : subscription.state === "active" ? (
+                    <Button variant="secondary" disabled={busyId !== null} onPress={() => openSubscriptionDecision(obligation, subscription, "cancel")}>End participation</Button>
+                  ) : null}
+                </View>
+              ))}
+              <Button
+                variant="secondary"
+                loading={historyLoading === `obligation:${obligation.obligation_id}`}
+                onPress={() => {
+                  const expanded = expandedObligationPayments[obligation.obligation_id] === true;
+                  setExpandedObligationPayments((current) => ({ ...current, [obligation.obligation_id]: !expanded }));
+                  if (!expanded && !obligationPaymentHistory[obligation.obligation_id]) void loadObligationPayments(obligation.obligation_id);
+                }}
+              >{expandedObligationPayments[obligation.obligation_id] ? "Hide payment history" : "Review payment history"}</Button>
+              {expandedObligationPayments[obligation.obligation_id] ? (
+                <View style={{ gap: theme.spacing.sm }}>
+                  {(obligationPaymentHistory[obligation.obligation_id]?.items ?? []).map((payment) => (
+                    <View key={payment.payment_id} style={{ flexDirection: "row", justifyContent: "space-between", gap: theme.spacing.sm }}>
+                      <NKText variant="caption">{payment.payer_display_name ?? "Member"}</NKText>
+                      <NKText variant="caption">{formatGrowKes(payment.amount_minor)} · {new Date(payment.created_at).toLocaleDateString()}</NKText>
+                    </View>
+                  ))}
+                  {obligationPaymentHistory[obligation.obligation_id]?.has_more ? (
+                    <Button variant="secondary" loading={historyLoading === `obligation:${obligation.obligation_id}`} onPress={() => void loadObligationPayments(obligation.obligation_id, obligationPaymentHistory[obligation.obligation_id]?.next_before_payment_id ?? undefined)}>Load older payments</Button>
+                  ) : null}
+                  {obligationPaymentHistory[obligation.obligation_id]?.items.length === 0 ? <NKText variant="caption" tone="muted">No payments yet.</NKText> : null}
+                </View>
+              ) : null}
             </Surface>
           ))}
         </>
@@ -2400,8 +2980,8 @@ export function MobileGrowScreen({
         </>
       ) : null}
       {displayedPrograms.length === 0 && (
-        (session.audience === "client" && selectedTab !== "investments" && !(selectedTab === "programs" && invitations.length > 0)) ||
-        (adminCanManage && workspaceKind !== "branch" && selectedTab !== "participation" && selectedTab !== "escrow")
+        (session.audience === "client" && selectedTab !== "investments" && selectedTab !== "contributions" && !(selectedTab === "programs" && invitations.length > 0)) ||
+        (adminCanManage && workspaceKind !== "branch" && selectedTab !== "participation" && selectedTab !== "contributions" && selectedTab !== "escrow")
       ) ? (
         <InlineAlert
           message={
@@ -2415,6 +2995,181 @@ export function MobileGrowScreen({
           }
         />
       ) : null}
+      <BottomSheet
+        visible={contributionCreateOpen}
+        title="Create contribution request"
+        onClose={() => {
+          if (busyId !== null || contributionCreateRetryLocked) return;
+          setContributionCreateOpen(false);
+          setContributionCreateStep(1);
+          setError(null);
+        }}
+        dismissible={busyId === null && !contributionCreateRetryLocked}
+        size="large"
+        footer={(
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button fullWidth variant="secondary" disabled={busyId !== null || contributionCreateRetryLocked} leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />} onPress={() => {
+                if (contributionCreateStep > 1) setContributionCreateStep((current) => current - 1);
+                else setContributionCreateOpen(false);
+              }}>{contributionCreateStep > 1 ? "Back" : "Close"}</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button fullWidth loading={busyId === "contribution-create"} disabled={busyId !== null || (contributionCreateStep === 1 && contributionTitle.trim().length < 3) || (contributionCreateStep === 2 && (!parseGrowKesMinor(contributionTarget) || !deadlineForDate(contributionDueDate) || new Date(deadlineForDate(contributionDueDate) ?? 0) <= new Date()))} trailing={contributionCreateStep < 3 && !contributionCreateRetryLocked ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined} onPress={() => {
+                if (contributionCreateRetryLocked) void createContributionObligation();
+                else if (contributionCreateStep < 3) setContributionCreateStep((current) => current + 1);
+                else void createContributionObligation();
+              }}>{contributionCreateRetryLocked ? "Retry create" : contributionCreateStep === 1 ? "Next" : contributionCreateStep === 2 ? "Review" : "Create request"}</Button>
+            </View>
+          </View>
+        )}
+      >
+        <View style={{ gap: theme.spacing.md }}>
+          {error ? <InlineAlert tone="danger" message={error} /> : null}
+          <NKText variant="caption" tone="muted">{`Step ${contributionCreateStep} of 3`}</NKText>
+          <AnimatedProgressBar value={contributionCreateStep} max={3} accessibilityLabel={`Contribution request setup, step ${contributionCreateStep} of 3`} />
+          {contributionCreateStep === 1 ? (
+            <>
+              <TextField label="Contribution title" value={contributionTitle} onChangeText={setContributionTitle} maxLength={120} editable={!contributionCreateRetryLocked} placeholder="For example, school supplies" />
+              <TextField label="Description (optional)" value={contributionDescription} onChangeText={setContributionDescription} maxLength={500} multiline editable={!contributionCreateRetryLocked} placeholder="Explain what this contribution supports" />
+            </>
+          ) : null}
+          {contributionCreateStep === 2 ? (
+            <>
+              <TextField label="Target amount (KES)" value={contributionTarget} onChangeText={setContributionTarget} keyboardType="decimal-pad" editable={!contributionCreateRetryLocked} placeholder="0.00" />
+              <TextField label="Due date (YYYY-MM-DD)" value={contributionDueDate} onChangeText={setContributionDueDate} editable={!contributionCreateRetryLocked} placeholder="YYYY-MM-DD" />
+              <InlineAlert message="Members must be invited or request to join. An Admin assigns each approved member's contribution amount." />
+            </>
+          ) : null}
+          {contributionCreateStep === 3 ? (
+            <>
+              <NKText variant="subtitle">{contributionTitle.trim()}</NKText>
+              <NKText variant="body" tone="muted">{contributionDescription.trim() || "Community contribution"}</NKText>
+              <NKText variant="body">Target: {formatGrowKes(parseGrowKesMinor(contributionTarget) ?? "0")}</NKText>
+              <NKText variant="body">Due: {contributionDueDate}</NKText>
+              <InlineAlert message="The request will open for member enrollment. Payments remain linked to the shared wallet ledger and can be reviewed by authorized Admins." />
+            </>
+          ) : null}
+        </View>
+      </BottomSheet>
+      <BottomSheet
+        visible={contributionInviteObligation !== null}
+        title="Invite a member"
+        onClose={() => setContributionInviteObligation(null)}
+        size="large"
+        footer={<Button fullWidth variant="secondary" disabled={busyId !== null} onPress={() => setContributionInviteObligation(null)}>Close</Button>}
+      >
+        {contributionInviteObligation ? (
+          <View style={{ gap: theme.spacing.md }}>
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            <NKText variant="body" tone="muted">Choose an active member to invite to “{contributionInviteObligation.title}”.</NKText>
+            <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: theme.spacing.sm }}>
+              {adminPeople.filter((member) => member.state === "active").map((member) => (
+                <Button
+                  key={member.membership_id}
+                  variant="secondary"
+                  disabled={busyId !== null}
+                  loading={busyId === `invite:${contributionInviteObligation.obligation_id}:${member.membership_id}`}
+                  onPress={() => void inviteContributionMember(contributionInviteObligation, member.membership_id)}
+                >{member.display_name}</Button>
+              ))}
+              {adminPeople.filter((member) => member.state === "active").length === 0 ? <InlineAlert message="No active members are available to invite in this workspace." /> : null}
+            </ScrollView>
+          </View>
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet
+        visible={subscriptionDecision !== null}
+        title={subscriptionDecision?.action === "approve" ? "Assign contribution amount" : subscriptionDecision?.action === "decline" ? "Decline member request" : "End contribution participation"}
+        onClose={() => {
+          if (busyId !== null || subscriptionDecisionRetryLocked) return;
+          setSubscriptionDecision(null);
+          setSubscriptionDecisionStep(1);
+        }}
+        dismissible={busyId === null && !subscriptionDecisionRetryLocked}
+        size="large"
+        footer={subscriptionDecision ? (
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button fullWidth variant="secondary" disabled={busyId !== null || subscriptionDecisionRetryLocked} leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />} onPress={() => {
+                if (subscriptionDecisionStep > 1) setSubscriptionDecisionStep(1);
+                else setSubscriptionDecision(null);
+              }}>{subscriptionDecisionStep > 1 ? "Back" : "Close"}</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button fullWidth loading={busyId?.startsWith("decision:") === true} disabled={busyId !== null || (subscriptionDecision.action === "approve" && subscriptionDecisionStep === 1 && !parseGrowKesMinor(subscriptionAmount))} trailing={subscriptionDecisionStep === 1 && !subscriptionDecisionRetryLocked ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined} onPress={() => {
+                if (subscriptionDecisionRetryLocked) void submitSubscriptionDecision();
+                else if (subscriptionDecisionStep === 1) setSubscriptionDecisionStep(2);
+                else void submitSubscriptionDecision();
+              }}>{subscriptionDecisionRetryLocked ? "Retry decision" : subscriptionDecisionStep === 1 ? "Review" : subscriptionDecision.action === "approve" ? "Approve member" : subscriptionDecision.action === "decline" ? "Decline request" : "End participation"}</Button>
+            </View>
+          </View>
+        ) : undefined}
+      >
+        {subscriptionDecision ? (
+          <View style={{ gap: theme.spacing.md }}>
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {subscriptionDecision.action === "approve" && subscriptionDecisionStep === 1 ? <TextField label="Assigned amount (KES)" value={subscriptionAmount} onChangeText={setSubscriptionAmount} keyboardType="decimal-pad" editable={!subscriptionDecisionRetryLocked} placeholder="0.00" /> : null}
+            {subscriptionDecisionStep === 2 ? (
+              <>
+                <NKText variant="subtitle">{subscriptionDecision.subscription.display_name}</NKText>
+                <NKText variant="body">{subscriptionDecision.action === "approve" ? `Assign ${formatGrowKes(parseGrowKesMinor(subscriptionAmount) ?? "0")} and approve participation?` : subscriptionDecision.action === "decline" ? "Decline this member's request to join?" : "Cancel this member's participation? Existing payment history will remain available."}</NKText>
+              </>
+            ) : null}
+          </View>
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet
+        visible={obligationPayment !== null}
+        title={obligationPayment ? `Pay ${obligationPayment.title}` : "Pay contribution"}
+        onClose={closeObligationPayment}
+        dismissible={busyId === null && !obligationPaymentRetryLocked}
+        size="large"
+        footer={(
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button fullWidth variant="secondary" disabled={busyId !== null || obligationPaymentRetryLocked} leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />} onPress={() => {
+                if (obligationPaymentStep > 1 && !obligationPaymentRetryLocked) {
+                  setObligationPaymentStep(1);
+                  setObligationPaymentQuote(null);
+                  setObligationPaymentPin("");
+                  setObligationPaymentTotp("");
+                } else closeObligationPayment();
+              }}>{obligationPaymentStep > 1 ? "Back" : "Close"}</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button fullWidth loading={busyId?.startsWith("quote:") === true || busyId?.startsWith("payment:") === true} disabled={busyId !== null || (obligationPaymentStep === 1 && !parseGrowKesMinor(obligationPaymentAmount)) || (obligationPaymentStep === 2 && (obligationPaymentPin.length !== 6 || obligationPaymentTotp.length !== 6))} trailing={obligationPaymentStep === 1 ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined} onPress={() => {
+                if (obligationPaymentStep === 1) void createObligationPaymentQuote();
+                else void submitObligationPayment();
+              }}>{obligationPaymentStep === 1 ? "Get quote" : obligationPaymentRetryLocked ? "Retry same payment" : "Confirm payment"}</Button>
+            </View>
+          </View>
+        )}
+      >
+        {obligationPayment ? (
+          <View style={{ gap: theme.spacing.md }}>
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {obligationPaymentStep === 1 ? (
+              <>
+                <NKText variant="body" tone="muted">Pay from your personal wallet into {obligationPayment.organization_kind.toUpperCase()} funds. Your payment will be recorded against this contribution request.</NKText>
+                <TextField label="Amount (KES)" value={obligationPaymentAmount} onChangeText={(value) => { setObligationPaymentAmount(value); setObligationPaymentQuote(null); }} keyboardType="decimal-pad" editable={!obligationPaymentRetryLocked} placeholder="0.00" />
+                <NKText variant="caption" tone="muted">Maximum available for this request: {formatGrowKes(obligationPayment.member_remaining_minor ?? obligationPayment.remaining_minor)}</NKText>
+              </>
+            ) : obligationPaymentQuote ? (
+              <>
+                <NKText variant="subtitle">Review contribution payment</NKText>
+                <NKText variant="body">Amount {formatGrowKes(obligationPaymentQuote.amount_minor)} · Fee {formatGrowKes(obligationPaymentQuote.platform_fee_minor)} · Total {formatGrowKes(obligationPaymentQuote.total_debit_minor)}</NKText>
+                {obligationPaymentQuote.destination_account_number ? <NKText variant="caption" tone="muted">Contribution wallet account {obligationPaymentQuote.destination_account_number}</NKText> : null}
+                <PasswordField label="Wallet PIN" value={obligationPaymentPin} onChangeText={(value) => setObligationPaymentPin(value.replace(/[^0-9]/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} autoComplete="off" editable={!obligationPaymentRetryLocked && busyId === null} />
+                <OTPInput label="Authenticator code" value={obligationPaymentTotp} onChange={(value) => setObligationPaymentTotp(value.replace(/[^0-9]/g, "").slice(0, 6))} length={6} disabled={busyId !== null} />
+                {obligationPaymentRetryLocked ? <InlineAlert tone="warning" message="The request result is unknown. The amount, wallet PIN, quote and request key are locked; enter a fresh authenticator code to retry safely." /> : null}
+              </>
+            ) : <StateCard state="loading" title="Preparing contribution quote" />}
+          </View>
+        ) : null}
+      </BottomSheet>
       <BottomSheet
         visible={proposalOpen}
         title={proposalType === "merry_go_round"
@@ -2500,6 +3255,32 @@ export function MobileGrowScreen({
           ) : null}
           {step === 2 ? (
             <>
+              {proposalType !== "merry_go_round" ? (
+                <View style={{ gap: theme.spacing.sm }}>
+                  <NKText variant="label">How should the target work?</NKText>
+                  <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        fullWidth
+                        variant={fundingMode === "fixed_total" ? "primary" : "secondary"}
+                        onPress={() => setFundingMode("fixed_total")}
+                      >Fixed total</Button>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        fullWidth
+                        variant={fundingMode === "matched_per_participant" ? "primary" : "secondary"}
+                        onPress={() => setFundingMode("matched_per_participant")}
+                      >Matched per participant</Button>
+                    </View>
+                  </View>
+                  <NKText variant="caption" tone="muted">
+                    {fundingMode === "matched_per_participant"
+                      ? "Each Admin-approved participant adds their assigned amount to the target."
+                      : "The target stays fixed while an Admin assigns amounts against it."}
+                  </NKText>
+                </View>
+              ) : null}
               <TextField
                 label={proposalType === "merry_go_round" ? "Proposed amount per member (KES)" : "Target amount (KES)"}
                 value={targetAmount}
@@ -2528,9 +3309,15 @@ export function MobileGrowScreen({
             <>
               <NKText variant="subtitle">{proposalType === "organization_goal" ? `Organization goal · ${title}` : title}</NKText>
               <NKText variant="body" tone="muted">{description || (proposalType === "merry_go_round" ? "Member rotation" : proposalType === "organization_goal" ? "Organization goal" : "Personal goal")}</NKText>
-              <NKText variant="body">{proposalType === "merry_go_round" ? "Proposed amount per member:" : proposalType === "organization_goal" ? "Organization target:" : "Target:"} {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</NKText>
+              {proposalType !== "merry_go_round" ? (
+                <NKText variant="body">Funding: {fundingMode === "matched_per_participant" ? "Matched per participant" : "Fixed total"}</NKText>
+              ) : null}
+              <NKText variant="body">{proposalType === "merry_go_round" ? "Proposed amount per member:" : fundingMode === "matched_per_participant" ? "Base target:" : proposalType === "organization_goal" ? "Organization target:" : "Target:"} {formatGrowKes(parseGrowKesMinor(targetAmount) ?? "0")}</NKText>
               <NKText variant="body">Deadline: {dueDate}</NKText>
               {recurrence ? <NKText variant="body">Repeats: {recurrence}</NKText> : null}
+              {proposalType !== "merry_go_round" && fundingMode === "matched_per_participant" ? (
+                <InlineAlert message="Each approved participant adds their assigned amount to the target. The Admin will show the new total before approval." />
+              ) : null}
               <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : proposalType === "organization_goal" ? "An Admin must approve this organization goal before its first contribution cycle begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
             </>
           ) : null}
@@ -2677,7 +3464,15 @@ export function MobileGrowScreen({
                   </>
                 ) : null}
                 {growFormAction.kind === "participant_approval" ? (
-                  <NKText variant="body">{`Approve ${adminPeople.find((member) => member.membership_id === growFormAction.participant.membership_id)?.display_name ?? "this member"} for ${formatGrowKes(parseGrowKesMinor(assignmentAmounts[growFormAction.participant.participation_id] ?? "") ?? "0")} per cycle?`}</NKText>
+                  <>
+                    <NKText variant="body">{`Approve ${adminPeople.find((member) => member.membership_id === growFormAction.participant.membership_id)?.display_name ?? "this member"} for ${formatGrowKes(parseGrowKesMinor(assignmentAmounts[growFormAction.participant.participation_id] ?? "") ?? "0")} per cycle?`}</NKText>
+                    {growFormAction.program.funding_mode === "matched_per_participant" && matchedTargetPreview ? (
+                      <NKText variant="body">{`Target will increase from ${formatGrowKes(growFormAction.program.target_minor)} to ${formatGrowKes(matchedTargetPreview)} when you approve this amount.`}</NKText>
+                    ) : null}
+                    {growFormAction.program.funding_mode === "matched_per_participant" && !matchedTargetPreview ? (
+                      <InlineAlert message="This assignment would exceed the supported target limit. Reduce the amount before approval." tone="danger" />
+                    ) : null}
+                  </>
                 ) : null}
                 {growFormAction.kind === "contribution" ? (
                   <NKText variant="body">{`Pay ${formatGrowKes(parseGrowKesMinor(paymentAmounts[growFormAction.program.program_id] ?? "") ?? "0")} from your wallet toward ${growFormAction.program.title}?`}</NKText>

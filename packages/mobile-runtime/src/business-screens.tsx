@@ -59,6 +59,11 @@ import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
+type FinanceMutationKind =
+  | "client_deposit"
+  | "client_transfer"
+  | "client_withdrawal"
+  | "branch_transfer";
 
 export function MobileBusinessScreen({
   audience,
@@ -773,6 +778,8 @@ function FinanceContent({
   const [financeActionBusy, setFinanceActionBusy] = useState(false);
   const [financeActionError, setFinanceActionError] = useState<string | null>(null);
   const [financeActionNotice, setFinanceActionNotice] = useState<string | null>(null);
+  const [financeRetryLocked, setFinanceRetryLocked] = useState(false);
+  const financeMutationRef = useRef<{ kind: FinanceMutationKind; key: string } | null>(null);
   const [transferStep, setTransferStep] = useState(1);
   const [financeTab, setFinanceTab] = useState<"activity" | "savings" | "insights">("activity");
   const [decisionReason, setDecisionReason] = useState("");
@@ -783,7 +790,46 @@ function FinanceContent({
   const financeActivityGeneration = useRef(0);
   const financeActivityLoadingMoreRef = useRef(false);
   const communityReader = useRef(session.readCommunity);
+
+  function financeMutationKey(kind: FinanceMutationKind): string {
+    if (financeMutationRef.current?.kind === kind)
+      return financeMutationRef.current.key;
+    const key = createMobileIdempotencyKey();
+    financeMutationRef.current = { kind, key };
+    setFinanceRetryLocked(false);
+    return key;
+  }
+
+  function clearFinanceMutation(kind: FinanceMutationKind): void {
+    if (financeMutationRef.current?.kind !== kind) return;
+    financeMutationRef.current = null;
+    setFinanceRetryLocked(false);
+  }
+
+  function failFinanceMutation(
+    kind: FinanceMutationKind,
+    failure: unknown,
+    actionName: string,
+  ): boolean {
+    if (financeMutationRef.current?.kind !== kind) return false;
+    const definitelyRejected =
+      failure instanceof ApiError &&
+      failure.status >= 400 &&
+      failure.status < 500 &&
+      failure.status !== 408;
+    if (definitelyRejected) {
+      clearFinanceMutation(kind);
+      setFinanceActionError(failure.message);
+      return false;
+    }
+    setFinanceRetryLocked(true);
+    setFinanceActionError(
+      `We couldn't confirm whether the ${actionName} was accepted. Retry this exact request to avoid a duplicate.`,
+    );
+    return true;
+  }
   function closeBranchTransfer() {
+    if (financeActionBusy || financeRetryLocked) return;
     recipientLookupGeneration.current += 1;
     setBranchTransferOpen(false);
     setBranchTransferStep(1);
@@ -795,6 +841,7 @@ function FinanceContent({
     setBranchTransferJustification("");
   }
   function closeTransfer() {
+    if (financeActionBusy || financeRetryLocked) return;
     recipientLookupGeneration.current += 1;
     setTransferOpen(false);
     setTransferStep(1);
@@ -815,6 +862,7 @@ function FinanceContent({
     setTransferTotp("");
   }
   function closeWithdrawal() {
+    if (financeActionBusy || financeRetryLocked) return;
     setWithdrawalOpen(false);
     setWithdrawalQuote(null);
     setWithdrawalPhone("");
@@ -823,6 +871,10 @@ function FinanceContent({
     setWithdrawalAmount("");
     setWithdrawalPin("");
     setWithdrawalTotp("");
+  }
+  function closeDeposit() {
+    if (financeActionBusy || financeRetryLocked) return;
+    setDepositOpen(false);
   }
   function closeApprovalDialog() {
     if (financeActionBusy) return;
@@ -1565,18 +1617,23 @@ function FinanceContent({
     }
     setFinanceActionBusy(true);
     setFinanceActionError(null);
+    let requestKey: string | null = null;
+    let requestAccepted = false;
     try {
       const authenticatorCode = transferTotp;
       setTransferTotp("");
       await session.proveBusinessTotp(authenticatorCode);
+      requestKey = financeMutationKey("client_transfer");
       const result = await session.services.finance.createClientFinanceRequest(
         {
           quote_id: transferQuote.quote_id,
           wallet_pin: transferPin,
           justification: transferJustification.trim() || null,
         },
-        createMobileIdempotencyKey(),
+        requestKey,
       );
+      requestAccepted = true;
+      clearFinanceMutation("client_transfer");
       setFinanceRequests((current) => [result, ...current.filter((item) => item.request_id !== result.request_id)]);
       setFinanceActionNotice(
         result.state === "posted"
@@ -1591,7 +1648,10 @@ function FinanceContent({
       setTransferJustification("");
       await loadFinanceOverview();
     } catch (failure) {
-      setFinanceActionError(
+      if (requestAccepted)
+        setFinanceActionError("The transfer was accepted, but the wallet summary could not refresh. Review Finance activity before starting another transfer.");
+      else if (requestKey) failFinanceMutation("client_transfer", failure, "transfer request");
+      else setFinanceActionError(
         failure instanceof ApiError ? failure.message : "The transfer could not be submitted.",
       );
     } finally {
@@ -1611,7 +1671,10 @@ function FinanceContent({
     }
     setFinanceActionBusy(true);
     setFinanceActionError(null);
+    let requestKey: string | null = null;
+    let requestAccepted = false;
     try {
+      requestKey = financeMutationKey("branch_transfer");
       const result = await session.services.finance.createAdminBranchTransfer(
         {
           source_wallet_id: overview.wallet.wallet_id,
@@ -1621,8 +1684,10 @@ function FinanceContent({
             ? { destination_member_id: branchTransferDestination.id }
             : { destination_wallet_id: branchTransferDestination.id }),
         },
-        createMobileIdempotencyKey(),
+        requestKey,
       );
+      requestAccepted = true;
+      clearFinanceMutation("branch_transfer");
       setFinanceRequests((current) => [result, ...current.filter((item) => item.request_id !== result.request_id)]);
       setFinanceActionNotice(
         result.state === "posted"
@@ -1636,7 +1701,10 @@ function FinanceContent({
       setBranchTransferOpen(false);
       await loadFinanceOverview();
     } catch (failure) {
-      setFinanceActionError(
+      if (requestAccepted)
+        setFinanceActionError("The Branch transfer was accepted, but the wallet summary could not refresh. Review Finance activity before starting another transfer.");
+      else if (requestKey) failFinanceMutation("branch_transfer", failure, "Branch transfer");
+      else setFinanceActionError(
         failure instanceof ApiError ? failure.message : "The Branch transfer could not be submitted.",
       );
     } finally {
@@ -1697,16 +1765,23 @@ function FinanceContent({
     }
     setFinanceActionBusy(true);
     setFinanceActionError(null);
+    let requestKey: string | null = null;
+    let requestAccepted = false;
     try {
-      await session.proveBusinessTotp(withdrawalTotp);
+      const authenticatorCode = withdrawalTotp;
+      setWithdrawalTotp("");
+      await session.proveBusinessTotp(authenticatorCode);
+      requestKey = financeMutationKey("client_withdrawal");
       const result = await session.services.finance.createClientFinanceRequest(
         {
           quote_id: withdrawalQuote.quote_id,
           wallet_pin: withdrawalPin,
           justification: null,
         },
-        createMobileIdempotencyKey(),
+        requestKey,
       );
+      requestAccepted = true;
+      clearFinanceMutation("client_withdrawal");
       setFinanceRequests((current) => [result, ...current.filter((item) => item.request_id !== result.request_id)]);
       setFinanceActionNotice(
         result.state === "pending_approval"
@@ -1722,7 +1797,10 @@ function FinanceContent({
       setWithdrawalTotp("");
       await loadFinanceOverview();
     } catch (failure) {
-      setFinanceActionError(
+      if (requestAccepted)
+        setFinanceActionError("The withdrawal request was accepted, but the wallet summary could not refresh. Review Finance activity before starting another withdrawal.");
+      else if (requestKey) failFinanceMutation("client_withdrawal", failure, "withdrawal request");
+      else setFinanceActionError(
         failure instanceof ApiError ? failure.message : "The withdrawal request could not be submitted.",
       );
     } finally {
@@ -1924,11 +2002,16 @@ function FinanceContent({
     setFinanceActionBusy(true);
     setFinanceActionError(null);
     setDepositIntent(null);
+    let requestKey: string | null = null;
+    let requestAccepted = false;
     try {
+      requestKey = financeMutationKey("client_deposit");
       const result = await session.services.finance.createClientFinanceDeposit(
         { amount_minor: String(amountMinor), payer_phone: phone },
-        createMobileIdempotencyKey(),
+        requestKey,
       );
+      requestAccepted = true;
+      clearFinanceMutation("client_deposit");
       setDepositIntent(result);
       setFinanceActionNotice(
         result.state === "settled"
@@ -1937,10 +2020,16 @@ function FinanceContent({
       );
       if (result.state === "settled") await loadFinanceOverview();
     } catch (failure) {
-      setDepositReview(false);
-      setFinanceActionError(
-        failure instanceof ApiError ? failure.message : "The M-Pesa deposit prompt could not be sent.",
-      );
+      if (requestAccepted)
+        setFinanceActionError("The deposit request was accepted, but its status could not refresh. Keep this request open and review its status before creating another deposit.");
+      else if (requestKey) {
+        const retryLocked = failFinanceMutation("client_deposit", failure, "deposit request");
+        if (!retryLocked) setDepositReview(false);
+      } else {
+        setFinanceActionError(
+          failure instanceof ApiError ? failure.message : "The M-Pesa deposit prompt could not be sent.",
+        );
+      }
     } finally {
       setFinanceActionBusy(false);
     }
@@ -2381,7 +2470,7 @@ function FinanceContent({
                 <Button
                   fullWidth
                   variant="secondary"
-                  disabled={financeActionBusy}
+                  disabled={financeActionBusy || financeRetryLocked}
                   leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
                   onPress={() => {
                     if (branchTransferStep > 1) setBranchTransferStep((step) => step - 1);
@@ -2395,9 +2484,11 @@ function FinanceContent({
                   loading={financeActionBusy}
                   disabled={
                     financeActionBusy ||
-                    !branchTransferDestination ||
-                    (branchTransferStep === 2 && !branchTransferAmount.trim()) ||
-                    (branchTransferStep === 3 && !branchTransferAmount.trim())
+                    (!financeRetryLocked && (
+                      !branchTransferDestination ||
+                      (branchTransferStep === 2 && !branchTransferAmount.trim()) ||
+                      (branchTransferStep === 3 && !branchTransferAmount.trim())
+                    ))
                   }
                   trailing={branchTransferStep < 3 ? <Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} /> : undefined}
                   onPress={() => {
@@ -2405,7 +2496,7 @@ function FinanceContent({
                     else if (branchTransferStep === 2) setBranchTransferStep(3);
                     else void submitBranchTransfer();
                   }}
-                >{branchTransferStep === 1 ? "Continue" : branchTransferStep === 2 ? "Review transfer" : "Confirm transfer"}</Button>
+                >{financeRetryLocked ? "Retry transfer" : branchTransferStep === 1 ? "Continue" : branchTransferStep === 2 ? "Review transfer" : "Confirm transfer"}</Button>
               </View>
             </View>
           )}
@@ -2434,7 +2525,7 @@ function FinanceContent({
                   maxLength={254}
                   autoCapitalize="none"
                   autoComplete="off"
-                  editable={!recipientLookupBusy}
+                  editable={!recipientLookupBusy && !financeRetryLocked}
                 />
                 <Button
                   fullWidth
@@ -2452,7 +2543,7 @@ function FinanceContent({
                       return (
                         <Button
                           key={`${kind}:${id}`}
-                          disabled={financeActionBusy}
+                          disabled={financeActionBusy || financeRetryLocked}
                           variant={branchTransferDestination?.id === id ? "primary" : "secondary"}
                           onPress={() => setBranchTransferDestination({
                             kind,
@@ -2473,7 +2564,7 @@ function FinanceContent({
                 {branchTransferDestinations.organizations.map((destination) => (
                   <Button
                     key={destination.wallet_id}
-                    disabled={financeActionBusy}
+                    disabled={financeActionBusy || financeRetryLocked}
                     variant={branchTransferDestination?.id === destination.wallet_id ? "primary" : "secondary"}
                     onPress={() => setBranchTransferDestination({ kind: "wallet", id: destination.wallet_id, name: destination.organization_name, accountNumber: destination.account_number })}
                   >
@@ -2484,7 +2575,7 @@ function FinanceContent({
                 {branchTransferDestinations.members.map((member) => (
                   <Button
                     key={member.member_id}
-                    disabled={financeActionBusy}
+                    disabled={financeActionBusy || financeRetryLocked}
                     variant={branchTransferDestination?.id === member.member_id ? "primary" : "secondary"}
                     onPress={() => setBranchTransferDestination({ kind: "member", id: member.member_id, name: member.display_name })}
                   >
@@ -2502,14 +2593,14 @@ function FinanceContent({
                 onChangeText={setBranchTransferAmount}
                 keyboardType="decimal-pad"
                 placeholder="0.00"
-                editable={!financeActionBusy}
+                editable={!financeActionBusy && !financeRetryLocked}
               />
               <TextField
                 label="Reason (optional)"
                 value={branchTransferJustification}
                 onChangeText={setBranchTransferJustification}
                 maxLength={240}
-                editable={!financeActionBusy}
+                editable={!financeActionBusy && !financeRetryLocked}
               />
             </View>
           ) : (
@@ -2529,7 +2620,7 @@ function FinanceContent({
         <BottomSheet
           visible={depositOpen}
           title="Deposit"
-          onClose={() => setDepositOpen(false)}
+          onClose={closeDeposit}
           size="large"
           footer={depositIntent && depositIntent.state !== "failed" ? (
             depositIntent.state === "settled" ? (
@@ -2544,7 +2635,7 @@ function FinanceContent({
                 }}>Start another deposit</Button></View>
               </View>
             ) : (
-              <Button fullWidth variant="secondary" disabled={financeActionBusy} onPress={() => setDepositOpen(false)}>Close</Button>
+              <Button fullWidth variant="secondary" disabled={financeActionBusy || financeRetryLocked} onPress={closeDeposit}>Close</Button>
             )
           ) : (
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -2552,7 +2643,7 @@ function FinanceContent({
                 <Button
                   fullWidth
                   variant="secondary"
-                  disabled={financeActionBusy}
+                  disabled={financeActionBusy || financeRetryLocked}
                   leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
                   onPress={() => {
                     if (depositReview) setDepositReview(false);
@@ -2564,15 +2655,15 @@ function FinanceContent({
                 <Button
                   fullWidth
                   loading={financeActionBusy}
-                  disabled={financeActionBusy || (depositReview
+                  disabled={financeActionBusy || (!financeRetryLocked && (depositReview
                     ? !depositAmount.trim() || !depositPhone || depositPhone !== depositPhoneConfirmation
-                    : !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation)}
+                    : !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation))}
                   trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
                   onPress={() => {
                     if (depositReview) void submitClientDeposit();
                     else setDepositReview(true);
                   }}
-                >{depositReview ? "Request M-Pesa prompt" : "Review deposit"}</Button>
+                >{financeRetryLocked ? "Retry M-Pesa prompt" : depositReview ? "Request M-Pesa prompt" : "Review deposit"}</Button>
               </View>
             </View>
           )}
@@ -2606,7 +2697,7 @@ function FinanceContent({
                         onChangeText={setDepositAmount}
                         keyboardType="decimal-pad"
                         placeholder="0.00"
-                        editable={!financeActionBusy}
+                        editable={!financeActionBusy && !financeRetryLocked}
                       />
                       <TextField
                         label="M-Pesa number"
@@ -2617,7 +2708,7 @@ function FinanceContent({
                         }}
                         keyboardType="phone-pad"
                         placeholder="+254712345678"
-                        editable={!financeActionBusy}
+                        editable={!financeActionBusy && !financeRetryLocked}
                       />
                       <TextField
                         label="Confirm M-Pesa number"
@@ -2625,7 +2716,7 @@ function FinanceContent({
                         onChangeText={setDepositPhoneConfirmation}
                         keyboardType="phone-pad"
                         placeholder="Re-enter your number"
-                        editable={!financeActionBusy}
+                        editable={!financeActionBusy && !financeRetryLocked}
                       />
                     </>
                   )
@@ -2669,7 +2760,7 @@ function FinanceContent({
                 <Button
                   fullWidth
                   variant="secondary"
-                  disabled={financeActionBusy}
+                  disabled={financeActionBusy || financeRetryLocked}
                   leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
                   onPress={() => {
                     if (transferStep === 1) {
@@ -2689,7 +2780,7 @@ function FinanceContent({
                 <Button
                   fullWidth
                   loading={financeActionBusy}
-                  disabled={financeActionBusy || !canAdvanceTransferStep}
+                  disabled={financeActionBusy || (financeRetryLocked ? transferTotp.length !== 6 : !canAdvanceTransferStep)}
                   trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
                   onPress={() => {
                     if (transferStep === transferReviewStep) {
@@ -2701,7 +2792,9 @@ function FinanceContent({
                       setTransferStep(transferStep + 1);
                     }
                   }}
-                >{transferStep === transferReviewStep
+                >{financeRetryLocked
+                  ? "Retry transfer"
+                  : transferStep === transferReviewStep
                   ? transferQuote?.required_source_approvals
                     ? "Request approval"
                     : "Send transfer"
@@ -3008,7 +3101,7 @@ function FinanceContent({
                         keyboardType="number-pad"
                         maxLength={6}
                         autoComplete="off"
-                        editable={!financeActionBusy}
+                        editable={!financeActionBusy && !financeRetryLocked}
                       />
                       <OTPInput
                         label="Authenticator code"
@@ -3039,7 +3132,7 @@ function FinanceContent({
                 <Button
                   fullWidth
                   variant="secondary"
-                  disabled={financeActionBusy}
+                  disabled={financeActionBusy || financeRetryLocked}
                   leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
                   onPress={() => {
                     if (withdrawalQuote) {
@@ -3055,15 +3148,17 @@ function FinanceContent({
                 <Button
                   fullWidth
                   loading={financeActionBusy}
-                  disabled={financeActionBusy || (withdrawalQuote
-                    ? withdrawalPhone !== withdrawalPhoneConfirmation || withdrawalTotp.length !== 6 || withdrawalPin.length !== 6
-                    : !withdrawalSourceWalletId || !withdrawalPhone || !withdrawalAmount.trim())}
+                  disabled={financeActionBusy || (financeRetryLocked
+                    ? withdrawalTotp.length !== 6
+                    : withdrawalQuote
+                      ? withdrawalPhone !== withdrawalPhoneConfirmation || withdrawalTotp.length !== 6 || withdrawalPin.length !== 6
+                      : !withdrawalSourceWalletId || !withdrawalPhone || !withdrawalAmount.trim())}
                   trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
                   onPress={() => {
                     if (withdrawalQuote) void submitWithdrawalRequest();
                     else void createWithdrawalQuote();
                   }}
-                >{withdrawalQuote ? "Request withdrawal" : "Review withdrawal"}</Button>
+                >{financeRetryLocked ? "Retry withdrawal" : withdrawalQuote ? "Request withdrawal" : "Review withdrawal"}</Button>
               </View>
             </View>
           )}
@@ -3106,7 +3201,7 @@ function FinanceContent({
                 }}
                 keyboardType="phone-pad"
                 placeholder="+254712345678"
-                editable={!financeActionBusy}
+                editable={!financeActionBusy && !financeRetryLocked}
               />
               <TextField
                 label="Amount (KES)"
@@ -3117,7 +3212,7 @@ function FinanceContent({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0.00"
-                editable={!financeActionBusy}
+                editable={!financeActionBusy && !financeRetryLocked}
               />
             </>
           ) : (
@@ -3134,7 +3229,7 @@ function FinanceContent({
                 onChangeText={setWithdrawalPhoneConfirmation}
                 keyboardType="phone-pad"
                 placeholder="Re-enter +254 number"
-                editable={!financeActionBusy}
+                editable={!financeActionBusy && !financeRetryLocked}
               />
               <OTPInput label="Authenticator code" value={withdrawalTotp} onChange={setWithdrawalTotp} length={6} disabled={financeActionBusy} />
               <PasswordField
@@ -3144,7 +3239,7 @@ function FinanceContent({
                 keyboardType="number-pad"
                 maxLength={6}
                 autoComplete="off"
-                editable={!financeActionBusy}
+                editable={!financeActionBusy && !financeRetryLocked}
               />
             </View>
           )}

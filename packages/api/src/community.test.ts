@@ -300,6 +300,43 @@ describe("FastAPI community transport", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
+  it("suspends and reactivates a membership through versioned Admin commands", async () => {
+    const paths: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      paths.push(path);
+      expect(init?.method).toBe("POST");
+      const headers = new Headers(init?.headers);
+      expect(headers.get("Idempotency-Key")).toMatch(/^membership-(suspend|reactivate)-key$/);
+      const isSuspend = path.endsWith("/suspend");
+      expect(path).toBe(
+        `/api/v1/admin/community/people/${id}/${isSuspend ? "suspend" : "reactivate"}`,
+      );
+      expect(JSON.parse(String(init?.body))).toEqual({ expected_version: isSuspend ? 3 : 4 });
+      return Response.json({
+        membership_id: id,
+        state: isSuspend ? "suspended" : "active",
+        version: isSuspend ? 4 : 5,
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "m".repeat(43),
+    });
+    const api = createCommunityApi(client);
+    await expect(
+      api.suspendAdminMembership(id, 3, "membership-suspend-key"),
+    ).resolves.toMatchObject({ state: "suspended", version: 4 });
+    await expect(
+      api.reactivateAdminMembership(id, 4, "membership-reactivate-key"),
+    ).resolves.toMatchObject({ state: "active", version: 5 });
+    expect(paths).toEqual([
+      `/api/v1/admin/community/people/${id}/suspend`,
+      `/api/v1/admin/community/people/${id}/reactivate`,
+    ]);
+  });
+
   it("assigns and demotes a scoped executive appointment with revisions", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const path = new URL(String(input)).pathname;
