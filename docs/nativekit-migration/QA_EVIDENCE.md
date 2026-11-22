@@ -2,6 +2,37 @@
 
 **Updated:** 2026-11-22. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
 
+## Business-priority emulator acceptance — 2026-11-22
+
+- PASS: the Client debug app loaded Home, Finance, Community, Grow (Programs,
+  Rotations and Contributions) and Settings against a disposable copy of the
+  seeded E2E database. Deposit and withdrawal opened full-screen stepper
+  sheets with bounded detail scrolling and fixed actions; transfer destination
+  choices are bounded so the stepper footer stays available. Withdrawal
+  review reached the quote/secure-confirmation step. No deposit, transfer,
+  withdrawal request, Wallet PIN, authenticator confirmation or provider
+  operation was submitted. Empty Program and contribution states were shown
+  where the disposable fixture has no active records.
+- PASS: Admin platform workspace login/TOTP and Home, Community and Finance
+  reads succeeded. A seeded CBO Admin then completed login/TOTP, selected its
+  authorized workspace, and loaded Home, Finance and Grow Programs and
+  Contributions.
+  The CBO Grow view displayed its scoped empty review state; contribution
+  obligations displayed the scoped empty state. Relevant scoped API reads
+  returned successfully. No Admin mutation was submitted.
+- PASS: the final mobile workspace run passed 552 tests (NativeKit boundary
+  22, Client 160, Admin 144, shared runtime 72, API client 86, auth 64 and
+  contracts 4), plus `pnpm lint`, `pnpm typecheck`, `pnpm contracts:check` and
+  Client/Admin Expo web builds. The Client/Admin Business Navigation suites
+  passed after the final Finance-sheet layout change.
+- Physical Samsung acceptance remains `NOT_RUN`; only Android emulator
+  `emulator-5554` was available. A representative CBO Contributions capture,
+  device/build details and SHA-256 are recorded in the local-only
+  [`business-priorities-emulator` evidence](../../../_local/evidence/screenshots/mobile/2026-11-22-business-priorities-emulator/README.md);
+  it is debug-build evidence, not release certification. The local API used a
+  disposable E2E database copy; the reusable seeded database was not reset or
+  reseeded. No real financial action or provider settlement was performed.
+
 ## Admin staff assignment role/workspace change — 2026-11-22
 
 - PASS: the Foundation Admin Staff screen exposes Change role or workspace for

@@ -3502,7 +3502,19 @@ export function businessNavigation(
         name: "Deposit. Top up your personal wallet with a secure M-Pesa prompt.",
       }),
     );
+    expect(screen.getByTestId("bottom-sheet-full")).toBeTruthy();
+    expect(
+      screen.getByTestId("client-deposit-details-scroll").props.style,
+    ).toMatchObject({ minHeight: 280, maxHeight: "70%" });
     expect(screen.getByText("Step 1 of 3 · Deposit details")).toBeTruthy();
+    expect(
+      screen.getByText("Wallet updates after M-Pesa confirms payment."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Review the amount and phone number before requesting an M-Pesa prompt. Your wallet changes only after M-Pesa confirms payment.",
+      ),
+    ).toBeNull();
     expect(requests).not.toContain("/api/v1/client/finance/deposits");
 
     await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "100.00");
@@ -3558,6 +3570,11 @@ export function businessNavigation(
     setFinanceTimeoutAfterAcceptance("client_request");
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Withdraw\./ }));
+    expect(screen.getByTestId("bottom-sheet-full")).toBeTruthy();
+    expect(
+      screen.getByTestId("client-withdrawal-details-scroll").props.style,
+    ).toMatchObject({ maxHeight: "70%" });
+    expect(screen.getByText("Review fees and the masked recipient before requesting. Funds settle only after provider confirmation.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /QA Group · Account QA01-GROU-PWAL-LET1 · executive wallet/ }));
     await fireEvent.changeText(screen.getByLabelText("M-Pesa phone number"), "+254712345612");
     await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "250.00");
@@ -3646,12 +3663,16 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
 
+    expect(screen.getByTestId("bottom-sheet-full")).toBeTruthy();
     expect(screen.getByText("Step 1 of 4 · Choose source wallet")).toBeTruthy();
     expect(screen.queryByLabelText("Amount (KES)")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: /Personal wallet · Account A1B2-C3D4-E5F6-G7H8 · KES 200.00 available/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
 
     expect(screen.getByText("Step 2 of 4 · Choose destinations")).toBeTruthy();
+    expect(
+      screen.getByTestId("client-transfer-destination-options-scroll").props.style,
+    ).toMatchObject({ maxHeight: 250 });
     await fireEvent.press(screen.getByRole("button", { name: /Athena Member/ }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
 

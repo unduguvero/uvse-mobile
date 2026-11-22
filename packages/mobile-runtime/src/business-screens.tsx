@@ -2621,7 +2621,7 @@ function FinanceContent({
           visible={depositOpen}
           title="Deposit"
           onClose={closeDeposit}
-          size="large"
+          size="full"
           footer={depositIntent && depositIntent.state !== "failed" ? (
             depositIntent.state === "settled" ? (
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -2673,12 +2673,16 @@ function FinanceContent({
             total={3}
             label={depositIntent && depositIntent.state !== "failed" ? "M-Pesa confirmation" : depositReview ? "Review details" : "Deposit details"}
           />
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "58%" }}>
+          <ScrollView
+            testID="client-deposit-details-scroll"
+            keyboardShouldPersistTaps="handled"
+            style={{ minHeight: 280, maxHeight: "70%" }}
+          >
             <SlideIn key={`${depositReview}:${depositIntent?.state ?? "details"}`}>
-              <Surface style={{ gap: 12 }}>
+              <View style={{ gap: 8 }}>
                 <BusinessSectionTitle title="Top up personal wallet" />
-                <NKText tone="muted">
-                  Review the amount and phone number before requesting an M-Pesa prompt. Your wallet changes only after M-Pesa confirms payment.
+                <NKText variant="caption" tone="muted">
+                  Wallet updates after M-Pesa confirms payment.
                 </NKText>
                 {!depositIntent || depositIntent.state === "failed" ? (
                   depositReview ? (
@@ -2743,7 +2747,7 @@ function FinanceContent({
                 )}
                 {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
                 {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
-              </Surface>
+              </View>
             </SlideIn>
           </ScrollView>
         </BottomSheet>
@@ -2753,7 +2757,7 @@ function FinanceContent({
           visible={transferOpen}
           title="Send money"
           onClose={closeTransfer}
-          size="large"
+          size="full"
           footer={(
             <View style={{ flexDirection: "row", gap: 8 }}>
               <View style={{ flex: 1 }}>
@@ -2898,35 +2902,36 @@ function FinanceContent({
                     disabled={recipientLookupBusy || recipientLookupInput.trim().length < 3}
                     onPress={() => void searchFinanceRecipients(transferSourceWalletId)}
                   >Find recipient</Button>
-                  {recipientLookupItems.length ? (
-                    <View style={{ gap: 8 }}>
-                      <BusinessSectionTitle title="Matching eligible wallets" />
-                      {recipientLookupItems.map((recipient) => {
-                        const id = recipient.wallet_id ?? recipient.member_id;
-                        if (!id) return null;
-                        const kind = recipient.wallet_id ? "wallet" : "member";
-                        const selected = transferSplitMode
-                          ? transferSplitDestinations.some((item) => item.id === id && item.kind === kind)
-                          : (kind === "wallet" ? transferDestinationWalletId : transferDestinationMemberId) === id;
-                        return (
-                          <Button
-                            key={`${kind}:${id}`}
-                            variant={selected ? "primary" : "secondary"}
-                            onPress={() => selectClientLookupRecipient(recipient)}
-                          >
-                            {[recipient.display_name, recipient.username ? `@${recipient.username}` : null, recipient.account_number ? `${recipient.currency ?? "KES"} account ${recipient.account_number}` : "Wallet setup required"]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </Button>
-                        );
-                      })}
-                    </View>
-                  ) : null}
                   <ScrollView
+                    testID="client-transfer-destination-options-scroll"
                     keyboardShouldPersistTaps="handled"
                     style={{ maxHeight: 250 }}
                   >
                     <View style={{ gap: 12 }}>
+                      {recipientLookupItems.length ? (
+                        <View style={{ gap: 8 }}>
+                          <BusinessSectionTitle title="Matching eligible wallets" />
+                          {recipientLookupItems.map((recipient) => {
+                            const id = recipient.wallet_id ?? recipient.member_id;
+                            if (!id) return null;
+                            const kind = recipient.wallet_id ? "wallet" : "member";
+                            const selected = transferSplitMode
+                              ? transferSplitDestinations.some((item) => item.id === id && item.kind === kind)
+                              : (kind === "wallet" ? transferDestinationWalletId : transferDestinationMemberId) === id;
+                            return (
+                              <Button
+                                key={`${kind}:${id}`}
+                                variant={selected ? "primary" : "secondary"}
+                                onPress={() => selectClientLookupRecipient(recipient)}
+                              >
+                                {[recipient.display_name, recipient.username ? `@${recipient.username}` : null, recipient.account_number ? `${recipient.currency ?? "KES"} account ${recipient.account_number}` : "Wallet setup required"]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </Button>
+                            );
+                          })}
+                        </View>
+                      ) : null}
                       <View style={{ gap: 8 }}>
                         <NKText variant="label">To wallet</NKText>
                         {transferDestinationsForSource.map((wallet) => (
@@ -3125,7 +3130,7 @@ function FinanceContent({
           visible={withdrawalOpen}
           title="Withdraw money"
           onClose={closeWithdrawal}
-          size="large"
+          size="full"
           footer={(
             <View style={{ flexDirection: "row", gap: 8 }}>
               <View style={{ flex: 1 }}>
@@ -3168,30 +3173,38 @@ function FinanceContent({
             total={2}
             label={withdrawalQuote ? "Secure confirmation" : "Withdrawal details"}
           />
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "58%" }}>
+          <ScrollView
+            testID="client-withdrawal-details-scroll"
+            keyboardShouldPersistTaps="handled"
+            style={{ maxHeight: "70%" }}
+          >
             <SlideIn key={withdrawalQuote ? "quoted" : "details"}>
               <Surface style={{ gap: 12 }}>
           <BusinessSectionTitle title="M-Pesa withdrawal" />
-          <NKText style={{ color: theme.colors.muted, }}>
-            Enter any Kenyan M-Pesa number. The fee and masked recipient are shown before you confirm. A withdrawal reserves funds and settles only after a verified provider result.
+          <NKText variant="caption" tone="muted">
+            Review fees and the masked recipient before requesting. Funds settle only after provider confirmation.
           </NKText>
           {!withdrawalQuote ? (
             <>
               <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
                 From wallet
               </NKText>
-              {transferSources.map((wallet) => (
-                <Button
-                  key={wallet.wallet_id}
-                  variant={withdrawalSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
-                  onPress={() => {
-                    setWithdrawalSourceWalletId(wallet.wallet_id);
-                    setWithdrawalQuote(null);
-                  }}>{`${wallet.label}${withdrawalSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}</Button>
-              ))}
-              {!transferSources.length ? (
-                <StateCard state="offline" title="No source wallet available" message="A personal wallet or current executive appointment is required to request a withdrawal." />
-              ) : null}
+              <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 120 }}>
+                <View style={{ gap: 8 }}>
+                  {transferSources.map((wallet) => (
+                    <Button
+                      key={wallet.wallet_id}
+                      variant={withdrawalSourceWalletId === wallet.wallet_id ? "primary" : "secondary"}
+                      onPress={() => {
+                        setWithdrawalSourceWalletId(wallet.wallet_id);
+                        setWithdrawalQuote(null);
+                      }}>{`${wallet.label}${withdrawalSourceWalletId === wallet.wallet_id ? " · selected" : ""}`}</Button>
+                  ))}
+                  {!transferSources.length ? (
+                    <StateCard state="offline" title="No source wallet available" message="A personal wallet or current executive appointment is required to request a withdrawal." />
+                  ) : null}
+                </View>
+              </ScrollView>
               <TextField
                 label="M-Pesa phone number"
                 value={withdrawalPhone}

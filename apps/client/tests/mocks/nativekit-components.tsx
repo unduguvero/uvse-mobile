@@ -316,6 +316,7 @@ export function BottomSheet({
   children,
   footer,
   onClose,
+  size = "auto",
   title,
   visible,
 }: {
@@ -323,11 +324,16 @@ export function BottomSheet({
   footer?: ReactNode;
   title?: string;
   visible: boolean;
+  size?: "auto" | "half" | "large" | "full";
   onClose: () => void;
 }) {
   if (!visible) return null;
   return (
-    <View accessibilityViewIsModal accessibilityLabel={title}>
+    <View
+      accessibilityViewIsModal
+      accessibilityLabel={title}
+      testID={`bottom-sheet-${size}`}
+    >
       {title ? <Text>{title}</Text> : null}
       <Pressable
         accessibilityLabel="Close bottom sheet"
