@@ -15,8 +15,12 @@
   (KES 0 of KES 100 collected), no active community Programs, and zero
   available community contribution requests. The assigned-payment path could
   not be exercised because the disposable fixture contains no payable
-  assignment. Screenshots and hashes for the goal and empty contribution state
-  are recorded in the local-only evidence directory.
+  assignment. Recipient lookup by account number returned the matching
+  synthetic Group wallet; a KES 10 internal-transfer quote returned with a
+  KES 0 fee. The flow stopped before Wallet PIN/authenticator confirmation,
+  and no transfer endpoint was called. Screenshots and hashes for the goal
+  and empty contribution state are recorded in the local-only evidence
+  directory.
 - PASS: all five Admin roles completed password/TOTP and workspace selection
   on the emulator. Platform, Foundation, Branch, CBO and Group Leader opened
   their scoped Home, Community and Finance views. Branch opened the escrow
