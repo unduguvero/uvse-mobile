@@ -3323,6 +3323,10 @@ export function businessNavigation(
       ).toBe(true),
     );
     expect(screen.queryByRole("tab", { name: "Branches" })).toBeNull();
+    await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "End membership" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Suspend membership" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reactivate membership" })).toBeNull();
   });
 
   it("shows the API-backed Finance overview, search controls and transaction details", async () => {
