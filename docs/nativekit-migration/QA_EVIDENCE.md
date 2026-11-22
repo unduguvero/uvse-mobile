@@ -11,27 +11,35 @@
   choices are bounded so the stepper footer stays available. Withdrawal
   review reached the quote/secure-confirmation step. No deposit, transfer,
   withdrawal request, Wallet PIN, authenticator confirmation or provider
-  operation was submitted. Empty Program and contribution states were shown
-  where the disposable fixture has no active records.
-- PASS: Admin platform workspace login/TOTP and Home, Community and Finance
-  reads succeeded. A seeded CBO Admin then completed login/TOTP, selected its
-  authorized workspace, and loaded Home, Finance and Grow Programs and
-  Contributions.
-  The CBO Grow view displayed its scoped empty review state; contribution
-  obligations displayed the scoped empty state. Relevant scoped API reads
-  returned successfully. No Admin mutation was submitted.
+  operation was submitted. The seeded Client had one active personal goal
+  (KES 0 of KES 100 collected), no active community Programs, and zero
+  available community contribution requests. The assigned-payment path could
+  not be exercised because the disposable fixture contains no payable
+  assignment. Screenshots and hashes for the goal and empty contribution state
+  are recorded in the local-only evidence directory.
+- PASS: all five Admin roles completed password/TOTP and workspace selection
+  on the emulator. Platform, Foundation, Branch, CBO and Group Leader opened
+  their scoped Home, Community and Finance views. Branch opened the escrow
+  cycle portfolio and release queue; CBO opened Grow contribution review;
+  Group Leader opened Grow programs; Foundation received the expected
+  unavailable-workspace explanation for Grow. The Group Leader Community
+  screen exposed no membership suspend/reactivate controls. Scoped API reads
+  succeeded; no Admin mutation or reconciliation was submitted. The reusable
+  account verifier separately covered all eight seeded accounts.
+- PASS: Group Leader Grow rendered in light and dark themes. Representative
+  CBO Contributions and Group Leader light/dark captures, build details and
+  hashes are recorded in the local-only
+  [`business-priorities-emulator` evidence](../../../_local/evidence/screenshots/mobile/2026-11-22-business-priorities-emulator/README.md).
 - PASS: the final mobile workspace run passed 552 tests (NativeKit boundary
   22, Client 160, Admin 144, shared runtime 72, API client 86, auth 64 and
   contracts 4), plus `pnpm lint`, `pnpm typecheck`, `pnpm contracts:check` and
   Client/Admin Expo web builds. The Client/Admin Business Navigation suites
   passed after the final Finance-sheet layout change.
 - Physical Samsung acceptance remains `NOT_RUN`; only Android emulator
-  `emulator-5554` was available. A representative CBO Contributions capture,
-  device/build details and SHA-256 are recorded in the local-only
-  [`business-priorities-emulator` evidence](../../../_local/evidence/screenshots/mobile/2026-11-22-business-priorities-emulator/README.md);
-  it is debug-build evidence, not release certification. The local API used a
-  disposable E2E database copy; the reusable seeded database was not reset or
-  reseeded. No real financial action or provider settlement was performed.
+  `emulator-5554` was available. Captures are from a debug build with the Expo
+  development overlay; they are not release certification. The local API used
+  a disposable E2E database copy; the reusable seeded database was not reset
+  or reseeded. No real financial action or provider settlement was performed.
 
 ## Admin staff assignment role/workspace change — 2026-11-22
 
