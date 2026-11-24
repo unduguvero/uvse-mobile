@@ -621,8 +621,11 @@ export function MobileGrowScreen({
         session.services.finance.readClientFinance(),
         session.services.finance.readClientFinanceTransferDestinations(),
       ]);
+      // can_initiate describes executive authority to initiate a transfer from
+      // an organization wallet; it does not govern personal-wallet contribution
+      // debits, which the finance API authorizes against the active obligation.
       const destination = destinations.items.find((item) =>
-        item.organization_id === obligationPayment.organization_id && item.can_initiate,
+        item.organization_id === obligationPayment.organization_id,
       );
       if (!destination) throw new Error("The contribution wallet is unavailable for your current membership.");
       const quote = await session.services.finance.createClientFinanceQuote(

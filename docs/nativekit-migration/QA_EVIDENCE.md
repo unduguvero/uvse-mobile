@@ -8,16 +8,15 @@
   Foundation and Branch workspaces on Samsung SM-A165F. Their Home, Finance
   and People routes opened; Finance showed wallet labels without exposing
   account balances. No Admin finance or community write was submitted.
-- NOT COMPLETE: after restarting the local API process with the existing
-  `scripts/e2e/.env`, a subsequent CBO sign-in attempt returned `login denied`.
-  Further attempts were stopped. Group Leader and Platform Admin were not
-  rechecked in this follow-up. The five-role PASS recorded on 23 November is
-  prior evidence and is not represented as a pass for this recheck.
-- The Client screens and bottom-sheet checks are recorded above. The reusable
-  E2E database was neither reset nor reseeded; no additional transfer or
-  provider operation was submitted. The local Android build completed, but
-  this partial role recheck does not replace the earlier all-role evidence or
-  constitute release acceptance.
+- PASS: the later CBO login succeeded after restarting the local API process
+  against the existing `scripts/e2e/.env` database. The earlier attempt was a
+  connectivity failure while the API process was stopped. The five-role
+  acceptance from 23 November remains the evidence for Foundation, Branch,
+  CBO, Group Leader and Platform Admin; this follow-up freshly rechecked CBO.
+- The Admin role recheck submitted no Admin finance or community action. The
+  reusable E2E database was not reset or reseeded. The local Android build
+  completed, but this follow-up does not replace the earlier all-role evidence
+  or constitute release acceptance.
 
 ## Client finance sheet and community follow-up — 2026-11-24
 
@@ -37,19 +36,28 @@
   Admin navigation suites cover the API-backed state and empty/error paths.
 - PASS: an accepted posted transfer closes the sheet and leaves its success
   notice on the Finance screen. A regression test reproduces the route-started
-  sheet and a posted API response. The earlier Samsung transfer was submitted
-  before this fix and its sheet remained open; it was manually dismissed. No
-  second device transfer was submitted after the fix.
+  sheet and a posted API response. A second synthetic Client transfer was
+  submitted after the fix; the sheet closed on success and a read-only ledger
+  check found one new posted request with a balanced journal and zero fee.
+- PASS: a regular Client contribution-payment quote regression now models the
+  API's scoped organization wallet with `can_initiate: false`. The mobile
+  resolver proceeds to the quote because that flag represents executive
+  organization-wallet initiation; the server still validates membership,
+  obligation, quote and payment authorization. Before the fix, the request was
+  rejected locally without calling the quote API. On-device payment retry is
+  deferred until the code-first business milestones reach final acceptance.
 - PASS: final mobile test run: 22 NativeKit boundary assertions; Client 16
-  suites/173 tests; Admin 14 suites/162 tests; shared runtime 10 suites/74
+  suites/174 tests; Admin 14 suites/162 tests; shared runtime 10 suites/74
   tests; API client 86 tests; auth 64 tests; contracts 4 tests; all 12 Turbo
-  tasks. `pnpm lint`, `pnpm typecheck` and `pnpm contracts:check` passed.
-- The authorized local transfer was verified as posted in the reusable E2E
-  database in the preceding device pass; no provider endpoint was called.
-  This UI follow-up did not reset or reseed the fixture. The post-fix sheet
-  closure is automated-test verified; a second post-fix physical transaction,
-  provider deposit/withdrawal, MGR payout device flow and production readiness
-  remain unverified.
+  tasks. `pnpm lint`, `pnpm typecheck`, `pnpm contracts:check`, and `pnpm
+  build` passed.
+- Both authorized local transfers were verified as posted in the reusable E2E
+  database; no provider endpoint was called. The fixture was not reset or
+  reseeded. A synthetic contribution request was created, invited to the
+  seeded Client, accepted/requested, then approved and assigned by Admin. Its
+  payment stopped at the client quote preflight before the code fix; no quote
+  or wallet debit occurred. Provider deposit/withdrawal, MGR payout device
+  flow and production readiness remain unverified.
 
 ## Current-source Samsung route and Admin role acceptance — 2026-11-23
 

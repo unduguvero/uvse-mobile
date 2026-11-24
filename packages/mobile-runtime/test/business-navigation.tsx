@@ -1235,16 +1235,16 @@ export function businessNavigation(
         if (path === "/api/v1/admin/grow/contribution-programs" && providerAudience === "admin")
           return Response.json({ items: [] });
         if (path === "/api/v1/client/finance/transfer-destinations")
-          return Response.json({ items: clientExecutiveOffice ? [
+          return Response.json({ items: [
             {
               wallet_id: "00000000-0000-4000-8000-000000000095",
               account_number: "QA01-GROU-PWAL-LET1",
               organization_id: groupId,
               organization_kind: "group",
               organization_name: "QA Group",
-              can_initiate: true,
+              can_initiate: clientExecutiveOffice !== null,
             },
-          ] : [] });
+          ] });
         if (path === "/api/v1/client/finance/recipients")
           return Response.json({
             items: [
@@ -2226,6 +2226,41 @@ export function businessNavigation(
       await waitFor(() => expect(screen.getByText("Your request to join was sent to the contribution Admin.")).toBeTruthy());
       expect(requests).toContain("/api/v1/client/finance/contributions/00000000-0000-4000-8000-000000000140/join");
       expect(screen.getByText("Your request to join is waiting for Admin review.")).toBeTruthy();
+    });
+
+    it("lets a regular Client quote an approved contribution payment to their organization wallet", async () => {
+      const obligation: ContributionObligationView = {
+        obligation_id: "00000000-0000-4000-8000-000000000140",
+        organization_id: "00000000-0000-4000-8000-000000000020",
+        organization_kind: "group",
+        title: "School contribution",
+        description: null,
+        currency: "KES",
+        target_minor: "10000",
+        paid_minor: "0",
+        remaining_minor: "10000",
+        due_at: "2026-11-30T20:59:59Z",
+        enrollment_required: true,
+        subscription_state: "active",
+        assigned_minor: "1000",
+        member_paid_minor: "0",
+        member_remaining_minor: "1000",
+        can_pay: true,
+        state: "open",
+        version: 1,
+        created_at: "2026-11-18T10:00:00Z",
+      };
+      const { screen, requests } = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [obligation],
+      );
+      await waitFor(() => expect(screen.getByText("Your personal goals")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("tab", { name: "Contributions" }));
+      await fireEvent.press(screen.getByRole("button", { name: /Pay contribution/ }));
+      await fireEvent.press(screen.getByRole("button", { name: "Get quote" }));
+      await waitFor(() => expect(screen.getByText("Review contribution payment")).toBeTruthy());
+      expect(requests).toContain("/api/v1/client/finance/transfer-destinations");
+      expect(requests).toContain("/api/v1/client/finance/quotes");
+      expect(screen.queryByText("The contribution wallet is unavailable for your current membership.")).toBeNull();
     });
 
     it("retries an accepted contribution payment with the same request key and fresh authenticator proof", async () => {
