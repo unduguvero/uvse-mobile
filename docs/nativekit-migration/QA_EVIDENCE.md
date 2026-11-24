@@ -654,3 +654,13 @@ Use these exact categories: `source exists`, `automated test verified this commi
 | Mobile workspace checks | PASS | Contracts check, lint, typecheck, all tests and Client/Admin Expo web exports passed. Counts: boundary 22; Client 135; Admin 123; runtime 71; API 79; auth 64; contracts 4. |
 | Physical-device history | NOT_RUN | No contribution payment history was opened on Samsung in this slice; device E2E remains deferred until all four business priorities and local checks are complete. |
 | Financial/provider operations | NOT_RUN | These views are read-only. No ledger write, payment provider action or reusable E2E database mutation was performed. |
+
+## Client contribution payment acceptance — 2026-11-24
+
+| Surface | Result | Evidence boundary |
+| --- | --- | --- |
+| Client contribution payment | PASS, physical device | On Samsung SM-A165F in the seeded Member session, the Client opened the assigned CBO contribution, received a payment quote, confirmed with Wallet PIN and TOTP, and saw the posted success state. The reusable `uvse_e2e` database was used as authorized; the API process was restarted only. No migration, reset, reseed, or external provider call occurred. |
+| Quote and authorization | PASS | A regular Member was able to quote the active assigned contribution from their personal wallet to the CBO contribution wallet. The quote showed the contribution amount and fee, with no balances for other wallets. The quote preflight change is covered by the regression test recorded above. |
+| Ledger and obligation | PASS, read-only verification | The obligation is closed at its assigned target. Database verification found one contribution payment, one posted request, one posted journal batch and two journal entries; debit and credit totals balance. No wallet balances or account identifiers were included in the verification output. |
+| Bottom sheet behavior | PASS, physical device | The confirmation CTA was fully visible. Its bottom edge was 19 px above the Android system navigation area on the captured 1080×2340 display. After successful posting, the payment sheet closed and the success notice appeared on the Grow screen. |
+| Additional final acceptance | NOT_RUN in this slice | This run covers one synthetic Member contribution payment. It does not establish Admin-device acceptance, deposit/withdrawal/provider settlement, the full role/scope matrix, or a complete MGR collection and payout cycle. |
