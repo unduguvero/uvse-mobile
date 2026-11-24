@@ -177,38 +177,7 @@ export function MobileBusinessShell({
           opacity: pressed ? 0.76 : 1,
         })}
       >
-        <View
-          style={{
-            position: "relative",
-            width: 38,
-            height: 38,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: 13,
-            backgroundColor: theme.colors.secondary,
-          }}
-        >
-          <NKText
-            variant="label"
-            style={{ color: theme.colors.onSecondary, fontWeight: "800" }}
-          >
-            UV
-          </NKText>
-          <View
-            accessibilityElementsHidden
-            style={{
-              position: "absolute",
-              top: 4,
-              right: 4,
-              width: 7,
-              height: 7,
-              borderRadius: 4,
-              borderWidth: 1,
-              borderColor: theme.colors.surface,
-              backgroundColor: theme.colors.accent,
-            }}
-          />
-        </View>
+        <UVSESymbol size={38} tone="primary" accessibleLabel="Undugu Vero logo" />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <NKText
             variant="caption"

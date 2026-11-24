@@ -18,7 +18,7 @@
     "@expo/vector-icons": "catalog:native",
     "@undugu/contracts": "workspace:*",
     "@undugu/mobile-runtime": "workspace:*",
-    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.8.tgz",
+    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.11.tgz",
     "expo": "catalog:native",
     "expo-crypto": "catalog:native",
     "expo-dev-client": "catalog:native",

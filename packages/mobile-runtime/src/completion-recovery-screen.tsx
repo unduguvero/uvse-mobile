@@ -2,7 +2,7 @@ import { ApiError } from "@undugu/api";
 import type { CompletionRecoveryView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { OTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
+import { TOTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BrandHeader } from "@uvse/nativekit/components/people";
 import { AppState, ScrollView, View } from "react-native";
@@ -114,7 +114,7 @@ export function MobileCompletionRecoveryScreen() {
         />
         {challenge ? (
           <>
-            <OTPInput
+            <TOTPInput
               label="New authenticator code"
               value={code}
               onChange={(value) =>

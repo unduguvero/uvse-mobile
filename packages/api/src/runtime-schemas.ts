@@ -732,9 +732,6 @@ const financeTransferDestinationSchema = z.strictObject({
   organization_kind: z.enum(["branch", "cbo", "group"]),
   organization_name: z.string(),
   can_initiate: z.boolean(),
-  posted_minor: z.string().regex(/^-?[0-9]+$/),
-  held_minor: z.string().regex(/^-?[0-9]+$/),
-  available_minor: z.string().regex(/^-?[0-9]+$/),
 }) satisfies z.ZodType<FinanceTransferDestination>;
 
 export const FinanceTransferDestinationsSchema = z.strictObject({

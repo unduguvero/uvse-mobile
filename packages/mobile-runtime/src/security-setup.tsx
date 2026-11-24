@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { ShieldCheck } from "lucide-react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { OTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
+import { TOTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Accordion } from "@uvse/nativekit/components/people";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
@@ -218,7 +218,7 @@ export function MobileSecuritySetup({
     }
   }
   const codeField = (
-    <OTPInput
+    <TOTPInput
       disabled={busy}
       label="Authenticator code"
       length={6}

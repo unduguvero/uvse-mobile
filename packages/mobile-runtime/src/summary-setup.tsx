@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { Icon } from "@uvse/nativekit-icons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
-import { OTPInput } from "@uvse/nativekit/components/inputs";
+import { TOTPInput } from "@uvse/nativekit/components/inputs";
 import { Card, Divider, NKText } from "@uvse/nativekit/components/layouts";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { View } from "react-native";
@@ -187,7 +187,7 @@ export function MobileSummarySetup({
           />
           {!fresh ? (
             <>
-              <OTPInput
+              <TOTPInput
                 disabled={busy}
                 label="Authenticator code for confirmation"
                 length={6}

@@ -1,4 +1,7 @@
-import { MobileFeatureUnavailable } from "@undugu/mobile-runtime";
+import { BusinessRoute } from "../src/business-route";
+
 export default function Screen() {
-  return <MobileFeatureUnavailable title="Approvals" />;
+  return (
+    <BusinessRoute screen="finance" initialFinanceAction="approvals" />
+  );
 }

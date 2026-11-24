@@ -1057,7 +1057,7 @@ describe("FastAPI finance overview transport", () => {
       const headers = new Headers(init?.headers);
       if (url.pathname.endsWith("transfer-destinations")) {
         expect(init?.cache).toBe("no-store");
-        return Response.json({ items: [{ wallet_id: id, account_number: "UVSE-000000000001", organization_id: id, organization_kind: "group", organization_name: "Athena Group", can_initiate: true, posted_minor: "10000", held_minor: "0", available_minor: "10000" }] });
+        return Response.json({ items: [{ wallet_id: id, account_number: "UVSE-000000000001", organization_id: id, organization_kind: "group", organization_name: "Athena Group", can_initiate: true }] });
       }
       if (url.pathname === "/api/v1/client/finance/requests" && init?.method === "POST") {
         expect(headers.get("Idempotency-Key")).toBe("finance-request-create-key");
@@ -1079,7 +1079,11 @@ describe("FastAPI finance overview transport", () => {
       accessTokenProvider: async () => "a".repeat(43),
     });
     const api = createFinanceApi(client);
-    await expect(api.readClientFinanceTransferDestinations()).resolves.toMatchObject({
+    const destinations = await api.readClientFinanceTransferDestinations();
+    expect(destinations.items[0]).not.toHaveProperty("posted_minor");
+    expect(destinations.items[0]).not.toHaveProperty("held_minor");
+    expect(destinations.items[0]).not.toHaveProperty("available_minor");
+    expect(destinations).toMatchObject({
       items: [{ organization_name: "Athena Group", can_initiate: true }],
     });
     await expect(api.createClientFinanceRequest({ quote_id: id, wallet_pin: "123456", justification: "Group transfer" }, "finance-request-create-key")).resolves.toMatchObject({ request_id: requestId, state: "pending_approval" });

@@ -48,7 +48,6 @@ const destinationsA: BranchTransferDestinations = {
       organization_id: organizationA,
       organization_kind: "cbo",
       organization_name: "North CBO",
-      available_minor: "75000",
     },
   ],
   members: [],

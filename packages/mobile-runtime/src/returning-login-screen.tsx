@@ -11,7 +11,7 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { Icon } from "@uvse/nativekit-icons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import {
-  OTPInput,
+  TOTPInput,
   RadioGroup,
   CheckboxField,
 } from "@uvse/nativekit/components/inputs";
@@ -575,7 +575,7 @@ export function MobileReturningLogin({
 
         {stage === "password_reset" ? (
           <>
-            <OTPInput
+            <TOTPInput
               disabled={busy}
               label="Password reset code"
               length={6}
@@ -654,7 +654,7 @@ export function MobileReturningLogin({
 
         {stage === "authenticator" ? (
           <>
-            <OTPInput
+            <TOTPInput
               disabled={busy}
               label="Authenticator code"
               length={6}

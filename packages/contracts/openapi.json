@@ -23857,10 +23857,6 @@
           "organization_name": {
             "type": "string",
             "title": "Organization Name"
-          },
-          "available_minor": {
-            "type": "string",
-            "title": "Available Minor"
           }
         },
         "additionalProperties": false,
@@ -23870,8 +23866,7 @@
           "account_number",
           "organization_id",
           "organization_kind",
-          "organization_name",
-          "available_minor"
+          "organization_name"
         ],
         "title": "BranchOrganizationDestination"
       },
@@ -28343,18 +28338,6 @@
           "can_initiate": {
             "type": "boolean",
             "title": "Can Initiate"
-          },
-          "posted_minor": {
-            "type": "string",
-            "title": "Posted Minor"
-          },
-          "held_minor": {
-            "type": "string",
-            "title": "Held Minor"
-          },
-          "available_minor": {
-            "type": "string",
-            "title": "Available Minor"
           }
         },
         "additionalProperties": false,
@@ -28365,10 +28348,7 @@
           "organization_id",
           "organization_kind",
           "organization_name",
-          "can_initiate",
-          "posted_minor",
-          "held_minor",
-          "available_minor"
+          "can_initiate"
         ],
         "title": "FinanceTransferDestination"
       },

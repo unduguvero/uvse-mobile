@@ -96,7 +96,7 @@ test("completion recovery uses only public NativeKit presentation components", (
   assert.match(chrome, /@uvse\/nativekit\/components\/layouts/);
   assert.match(chrome, /function OnboardingFeedback/);
   assert.match(chrome, /<NKText/);
-  assert.match(source, /\bOTPInput\b/);
+  assert.match(source, /\bTOTPInput\b/);
   assert.match(source, /\bPasswordField\b/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);

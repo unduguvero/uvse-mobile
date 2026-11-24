@@ -250,7 +250,6 @@ export type BranchOrganizationDestination = {
   organization_id: string;
   organization_kind: "cbo" | "group";
   organization_name: string;
-  available_minor: string;
 };
 
 export type BranchTransferDestinations = {
@@ -1043,9 +1042,6 @@ export type FinanceTransferDestination = {
   organization_kind: "branch" | "cbo" | "group";
   organization_name: string;
   can_initiate: boolean;
-  posted_minor: string;
-  held_minor: string;
-  available_minor: string;
 };
 
 export type FinanceTransferDestinations = {

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const nativeKitVersion = "0.2.0-alpha.8";
+const nativeKitVersion = "0.2.0-alpha.11";
 const archiveName = `uvse-nativekit-${nativeKitVersion}.tgz`;
 const archivePath = join(root, "vendor", archiveName);
 
@@ -70,6 +70,23 @@ test("Client and Admin use NativeWind v5 and one React Native CSS runtime", () =
 test("onboarding step counters do not collide with NativeWind's ordinal utility", () => {
   const source = readFileSync(join(root, "packages/mobile-runtime/src/onboarding-screens.tsx"), "utf8");
   assert.doesNotMatch(source, /\bordinal\b/);
+});
+
+test("mobile six-digit codes use NativeKit TOTPInput and Wallet PIN uses PasswordField", () => {
+  const runtimeRoot = join(root, "packages/mobile-runtime/src");
+  const sources = [];
+  const visit = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile() && /\.tsx?$/.test(entry.name)) sources.push(readFileSync(path, "utf8"));
+    }
+  };
+  visit(runtimeRoot);
+  const combined = sources.join("\n");
+  assert.doesNotMatch(combined, /\bOTPInput\b/);
+  assert.match(combined, /TOTPInput/);
+  assert.match(combined, /<PasswordField[\s\S]{0,220}label="Wallet PIN"/);
 });
 
 test("Client and Admin install Expo's native splash screen module", () => {

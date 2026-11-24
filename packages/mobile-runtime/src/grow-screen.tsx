@@ -36,7 +36,7 @@ import {
 } from "@uvse/nativekit/components/buttons";
 import { BottomSheet, Dialog } from "@uvse/nativekit/components/overlays";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { OTPInput, PasswordField, TextField } from "@uvse/nativekit/components/inputs";
+import { TOTPInput, PasswordField, TextField } from "@uvse/nativekit/components/inputs";
 import {
   NKText,
   SectionHeader,
@@ -49,7 +49,12 @@ import { GradientBackground } from "@uvse/nativekit-charts";
 import { Icon } from "@uvse/nativekit-icons";
 import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { createMobileIdempotencyKey } from "./idempotency";
-import { formatGrowKes, MAX_GROW_MINOR_UNITS, parseGrowKesMinor } from "./grow-money";
+import {
+  contributionPayoutStatusCopy,
+  formatGrowKes,
+  MAX_GROW_MINOR_UNITS,
+  parseGrowKesMinor,
+} from "./grow-money";
 import { useMobileSession } from "./session";
 
 function deadlineForDate(value: string): string | null {
@@ -85,6 +90,11 @@ type ObligationPaymentHistory = {
   }>;
   has_more: boolean;
   next_before_payment_id: string | null;
+};
+type ReleaseApprovalDraft = {
+  release: ReleaseQueuePage["items"][number];
+  approvalSide: ReleaseQueuePage["approval_side"];
+  step: 1 | 2;
 };
 type ContributionDecisionAction = Extract<
   ContributionSubscriptionDecision["action"],
@@ -150,6 +160,25 @@ function GrowSectionTitle({
   );
 }
 
+function ContributionPayoutStatus({
+  amountMinor,
+  state,
+}: {
+  amountMinor: string | null | undefined;
+  state: string | null | undefined;
+}) {
+  if (!state) return <NKText variant="body" tone="muted">No payout recorded</NKText>;
+  const copy = contributionPayoutStatusCopy(state);
+  return (
+    <View style={{ gap: 8 }}>
+      <NKText variant="body" tone="muted">
+        {`${copy.label} · ${formatGrowKes(amountMinor ?? "0")}`}
+      </NKText>
+      {copy.detail ? <InlineAlert tone="warning" message={copy.detail} /> : null}
+    </View>
+  );
+}
+
 export function MobileGrowScreen({
   onFloatingActionChange,
 }: {
@@ -181,6 +210,8 @@ export function MobileGrowScreen({
   const [historyLoading, setHistoryLoading] = useState<string | null>(null);
   const [selectedRoundMembers, setSelectedRoundMembers] = useState<Record<string, string[]>>({});
   const [releaseQueue, setReleaseQueue] = useState<ReleaseQueuePage | null>(null);
+  const [releaseApprovalDraft, setReleaseApprovalDraft] = useState<ReleaseApprovalDraft | null>(null);
+  const [releaseApprovalRetryLocked, setReleaseApprovalRetryLocked] = useState(false);
   const [branchEscrowCycles, setBranchEscrowCycles] = useState<BranchEscrowCyclesPage | null>(null);
   const [workspaceKind, setWorkspaceKind] = useState<OrganizationKind | null>(null);
   const [clientExecutiveOffice, setClientExecutiveOffice] = useState<
@@ -242,6 +273,7 @@ export function MobileGrowScreen({
   const intent = useRef<{ body: string; key: string } | null>(null);
   const paymentIntents = useRef<Record<string, { body: string; key: string }>>({});
   const approvalIntents = useRef<Record<string, string>>({});
+  const releaseApprovalIntents = useRef<Record<string, { key: string; ambiguous: boolean }>>({});
   const declineIntents = useRef<Record<string, { body: string; key: string }>>({});
   const merryApprovalIntents = useRef<Record<string, { body: string; key: string }>>({});
   const merryLifecycleIntents = useRef<Record<string, { version: number; key: string }>>({});
@@ -1572,29 +1604,64 @@ export function MobileGrowScreen({
     }
   }
 
-  async function approveRelease(releaseId: string, releaseType: "payout" | "refund") {
-    if (!releaseQueue) return;
+  async function approveRelease(
+    releaseId: string,
+    releaseType: "payout" | "refund",
+    approvalSide: ReleaseQueuePage["approval_side"],
+  ) {
+    if (!releaseQueue || releaseQueue.approval_side !== approvalSide) {
+      setError("Your workspace changed. Close this sheet and review the current release queue.");
+      return;
+    }
+    const intentId = `${releaseType}:${releaseId}:${approvalSide}`;
+    const existingIntent = releaseApprovalIntents.current[intentId];
+    const idempotencyKey = existingIntent?.key ?? createMobileIdempotencyKey();
+    releaseApprovalIntents.current[intentId] = {
+      key: idempotencyKey,
+      ambiguous: existingIntent?.ambiguous ?? false,
+    };
     setBusyId(releaseId);
     setError(null);
     setNotice(null);
     try {
       if (releaseType === "payout") {
-        await session.services.finance.approveAdminGrowPayout(
+        const result = await session.services.finance.approveAdminGrowPayout(
           releaseId,
-          releaseQueue.approval_side,
-          createMobileIdempotencyKey(),
+          approvalSide,
+          idempotencyKey,
+        );
+        const payoutCopy = contributionPayoutStatusCopy(result.state);
+        setNotice(
+          result.state === "held_for_review"
+            ? payoutCopy.detail ?? "The payout remains held for review."
+            : result.state === "posted"
+              ? "The payout was posted from group escrow."
+              : "Payout approval was recorded.",
         );
       } else {
         await session.services.finance.approveAdminGrowRefund(
           releaseId,
-          releaseQueue.approval_side,
-          createMobileIdempotencyKey(),
+          approvalSide,
+          idempotencyKey,
         );
+        setNotice("Refund approval was recorded.");
       }
-      setNotice(releaseType === "payout" ? "Payout approval was recorded." : "Refund approval was recorded.");
+      delete releaseApprovalIntents.current[intentId];
+      setReleaseApprovalRetryLocked(false);
+      setReleaseApprovalDraft(null);
       await load();
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : "The release approval could not be recorded.");
+      const ambiguous =
+        !(failure instanceof ApiError) ||
+        failure.status >= 500 ||
+        failure.code === "response_invalid";
+      releaseApprovalIntents.current[intentId] = { key: idempotencyKey, ambiguous };
+      setReleaseApprovalRetryLocked(ambiguous);
+      setError(
+        ambiguous
+          ? "We couldn't confirm whether the release approval was accepted. Retry this exact approval to avoid a duplicate."
+          : failure.message,
+      );
     } finally {
       setBusyId(null);
     }
@@ -2270,6 +2337,9 @@ export function MobileGrowScreen({
           {releaseQueue.items.map((release) => {
             const isMerryGoRound = release.program_type === "merry_go_round";
             const ownerLabel = isMerryGoRound ? "Group Leader" : "Goal owner";
+            const payoutCopy = release.release_type === "payout"
+              ? contributionPayoutStatusCopy(release.state)
+              : null;
 
             return (
               <Surface key={`${release.release_type}:${release.release_id}`} style={{ gap: theme.spacing.md }}>
@@ -2281,14 +2351,28 @@ export function MobileGrowScreen({
                       : "Goal payout"
                     : "Payer refunds"} · {formatGrowKes(release.amount_minor)} · {release.state.replaceAll("_", " ")}
                 </NKText>
+                {payoutCopy?.detail ? <InlineAlert tone="warning" message={payoutCopy.detail} /> : null}
                 <NKText variant="body" tone="muted">
                   Branch {release.branch_approved ? "approved" : "waiting"} · {ownerLabel} {release.owner_approved ? "approved" : "waiting"}
                 </NKText>
                 <Button
                   loading={busyId === release.release_id}
                   disabled={busyId !== null}
-                  onPress={() => void approveRelease(release.release_id, release.release_type)}>
-                  {releaseQueue.approval_side === "branch_custodian"
+                  onPress={() => {
+                    const intentId = `${release.release_type}:${release.release_id}:${releaseQueue.approval_side}`;
+                    const existingIntent = releaseApprovalIntents.current[intentId];
+                    setReleaseApprovalDraft({
+                      release,
+                      approvalSide: releaseQueue.approval_side,
+                      step: existingIntent?.ambiguous ? 2 : 1,
+                    });
+                    setReleaseApprovalRetryLocked(existingIntent?.ambiguous ?? false);
+                    setError(null);
+                    setNotice(null);
+                  }}>
+                  {release.state === "held_for_review"
+                    ? "Review and retry payout"
+                    : releaseQueue.approval_side === "branch_custodian"
                     ? "Approve Branch release"
                     : isMerryGoRound
                       ? `Approve ${ownerLabel} release`
@@ -2763,7 +2847,10 @@ export function MobileGrowScreen({
                         <View key={cycle.cycle_id} style={{ gap: theme.spacing.xs, borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.md }}>
                           <NKText variant="label">{`Cycle ${cycle.cycle_number} · ${(cycle.round_state ?? cycle.cycle_state).replaceAll("_", " ")}`}</NKText>
                           <NKText variant="body" tone="muted">{`Recipient: ${adminPeople.find((member) => member.membership_id === cycle.recipient_membership_id)?.display_name ?? "Member"} · escrow ${formatGrowKes(cycle.collected_minor)} / ${formatGrowKes(cycle.target_minor)}`}</NKText>
-                          <NKText variant="body" tone="muted">{cycle.payout_state ? `Payout ${cycle.payout_state.replaceAll("_", " ")} · ${formatGrowKes(cycle.payout_amount_minor ?? "0")}` : "No payout recorded"}</NKText>
+                          <ContributionPayoutStatus
+                            amountMinor={cycle.payout_amount_minor}
+                            state={cycle.payout_state}
+                          />
                           {cycleParticipants.map((participant) => (
                             <NKText key={participant.membership_id} variant="caption" tone="muted">
                               {`${participant.position}. ${adminPeople.find((member) => member.membership_id === participant.membership_id)?.display_name ?? "Member"}: paid ${formatGrowKes(participant.paid_minor)} · refunded ${formatGrowKes(participant.refunded_minor)} · remaining ${formatGrowKes(participant.remaining_minor ?? "0")}${participant.is_recipient ? " · recipient" : ""}${participant.is_overdue ? " · past due" : ""}`}
@@ -2875,7 +2962,10 @@ export function MobileGrowScreen({
                               <NKText variant="label">{`Cycle ${cycle.cycle_number} · ${(cycle.round_state ?? cycle.cycle_state).replaceAll("_", " ")}`}</NKText>
                               <NKText variant="body" tone="muted">{participant.is_recipient ? "Your payout turn" : `Recipient: ${clientDirectory.find((member) => member.membership_id === cycle.recipient_membership_id)?.display_name ?? "Group member"}`}</NKText>
                               <NKText variant="body" tone="muted">{`You paid ${formatGrowKes(participant.paid_minor)} · refunded ${formatGrowKes(participant.refunded_minor)} · remaining ${formatGrowKes(participant.remaining_minor ?? "0")}`}</NKText>
-                              {cycle.payout_state ? <NKText variant="body" tone="muted">{`Payout ${cycle.payout_state.replaceAll("_", " ")} · ${formatGrowKes(cycle.payout_amount_minor ?? "0")}`}</NKText> : null}
+                              <ContributionPayoutStatus
+                                amountMinor={cycle.payout_amount_minor}
+                                state={cycle.payout_state}
+                              />
                               {participant.is_overdue ? <NKText variant="label" tone="warning">Your contribution is past due.</NKText> : null}
                             </View>
                           ))}
@@ -3163,7 +3253,7 @@ export function MobileGrowScreen({
                 <NKText variant="body">Amount {formatGrowKes(obligationPaymentQuote.amount_minor)} · Fee {formatGrowKes(obligationPaymentQuote.platform_fee_minor)} · Total {formatGrowKes(obligationPaymentQuote.total_debit_minor)}</NKText>
                 {obligationPaymentQuote.destination_account_number ? <NKText variant="caption" tone="muted">Contribution wallet account {obligationPaymentQuote.destination_account_number}</NKText> : null}
                 <PasswordField label="Wallet PIN" value={obligationPaymentPin} onChangeText={(value) => setObligationPaymentPin(value.replace(/[^0-9]/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} autoComplete="off" editable={!obligationPaymentRetryLocked && busyId === null} />
-                <OTPInput label="Authenticator code" value={obligationPaymentTotp} onChange={(value) => setObligationPaymentTotp(value.replace(/[^0-9]/g, "").slice(0, 6))} length={6} disabled={busyId !== null} />
+                <TOTPInput label="Authenticator code" value={obligationPaymentTotp} onChange={(value) => setObligationPaymentTotp(value.replace(/[^0-9]/g, "").slice(0, 6))} length={6} disabled={busyId !== null} />
                 {obligationPaymentRetryLocked ? <InlineAlert tone="warning" message="The request result is unknown. The amount, wallet PIN, quote and request key are locked; enter a fresh authenticator code to retry safely." /> : null}
               </>
             ) : <StateCard state="loading" title="Preparing contribution quote" />}
@@ -3501,6 +3591,131 @@ export function MobileGrowScreen({
                       : "Confirm that this closeout request should be declined."}
                   </NKText>
                 ) : null}
+              </View>
+            )}
+          </View>
+        ) : null}
+      </BottomSheet>
+      <BottomSheet
+        visible={releaseApprovalDraft !== null}
+        title={releaseApprovalDraft?.release.release_type === "refund" ? "Review payer refund" : "Review escrow payout"}
+        onClose={() => {
+          if (busyId !== null) return;
+          setReleaseApprovalDraft(null);
+          setError(null);
+        }}
+        dismissible={busyId === null}
+        size="auto"
+        footer={releaseApprovalDraft ? (
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                fullWidth
+                variant="secondary"
+                disabled={busyId !== null}
+                leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
+                onPress={() => {
+                  if (releaseApprovalDraft.step === 2) {
+                    setReleaseApprovalDraft((current) => current ? { ...current, step: 1 } : current);
+                  } else {
+                    setReleaseApprovalDraft(null);
+                    setError(null);
+                  }
+                }}
+              >{releaseApprovalDraft.step === 2 ? "Back" : "Cancel"}</Button>
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button
+                fullWidth
+                loading={busyId === releaseApprovalDraft.release.release_id}
+                disabled={busyId !== null}
+                trailing={releaseApprovalDraft.step === 1 ? <Icon component={ChevronRight} color={theme.colors.onPrimary} size={16} /> : undefined}
+                onPress={() => {
+                  if (releaseApprovalDraft.step === 1) {
+                    setReleaseApprovalDraft((current) => current ? { ...current, step: 2 } : current);
+                  } else {
+                    void approveRelease(
+                      releaseApprovalDraft.release.release_id,
+                      releaseApprovalDraft.release.release_type,
+                      releaseApprovalDraft.approvalSide,
+                    );
+                  }
+                }}
+              >{releaseApprovalDraft.step === 1
+                ? "Continue"
+                : releaseApprovalDraft.release.state === "held_for_review"
+                  ? "Retry payout"
+                  : releaseApprovalRetryLocked
+                    ? "Retry approval"
+                  : releaseApprovalDraft.release.release_type === "refund"
+                    ? "Confirm refund approval"
+                    : "Confirm approval"}</Button>
+            </View>
+          </View>
+        ) : null}
+      >
+        {releaseApprovalDraft ? (
+          <View style={{ gap: theme.spacing.md }}>
+            <View style={{ gap: theme.spacing.xs }}>
+              <NKText variant="caption" tone="muted">
+                {`Step ${releaseApprovalDraft.step} of 2 · ${releaseApprovalDraft.step === 1 ? "Review release" : "Confirm approval"}`}
+              </NKText>
+              <AnimatedProgressBar
+                value={releaseApprovalDraft.step}
+                max={2}
+                accessibilityLabel={`Release approval, step ${releaseApprovalDraft.step} of 2`}
+              />
+            </View>
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {releaseApprovalDraft.step === 1 ? (
+              <View style={{ gap: theme.spacing.sm }}>
+                <NKText variant="subtitle">
+                  {`${releaseApprovalDraft.release.title} · ${formatGrowKes(releaseApprovalDraft.release.amount_minor)}`}
+                </NKText>
+                <NKText variant="body" tone="muted">
+                  {releaseApprovalDraft.release.release_type === "payout"
+                    ? releaseApprovalDraft.release.program_type === "merry_go_round"
+                      ? "Merry-go-round payout from the Group escrow to the scheduled recipient."
+                      : "Payout from restricted contribution escrow to the approved beneficiary."
+                    : "Refund of collected contribution funds to the original payer wallets."}
+                </NKText>
+                <NKText variant="body">
+                  {`Branch custodian · ${releaseApprovalDraft.release.branch_approved ? "Approved" : "Waiting"}`}
+                </NKText>
+                <NKText variant="body">
+                  {`${releaseApprovalDraft.release.program_type === "merry_go_round" ? "Group Leader" : "Goal owner"} · ${releaseApprovalDraft.release.owner_approved ? "Approved" : "Waiting"}`}
+                </NKText>
+                {releaseApprovalDraft.release.state === "held_for_review" ? (
+                  <InlineAlert
+                    tone="warning"
+                    message="The recipient wallet needs review. Funds remain in Group escrow. Only the same two recorded approvers can retry after the destination issue is resolved."
+                  />
+                ) : releaseApprovalDraft.release.release_type === "payout" ? (
+                  <InlineAlert
+                    tone="info"
+                    message="This records your scoped approval. The payout posts only after both required approvals and release checks pass. If the MGR recipient wallet is unavailable, funds remain held for review."
+                  />
+                ) : (
+                  <InlineAlert
+                    tone="info"
+                    message="This records your scoped approval. Refunds post only after both the Branch custodian and owning organization Admin approve."
+                  />
+                )}
+              </View>
+            ) : (
+              <View style={{ gap: theme.spacing.sm }}>
+                <NKText variant="subtitle">
+                  {releaseApprovalDraft.release.state === "held_for_review"
+                    ? "Retry the reviewed payout?"
+                    : releaseApprovalDraft.release.release_type === "refund"
+                      ? "Confirm refund approval?"
+                      : "Confirm release approval?"}
+                </NKText>
+                <NKText variant="body" tone="muted">
+                  {releaseApprovalDraft.release.state === "held_for_review"
+                    ? "The original approval history and participant obligations stay in place. This retry keeps the scheduled recipient and posts only if the wallet and ledger checks now pass."
+                    : `You are recording the ${releaseApprovalDraft.approvalSide === "branch_custodian" ? "Branch custodian" : releaseApprovalDraft.release.program_type === "merry_go_round" ? "Group Leader" : "goal owner"} approval for ${releaseApprovalDraft.release.title}. The server rechecks your current scope and the release state before any funds move.`}
+                </NKText>
               </View>
             )}
           </View>

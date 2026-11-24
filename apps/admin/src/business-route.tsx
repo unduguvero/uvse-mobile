@@ -11,14 +11,21 @@ import {
 } from "@undugu/mobile-runtime";
 
 function isFinanceAction(value: string | undefined): value is MobileFinanceAction {
-  return value === "deposit" || value === "transfer" || value === "withdrawal";
+  return (
+    value === "approvals" ||
+    value === "deposit" ||
+    value === "transfer" ||
+    value === "withdrawal"
+  );
 }
 
 /** The app owns paths; shared screens request destinations through callbacks. */
 export function BusinessRoute({
   screen,
+  initialFinanceAction: requestedFinanceAction,
 }: {
   screen: MobileBusinessScreenName;
+  initialFinanceAction?: MobileFinanceAction;
 }) {
   const router = useRouter();
   const params = useLocalSearchParams<{ financeAction?: string }>();
@@ -26,9 +33,8 @@ export function BusinessRoute({
   const financeAction = Array.isArray(params.financeAction)
     ? params.financeAction[0]
     : params.financeAction;
-  const initialFinanceAction = isFinanceAction(financeAction)
-    ? financeAction
-    : undefined;
+  const initialFinanceAction = requestedFinanceAction ??
+    (isFinanceAction(financeAction) ? financeAction : undefined);
   const authorized =
     audience === "admin" &&
     state.kind === "business" &&

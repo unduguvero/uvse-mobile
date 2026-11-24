@@ -20,7 +20,7 @@ import {
   StateCard,
 } from "@uvse/nativekit/components/feedback";
 import {
-  OTPInput,
+  TOTPInput,
   PasswordField,
   TextField,
 } from "@uvse/nativekit/components/inputs";
@@ -45,7 +45,11 @@ export type MobileBusinessScreenName =
 export type MobileBusinessDestination =
   MobileBusinessScreenName;
 
-export type MobileFinanceAction = "deposit" | "transfer" | "withdrawal";
+export type MobileFinanceAction =
+  | "approvals"
+  | "deposit"
+  | "transfer"
+  | "withdrawal";
 export type MobileBusinessNavigation = (
   screen: MobileBusinessScreenName,
   options?: { financeAction: MobileFinanceAction },
@@ -196,7 +200,7 @@ export function MobileWalletPinSecurity({
       <View style={{ gap: 16 }}>
       {!proved ? (
         <>
-          <OTPInput
+          <TOTPInput
             label="Authenticator code for PIN security"
             value={code}
             onChange={(value) =>
@@ -562,6 +566,7 @@ function BusinessHomeContent({
                   label: "Finance approvals",
                   description: "Review requests in your assigned scope.",
                   destination: "finance" as const,
+                  financeAction: "approvals" as const,
                   icon: "checkmark-circle-outline" as const,
                 },
               ]
@@ -578,10 +583,12 @@ function BusinessHomeContent({
             : []),
         ];
   const quickAccessActions = homeActions.filter(
-    (action) => action.financeAction === undefined,
+    (action) =>
+      action.financeAction === undefined || action.financeAction === "approvals",
   );
   const clientFinanceActions = homeActions.filter(
-    (action) => action.financeAction !== undefined,
+    (action) =>
+      action.financeAction !== undefined && action.financeAction !== "approvals",
   );
   const clientFirstName = workspace?.profile?.first_name?.trim();
   const adminFirstName = workspace?.profile?.first_name?.trim();
@@ -1174,7 +1181,13 @@ function HomeActionGrid({
                 accessibilityLabel={action.label}
                 onPress={
                   onNavigate
-                    ? () => onNavigate(action.destination)
+                    ? () =>
+                        onNavigate(
+                          action.destination,
+                          action.financeAction
+                            ? { financeAction: action.financeAction }
+                            : undefined,
+                        )
                     : undefined
                 }
                 padding={compact ? "xs" : "md"}

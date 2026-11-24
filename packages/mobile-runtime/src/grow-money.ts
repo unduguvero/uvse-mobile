@@ -1,6 +1,22 @@
 export const MAX_GROW_MINOR_UNITS = 9_223_372_036_854_775_807n;
 const MAX_GROW_ENTRY_MINOR_UNITS = 999_999_999_999_999n;
 
+export function contributionPayoutStatusCopy(state: string): {
+  label: string;
+  detail: string | null;
+} {
+  if (state === "held_for_review")
+    return {
+      label: "Payout held for review",
+      detail:
+        "Collected funds remain in group escrow until an authorized Admin reviews the recipient wallet and retries the payout.",
+    };
+  return {
+    label: `Payout ${state.replaceAll("_", " ")}`,
+    detail: null,
+  };
+}
+
 export function parseGrowKesMinor(value: string): string | null {
   const match = /^(0|[1-9][0-9]{0,12})(?:\.([0-9]{1,2}))?$/.exec(value.trim());
   if (!match) return null;

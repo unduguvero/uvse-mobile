@@ -128,6 +128,124 @@ export function Avatar({
   );
 }
 
+export interface PersonDisplay {
+  id: string;
+  name: string;
+  subtitle?: string;
+  roleLabel?: string;
+  disabled?: boolean;
+}
+
+export function PersonCard({
+  action,
+  description,
+  onPress,
+  person,
+  selected,
+}: {
+  action?: ReactNode;
+  description?: string;
+  onPress?: (person: PersonDisplay) => void;
+  person: PersonDisplay;
+  selected?: boolean;
+}) {
+  const accessibilityLabel = [
+    person.name,
+    person.subtitle,
+    person.roleLabel,
+    description,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityState={{ disabled: person.disabled, selected }}
+      disabled={person.disabled}
+      onPress={() => onPress?.(person)}
+    >
+      <Text>{person.name}</Text>
+      {person.subtitle ? <Text>{person.subtitle}</Text> : null}
+      {person.roleLabel ? <Text>{person.roleLabel}</Text> : null}
+      {description ? <Text>{description}</Text> : null}
+      {action}
+    </Pressable>
+  );
+}
+
+export function AvatarGroup({
+  people,
+}: {
+  people: readonly PersonDisplay[];
+  maxVisible?: number;
+  size?: number;
+  overlap?: number;
+  onPersonPress?: (person: PersonDisplay) => void;
+  onOverflowPress?: () => void;
+}) {
+  return (
+    <View accessibilityLabel={`${people.length} selected people`}>
+      {people.map((person) => <Text key={person.id}>{person.name}</Text>)}
+    </View>
+  );
+}
+
+export function PeopleDirectory({
+  emptyMessage = "No matching people",
+  onPersonPress,
+  onQueryChange,
+  onSelectionChange,
+  people,
+  query,
+  selectedIds,
+}: {
+  people: readonly PersonDisplay[];
+  query: string;
+  onQueryChange: (value: string) => void;
+  onPersonPress?: (person: PersonDisplay) => void;
+  emptyMessage?: string;
+  selectedIds?: readonly string[];
+  onSelectionChange?: (ids: string[]) => void;
+}) {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const visiblePeople = normalizedQuery
+    ? people.filter((person) =>
+        [person.name, person.subtitle, person.roleLabel].some((value) =>
+          value?.toLocaleLowerCase().includes(normalizedQuery),
+        ),
+      )
+    : people;
+  return (
+    <View>
+      <TextField
+        label="Search people"
+        value={query}
+        onChangeText={onQueryChange}
+        placeholder="Search name or role"
+      />
+      {visiblePeople.length ? visiblePeople.map((person) => (
+        <PersonCard
+          key={person.id}
+          person={person}
+          selected={selectedIds?.includes(person.id)}
+          onPress={(selectedPerson) => {
+            if (selectedIds && onSelectionChange) {
+              onSelectionChange(
+                selectedIds.includes(selectedPerson.id)
+                  ? selectedIds.filter((id) => id !== selectedPerson.id)
+                  : [...selectedIds, selectedPerson.id],
+              );
+            } else {
+              onPersonPress?.(selectedPerson);
+            }
+          }}
+        />
+      )) : <Text>{emptyMessage}</Text>}
+    </View>
+  );
+}
+
 export function ListItem({
   disabled,
   leading,
@@ -583,6 +701,8 @@ export function OTPInput({
     </View>
   );
 }
+
+export const TOTPInput = OTPInput;
 
 export function RadioGroup({
   label,

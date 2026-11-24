@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatGrowKes, parseGrowKesMinor } from "./grow-money";
+import {
+  contributionPayoutStatusCopy,
+  formatGrowKes,
+  parseGrowKesMinor,
+} from "./grow-money";
 
 describe("Grow KES entry", () => {
   it("converts a decimal KES amount to integer minor units", () => {
@@ -17,5 +21,22 @@ describe("Grow KES entry", () => {
   it("formats the full PostgreSQL/API range used by matched targets", () => {
     expect(formatGrowKes("9223372036854775807")).toBe("KES 92,233,720,368,547,758.07");
     expect(formatGrowKes("9223372036854775808")).toBe("KES —");
+  });
+});
+
+describe("Grow payout review state", () => {
+  it("explains that a held payout remains in escrow until Admin review", () => {
+    expect(contributionPayoutStatusCopy("held_for_review")).toEqual({
+      label: "Payout held for review",
+      detail:
+        "Collected funds remain in group escrow until an authorized Admin reviews the recipient wallet and retries the payout.",
+    });
+  });
+
+  it("keeps normal payout states readable without adding review guidance", () => {
+    expect(contributionPayoutStatusCopy("posted")).toEqual({
+      label: "Payout posted",
+      detail: null,
+    });
   });
 });

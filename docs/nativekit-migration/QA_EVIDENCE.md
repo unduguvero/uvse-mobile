@@ -1,6 +1,112 @@
 # NativeKit Migration QA Evidence
 
-**Updated:** 2026-11-22. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
+**Updated:** 2026-11-24. Screenshots are evidence only for the route/theme/state shown. Never infer provider settlement or production readiness from a visual. The user deferred screenshot parity on 2026-11-20; the prototype comparison below is historical context, not an acceptance requirement.
+
+## Additional Admin device follow-up — 2026-11-24
+
+- PASS: current-source Admin password/TOTP sign-in reached the scoped
+  Foundation and Branch workspaces on Samsung SM-A165F. Their Home, Finance
+  and People routes opened; Finance showed wallet labels without exposing
+  account balances. No Admin finance or community write was submitted.
+- NOT COMPLETE: after restarting the local API process with the existing
+  `scripts/e2e/.env`, a subsequent CBO sign-in attempt returned `login denied`.
+  Further attempts were stopped. Group Leader and Platform Admin were not
+  rechecked in this follow-up. The five-role PASS recorded on 23 November is
+  prior evidence and is not represented as a pass for this recheck.
+- The Client screens and bottom-sheet checks are recorded above. The reusable
+  E2E database was neither reset nor reseeded; no additional transfer or
+  provider operation was submitted. The local Android build completed, but
+  this partial role recheck does not replace the earlier all-role evidence or
+  constitute release acceptance.
+
+## Client finance sheet and community follow-up — 2026-11-24
+
+- PASS: the NativeKit bottom-sheet footer reserves the device safe area plus a
+  16-unit gap. On the unlocked Samsung SM-A165F, the Client transfer sheet's
+  Back and Continue buttons were fully visible above Android's system
+  navigation area; neither was clipped. The open step was dismissed without
+  submitting another transaction.
+- PASS: recipient/source cards separate member and organization wallets,
+  auto-select the available personal source wallet, and omit other wallets'
+  available/posted balances. Automated Client finance tests cover the default
+  selection, wallet-type tabs and hidden balance text. The profile screen has
+  an editable name/phone bottom sheet; the workspace switcher uses NativeKit
+  person cards and fresh TOTP before switching.
+- PASS: Client Community Updates reads the signed-in notification feed,
+  filters organization updates and marks an update read. The shared Client and
+  Admin navigation suites cover the API-backed state and empty/error paths.
+- PASS: an accepted posted transfer closes the sheet and leaves its success
+  notice on the Finance screen. A regression test reproduces the route-started
+  sheet and a posted API response. The earlier Samsung transfer was submitted
+  before this fix and its sheet remained open; it was manually dismissed. No
+  second device transfer was submitted after the fix.
+- PASS: final mobile test run: 22 NativeKit boundary assertions; Client 16
+  suites/173 tests; Admin 14 suites/162 tests; shared runtime 10 suites/74
+  tests; API client 86 tests; auth 64 tests; contracts 4 tests; all 12 Turbo
+  tasks. `pnpm lint`, `pnpm typecheck` and `pnpm contracts:check` passed.
+- The authorized local transfer was verified as posted in the reusable E2E
+  database in the preceding device pass; no provider endpoint was called.
+  This UI follow-up did not reset or reseed the fixture. The post-fix sheet
+  closure is automated-test verified; a second post-fix physical transaction,
+  provider deposit/withdrawal, MGR payout device flow and production readiness
+  remain unverified.
+
+## Current-source Samsung route and Admin role acceptance — 2026-11-23
+
+- PASS: the Client app opened Home, Finance, Grow, Community and Settings on
+  Samsung SM-A165F. The Personal account editor opened as a bottom sheet with
+  its editable fields and Save action visible together, then closed without a
+  profile update.
+- PASS: Client withdrawal now uses four steps: choose a source wallet, enter
+  phone and amount, review the fee quote and confirm the destination, then
+  enter the six-digit authenticator code and Wallet PIN. The authenticator
+  control rendered as six NativeKit `TOTPInput` cells; Wallet PIN remained a
+  password input. All step content and fixed Back/Continue actions were
+  visible on-device without scrolling. A synthetic withdrawal quote preview
+  was created against the reusable local fixture. The flow stopped before
+  authenticator proof, Wallet PIN validation or request submission; there is
+  no withdrawal request, ledger movement or provider operation from this
+  check.
+- PASS: the five seeded Admin roles completed password/TOTP sign-in on the
+  Admin app and opened their expected scoped workspaces. Foundation showed
+  the expected Grow-unavailable state; Branch opened the escrow-cycle
+  portfolio; CBO opened the Contributions tab; Group Leader opened Grow with
+  the Contributions tab available; Platform Admin opened its scoped home.
+  Foundation, Branch, CBO and Group Leader used their assigned scopes. No
+  Admin financial, approval, reconciliation or community mutation was
+  submitted.
+- PASS: the current-source Admin app opened Home, Finance and Community on the
+  device. The authenticated route and role checks used the installed debug
+  app with JavaScript served by Metro, not a release build.
+- PASS: `uv run python scripts/e2e/verify_database.py` verified
+  password/TOTP, workspace, refresh, inbox and scoped reads for all eight
+  seeded accounts. The reusable database was not reset or reseeded.
+- PASS: final mobile workspace checks: 22 NativeKit boundary checks; Client
+  16 suites/167 tests; Admin 14 suites/156 tests; shared runtime 10 suites/74
+  tests; API client 86 tests; auth 64 tests; contracts 4 tests; `pnpm lint`,
+  `pnpm typecheck`, `pnpm contracts:check` and `pnpm build`.
+- Screenshots are local-only in
+  [`2026-11-23-production-e2e`](../../../_local/evidence/screenshots/mobile/2026-11-23-production-e2e/README.md).
+  Some screens display synthetic fixture account details and must remain
+  outside tracked repositories. This is device and automated-test evidence,
+  not release certification or production acceptance.
+
+## Client transfer keyboard and ledger acceptance — 2026-11-23
+
+- PASS: on Samsung SM-A165F, the current Client build reached transfer details
+  with the Android numeric keyboard open. The Back and Review transfer
+  controls remained fully visible above the keyboard. The first Android Back
+  dismissed the keyboard while keeping the stepper open.
+- PASS: the user-authorized local E2E journey submitted one KES 1.00 internal
+  transfer through the Client app. The app reported it posted; the API returned
+  HTTP 201. A read-only check of the reusable `uvse_e2e` database found one
+  recent posted request with a zero fee and a balanced two-line journal (100
+  minor units debited and credited). No M-Pesa or other provider endpoint was
+  called. Evidence excludes recipient account details and wallet balances.
+- The reusable fixture now contains this single synthetic transfer. It was not
+  reset or reseeded. Provider deposit/withdrawal journeys, Admin finance
+  mutations, and MGR release device acceptance remain `NOT_RUN`; this is not
+  full release acceptance or production readiness.
 
 ## Business-priority emulator acceptance — 2026-11-22
 

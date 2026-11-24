@@ -105,9 +105,6 @@ it("proves fresh authenticator MFA before submitting an executive transfer reque
             organization_kind: "group",
             organization_name: "Ithaca Group",
             can_initiate: true,
-            posted_minor: "10000",
-            held_minor: "0",
-            available_minor: "10000",
           }],
         });
       if (url.pathname === "/api/v1/client/finance/recipients")
@@ -200,6 +197,7 @@ it("proves fresh authenticator MFA before submitting an executive transfer reque
 
   await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
   await fireEvent.press(screen.getByRole("button", { name: /Send\./ }));
+  await fireEvent.press(screen.getByRole("tab", { name: "Organization wallets" }));
   await fireEvent.press(
     screen.getByRole("button", { name: /Ithaca Group · Account QA01-GROU-PWAL-LET1/ }),
   );
@@ -219,6 +217,7 @@ it("proves fresh authenticator MFA before submitting an executive transfer reque
   await waitFor(() =>
     expect(screen.getByText("Request sent. The source organization approver must review it.")).toBeTruthy(),
   );
+  expect(screen.queryByTestId("bottom-sheet-full")).toBeNull();
   expect(events).toEqual(["totp-proof", "finance-request"]);
   expect(requests).toContain("/api/v1/security/client/totp/prove");
   expect(requests).toContain("/api/v1/client/finance/requests");

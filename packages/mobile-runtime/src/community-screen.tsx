@@ -6,6 +6,8 @@ import type {
   AdminStaffResponse,
   AdminPeopleResponse,
   AdminApprovalsResponse,
+  NotificationInboxResponse,
+  NotificationReadResponse,
   OrganizationArchiveRequest,
   OrganizationCreateRequest,
   OrganizationUpdateRequest,
@@ -21,6 +23,7 @@ import { SelectField, SwitchField, TextField, type Choice } from "@uvse/nativeki
 import { Card, NKText } from "@uvse/nativekit/components/layouts";
 import { Tabs } from "@uvse/nativekit/components/navigation";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
+import { PersonCard } from "@uvse/nativekit/components/people";
 import { Icon } from "@uvse/nativekit-icons";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { ApiError } from "@undugu/api";
@@ -238,6 +241,8 @@ export function MobileCommunityScreen({
           load={load}
           readInvitations={session.readClientInvitations}
           respondInvitation={session.respondClientInvitation}
+          readNotifications={session.readNotifications}
+          markNotificationRead={session.markNotificationRead}
         />
       ) : null}
       {!isClient && data && "role" in data ? (
@@ -284,6 +289,8 @@ function ClientCommunityContent({
   load,
   readInvitations,
   respondInvitation,
+  readNotifications,
+  markNotificationRead,
 }: {
   data: ClientCommunityResponse;
   tab: CommunityTab;
@@ -296,12 +303,18 @@ function ClientCommunityContent({
     revision: number,
     key: string,
   ) => Promise<ClientInvitationResponse | undefined>;
+  readNotifications: (limit?: number) => Promise<NotificationInboxResponse | undefined>;
+  markNotificationRead: (notificationId: string) => Promise<NotificationReadResponse | undefined>;
 }) {
   const [invitations, setInvitations] = useState<ClientInvitationListResponse | null>(null);
   const [invitationsLoading, setInvitationsLoading] = useState(false);
   const [invitationError, setInvitationError] = useState<string | null>(null);
   const [respondingId, setRespondingId] = useState<string | null>(null);
   const [invitationNotice, setInvitationNotice] = useState<string | null>(null);
+  const [updates, setUpdates] = useState<NotificationInboxResponse["items"]>([]);
+  const [updatesLoading, setUpdatesLoading] = useState(false);
+  const [updatesError, setUpdatesError] = useState<string | null>(null);
+  const [updatingNotificationId, setUpdatingNotificationId] = useState<string | null>(null);
 
   async function loadInvitations(cursor?: string) {
     setInvitationsLoading(true);
@@ -324,6 +337,39 @@ function ClientCommunityContent({
   useEffect(() => {
     if (tab === "Invitations") void loadInvitations();
   }, [tab]);
+
+  async function loadUpdates() {
+    setUpdatesLoading(true);
+    setUpdatesError(null);
+    try {
+      const result = await readNotifications(100);
+      setUpdates(result?.items.filter((item) => item.category === "organization") ?? []);
+    } catch (failure) {
+      setUpdatesError(failure instanceof Error ? failure.message : "Community updates could not load.");
+    } finally {
+      setUpdatesLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (tab === "Updates") void loadUpdates();
+  }, [tab]);
+
+  async function markUpdateRead(notificationId: string) {
+    setUpdatingNotificationId(notificationId);
+    setUpdatesError(null);
+    try {
+      const result = await markNotificationRead(notificationId);
+      if (!result) throw new Error("The update read state could not be confirmed.");
+      setUpdates((current) => current.map((item) =>
+        item.id === notificationId ? { ...item, read_at: result.read_at } : item,
+      ));
+    } catch (failure) {
+      setUpdatesError(failure instanceof Error ? failure.message : "The update could not be marked as read.");
+    } finally {
+      setUpdatingNotificationId(null);
+    }
+  }
 
   async function respond(id: string, action: "accept" | "decline", revision: number) {
     setRespondingId(id);
@@ -397,10 +443,20 @@ function ClientCommunityContent({
         {data.member_directory_state === "not_in_group" ? (
           <CommunityState kind="empty" title="Not currently in a Group" description="Your CBO membership is active. A Group directory will appear here if you are placed in a Group." />
         ) : data.members.length ? (
-          <CommunityCard>
-            {data.members.map((member) => <View key={member.membership_id}>{label(member.display_name)}</View>)}
+          <View style={{ gap: 10 }}>
+            {data.members.map((member) => (
+              <PersonCard
+                key={member.membership_id}
+                person={{
+                  id: member.membership_id,
+                  name: member.display_name,
+                  subtitle: "Active Group member",
+                  roleLabel: "Member",
+                }}
+              />
+            ))}
             {data.next_cursor ? <CommunityButton label="Load more members" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined)} /> : null}
-          </CommunityCard>
+          </View>
         ) : (
           <CommunityState kind="empty" title="No other active members yet" description="Only active members of your own Group appear in this privacy-filtered directory." />
         )}
@@ -433,12 +489,38 @@ function ClientCommunityContent({
         ) : null}
       </>
     );
+  if (tab === "Updates")
+    return (
+      <>
+        <CommunityHeading title="Community updates" />
+        {updatesError ? <CommunityState kind="error" title="Updates could not load" description={updatesError} onRetry={() => void loadUpdates()} /> : null}
+        {updatesLoading && !updates.length ? <CommunityState kind="loading" title="Loading updates" description="Checking membership and workspace changes for your account." /> : null}
+        {updates.length ? (
+          <View style={{ gap: 12 }}>
+            {updates.map((item) => (
+              <CommunityCard key={item.id}>
+                {label(item.title)}
+                {label(item.message, true)}
+                {label(new Date(item.created_at).toLocaleString(), true)}
+                {item.read_at ? label("Read", true) : (
+                  <CommunityButton
+                    label="Mark update as read"
+                    variant="secondary"
+                    loading={updatingNotificationId === item.id}
+                    disabled={updatingNotificationId !== null}
+                    onPress={() => void markUpdateRead(item.id)}
+                  />
+                )}
+              </CommunityCard>
+            ))}
+          </View>
+        ) : !updatesLoading && !updatesError ? (
+          <CommunityState kind="empty" title="No community updates yet" description="Membership and workspace changes for your account will appear here." />
+        ) : null}
+      </>
+    );
   return (
-    <CommunityState
-      kind="unavailable"
-      title="Community updates are not available yet"
-      description="There is no Client-audience community updates API yet."
-    />
+    <CommunityState kind="empty" title="No community updates yet" description="Membership and workspace changes for your account will appear here." />
   );
 }
 
@@ -1528,11 +1610,16 @@ function AdminCommunityContent({
           <View style={{ gap: 12 }}>
             {peoplePage.memberships.map((membership) => (
               <CommunityCard key={membership.membership_id}>
-                {label(membership.display_name)}
-                {label(`${membership.state} · ${membership.organization_name}`, true)}
-                {membership.executive_office ? (
-                  label(`Executive · ${officeLabel(membership.executive_office)}`, true)
-                ) : null}
+                <PersonCard
+                  person={{
+                    id: membership.membership_id,
+                    name: membership.display_name,
+                    subtitle: `${membership.state} · ${membership.organization_name}`,
+                    roleLabel: membership.executive_office
+                      ? `Executive · ${officeLabel(membership.executive_office)}`
+                      : "Member",
+                  }}
+                />
                 {canManageExecutives && membership.state === "active" ? (
                   <View style={{ gap: 8 }}>
                     <NKText tone="muted">

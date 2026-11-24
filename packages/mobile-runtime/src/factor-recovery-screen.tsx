@@ -3,7 +3,7 @@ import { AppState, Pressable, ScrollView, View } from "react-native";
 import { ShieldCheck } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { OTPInput } from "@uvse/nativekit/components/inputs";
+import { TOTPInput } from "@uvse/nativekit/components/inputs";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Accordion } from "@uvse/nativekit/components/people";
 import { copySecurityMaterial, downloadRecoveryCodes } from "./security-material";
@@ -294,7 +294,7 @@ export function MobileFactorRecoveryScreen({
 
         {stage === "email" ? (
           <>
-            <OTPInput
+            <TOTPInput
               disabled={busy}
               label="Email verification code"
               length={6}
@@ -396,7 +396,7 @@ export function MobileFactorRecoveryScreen({
                 ) : null}
               </View>
             </Card>
-            <OTPInput
+            <TOTPInput
               disabled={busy}
               label="New authenticator code"
               length={6}
