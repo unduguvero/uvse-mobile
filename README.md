@@ -189,10 +189,11 @@ this phase does not wire the web application to native bearer sessions.
 ## Android verification
 
 Java 17 and an operational Android SDK are required for native compilation.
-A JS/web export or unit test is not native device QA. Use `e2e/README.md` for the
-persistent local Greek-themed users, client/admin account boundaries and full
-API-backed verification flow. Store signing, submission and deployment are
-outside this change.
+A JS/web export or unit test is not native device QA. Use `e2e/README.md` for
+the guarded disposable-database constraints and prepared, incomplete device
+procedure. The preserved reusable `uvse_e2e` volume is read-only; it is not the
+target for login/refresh or mutating device verification. Store signing,
+submission and deployment are outside this change.
 
 ## Dependency compatibility
 
