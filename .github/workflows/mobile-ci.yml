@@ -81,6 +81,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Reclaim space unused by APK builds
+        shell: bash
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/lib/android/sdk/system-images
+          if command -v docker >/dev/null 2>&1 && sudo docker info >/dev/null 2>&1; then
+            sudo docker image prune --all --force
+          fi
+          df -h /
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
