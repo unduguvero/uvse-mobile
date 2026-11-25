@@ -49,19 +49,21 @@ account number in wallet summaries. Client and Branch Admin Send flows search
 by exact email, username or account number, show only API-eligible destination
 wallets, and keep the selected wallet through review. The identifier is for
 matching only; server-side authorization and quote validation remain
-authoritative. See the [UVSE production acceptance](https://github.com/miannilisso/uvse/blob/main/docs/readiness/identity-wallet-identifiers-recipient-lookup-2026-11-20.md).
+authoritative. See the [UVSE production acceptance](https://github.com/unduguvero/uvse/blob/main/docs/readiness/identity-wallet-identifiers-recipient-lookup-2026-11-20.md).
 
 ## Toolchain and checks
 
-Use Node **24.16.0** from `.nvmrc` and pnpm **11.18.0** from `packageManager`.
+Use Node **24.22.3** from `.nvmrc` and pnpm **12.21.0** from `packageManager`. Select the repository pin in the current shell; this does not change the workstation default.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm contracts:check
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+fnm use "$(cat .nvmrc)"
+corepack enable
+corepack pnpm install --frozen-lockfile
+corepack pnpm contracts:check
+corepack pnpm lint
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm build
 ```
 
 The shared packages contain API transport, secure continuation storage,
@@ -187,15 +189,16 @@ this phase does not wire the web application to native bearer sessions.
 ## Android verification
 
 Java 17 and an operational Android SDK are required for native compilation.
-A JS/web export or unit test is not native device QA. Use `e2e/README.md` for the
-persistent local Greek-themed users, client/admin account boundaries and full
-API-backed verification flow. Store signing, submission and deployment are
-outside this change.
+A JS/web export or unit test is not native device QA. Use `e2e/README.md` for
+the guarded disposable-database constraints and prepared, incomplete device
+procedure. The preserved reusable `uvse_e2e` volume is read-only; it is not the
+target for login/refresh or mutating device verification. Store signing,
+submission and deployment are outside this change.
 
 ## Dependency compatibility
 
-Use the SDK 58 patch versions in `pnpm-workspace.yaml` with Node 24.16.0 and
-pnpm 11.18.0. Both apps include the SDK-aligned Expo development client for
+Use the SDK 58 patch versions in `pnpm-workspace.yaml` with Node 24.22.3 and
+pnpm 12.21.0. Both apps include the SDK-aligned Expo development client for
 native development builds. Both audiences and the shared runtime use the same notification
 catalog entry. React Native, its Jest preset and the existing prerelease Codegen/Metro
 redirects are aligned to 0.88.1. Expo Babel and native module patches follow the

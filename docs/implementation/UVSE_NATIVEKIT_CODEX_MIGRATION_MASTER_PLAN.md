@@ -1,8 +1,10 @@
 # UVSE Mobile × UVSE NativeKit — Codex Migration Master Plan
 
-> **Purpose:** Give Codex a self-contained, executable plan to integrate `miannilisso/uvse-nativekit` into `miannilisso/uvse-mobile`, replace the inconsistent legacy mobile presentation layer, and prevent duplicated or hardcoded UI in the future—**without rebuilding the UVSE application or disturbing its FastAPI-backed business flows**.
+> **Purpose:** Give Codex a self-contained, executable plan to integrate `unduguvero/uvse-nativekit` into `unduguvero/uvse-mobile`, replace the inconsistent legacy mobile presentation layer, and prevent duplicated or hardcoded UI in the future—**without rebuilding the UVSE application or disturbing its FastAPI-backed business flows**.
 >
 > **Prepared:** 2026-11-16. The repository observations below are a snapshot of the GitHub `main` branch reviewed for this planning exercise. **Recheck the currently checked-out local branches and installed toolchain before changing anything.** No code change, passing test, or device acceptance is claimed by this document.
+>
+> **Current workspace/toolchain update (25 November 2026):** the seven repositories are checked out under `/home/mianni/Projects/unduguvero`; compatible JavaScript repositories use Node 24.22.3 and pnpm 12.21.0. The package-manager table below is a 16 November historical comparison, not a current pin source.
 >
 > **Execution model:** Separate Git repositories, not one combined monorepo. `uvse-api` is the authoritative backend. `undugufcms` is deprecated reference material only: **do not import, connect to, or reactivate it**.
 
@@ -33,9 +35,9 @@
 
 | Repository | Responsibility | What may be changed |
 | --- | --- | --- |
-| [`miannilisso/uvse-nativekit`](https://github.com/miannilisso/uvse-nativekit) | Native reusable design system, Gluestack source-first primitives, theme, fonts, layouts, charts, animations, patterns, feedback and navigation | Fix package compatibility, fill **generic** visual gaps, test/publish versioned artifacts |
-| [`miannilisso/uvse-mobile`](https://github.com/miannilisso/uvse-mobile) | Two Expo apps and their mobile application/runtime, API integration, auth/session, role-based feature screens | Install and consume kit, migrate UI, preserve workflows and contracts, remove legacy visual duplication |
-| `miannilisso/uvse-api` | FastAPI authoritative business, identity, finance, invitations, consent, KYC, notifications and permissions | Read contracts and test behavior only unless a separately approved backend change is indispensable |
+| [`unduguvero/uvse-nativekit`](https://github.com/unduguvero/uvse-nativekit) | Native reusable design system, Gluestack source-first primitives, theme, fonts, layouts, charts, animations, patterns, feedback and navigation | Fix package compatibility, fill **generic** visual gaps, test/publish versioned artifacts |
+| [`unduguvero/uvse-mobile`](https://github.com/unduguvero/uvse-mobile) | Two Expo apps and their mobile application/runtime, API integration, auth/session, role-based feature screens | Install and consume kit, migrate UI, preserve workflows and contracts, remove legacy visual duplication |
+| `unduguvero/uvse-api` | FastAPI authoritative business, identity, finance, invitations, consent, KYC, notifications and permissions | Read contracts and test behavior only unless a separately approved backend change is indispensable |
 | [`miannilisso/mianni-mobile`](https://github.com/miannilisso/mianni-mobile) | Successful package-consumer implementation reference | **Read-only comparison**: do not copy Mianni company data, permissions, branding, or business logic |
 | [`miannilisso/mianni-nativekit`](https://github.com/miannilisso/mianni-nativekit) | Proven analogous NativeKit distribution and provider implementation | **Read-only comparison**: port a generally applicable compatibility fix upstream only after adapting and testing it |
 | `uvse-design-tokens` (if present locally) | Legacy/upstream UVSE palette source | Preserve brand primitives as required; resolve mobile *semantic token ownership* deliberately |
@@ -86,7 +88,7 @@ References: [Mianni mobile manifest](https://github.com/miannilisso/mianni-mobil
 | Package managers | `uvse-mobile`: pnpm **11.18.0** | `uvse-nativekit`: pnpm **12.9.1** | Reproducibility requires deliberate packaging/lockfile discipline; **not automatically the root cause** |
 | Documentation | `uvse-mobile/README.md` states NativeKit integration **deferred after a reproduced Android React Native runtime incompatibility** | NativeKit docs describe package consumer support with open acceptance gates | Fix the actual incompatibility before UI rewrite |
 
-References: [UVSE workspace catalog](https://github.com/miannilisso/uvse-mobile/blob/main/pnpm-workspace.yaml), [Client package](https://github.com/miannilisso/uvse-mobile/blob/main/apps/client/package.json), [Client Babel](https://github.com/miannilisso/uvse-mobile/blob/main/apps/client/babel.config.js), [Client Metro](https://github.com/miannilisso/uvse-mobile/blob/main/apps/client/metro.config.js), [Client Tailwind](https://github.com/miannilisso/uvse-mobile/blob/main/apps/client/tailwind.config.js), [Client root](https://github.com/miannilisso/uvse-mobile/blob/main/apps/client/app/_layout.tsx), [UVSE mobile README](https://github.com/miannilisso/uvse-mobile/blob/main/README.md), [NativeKit manifest](https://github.com/miannilisso/uvse-nativekit/blob/main/packages/nativekit/package.json), [NativeKit integration guide](https://github.com/miannilisso/uvse-nativekit/blob/main/docs/GLUESTACK-NATIVEWIND-V5.md).
+References: [UVSE workspace catalog](https://github.com/unduguvero/uvse-mobile/blob/main/pnpm-workspace.yaml), [Client package](https://github.com/unduguvero/uvse-mobile/blob/main/apps/client/package.json), [Client Babel](https://github.com/unduguvero/uvse-mobile/blob/main/apps/client/babel.config.js), [Client Metro](https://github.com/unduguvero/uvse-mobile/blob/main/apps/client/metro.config.js), [Client Tailwind](https://github.com/unduguvero/uvse-mobile/blob/main/apps/client/tailwind.config.js), [Client root](https://github.com/unduguvero/uvse-mobile/blob/main/apps/client/app/_layout.tsx), [UVSE mobile README](https://github.com/unduguvero/uvse-mobile/blob/main/README.md), [NativeKit manifest](https://github.com/unduguvero/uvse-nativekit/blob/main/packages/nativekit/package.json), [NativeKit integration guide](https://github.com/unduguvero/uvse-nativekit/blob/main/docs/GLUESTACK-NATIVEWIND-V5.md).
 
 **Evidence limits:** This plan inspected manifests, source/docs and a previous repository comparison. It did **not** reproduce the current crash from the user's local working tree, nor run new install/typecheck/build/device tests. **Codex must obtain current stack traces and verify local status before assigning a final root cause.**
 
@@ -94,7 +96,7 @@ References: [UVSE workspace catalog](https://github.com/miannilisso/uvse-mobile/
 
 `uvse-nativekit` is `0.2.0-alpha.1` on the observed branch; its docs describe 38 Gluestack UI primitive families, higher-level compositions, theme, and nine supporting packages. It has a working showcase and reports packed Expo exports, but **production certification, CI job scheduling, accessibility, iOS/tablet and optional native integration acceptance remain open**. Its NativeWind 5 RC1 / Expo SDK 58 combination is prerelease. Treat Android physical-device acceptance as a blocking gate, not a formality.
 
-References: [UVSE NativeKit README](https://github.com/miannilisso/uvse-nativekit/blob/main/README.md), [STATUS](https://github.com/miannilisso/uvse-nativekit/blob/main/STATUS.md), [distribution](https://github.com/miannilisso/uvse-nativekit/blob/main/docs/distribution.md).
+References: [UVSE NativeKit README](https://github.com/unduguvero/uvse-nativekit/blob/main/README.md), [STATUS](https://github.com/unduguvero/uvse-nativekit/blob/main/STATUS.md), [distribution](https://github.com/unduguvero/uvse-nativekit/blob/main/docs/distribution.md).
 
 ---
 
