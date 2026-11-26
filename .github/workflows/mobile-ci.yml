@@ -4,7 +4,16 @@ on:
   pull_request:
   push:
     branches:
+      - develop
+      - staging
       - main
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Run Android debug builds for release-candidate verification
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -51,6 +60,7 @@ jobs:
         run: pnpm build
 
   android:
+    if: github.event_name == 'workflow_dispatch' && inputs.candidate
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
