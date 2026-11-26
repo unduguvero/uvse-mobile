@@ -344,6 +344,51 @@ test("Client and Admin supply their app-owned logos to NativeKit branding", () =
   }
 });
 
+test("native brand labels follow UVSE names without changing app identifiers", () => {
+  const client = JSON.parse(
+    readFileSync(new URL("../../apps/client/app.json", import.meta.url), "utf8"),
+  ).expo;
+  const admin = JSON.parse(
+    readFileSync(new URL("../../apps/admin/app.json", import.meta.url), "utf8"),
+  ).expo;
+  const permissionFor = (config) =>
+    config.plugins.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-local-authentication",
+    )[1].faceIDPermission;
+
+  assert.equal(client.name, "UVSE");
+  assert.equal(client.slug, "undugu-client");
+  assert.equal(client.scheme, "undugu-client");
+  assert.equal(client.ios.bundleIdentifier, "com.nanelabs.undugu.member");
+  assert.equal(client.android.package, "com.nanelabs.undugu.member");
+  assert.equal(permissionFor(client), "Use Face ID to unlock your UVSE app on this device.");
+
+  assert.equal(admin.name, "UVSE Admin");
+  assert.equal(admin.slug, "undugu-admin");
+  assert.equal(admin.scheme, "undugu-admin");
+  assert.equal(admin.ios.bundleIdentifier, "com.nanelabs.undugu.admin");
+  assert.equal(admin.android.package, "com.nanelabs.undugu.admin");
+  assert.equal(
+    permissionFor(admin),
+    "Use Face ID to unlock your UVSE Admin app on this device.",
+  );
+
+  const clientLayout = readFileSync(
+    new URL("../../apps/client/app/_layout.tsx", import.meta.url),
+    "utf8",
+  );
+  const adminLayout = readFileSync(
+    new URL("../../apps/admin/app/_layout.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(clientLayout, /accessibilityLabel: "UVSE logo"/);
+  assert.match(clientLayout, /name: "UVSE"/);
+  assert.match(clientLayout, /shortName: "UVSE"/);
+  assert.match(adminLayout, /accessibilityLabel: "UVSE Admin logo"/);
+  assert.match(adminLayout, /name: "UVSE Admin"/);
+  assert.match(adminLayout, /shortName: "UVSE Admin"/);
+});
+
 test("app/runtime legacy visual imports stay within the reviewed migration allowlist", () => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const expected = new Map();

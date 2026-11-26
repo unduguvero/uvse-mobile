@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Undugu Vero Client",
+    "name": "UVSE",
     "slug": "undugu-client",
     "scheme": "undugu-client",
     "version": "0.1.0",
@@ -106,7 +106,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Use Face ID to unlock your Undugu Vero Client app on this device."
+          "faceIDPermission": "Use Face ID to unlock your UVSE app on this device."
         }
       ]
     ],
