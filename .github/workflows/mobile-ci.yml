@@ -62,7 +62,8 @@ jobs:
       - name: Report restored build caches
         env:
           CACHE_HIT: ${{ steps.build-cache.outputs.cache-hit }}
-        run: echo "Metro/Turbo cache exact hit: ${CACHE_HIT:-false}"
+        run: |
+          echo "Metro/Turbo cache exact hit: ${CACHE_HIT:-false}"
       - name: Run mode-selected quality verification
         id: verify
         env:
