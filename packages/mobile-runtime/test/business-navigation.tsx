@@ -1348,8 +1348,9 @@ export function businessNavigation(
             organization_id: business.organization_id,
             title: "Monthly contribution",
             target_minor: "10000",
-            due_at: "2026-11-25T20:59:59.000Z",
           });
+          expect(body.due_at).toMatch(/^\d{4}-\d{2}-\d{2}T20:59:59\.000Z$/);
+          expect(Date.parse(body.due_at)).toBeGreaterThan(Date.now());
           expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
           return Response.json({
             obligation_id: "00000000-0000-4000-8000-000000000140",
@@ -1361,7 +1362,7 @@ export function businessNavigation(
             target_minor: "10000",
             paid_minor: "0",
             remaining_minor: "10000",
-            due_at: "2026-11-25T20:59:59.000Z",
+            due_at: body.due_at,
             state: "open",
             version: 1,
             created_at: "2026-11-13T10:00:00Z",
@@ -4294,7 +4295,8 @@ export function businessNavigation(
     await fireEvent.changeText(screen.getByLabelText("Contribution title"), "Monthly contribution");
     await fireEvent.press(screen.getByRole("button", { name: "Next" }));
     await fireEvent.changeText(screen.getByLabelText("Target amount (KES)"), "100.00");
-    await fireEvent.changeText(screen.getByLabelText("Due date (YYYY-MM-DD)"), "2026-11-25");
+    const dueDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await fireEvent.changeText(screen.getByLabelText("Due date (YYYY-MM-DD)"), dueDate);
     await fireEvent.press(screen.getByRole("button", { name: "Review" }));
     expect(screen.getByText("Target: KES 100.00")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Create request" }));
