@@ -2,12 +2,16 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { getDefaultConfig } = require("expo/metro-config");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
+const { join } = require("node:path");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { withNativewind } = require("nativewind/metro");
 
 const config = getDefaultConfig(__dirname);
-config.transformer.babelTransformerPath = require.resolve(
-  "react-native-svg-transformer/expo",
-);
+config.cacheStores = (MetroCache) => [
+  new MetroCache.FileStore({ root: join(__dirname, ".metro-cache") }),
+];
+config.transformer.babelTransformerPath =
+  require.resolve("react-native-svg-transformer/expo");
 config.resolver.assetExts = config.resolver.assetExts.filter(
   (extension) => extension !== "svg",
 );
