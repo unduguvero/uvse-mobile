@@ -12,9 +12,15 @@
     "build": "turbo run build",
     "contracts:check": "node scripts/check-generated-openapi.mjs",
     "contracts:generate": "node scripts/generate-openapi-types.mjs",
+    "ci:admin": "node scripts/mobile-ci-selection.mjs run admin",
+    "ci:client": "node scripts/mobile-ci-selection.mjs run client",
+    "ci:shared": "node scripts/mobile-ci-selection.mjs run shared",
+    "ci:affected": "node scripts/mobile-ci-selection.mjs run affected",
+    "ci:full": "node scripts/mobile-ci-selection.mjs run full",
+    "ci:verify": "node scripts/mobile-ci-selection.mjs verify",
     "dev": "turbo run dev --parallel",
     "lint": "turbo run lint",
-    "test": "node --test scripts/tests/nativekit-entry-boundary.test.mjs && turbo run test --concurrency=1",
+    "test": "node --test scripts/tests/nativekit-entry-boundary.test.mjs scripts/tests/mobile-ci-selection.test.mjs && turbo run test --concurrency=1",
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
