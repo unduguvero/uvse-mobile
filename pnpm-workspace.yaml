@@ -46,12 +46,12 @@ catalogs:
     "@types/react": "19.3.0"
     babel-preset-expo: "58.0.23"
     expo: "58.1.0"
-    expo-dev-client: "58.0.21"
+    expo-dev-client: "58.0.22"
     expo-blur: "58.0.3"
     expo-constants: "58.0.10"
     expo-application: "58.1.2"
     expo-clipboard: "58.0.4"
-    expo-crypto: "58.0.8"
+    expo-crypto: "58.0.9"
     expo-device: "58.0.5"
     expo-document-picker: "58.0.5"
     expo-file-system: "58.0.13"
@@ -61,13 +61,13 @@ catalogs:
     expo-image: "58.0.12"
     expo-image-picker: "58.0.10"
     expo-local-authentication: "58.0.3"
-    expo-notifications: "58.1.9"
+    expo-notifications: "58.1.10"
     expo-linking: "58.0.11"
     expo-print: "58.0.8"
-    expo-router: "58.0.32"
+    expo-router: "58.0.33"
     expo-secure-store: "58.0.3"
     expo-sharing: "58.0.21"
-    expo-splash-screen: "~58.0.14"
+    expo-splash-screen: "~58.0.15"
     expo-status-bar: "58.0.5"
     expo-system-ui: "58.0.7"
     jest: "30.5.2"
@@ -136,8 +136,8 @@ minimumReleaseAgeExclude:
   - expo-image-picker@56.0.20
   - expo-modules-autolinking@56.0.18 || 58.0.9 || 58.0.14
   - expo-modules-core@56.0.19 || 57.0.8 || 58.0.13 || 58.0.24 || 58.2.0
-  - expo-router@56.2.14 || 57.0.9 || 58.0.15 || 58.0.25 || 58.0.32
-  - expo-splash-screen@56.0.12 || 58.0.6
+  - expo-router@56.2.14 || 57.0.9 || 58.0.15 || 58.0.25 || 58.0.32 || 58.0.33
+  - expo-splash-screen@56.0.12 || 58.0.6 || 58.0.15
   - expo@56.0.15 || 57.0.9 || 58.0.5 || 58.0.17 || 58.0.25 || 58.0.26 || 58.1.0
   - "@expo/inline-modules@0.1.4 || 0.2.3 || 0.2.7 || 0.2.11"
   - "@expo/local-build-cache-provider@57.0.5 || 58.0.3 || 58.0.7 || 58.0.13"
@@ -174,5 +174,8 @@ minimumReleaseAgeExclude:
   - '@noxcturnal/noxcturnal-win32-x64-msvc@0.1.8 || 0.1.14'
   - expo-status-bar@58.0.4
   - noxcturnal@0.1.8 || 0.1.14
-  - expo-dev-client@58.0.20 || 58.0.21
-  - expo-dev-launcher@58.0.20 || 58.0.21
+  - expo-dev-client@58.0.20 || 58.0.21 || 58.0.22
+  - expo-dev-launcher@58.0.20 || 58.0.21 || 58.1.0
+  - expo-crypto@58.0.9
+  - expo-glass-effect@58.0.6
+  - expo-notifications@58.1.10
