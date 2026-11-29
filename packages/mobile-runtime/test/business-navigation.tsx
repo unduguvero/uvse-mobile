@@ -88,6 +88,7 @@ export function businessNavigation(
   let seedActivationFee = false;
   let seedActivationRecoveries = false;
   let seedLoanGuaranteeOffers = false;
+  let seedBorrowerApplications = false;
   let seedBranchEligibility = false;
   let seedReconciliationCase = false;
   beforeEach(() => {
@@ -96,6 +97,7 @@ export function businessNavigation(
     seedActivationFee = false;
     seedActivationRecoveries = false;
     seedLoanGuaranteeOffers = false;
+    seedBorrowerApplications = false;
     seedBranchEligibility = false;
     seedReconciliationCase = false;
     replace.mockClear();
@@ -1720,6 +1722,31 @@ export function businessNavigation(
           eligibilityPolicy = { ...eligibilityPolicy, state: "published", published_at: "2026-11-29T00:00:00Z",
             effective_at: new Date(date.getTime() + 7 * 86_400_000).toISOString() };
           return Response.json(eligibilityPolicy);
+        }
+        if (path === "/api/v1/client/finance/loan-applications") {
+          expect(providerAudience).toBe("client");
+          return Response.json({ items: seedBorrowerApplications ? [{
+            application_id: "00000000-0000-4000-8000-000000000729",
+            cbo_organization_id: "00000000-0000-4000-8000-000000000006",
+            product_code: "sandbox.member.loan",
+            product_policy_version: 1,
+            requested_principal_minor: "90000",
+            state: "draft",
+            terms_digest: "d".repeat(64),
+            created_at: "2026-11-29T12:26:00Z",
+          }] : [] });
+        }
+        if (path === "/api/v1/client/finance/loan-applications/00000000-0000-4000-8000-000000000729/collateral-preview") {
+          expect(providerAudience).toBe("client");
+          return Response.json({
+            application_id: "00000000-0000-4000-8000-000000000729",
+            currency: "KES",
+            share_capital_minor: "102500",
+            whole_share_units: 2,
+            residual_minor: "2500",
+            share_factor_basis_points: 5_000,
+            share_collateral_estimate_minor: "50000",
+          });
         }
         if (path === "/api/v1/client/finance/loan-guarantee-offers/00000000-0000-4000-8000-000000000728/withdrawal") {
           expect(providerAudience).toBe("client");
@@ -3729,6 +3756,24 @@ export function businessNavigation(
     const cbo = await mount("finance", "admin", false, "cbo_admin");
     expect(cbo.screen.queryByText("Branch eligibility policy")).toBeNull();
     expect(cbo.requests.some((path) => path.includes("/eligibility-policies"))).toBe(false);
+  });
+
+  it("opens the borrower's own draft and shows its scoped collateral estimate", async () => {
+    if (audience !== "client") return;
+    seedBorrowerApplications = true;
+    const { screen, requests } = await mount("finance", "client");
+    const applicationsRoute = "/api/v1/client/finance/loan-applications";
+    expect(requests).not.toContain(applicationsRoute);
+    await fireEvent.press(await screen.findByRole("button", { name: "View loan applications" }));
+    await waitFor(() => expect(screen.getByText("KES 900.00 · Draft")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Preview share collateral" }));
+    expect(await screen.findByText("Estimated share collateral · KES 500.00")).toBeTruthy();
+    expect(screen.getByText("Branch share capital · KES 1,025.00")).toBeTruthy();
+    expect(screen.getByText("Capital toward the next share · KES 25.00")).toBeTruthy();
+    expect(screen.getByText("This estimate reserves no funds or shares.")).toBeTruthy();
+    expect(requests).toContain(applicationsRoute + "/00000000-0000-4000-8000-000000000729/collateral-preview");
+    await fireEvent.press(screen.getByRole("button", { name: "Back to applications" }));
+    expect(screen.getByText("KES 900.00 · Draft")).toBeTruthy();
   });
 
   it("shows a received guarantee offer and its capped disclosure in the selected Client workspace", async () => {

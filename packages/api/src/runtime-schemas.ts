@@ -1,4 +1,7 @@
 import type {
+  LoanApplicationHistoryResponse,
+  LoanApplicationView,
+  LoanCollateralPreview,
   LoanGuaranteeWithdrawalResponse,
   LoanGuaranteeWithdrawalView,
   LoanGuaranteeDecisionResponse,
@@ -757,6 +760,33 @@ export const LoanGuaranteeDecisionResponseSchema = z.strictObject({
     repayment_frequency: z.string().min(1).max(240),
   }).refine((terms) => !terms.interest_enabled || terms.interest_rate_basis_points !== null),
 }) satisfies z.ZodType<LoanGuaranteeDecisionResponse>;
+
+const loanApplication = z.strictObject({
+  application_id: uuidSchema,
+  cbo_organization_id: uuidSchema,
+  product_code: z.string().min(1).max(80),
+  product_policy_version: z.number().int().positive(),
+  requested_principal_minor: positiveMinorAmountSchema,
+  state: z.enum(["draft", "security_pending", "review_pending", "approved", "rejected", "cancelled", "expired"]),
+  terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  created_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanApplicationView>;
+
+export const LoanApplicationHistorySchema = z.strictObject({
+  items: z.array(loanApplication).max(100),
+}) satisfies z.ZodType<LoanApplicationHistoryResponse>;
+
+const collateralMinorAmount = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+
+export const LoanCollateralPreviewSchema = z.strictObject({
+  application_id: uuidSchema,
+  currency: z.literal("KES"),
+  share_capital_minor: collateralMinorAmount,
+  whole_share_units: z.number().int().nonnegative(),
+  residual_minor: collateralMinorAmount,
+  share_factor_basis_points: z.number().int().min(0).max(10_000),
+  share_collateral_estimate_minor: collateralMinorAmount,
+}) satisfies z.ZodType<LoanCollateralPreview>;
 
 const loanGuaranteeOffer = z.strictObject({
   offer_id: uuidSchema,

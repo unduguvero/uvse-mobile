@@ -1,4 +1,6 @@
 import type {
+  LoanApplicationHistoryResponse,
+  LoanCollateralPreview,
   LoanGuaranteeWithdrawalResponse,
   LoanGuaranteeWithdrawalView,
   LoanGuaranteeDecisionRequest,
@@ -115,6 +117,8 @@ import {
   LoanGuaranteeWithdrawalSchema,
   LoanGuaranteeDecisionSchema,
   LoanGuaranteeOfferPageSchema,
+  LoanApplicationHistorySchema,
+  LoanCollateralPreviewSchema,
   ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
   GroupPenaltyPageSchema,
@@ -144,6 +148,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const LOAN_APPLICATIONS = "/api/v1/client/finance/loan-applications";
 const LOAN_GUARANTEE_OFFERS = "/api/v1/client/finance/loan-guarantee-offers";
 const MEMBER_ACTIVATION_FEE = "/api/v1/client/finance/activation-fee";
 const MEMBER_GROUP_PENALTIES = "/api/v1/client/finance/group-penalties";
@@ -1216,6 +1221,22 @@ export function createFinanceApi(protectedClient: ApiClient) {
           && policy.state === "published" && policy.version === draft.version
         ),
         { method: "POST", body: { expected_version: draft.version }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+
+    readLoanApplications() {
+      return protectedClient.requestValidated<LoanApplicationHistoryResponse>(
+        LOAN_APPLICATIONS, LoanApplicationHistorySchema, { cache: "no-store" },
+      );
+    },
+    readLoanCollateralPreview(applicationId: string) {
+      if (!isUuid(applicationId)) throw new Error("Invalid loan application.");
+      return protectedClient.requestValidated<LoanCollateralPreview>(
+        `${LOAN_APPLICATIONS}/${applicationId}/collateral-preview`,
+        LoanCollateralPreviewSchema.refine((preview) =>
+          preview.application_id.toLowerCase() === applicationId.toLowerCase()
+        ),
+        { cache: "no-store" },
       );
     },
 
