@@ -23,7 +23,7 @@ const JOB_STATE: Record<ProviderStatementBatchView["job_status"], string> = {
   dead_letter: "Comparison needs operator attention",
   unavailable: "Worker status unavailable",
 };
-const FINDING_NAMES = {
+export const FINDING_NAMES = {
   ledger_mismatch: "Journal mismatch",
   unexpected_provider_success: "Provider success without internal settlement",
   missing_internal_intent: "Missing internal payment",
@@ -46,7 +46,7 @@ function windowLabel(start: string, end: string) {
   return `${new Date(start).toLocaleString()} → ${new Date(end).toLocaleString()}`;
 }
 
-function formatMinor(amount: string, currency: string) {
+export function formatStatementMinor(amount: string, currency: string) {
   if (currency !== "KES") return `${currency} ${amount} minor units`;
   const minor = BigInt(amount);
   return `${currency} ${minor / 100n}.${String(minor % 100n).padStart(2, "0")}`;
@@ -197,7 +197,7 @@ function StatementPanel() {
   );
 }
 
-function StatementFindings({ batchId, close }: { batchId: string; close: () => void }) {
+export function StatementFindings({ batchId, close }: { batchId: string; close: () => void }) {
   const { services } = useMobileSession();
   const [findings, setFindings] = useState<ProviderStatementFindingsPage | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
@@ -243,10 +243,10 @@ function StatementFindings({ batchId, close }: { batchId: string; close: () => v
                   <NKText variant="caption">Line {item.source_line_number}{item.receipt_suffix ? ` · Receipt ending in ${item.receipt_suffix}` : ""}</NKText>
                 ) : null}
                 {item.expected_minor && item.expected_currency ? (
-                  <NKText variant="caption">Expected · {formatMinor(item.expected_minor, item.expected_currency)} · {item.expected_direction}</NKText>
+                  <NKText variant="caption">Expected · {formatStatementMinor(item.expected_minor, item.expected_currency)} · {item.expected_direction}</NKText>
                 ) : null}
                 {item.observed_minor && item.observed_currency ? (
-                  <NKText variant="caption">Observed · {formatMinor(item.observed_minor, item.observed_currency)} · {item.observed_direction}</NKText>
+                  <NKText variant="caption">Observed · {formatStatementMinor(item.observed_minor, item.observed_currency)} · {item.observed_direction}</NKText>
                 ) : null}
               </Surface>
             ))}

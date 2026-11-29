@@ -2233,6 +2233,36 @@ export type EligibilityPolicyView = {
   effective_at: string | null;
 };
 
+export type CaseState = "open" | "investigating" | "escalated";
+
+export type ProviderStatementCasePage = {
+  items: Array<ProviderStatementCaseView>;
+  next_before: string | null;
+};
+
+export type ProviderStatementCaseView = {
+  batch_id: string;
+  finding: ProviderStatementFindingView;
+  state: CaseState;
+  owner_id: string | null;
+  is_owned_by_you: boolean;
+  version: number;
+  updated_at: string | null;
+  severity: Severity;
+  recommended_action: RecommendedAction;
+};
+
+export type Severity = "medium" | "high";
+
+export type RecommendedAction = "trace_internal_intent" | "trace_provider_receipt" | "compare_source_amount" | "check_currency" | "check_direction" | "check_duplicate_reference" | "inspect_ledger_link" | "inspect_provider_status";
+
+export type ProviderStatementCaseCommand = {
+  action: CaseAction;
+  expected_version: number;
+};
+
+export type CaseAction = "claim" | "release" | "escalate";
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5788,6 +5818,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/provider-statement-cases": {
+    get: {
+  operationId: "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderStatementCasePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions": {
+    post: {
+  operationId: "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post";
+  requestBody: ProviderStatementCaseCommand;
+  responses: {
+    "200": ProviderStatementCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -6009,7 +6071,9 @@ export const openApiPaths = [
   "/api/v1/client/finance/activation-fee/payments",
   "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies",
   "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/drafts",
-  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish"
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish",
+  "/api/v1/admin/finance/provider-statement-cases",
+  "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6245,7 +6309,9 @@ export const openApiOperationIds = [
   "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post",
   "read_eligibility_policy_history_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_get",
   "create_eligibility_policy_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_drafts_post",
-  "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post"
+  "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post",
+  "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
+  "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

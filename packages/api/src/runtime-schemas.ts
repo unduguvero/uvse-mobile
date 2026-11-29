@@ -1,4 +1,7 @@
 import type {
+  ProviderStatementCasePage,
+  ProviderStatementCaseView,
+  ProviderStatementFindingView,
   EligibilityPolicyHistoryResponse,
   EligibilityPolicyView,
   ActivationFeeStatusResponse,
@@ -813,30 +816,58 @@ export const ProviderStatementBatchPageSchema = z.strictObject({
   next_before: uuidSchema.nullable(),
 }) satisfies z.ZodType<ProviderStatementBatchPage>;
 
+const providerStatementFinding = z.strictObject({
+  finding_id: uuidSchema,
+  outcome: z.enum([
+    "ledger_mismatch", "unexpected_provider_success", "missing_internal_intent",
+    "duplicate_statement_reference", "amount_mismatch", "currency_mismatch",
+    "direction_mismatch", "missing_external_statement_record",
+  ]),
+  receipt_suffix: z.string().max(4).nullable(),
+  source_line_number: z.number().int().positive().nullable(),
+  expected_minor: minorStatementAmount.nullable(),
+  observed_minor: minorStatementAmount.nullable(),
+  expected_currency: providerStatementCurrency.nullable(),
+  observed_currency: providerStatementCurrency.nullable(),
+  expected_direction: providerStatementDirection.nullable(),
+  observed_direction: providerStatementDirection.nullable(),
+  intent_id: uuidSchema.nullable(),
+  journal_batch_id: uuidSchema.nullable(),
+  evaluated_at: dateTimeSchema,
+}) satisfies z.ZodType<ProviderStatementFindingView>;
+
 export const ProviderStatementFindingsSchema = z.strictObject({
   batch: ProviderStatementBatchSchema,
   run_id: uuidSchema.nullable(),
-  items: z.array(z.strictObject({
-    finding_id: uuidSchema,
-    outcome: z.enum([
-      "ledger_mismatch", "unexpected_provider_success", "missing_internal_intent",
-      "duplicate_statement_reference", "amount_mismatch", "currency_mismatch",
-      "direction_mismatch", "missing_external_statement_record",
-    ]),
-    receipt_suffix: z.string().max(4).nullable(),
-    source_line_number: z.number().int().positive().nullable(),
-    expected_minor: minorStatementAmount.nullable(),
-    observed_minor: minorStatementAmount.nullable(),
-    expected_currency: providerStatementCurrency.nullable(),
-    observed_currency: providerStatementCurrency.nullable(),
-    expected_direction: providerStatementDirection.nullable(),
-    observed_direction: providerStatementDirection.nullable(),
-    intent_id: uuidSchema.nullable(),
-    journal_batch_id: uuidSchema.nullable(),
-    evaluated_at: dateTimeSchema,
-  })),
+  items: z.array(providerStatementFinding),
   next_before: uuidSchema.nullable(),
 }).refine((page) => page.run_id !== null || page.items.length === 0) satisfies z.ZodType<ProviderStatementFindingsPage>;
+
+export const ProviderStatementCaseSchema = z.strictObject({
+  batch_id: uuidSchema,
+  finding: providerStatementFinding,
+  state: z.enum(["open", "investigating", "escalated"]),
+  owner_id: uuidSchema.nullable(),
+  is_owned_by_you: z.boolean(),
+  version: z.number().int().nonnegative(),
+  updated_at: dateTimeSchema.nullable(),
+  severity: z.enum(["medium", "high"]),
+  recommended_action: z.enum([
+    "trace_internal_intent", "trace_provider_receipt", "compare_source_amount",
+    "check_currency", "check_direction", "check_duplicate_reference", "inspect_ledger_link",
+    "inspect_provider_status",
+  ]),
+}).refine((item) =>
+  (item.state === "open") === (item.owner_id === null)
+  && (!item.is_owned_by_you || item.owner_id !== null)
+  && (item.version === 0) === (item.updated_at === null)
+  && (item.version !== 0 || item.state === "open")
+) satisfies z.ZodType<ProviderStatementCaseView>;
+
+export const ProviderStatementCasePageSchema = z.strictObject({
+  items: z.array(ProviderStatementCaseSchema).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.finding.finding_id) satisfies z.ZodType<ProviderStatementCasePage>;
 
 export const CboSubscriptionPolicyViewSchema = z.strictObject({
   policy_id: uuidSchema,

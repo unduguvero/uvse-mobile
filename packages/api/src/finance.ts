@@ -1,4 +1,8 @@
 import type {
+  CaseState,
+  ProviderStatementCaseCommand,
+  ProviderStatementCasePage,
+  ProviderStatementCaseView,
   EligibilityPolicyDraftRequest,
   EligibilityPolicyHistoryResponse,
   EligibilityPolicyView,
@@ -107,6 +111,8 @@ import {
   SubscriptionPaymentSchema,
   CboSubscriptionPolicyHistoryResponseSchema,
   CboSubscriptionPolicyViewSchema,
+  ProviderStatementCasePageSchema,
+  ProviderStatementCaseSchema,
   ProviderStatementBatchPageSchema,
   ProviderStatementBatchSchema,
   ProviderStatementFindingsSchema,
@@ -128,6 +134,7 @@ type ApiClient = ReturnType<typeof createApiClient>;
 const MEMBER_ACTIVATION_FEE = "/api/v1/client/finance/activation-fee";
 const MEMBER_GROUP_PENALTIES = "/api/v1/client/finance/group-penalties";
 const PROVIDER_STATEMENTS = "/api/v1/admin/finance/provider-statements";
+const PROVIDER_STATEMENT_CASES = "/api/v1/admin/finance/provider-statement-cases";
 const DEBIT_LIMIT_POLICIES = "/api/v1/admin/finance/debit-limit-policies";
 
 function subscriptionFundingPath(cboId: string, scopedId: string, payment = false) {
@@ -1269,6 +1276,31 @@ export function createFinanceApi(protectedClient: ApiClient) {
           row.member_id.toLowerCase() === memberId.toLowerCase() && row.journal_batch_id !== null
         ),
         { method: "POST", headers: { "Idempotency-Key": key }, body: { wallet_pin: pin }, cache: "no-store" },
+      );
+    },
+
+    readProviderStatementCases(state?: CaseState, before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ProviderStatementCasePage>(
+        PROVIDER_STATEMENT_CASES,
+        ProviderStatementCasePageSchema.refine((page) => !state || page.items.every((item) => item.state === state)),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}), ...(state ? { state } : {}) } },
+      );
+    },
+    updateProviderStatementCase(findingId: string, body: ProviderStatementCaseCommand, key: string) {
+      if (!isUuid(findingId) || !Number.isSafeInteger(body.expected_version) || body.expected_version < 0) {
+        throw new Error("Invalid provider statement case.");
+      }
+      validateIdempotencyKey(key);
+      const state = { claim: "investigating", release: "open", escalate: "escalated" }[body.action];
+      return protectedClient.requestValidated<ProviderStatementCaseView>(
+        `${PROVIDER_STATEMENT_CASES}/${findingId}/actions`,
+        ProviderStatementCaseSchema.refine((item) =>
+          item.finding.finding_id.toLowerCase() === findingId.toLowerCase()
+          && item.version === body.expected_version + 1 && item.state === state
+          && item.is_owned_by_you === (state !== "open")
+        ),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key }, body },
       );
     },
 

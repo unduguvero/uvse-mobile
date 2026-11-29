@@ -59,6 +59,7 @@ import {
 } from "./business-home";
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
+import { ProviderCaseManagement } from "./provider-case-management";
 import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
 import { CboSubscriptionSchedule } from "./cbo-subscription-schedule";
@@ -3938,6 +3939,7 @@ function FinanceContent({
       <BranchEligibilityPolicyManagement />
       <DebitLimitPolicyManagement format={formatMinorKes} />
       <ProviderStatementManagement />
+      <ProviderCaseManagement />
       <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionApprovals format={formatMinorKes} />
       <ActivationFeeManagement format={formatMinorKes} parse={parseFinanceMinorUnits} onPaid={() => {

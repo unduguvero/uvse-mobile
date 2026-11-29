@@ -28,6 +28,8 @@ jest.mock("../src/provider-statement-file", () => ({
 }));
 
 const providerStatementsPath = "/api/v1/admin/finance/provider-statements";
+const providerCasesPath = "/api/v1/admin/finance/provider-statement-cases";
+const providerCaseFinding = "00000000-0000-4000-8000-000000000724";
 const statementId = "00000000-0000-4000-8000-000000000128";
 const statementInput = {
   provider_key: "mpesa_daraja_stk",
@@ -85,11 +87,13 @@ export function businessNavigation(
   let seedGroupPenalty = false;
   let seedActivationFee = false;
   let seedBranchEligibility = false;
+  let seedReconciliationCase = false;
   beforeEach(() => {
     seedSubscriptionApproval = false;
     seedGroupPenalty = false;
     seedActivationFee = false;
     seedBranchEligibility = false;
+    seedReconciliationCase = false;
     replace.mockClear();
     jest.mocked(pickProviderStatementFile).mockReset();
     setRouteParams?.({});
@@ -118,6 +122,8 @@ export function businessNavigation(
     let activationPaymentKey: string | null = null;
     let activationPaid = false;
     let eligibilityPolicy: Record<string, unknown> | null = null;
+    let caseStatus = "open";
+    let caseVersion = 0;
     let comparisonReadCount = 0;
     let subscriptionPaymentRequested = false;
     let subscriptionPaymentReviewed = false;
@@ -1776,6 +1782,42 @@ export function businessNavigation(
             journal_batch_id: "00000000-0000-4000-8000-000000000720",
             paid_at: "2026-11-29T12:00:00Z",
           }, { status: 201 });
+        }
+        if (path === providerCasesPath || path === `${providerCasesPath}/${providerCaseFinding}/actions`) {
+          expect(platformAdmin).toBe(true);
+          if (init?.method === "POST") {
+            const command = JSON.parse(String(init.body));
+            expect(command).toEqual(caseVersion === 0
+              ? { action: "claim", expected_version: 0 }
+              : { action: "escalate", expected_version: 1 });
+            expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+            caseStatus = caseVersion === 0 ? "investigating" : "escalated";
+            caseVersion += 1;
+          }
+          const caseItem = {
+            batch_id: statementId,
+            finding: {
+              finding_id: providerCaseFinding,
+              outcome: "missing_internal_intent",
+              receipt_suffix: "9835",
+              source_line_number: 1,
+              expected_minor: null, expected_currency: null, expected_direction: null,
+              observed_minor: "123450", observed_currency: "KES", observed_direction: "credit",
+              intent_id: null, journal_batch_id: null, evaluated_at: "2026-11-29T12:00:00Z",
+            },
+            state: caseStatus,
+            owner_id: caseVersion > 0 ? business.user_id : null,
+            is_owned_by_you: caseVersion > 0,
+            version: caseVersion,
+            updated_at: caseVersion > 0 ? "2026-11-29T12:10:00Z" : null,
+            severity: "medium",
+            recommended_action: "trace_internal_intent",
+          };
+          return Response.json(init?.method === "POST" ? caseItem : {
+            items: seedReconciliationCase && (!url.searchParams.has("state") || url.searchParams.get("state") === caseStatus)
+              ? [caseItem] : [],
+            next_before: null,
+          });
         }
         if (path === providerStatementsPath) {
           expect(platformAdmin).toBe(true);
@@ -3686,6 +3728,32 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByText("Approved and held")).toBeTruthy());
     await waitFor(() => expect(screen.getByText("No subscription payments to review")).toBeTruthy());
     expect(requests).toContain("/api/v1/security/admin/totp/prove");
+  });
+
+  it("claims and escalates a masked provider discrepancy with separate authenticator proofs", async () => {
+    if (audience !== "admin") return;
+    seedReconciliationCase = true;
+    const { screen, requests } = await mount("finance", "admin", false, "platform_admin", null, true);
+    await waitFor(() => expect(screen.getByText("Missing internal payment")).toBeTruthy());
+    expect(screen.getByText("Receipt ending 9835")).toBeTruthy();
+    expect(screen.queryByText(/SANDBOX9835/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "View source comparison" }));
+    await waitFor(() => expect(requests).toContain(`${providerStatementsPath}/${statementId}/findings`));
+    await fireEvent.press(screen.getByRole("button", { name: "Close comparison" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Claim case" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm case action" }));
+    await waitFor(() => expect(screen.getByText("Investigating · Assigned to you")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Escalate case" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm case action" }));
+    await waitFor(() => expect(screen.getByText("Escalated · Assigned to you")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Claim case" })).toBeNull();
+    expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
+
+    const cbo = await mount("finance", "admin", false, "cbo_admin");
+    expect(cbo.screen.queryByText("Provider exceptions")).toBeNull();
+    expect(cbo.requests).not.toContain(providerCasesPath);
   });
 
   it("imports a normalized statement after step-up and displays its masked comparison", async () => {
