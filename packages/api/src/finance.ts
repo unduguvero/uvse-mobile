@@ -1,4 +1,5 @@
 import type {
+  LoanGuaranteeOfferPage,
   ActivationFeeRecoveryPage,
   CaseState,
   ProviderStatementCaseCommand,
@@ -104,6 +105,7 @@ import {
   BranchEligibilityPolicySchema,
   ActivationFeePaymentSchema,
   ActivationFeeRecoveryPageSchema,
+  LoanGuaranteeOfferPageSchema,
   ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
   GroupPenaltyPageSchema,
@@ -1207,6 +1209,14 @@ export function createFinanceApi(protectedClient: ApiClient) {
       );
     },
 
+    readLoanGuaranteeOffers(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<LoanGuaranteeOfferPage>(
+        "/api/v1/client/finance/loan-guarantee-offers",
+        LoanGuaranteeOfferPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
     readActivationFeeRecoveries(before?: string) {
       validatePage(before, 20);
       return protectedClient.requestValidated<ActivationFeeRecoveryPage>(

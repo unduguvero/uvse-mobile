@@ -2276,6 +2276,30 @@ export type ActivationFeeRecoveryView = {
   recorded_at: string;
 };
 
+export type LoanGuaranteeOfferPage = {
+  items: Array<LoanGuaranteeOfferView>;
+  next_before: string | null;
+};
+
+export type LoanGuaranteeOfferRequest = {
+  guarantor_identity_id: string;
+  guarantor_membership_id: string;
+  maximum_liability_minor: number;
+};
+
+export type LoanGuaranteeOfferView = {
+  offer_id: string;
+  application_id: string;
+  status: "offered" | "expired" | "unavailable";
+  maximum_liability_minor: string;
+  currency: "KES";
+  terms_digest: string;
+  disclosure_version: number;
+  disclosure_digest: string;
+  risk_disclosure: string;
+  expires_at: string;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5879,6 +5903,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers": {
+    post: {
+  operationId: "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post";
+  requestBody: LoanGuaranteeOfferRequest;
+  responses: {
+    "201": LoanGuaranteeOfferView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/loan-guarantee-offers": {
+    get: {
+  operationId: "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get";
+  requestBody: never;
+  responses: {
+    "200": LoanGuaranteeOfferPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -6103,7 +6159,9 @@ export const openApiPaths = [
   "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish",
   "/api/v1/admin/finance/provider-statement-cases",
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
-  "/api/v1/client/finance/activation-fee/recoveries"
+  "/api/v1/client/finance/activation-fee/recoveries",
+  "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers",
+  "/api/v1/client/finance/loan-guarantee-offers"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6342,7 +6400,9 @@ export const openApiOperationIds = [
   "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post",
   "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
-  "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get"
+  "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get",
+  "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post",
+  "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

@@ -87,6 +87,7 @@ export function businessNavigation(
   let seedGroupPenalty = false;
   let seedActivationFee = false;
   let seedActivationRecoveries = false;
+  let seedLoanGuaranteeOffers = false;
   let seedBranchEligibility = false;
   let seedReconciliationCase = false;
   beforeEach(() => {
@@ -94,6 +95,7 @@ export function businessNavigation(
     seedGroupPenalty = false;
     seedActivationFee = false;
     seedActivationRecoveries = false;
+    seedLoanGuaranteeOffers = false;
     seedBranchEligibility = false;
     seedReconciliationCase = false;
     replace.mockClear();
@@ -1717,6 +1719,23 @@ export function businessNavigation(
             effective_at: new Date(date.getTime() + 7 * 86_400_000).toISOString() };
           return Response.json(eligibilityPolicy);
         }
+        if (path === "/api/v1/client/finance/loan-guarantee-offers") {
+          expect(providerAudience).toBe("client");
+          return Response.json({
+            items: seedLoanGuaranteeOffers ? [{
+              offer_id: "00000000-0000-4000-8000-000000000728",
+              application_id: "00000000-0000-4000-8000-000000000729",
+              status: "offered",
+              maximum_liability_minor: "20000",
+              currency: "KES",
+              terms_digest: "d".repeat(64),
+              disclosure_version: 1,
+              disclosure_digest: "a".repeat(64),
+              risk_disclosure: "The offer expires after seven days and reserves no assets.",
+              expires_at: "2099-12-06T12:00:00Z",
+            }] : [], next_before: null,
+          });
+        }
         const activationPath = "/api/v1/client/finance/activation-fee";
         if (path === activationPath + "/recoveries") {
           expect(providerAudience).toBe("client");
@@ -2474,6 +2493,7 @@ export function businessNavigation(
                 "/api/v1/client/finance/group-penalties",
                 "/api/v1/client/finance/activation-fee",
                 "/api/v1/client/finance/activation-fee/recoveries",
+                "/api/v1/client/finance/loan-guarantee-offers",
               ]
             : []),
           `/api/v1/${audience}/community`,
@@ -3666,6 +3686,17 @@ export function businessNavigation(
     const cbo = await mount("finance", "admin", false, "cbo_admin");
     expect(cbo.screen.queryByText("Branch eligibility policy")).toBeNull();
     expect(cbo.requests.some((path) => path.includes("/eligibility-policies"))).toBe(false);
+  });
+
+  it("shows a received guarantee offer and its capped disclosure in the selected Client workspace", async () => {
+    if (audience !== "client") return;
+    seedLoanGuaranteeOffers = true;
+    const { screen, requests } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("KES 200.00 · For review")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
+    expect(screen.getByText("The offer expires after seven days and reserves no assets.")).toBeTruthy();
+    expect(screen.getByText("Maximum guarantee · KES 200.00")).toBeTruthy();
+    expect(requests).toContain("/api/v1/client/finance/loan-guarantee-offers");
   });
 
   it("shows prior activation refunds when the current Branch fee is off and keeps earlier reviews", async () => {

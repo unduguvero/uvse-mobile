@@ -1,4 +1,6 @@
 import type {
+  LoanGuaranteeOfferPage,
+  LoanGuaranteeOfferView,
   ActivationFeeRecoveryPage,
   ActivationFeeRecoveryView,
   ProviderStatementCasePage,
@@ -722,6 +724,26 @@ export const BranchEligibilityHistorySchema = z.strictObject({
 }).refine(({ items }) => items.every((row, index) =>
   index === 0 || row.version < items[index - 1]!.version
 )) satisfies z.ZodType<EligibilityPolicyHistoryResponse>;
+
+const loanGuaranteeOffer = z.strictObject({
+  offer_id: uuidSchema,
+  application_id: uuidSchema,
+  status: z.enum(["offered", "expired", "unavailable"]),
+  maximum_liability_minor: positiveMinorAmountSchema,
+  currency: z.literal("KES"),
+  terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  disclosure_version: z.number().int().positive(),
+  disclosure_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  risk_disclosure: z.string().min(1).max(2_000),
+  expires_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanGuaranteeOfferView>;
+
+export const LoanGuaranteeOfferPageSchema = z.strictObject({
+  items: z.array(loanGuaranteeOffer).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) =>
+  page.next_before === null || page.next_before === page.items.at(-1)?.offer_id
+) satisfies z.ZodType<LoanGuaranteeOfferPage>;
 
 const activationFeeRecovery = z.strictObject({
   recovery_id: uuidSchema,

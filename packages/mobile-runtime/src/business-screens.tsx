@@ -67,6 +67,7 @@ import { CboSubscriptionApprovals } from "./cbo-subscription-funding";
 import { BranchEligibilityPolicyManagement } from "./branch-eligibility-policy-management";
 import { ActivationFeeManagement } from "./activation-fee-management";
 import { GroupPenaltyManagement } from "./group-penalty-management";
+import { LoanGuaranteeOffers } from "./loan-guarantee-offers";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
@@ -3947,6 +3948,7 @@ function FinanceContent({
           setFinanceActionError("Payment posted. Refresh Finance to update your wallet balance.");
         });
       }} />
+      <LoanGuaranteeOffers format={formatMinorKes} />
       <GroupPenaltyManagement format={formatMinorKes} onPaid={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Payment posted. Refresh Finance to update your wallet balance.");
