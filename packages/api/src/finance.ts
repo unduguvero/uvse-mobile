@@ -2,6 +2,9 @@ import type {
   CboSubscriptionPolicyDraftRequest,
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyMutationResponse,
+  DebitLimitPolicyDraft,
+  DebitLimitPolicyHistory,
+  DebitLimitPolicyView,
   DepositCreate,
   DepositView,
   ContributionObligationCreate,
@@ -78,6 +81,8 @@ import type { createApiClient } from "./client";
 import {
   CboSubscriptionPolicyHistoryResponseSchema,
   CboSubscriptionPolicyViewSchema,
+  DebitLimitPolicyHistorySchema,
+  DebitLimitPolicyViewSchema,
   FinanceDecisionViewSchema,
   FinanceOverviewResponseSchema,
   FinanceQuoteResponseSchema,
@@ -90,6 +95,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const DEBIT_LIMIT_POLICIES = "/api/v1/admin/finance/debit-limit-policies";
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -1051,6 +1057,39 @@ export function createFinanceApi(protectedClient: ApiClient) {
       );
     },
 
+    readAdminDebitLimitPolicies() {
+      return protectedClient.requestValidated<DebitLimitPolicyHistory>(
+        DEBIT_LIMIT_POLICIES,
+        DebitLimitPolicyHistorySchema,
+        { cache: "no-store" },
+      );
+    },
+    createAdminDebitLimitDraft(body: DebitLimitPolicyDraft, idempotencyKey: string) {
+      validateIdempotencyKey(idempotencyKey);
+      if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 0)
+        throw new Error("Refresh the wallet debit policies before editing.");
+      return protectedClient.requestValidated<DebitLimitPolicyView>(
+        `${DEBIT_LIMIT_POLICIES}/drafts`,
+        DebitLimitPolicyViewSchema,
+        { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body, cache: "no-store" },
+      );
+    },
+    publishAdminDebitLimitPolicy(policyId: string, expectedVersion: number, idempotencyKey: string) {
+      if (!isUuid(policyId)) throw new Error("Invalid debit limit policy.");
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Refresh the wallet debit policies before publishing.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.requestValidated<DebitLimitPolicyView>(
+        `${DEBIT_LIMIT_POLICIES}/${policyId}/publish`,
+        DebitLimitPolicyViewSchema,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+          cache: "no-store",
+        },
+      );
+    },
     readAdminFinancePolicyHistory() {
       return protectedClient.request<FinancePolicyHistoryResponse>(
         "/api/v1/admin/finance/policies",

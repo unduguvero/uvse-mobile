@@ -1,6 +1,9 @@
 import type {
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyView,
+  DebitCeilings,
+  DebitLimitPolicyHistory,
+  DebitLimitPolicyView,
   AccountSummary,
   AuthenticatedSessionResponse,
   AdminInvitationView,
@@ -583,6 +586,33 @@ export const FactorRecoverySubmissionResponseSchema = z.strictObject({
   version: z.number().int().positive(),
   submitted_at: dateTimeSchema,
 }) satisfies z.ZodType<FactorRecoverySubmissionResponse>;
+
+const debitLimitMinorSchema = z.string().regex(/^[1-9][0-9]{0,18}$/);
+const debitCeilingsSchema = z.strictObject({
+  transaction_minor: debitLimitMinorSchema,
+  daily_minor: debitLimitMinorSchema,
+  monthly_minor: debitLimitMinorSchema,
+}).refine(({ transaction_minor, daily_minor, monthly_minor }) => {
+  const transaction = transaction_minor.padStart(19, "0");
+  const daily = daily_minor.padStart(19, "0");
+  const monthly = monthly_minor.padStart(19, "0");
+  return transaction <= daily && daily <= monthly && monthly <= "9223372036854775807";
+}) satisfies z.ZodType<DebitCeilings>;
+
+export const DebitLimitPolicyViewSchema = z.strictObject({
+  policy_id: uuidSchema,
+  version: z.number().int().positive(),
+  state: z.enum(["draft", "published"]),
+  time_zone: z.string().min(1).max(64),
+  member: debitCeilingsSchema,
+  organization: debitCeilingsSchema,
+  published_at: dateTimeSchema.nullable(),
+}).refine((policy) => (policy.state === "published") === (policy.published_at !== null)) satisfies z.ZodType<DebitLimitPolicyView>;
+
+export const DebitLimitPolicyHistorySchema = z.strictObject({
+  active_policy: DebitLimitPolicyViewSchema.nullable(),
+  items: z.array(DebitLimitPolicyViewSchema),
+}).refine((history) => history.active_policy === null || history.active_policy.state === "published") satisfies z.ZodType<DebitLimitPolicyHistory>;
 
 export const CboSubscriptionPolicyViewSchema = z.strictObject({
   policy_id: uuidSchema,

@@ -59,6 +59,7 @@ import {
 } from "./business-home";
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
+import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
@@ -66,6 +67,12 @@ import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
+const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
+  ["finance_debit_transaction_limit_exceeded", "This debit exceeds the wallet’s per-transaction limit. Enter a smaller amount."],
+  ["finance_debit_daily_limit_exceeded", "This debit exceeds the wallet’s remaining daily limit. Enter a smaller amount or try on the next business day."],
+  ["finance_debit_monthly_limit_exceeded", "This debit exceeds the wallet’s remaining monthly limit. Enter a smaller amount or try next month."],
+  ["finance_debit_limit_policy_unavailable", "Wallet debit limits are unavailable. Contact Finance support before trying again."],
+]);
 type FinanceMutationKind =
   | "client_deposit"
   | "client_transfer"
@@ -825,14 +832,14 @@ function FinanceContent({
     actionName: string,
   ): boolean {
     if (financeMutationRef.current?.kind !== kind) return false;
-    const definitelyRejected =
-      failure instanceof ApiError &&
-      failure.status >= 400 &&
-      failure.status < 500 &&
-      failure.status !== 408;
-    if (definitelyRejected) {
+    const debitLimitMessage = failure instanceof ApiError ? DEBIT_LIMIT_MESSAGES.get(failure.code) : undefined;
+    const definiteError = failure instanceof ApiError && (
+      debitLimitMessage ||
+      (failure.status >= 400 && failure.status < 500 && failure.status !== 408)
+    );
+    if (definiteError) {
       clearFinanceMutation(kind);
-      setFinanceActionError(failure.message);
+      setFinanceActionError(debitLimitMessage ?? failure.message);
       return false;
     }
     setFinanceRetryLocked(true);
@@ -3922,6 +3929,7 @@ function FinanceContent({
         );
       })() : null}
       <FinancePolicyManagement />
+      <DebitLimitPolicyManagement format={formatMinorKes} />
       <CboSubscriptionPolicyManagement formatAmount={formatMinorKes} parseAmount={parseFinanceMinorUnits} />
     </>
   );

@@ -8,6 +8,7 @@ import type {
   FinanceReconciliationItem,
   ContributionObligationView,
   CboSubscriptionPolicyView,
+  DebitLimitPolicyView,
   ParticipationPage,
   NotificationInboxResponse,
   ProgramView,
@@ -195,7 +196,9 @@ export function businessNavigation(
     let logoutFailure = false;
     let financeUnavailableNow = financeUnavailable;
     let unverifiedWithdrawalAt: "quote" | "request" | null = null;
+    let denyWalletDebit = false;
     let subscriptionPolicy: CboSubscriptionPolicyView | null = null;
+    let debitPolicy: DebitLimitPolicyView | null = null;
     const subscriptionDefault: CboSubscriptionPolicyView = {
       policy_id: "00000000-0000-4000-8000-000000000500",
       foundation_organization_id: null,
@@ -1520,6 +1523,8 @@ export function businessNavigation(
           const internalTransfer = contributionPayment || postedTransfer;
           if (!internalTransfer && unverifiedWithdrawalAt === "request")
             return Response.json({ error: { code: "finance_withdrawal_destination_unverified" } }, { status: 409 });
+          if (!internalTransfer && denyWalletDebit)
+            return Response.json({ error: { code: "finance_debit_daily_limit_exceeded" } }, { status: 409 });
           if (contributionPayment) {
             expect(requestBody).toEqual({
               quote_id: withdrawalQuote.quote_id,
@@ -1647,6 +1652,40 @@ export function businessNavigation(
           expect(JSON.parse(String(init.body))).toEqual({ expected_version: 1 });
           subscriptionPolicy = { ...subscriptionPolicy, state: "published", published_at: "2026-11-29T13:00:00Z" };
           return Response.json(subscriptionPolicy);
+        }
+        const debitPoliciesPath = "/api/v1/admin/finance/debit-limit-policies";
+        if (path === debitPoliciesPath) {
+          expect(business.capabilities).toContain("finance.policy.manage");
+          return Response.json({
+            active_policy: debitPolicy?.state === "published" ? debitPolicy : null,
+            items: debitPolicy ? [debitPolicy] : [],
+          });
+        }
+        if (path === `${debitPoliciesPath}/drafts` && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const terms = JSON.parse(String(init.body));
+          expect(terms).toEqual({
+            expected_version: 0,
+            time_zone: "Africa/Nairobi",
+            member: { transaction_minor: "450050", daily_minor: "1000000", monthly_minor: "3000000" },
+            organization: { transaction_minor: "2500000", daily_minor: "5000000", monthly_minor: "10000000" },
+          });
+          debitPolicy = {
+            policy_id: "00000000-0000-4000-8000-000000000510",
+            version: 1,
+            state: "draft",
+            published_at: null,
+            time_zone: terms.time_zone,
+            member: terms.member,
+            organization: terms.organization,
+          };
+          return Response.json(debitPolicy, { status: 201 });
+        }
+        if (debitPolicy && path === `${debitPoliciesPath}/${debitPolicy.policy_id}/publish` && init?.method === "POST") {
+          expect(JSON.parse(String(init.body))).toEqual({ expected_version: 1 });
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          debitPolicy = { ...debitPolicy, state: "published", published_at: "2026-11-29T13:00:00Z" };
+          return Response.json(debitPolicy);
         }
         if (path === "/api/v1/admin/finance/policies" && init?.method === "GET")
           return Response.json({
@@ -1975,6 +2014,7 @@ export function businessNavigation(
       setAdminGrowReleaseHeldForReview: (held: boolean) => {
         adminGrowReleaseHeldForReview = held;
       },
+      denyWalletDebit: () => { denyWalletDebit = true; },
       setUnverifiedWithdrawalAt: (stage: "quote" | "request" | null) => {
         unverifiedWithdrawalAt = stage;
       },
@@ -3243,6 +3283,32 @@ export function businessNavigation(
     expect(ordinaryAdmin.requests).not.toContain("/api/v1/admin/finance/policies");
   });
 
+  it("validates and publishes wallet debit limits through Platform Finance", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "platform_admin", null, true);
+    await waitFor(() => expect(screen.getByText("No wallet debit policy is published.")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Configure wallet debit limits" }));
+    const member = "Member wallets · Per transaction (KES)";
+    expect(screen.getByLabelText(member).props.value).toBe("5000.00");
+    expect(screen.getByLabelText("Organization wallets · Monthly (KES)").props.value).toBe("100000.00");
+    await fireEvent.changeText(screen.getByLabelText(member), "11000.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Review debit limit draft" }));
+    expect(screen.getByText(/daily limit must cover one transaction/)).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText(member), "4500.50");
+    await fireEvent.press(screen.getByRole("button", { name: "Review debit limit draft" }));
+    expect(screen.getByRole("button", { name: "Save debit limit draft" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Save debit limit draft" }));
+    await waitFor(() => expect(screen.getByText("Wallet debit limit draft saved.")).toBeTruthy());
+    expect(screen.getByText("No wallet debit policy is published.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Review debit limit publication" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Publish debit limits" }));
+    await waitFor(() => expect(screen.getByText("Active policy · version 1")).toBeTruthy());
+    expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
+  });
+
   it("versions and publishes CBO subscription notice settings in the selected Foundation", async () => {
     if (audience !== "admin") return;
     const { screen, requests } = await mount("finance", "admin");
@@ -4053,6 +4119,32 @@ export function businessNavigation(
     expect(requests).toContain("/api/v1/client/finance/quotes");
     expect(requests).toContain("/api/v1/client/finance/requests");
     expect(requests).toContain("/api/v1/security/client/totp/prove");
+  });
+
+  it("shows a confirmed daily-limit refusal without locking withdrawal edits", async () => {
+    if (audience !== "client") return;
+    const { screen, acceptedFinanceMutationCount, denyWalletDebit } =
+      await mount("finance", "client", false, "foundation_admin", "chairperson");
+    denyWalletDebit();
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Withdraw\./ }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Organization wallets" }));
+    await fireEvent.press(screen.getByRole("button", { name: /QA Group · Account QA01-GROU-PWAL-LET1 · executive wallet/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.changeText(screen.getByLabelText("M-Pesa phone number"), "+254712345612");
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "250.00");
+    await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal" }));
+    await waitFor(() => expect(screen.getByText("Step 3 of 4 · Review fees")).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText("Confirm M-Pesa phone number"), "+254712345612");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue to security" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Request withdrawal" }));
+    await waitFor(() => expect(screen.getByText(/remaining daily limit/)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: /Back/ }));
+    expect(screen.getByText("Step 3 of 4 · Review fees")).toBeTruthy();
+    expect(acceptedFinanceMutationCount()).toBe(0);
   });
 
   it("lets the member correct a destination rejected at review or submission", async () => {

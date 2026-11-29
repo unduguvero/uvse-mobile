@@ -1986,6 +1986,38 @@ export type CboSubscriptionPolicyView = {
 
 export type uvse_api__domains__iam__onboarding__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
+export type DebitCeilings = {
+  transaction_minor: string;
+  daily_minor: string;
+  monthly_minor: string;
+};
+
+export type DebitLimitPolicyDraft = {
+  expected_version: number;
+  time_zone: string;
+  member: DebitCeilings;
+  organization: DebitCeilings;
+};
+
+export type DebitLimitPolicyHistory = {
+  active_policy: DebitLimitPolicyView | null;
+  items: Array<DebitLimitPolicyView>;
+};
+
+export type DebitLimitPolicyPublication = {
+  expected_version: number;
+};
+
+export type DebitLimitPolicyView = {
+  policy_id: string;
+  version: number;
+  state: "draft" | "published";
+  time_zone: string;
+  member: DebitCeilings;
+  organization: DebitCeilings;
+  published_at: string | null;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5225,6 +5257,51 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/debit-limit-policies": {
+    get: {
+  operationId: "read_debit_limit_history_api_v1_admin_finance_debit_limit_policies_get";
+  requestBody: never;
+  responses: {
+    "200": DebitLimitPolicyHistory;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/debit-limit-policies/drafts": {
+    post: {
+  operationId: "draft_debit_limit_policy_api_v1_admin_finance_debit_limit_policies_drafts_post";
+  requestBody: DebitLimitPolicyDraft;
+  responses: {
+    "201": DebitLimitPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_debit_limit_policy_api_v1_admin_finance_debit_limit_policies__policy_id__publish_post";
+  requestBody: DebitLimitPolicyPublication;
+  responses: {
+    "200": DebitLimitPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -5428,7 +5505,10 @@ export const openApiPaths = [
   "/api/v1/admin/profile/avatar",
   "/api/v1/admin/profile/avatar/{avatar_id}",
   "/api/v1/admin/profile/avatar/{avatar_id}/source",
-  "/api/v1/integrations/notifications/resend/webhook"
+  "/api/v1/integrations/notifications/resend/webhook",
+  "/api/v1/admin/finance/debit-limit-policies",
+  "/api/v1/admin/finance/debit-limit-policies/drafts",
+  "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -5644,7 +5724,10 @@ export const openApiOperationIds = [
   "delete_admin_avatar_api_v1_admin_profile_avatar_delete",
   "get_admin_avatar_api_v1_admin_profile_avatar__avatar_id__get",
   "get_admin_avatar_source_api_v1_admin_profile_avatar__avatar_id__source_get",
-  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
+  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post",
+  "read_debit_limit_history_api_v1_admin_finance_debit_limit_policies_get",
+  "draft_debit_limit_policy_api_v1_admin_finance_debit_limit_policies_drafts_post",
+  "publish_debit_limit_policy_api_v1_admin_finance_debit_limit_policies__policy_id__publish_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];
