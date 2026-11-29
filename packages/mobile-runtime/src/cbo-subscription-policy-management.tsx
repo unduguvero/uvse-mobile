@@ -211,12 +211,12 @@ function FoundationPolicy({
             <Button onPress={() => startDraft(effective)}>Configure subscription policy</Button>
           ) : (
             <>
-              <TextField label="Subscription amount (KES)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-              <TextField label="Billing period (months)" value={period} onChangeText={setPeriod} keyboardType="number-pad" />
-              <TextField label="Reminder days after due" value={reminder} onChangeText={setReminder} keyboardType="number-pad" />
-              <TextField label="Escalation days after due" value={escalation} onChangeText={setEscalation} keyboardType="number-pad" />
-              <TextField label="Effective date (YYYY-MM-DD, UTC)" value={effectiveDate} onChangeText={setEffectiveDate} autoComplete="off" />
-              <TextField label="Reason for policy change" value={rationale} onChangeText={setRationale} maxLength={500} />
+              <TextField label="Subscription amount (KES)" aria-label="Subscription amount (KES)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+              <TextField label="Billing period (months)" aria-label="Billing period (months)" value={period} onChangeText={setPeriod} keyboardType="number-pad" />
+              <TextField label="Reminder days after due" aria-label="Reminder days after due" value={reminder} onChangeText={setReminder} keyboardType="number-pad" />
+              <TextField label="Escalation days after due" aria-label="Escalation days after due" value={escalation} onChangeText={setEscalation} keyboardType="number-pad" />
+              <TextField label="Effective date (YYYY-MM-DD, UTC)" aria-label="Effective date (YYYY-MM-DD, UTC)" value={effectiveDate} onChangeText={setEffectiveDate} autoComplete="off" />
+              <TextField label="Reason for policy change" aria-label="Reason for policy change" value={rationale} onChangeText={setRationale} maxLength={500} />
               <Button onPress={() => { setUncertain(false); reviewDraft(); }}>Review draft</Button>
               <Button variant="secondary" onPress={() => { setEdit(false); setError(null); }}>Cancel draft</Button>
             </>

@@ -3514,6 +3514,7 @@ function FinanceContent({
                   </NKText>
                   <TextField
                     label="M-Pesa phone number"
+                    aria-label="M-Pesa phone number"
                     value={withdrawalPhone}
                     onChangeText={(value) => {
                       setWithdrawalPhone(value.trim());
@@ -3525,6 +3526,7 @@ function FinanceContent({
                   />
                   <TextField
                     label="Amount (KES)"
+                    aria-label="Amount (KES)"
                     value={withdrawalAmount}
                     onChangeText={setWithdrawalAmount}
                     keyboardType="decimal-pad"
@@ -3544,6 +3546,7 @@ function FinanceContent({
                   </NKText>
                   <TextField
                     label="Confirm M-Pesa phone number"
+                    aria-label="Confirm M-Pesa phone number"
                     value={withdrawalPhoneConfirmation}
                     onChangeText={setWithdrawalPhoneConfirmation}
                     keyboardType="phone-pad"
@@ -3567,6 +3570,7 @@ function FinanceContent({
                   />
                   <PasswordField
                     label="Wallet PIN"
+                    aria-label="Wallet PIN"
                     value={withdrawalPin}
                     onChangeText={(value) => setWithdrawalPin(value.replace(/[^0-9]/g, "").slice(0, 6))}
                     keyboardType="number-pad"
