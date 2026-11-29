@@ -63,6 +63,7 @@ import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
 import { CboSubscriptionSchedule } from "./cbo-subscription-schedule";
 import { CboSubscriptionApprovals } from "./cbo-subscription-funding";
+import { ActivationFeeManagement } from "./activation-fee-management";
 import { GroupPenaltyManagement } from "./group-penalty-management";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
@@ -3937,6 +3938,11 @@ function FinanceContent({
       <ProviderStatementManagement />
       <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionApprovals format={formatMinorKes} />
+      <ActivationFeeManagement format={formatMinorKes} parse={parseFinanceMinorUnits} onPaid={() => {
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("Payment posted. Refresh Finance to update your wallet balance.");
+        });
+      }} />
       <GroupPenaltyManagement format={formatMinorKes} onPaid={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Payment posted. Refresh Finance to update your wallet balance.");

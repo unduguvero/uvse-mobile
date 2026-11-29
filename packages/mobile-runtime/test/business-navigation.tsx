@@ -83,9 +83,11 @@ export function businessNavigation(
 ) {
   let seedSubscriptionApproval = false;
   let seedGroupPenalty = false;
+  let seedActivationFee = false;
   beforeEach(() => {
     seedSubscriptionApproval = false;
     seedGroupPenalty = false;
+    seedActivationFee = false;
     replace.mockClear();
     jest.mocked(pickProviderStatementFile).mockReset();
     setRouteParams?.({});
@@ -111,6 +113,8 @@ export function businessNavigation(
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
     let statementImported = false;
     let groupPenaltyPaid = false;
+    let activationPaymentKey: string | null = null;
+    let activationPaid = false;
     let comparisonReadCount = 0;
     let subscriptionPaymentRequested = false;
     let subscriptionPaymentReviewed = false;
@@ -1664,6 +1668,42 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
           return Response.json({ verified: true });
+        const activationPath = "/api/v1/client/finance/activation-fee";
+        const activationStatus = {
+          branch_organization_id: "00000000-0000-4000-8000-000000000721",
+          required: seedActivationFee,
+          payment_available: seedActivationFee,
+          effective_at: seedActivationFee ? "2026-11-25T00:00:00Z" : null,
+          fee_minor: "60000",
+          funded_minor: seedActivationFee ? (activationPaid ? "30000" : "12500") : "0",
+          remaining_minor: seedActivationFee ? (activationPaid ? "30000" : "47500") : "60000",
+          satisfied: false,
+          version: seedActivationFee ? (activationPaid ? 3 : 2) : null,
+        };
+        if (path === activationPath) {
+          expect(providerAudience).toBe("client");
+          return Response.json(activationStatus);
+        }
+        if (path === activationPath + "/payments") {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            amount_minor: "17500",
+            wallet_pin: "123456",
+            review: { membership_id: business.membership_id, expected_version: 2 },
+          });
+          const key = new Headers(init?.headers).get("Idempotency-Key");
+          expect(key).toMatch(/^[0-9a-f-]{36}$/i);
+          if (activationPaymentKey === null) {
+            activationPaymentKey = key;
+            activationPaid = true;
+            throw new TypeError("Synthetic interrupted response");
+          }
+          expect(key).toBe(activationPaymentKey);
+          return Response.json({
+            ...activationStatus,
+            payment_id: "00000000-0000-4000-8000-000000000722",
+          }, { status: 201 });
+        }
         const groupPenaltyId = "00000000-0000-4000-8000-000000000719";
         const penaltyRoute = "/api/v1/client/finance/group-penalties";
         const groupPenalty = {
@@ -2325,6 +2365,7 @@ export function businessNavigation(
                 "/api/v1/client/finance/recipients",
                 "/api/v1/client/finance/requests",
                 "/api/v1/client/finance/group-penalties",
+                "/api/v1/client/finance/activation-fee",
               ]
             : []),
           `/api/v1/${audience}/community`,
@@ -3496,6 +3537,31 @@ export function businessNavigation(
     const branch = await mount("finance", "admin", false, "branch_admin");
     expect(branch.screen.queryByText("CBO subscription schedule")).toBeNull();
     expect(branch.requests.some((path) => path.endsWith("/subscription-obligations"))).toBe(false);
+  });
+
+  it("reviews an activation installment and retries a lost receipt with the same scoped key", async () => {
+    if (audience !== "client") return;
+    seedActivationFee = true;
+    const { screen, requests } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("KES 475.00 remaining")).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText("Activation installment amount"), "480");
+    expect(screen.getByRole("button", { name: "Review activation payment" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Activation installment amount"), "175");
+    await fireEvent.press(screen.getByRole("button", { name: "Review activation payment" }));
+
+    async function submit() {
+      await fireEvent.changeText(screen.getByLabelText("Activation payment Wallet PIN"), "123456");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Pay activation installment" }));
+    }
+
+    await submit();
+    await waitFor(() => expect(screen.getByText(/Payment outcome is uncertain/)).toBeTruthy());
+    await submit();
+    await waitFor(() => expect(screen.getByText("Activation installment paid")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Close receipt" }));
+    await waitFor(() => expect(screen.getByText("KES 300.00 remaining")).toBeTruthy());
+    expect(requests.filter((path) => path === "/api/v1/client/finance/activation-fee/payments")).toHaveLength(2);
   });
 
   it("charges a Group penalty after wallet PIN and step-up and displays its exact receipt", async () => {

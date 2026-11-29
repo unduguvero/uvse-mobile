@@ -1,4 +1,6 @@
 import type {
+  ActivationFeePaymentResponse,
+  ActivationFeeStatusResponse,
   CboSubscriptionObligationsResponse,
   GroupPenaltyPage,
   GroupPenaltyView,
@@ -90,6 +92,8 @@ import type {
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 import {
+  ActivationFeePaymentSchema,
+  ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
   GroupPenaltyPageSchema,
   GroupPenaltySchema,
@@ -116,6 +120,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const MEMBER_ACTIVATION_FEE = "/api/v1/client/finance/activation-fee";
 const MEMBER_GROUP_PENALTIES = "/api/v1/client/finance/group-penalties";
 const PROVIDER_STATEMENTS = "/api/v1/admin/finance/provider-statements";
 const DEBIT_LIMIT_POLICIES = "/api/v1/admin/finance/debit-limit-policies";
@@ -1142,6 +1147,44 @@ export function createFinanceApi(protectedClient: ApiClient) {
           headers: { "Idempotency-Key": idempotencyKey },
           body: { expected_version: expectedVersion },
           cache: "no-store",
+        },
+      );
+    },
+
+    readActivationFee() {
+      return protectedClient.requestValidated<ActivationFeeStatusResponse>(
+        MEMBER_ACTIVATION_FEE,
+        ActivationFeeStatusSchema,
+        { cache: "no-store" },
+      );
+    },
+    payActivationFee(installment: {
+      amountMinor: number;
+      membershipId: string;
+      status: ActivationFeeStatusResponse;
+      pin: string;
+      key: string;
+    }) {
+      const { amountMinor, membershipId, status, pin, key } = installment;
+      if (!isUuid(membershipId) || !/^\d{6}$/.test(pin) || !Number.isSafeInteger(amountMinor)
+        || amountMinor < 1 || amountMinor > Number(status.remaining_minor) || !status.payment_available) {
+        throw new Error("Invalid activation fee payment.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<ActivationFeePaymentResponse>(
+        `${MEMBER_ACTIVATION_FEE}/payments`,
+        ActivationFeePaymentSchema.refine((row) =>
+          row.branch_organization_id.toLowerCase() === status.branch_organization_id.toLowerCase()
+          && row.version === (status.version ?? 1) + 1
+          && Number(row.funded_minor) === Number(status.funded_minor) + amountMinor
+        ),
+        {
+          method: "POST", cache: "no-store", headers: { "Idempotency-Key": key },
+          body: {
+            amount_minor: String(amountMinor),
+            wallet_pin: pin,
+            review: { membership_id: membershipId, expected_version: status.version },
+          },
         },
       );
     },

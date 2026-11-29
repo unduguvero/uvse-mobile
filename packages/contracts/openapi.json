@@ -24602,6 +24602,211 @@
           }
         }
       }
+    },
+    "/api/v1/client/finance/activation-fee": {
+      "get": {
+        "tags": [
+          "Finance activation"
+        ],
+        "summary": "Read Activation Fee Status",
+        "operationId": "read_activation_fee_status_api_v1_client_finance_activation_fee_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationFeeStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/client/finance/activation-fee/payments": {
+      "post": {
+        "tags": [
+          "Finance activation"
+        ],
+        "summary": "Pay Activation Fee Installment",
+        "operationId": "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivationFeePaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationFeePaymentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -36902,6 +37107,214 @@
           "paid_at"
         ],
         "title": "GroupPenaltyView"
+      },
+      "ActivationFeePaymentRequest": {
+        "properties": {
+          "amount_minor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$",
+            "title": "Amount Minor"
+          },
+          "wallet_pin": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "format": "password",
+            "title": "Wallet Pin",
+            "writeOnly": true
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivationFeePaymentReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount_minor",
+          "wallet_pin"
+        ],
+        "title": "ActivationFeePaymentRequest"
+      },
+      "ActivationFeePaymentResponse": {
+        "properties": {
+          "branch_organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Branch Organization Id"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "payment_available": {
+            "type": "boolean",
+            "title": "Payment Available"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "fee_minor": {
+            "type": "string",
+            "title": "Fee Minor"
+          },
+          "funded_minor": {
+            "type": "string",
+            "title": "Funded Minor"
+          },
+          "remaining_minor": {
+            "type": "string",
+            "title": "Remaining Minor"
+          },
+          "satisfied": {
+            "type": "boolean",
+            "title": "Satisfied"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "payment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Payment Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_organization_id",
+          "required",
+          "payment_available",
+          "effective_at",
+          "fee_minor",
+          "funded_minor",
+          "remaining_minor",
+          "satisfied",
+          "version",
+          "payment_id"
+        ],
+        "title": "ActivationFeePaymentResponse"
+      },
+      "ActivationFeePaymentReview": {
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membership Id"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "membership_id",
+          "expected_version"
+        ],
+        "title": "ActivationFeePaymentReview"
+      },
+      "ActivationFeeStatusResponse": {
+        "properties": {
+          "branch_organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Branch Organization Id"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "payment_available": {
+            "type": "boolean",
+            "title": "Payment Available"
+          },
+          "effective_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective At"
+          },
+          "fee_minor": {
+            "type": "string",
+            "title": "Fee Minor"
+          },
+          "funded_minor": {
+            "type": "string",
+            "title": "Funded Minor"
+          },
+          "remaining_minor": {
+            "type": "string",
+            "title": "Remaining Minor"
+          },
+          "satisfied": {
+            "type": "boolean",
+            "title": "Satisfied"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branch_organization_id",
+          "required",
+          "payment_available",
+          "effective_at",
+          "fee_minor",
+          "funded_minor",
+          "remaining_minor",
+          "satisfied",
+          "version"
+        ],
+        "title": "ActivationFeeStatusResponse"
       }
     }
   }

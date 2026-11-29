@@ -1,4 +1,6 @@
 import type {
+  ActivationFeeStatusResponse,
+  ActivationFeePaymentResponse,
   CboSubscriptionObligationsResponse,
   GroupPenaltyPage,
   GroupPenaltyView,
@@ -689,6 +691,34 @@ export const SubscriptionApprovalPageSchema = z.strictObject({
   })),
   next_after: uuidSchema.nullable(),
 }) satisfies z.ZodType<SubscriptionApprovalPage>;
+
+const activationAmount = z.string().regex(/^(0|[1-9][0-9]{0,4})$/);
+const activationFeeFields = {
+  branch_organization_id: uuidSchema,
+  required: z.boolean(),
+  payment_available: z.boolean(),
+  effective_at: dateTimeSchema.nullable(),
+  fee_minor: z.literal("60000"),
+  funded_minor: activationAmount,
+  remaining_minor: activationAmount,
+  satisfied: z.boolean(),
+  version: z.number().int().positive().nullable(),
+};
+
+function coherentActivationStatus(row: ActivationFeeStatusResponse) {
+  return Number(row.funded_minor) + Number(row.remaining_minor) === Number(row.fee_minor)
+    && row.satisfied === (row.remaining_minor === "0")
+    && (!row.satisfied || !row.payment_available)
+    && (row.version !== null || row.funded_minor === "0");
+}
+
+export const ActivationFeeStatusSchema = z.strictObject(activationFeeFields)
+  .refine(coherentActivationStatus) satisfies z.ZodType<ActivationFeeStatusResponse>;
+
+export const ActivationFeePaymentSchema = z.strictObject({
+  ...activationFeeFields,
+  payment_id: uuidSchema,
+}).refine((row) => coherentActivationStatus(row) && row.version !== null) satisfies z.ZodType<ActivationFeePaymentResponse>;
 
 export const GroupPenaltySchema = z.strictObject({
   assessment_id: uuidSchema,

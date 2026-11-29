@@ -2167,6 +2167,42 @@ export type GroupPenaltyView = {
   paid_at: string | null;
 };
 
+export type ActivationFeePaymentRequest = {
+  amount_minor: string;
+  wallet_pin: string;
+  review?: ActivationFeePaymentReview | null;
+};
+
+export type ActivationFeePaymentResponse = {
+  branch_organization_id: string;
+  required: boolean;
+  payment_available: boolean;
+  effective_at: string | null;
+  fee_minor: string;
+  funded_minor: string;
+  remaining_minor: string;
+  satisfied: boolean;
+  version: number | null;
+  payment_id: string;
+};
+
+export type ActivationFeePaymentReview = {
+  membership_id: string;
+  expected_version: number | null;
+};
+
+export type ActivationFeeStatusResponse = {
+  branch_organization_id: string;
+  required: boolean;
+  payment_available: boolean;
+  effective_at: string | null;
+  fee_minor: string;
+  funded_minor: string;
+  remaining_minor: string;
+  satisfied: boolean;
+  version: number | null;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5642,6 +5678,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/activation-fee": {
+    get: {
+  operationId: "read_activation_fee_status_api_v1_client_finance_activation_fee_get";
+  requestBody: never;
+  responses: {
+    "200": ActivationFeeStatusResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/activation-fee/payments": {
+    post: {
+  operationId: "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post";
+  requestBody: ActivationFeePaymentRequest;
+  responses: {
+    "201": ActivationFeePaymentResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -5858,7 +5926,9 @@ export const openApiPaths = [
   "/api/v1/admin/finance/cbo-subscription-approvals",
   "/api/v1/client/finance/group-penalties",
   "/api/v1/admin/finance/groups/{group_id}/penalties",
-  "/api/v1/client/finance/group-penalties/{assessment_id}/pay"
+  "/api/v1/client/finance/group-penalties/{assessment_id}/pay",
+  "/api/v1/client/finance/activation-fee",
+  "/api/v1/client/finance/activation-fee/payments"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6089,7 +6159,9 @@ export const openApiOperationIds = [
   "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get",
   "read_member_group_penalties_api_v1_client_finance_group_penalties_get",
   "read_group_admin_penalties_api_v1_admin_finance_groups__group_id__penalties_get",
-  "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post"
+  "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post",
+  "read_activation_fee_status_api_v1_client_finance_activation_fee_get",
+  "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];
