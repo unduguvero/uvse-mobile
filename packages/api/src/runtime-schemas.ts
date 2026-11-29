@@ -857,6 +857,7 @@ export const LoanCollateralPreviewSchema = z.strictObject({
   share_factor_basis_points: z.number().int().min(0).max(10_000),
   share_collateral_estimate_minor: collateralMinorAmount,
   savings_principal_estimate_minor: collateralMinorAmount,
+  fixed_deposit_principal_estimate_minor: collateralMinorAmount,
 }) satisfies z.ZodType<LoanCollateralPreview>;
 
 const loanGuaranteeOffer = z.strictObject({

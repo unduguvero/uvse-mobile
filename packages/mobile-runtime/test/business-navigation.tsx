@@ -1833,6 +1833,7 @@ export function businessNavigation(
             share_factor_basis_points: 5_000,
             share_collateral_estimate_minor: "50000",
             savings_principal_estimate_minor: "20000",
+            fixed_deposit_principal_estimate_minor: "100000",
           });
         }
         if (path === "/api/v1/client/finance/loan-guarantee-offers/00000000-0000-4000-8000-000000000728/withdrawal") {
@@ -3917,6 +3918,7 @@ export function businessNavigation(
     expect(screen.getByText("Branch share capital · KES 1,025.00")).toBeTruthy();
     expect(screen.getByText("Capital toward the next share · KES 25.00")).toBeTruthy();
     expect(screen.getByText("Personal savings estimate · KES 200.00")).toBeTruthy();
+    expect(screen.getByText("Fixed deposit principal estimate · KES 1,000.00")).toBeTruthy();
     expect(screen.getByText("This estimate reserves no funds or shares.")).toBeTruthy();
     expect(requests).toContain(applicationsRoute + "/00000000-0000-4000-8000-000000000729/collateral-preview");
     await fireEvent.press(screen.getByRole("button", { name: "Back to applications" }));

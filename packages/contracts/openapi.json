@@ -40617,6 +40617,10 @@
           "savings_principal_estimate_minor": {
             "type": "string",
             "title": "Savings Principal Estimate Minor"
+          },
+          "fixed_deposit_principal_estimate_minor": {
+            "type": "string",
+            "title": "Fixed Deposit Principal Estimate Minor"
           }
         },
         "additionalProperties": false,
@@ -40629,7 +40633,8 @@
           "residual_minor",
           "share_factor_basis_points",
           "share_collateral_estimate_minor",
-          "savings_principal_estimate_minor"
+          "savings_principal_estimate_minor",
+          "fixed_deposit_principal_estimate_minor"
         ],
         "title": "LoanCollateralPreview"
       },

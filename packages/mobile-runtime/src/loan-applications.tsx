@@ -99,7 +99,7 @@ function CollateralPreview({ application, format }: { application: LoanApplicati
       if (active) setPreview(result);
     }).catch((failure: unknown) => {
       if (!active) return;
-      if (failure instanceof ApiError && ["finance_share_capital_reconciliation_required", "finance_personal_savings_reconciliation_required"].includes(failure.code)) {
+      if (failure instanceof ApiError && ["finance_share_capital_reconciliation_required", "finance_personal_savings_reconciliation_required", "finance_fixed_deposit_reconciliation_required", "finance_fixed_deposit_collateral_total_unavailable"].includes(failure.code)) {
         setError({ message: "Your collateral records need reconciliation before they can be valued.", retryable: true });
       } else if (failure instanceof ApiError && ["finance_loan_collateral_sandbox_unavailable", "finance_loan_application_unavailable"].includes(failure.code)) {
         setError({ message: "A share collateral preview is unavailable for this application.", retryable: false });
@@ -127,6 +127,7 @@ function CollateralPreview({ application, format }: { application: LoanApplicati
             <NKText variant="caption">Capital toward the next share · {format(preview.residual_minor)}</NKText>
           ) : null}
           <NKText variant="label">Personal savings estimate · {format(preview.savings_principal_estimate_minor)}</NKText>
+          <NKText variant="label">Fixed deposit principal estimate · {format(preview.fixed_deposit_principal_estimate_minor)}</NKText>
           <NKText tone="muted">This estimate reserves no funds or shares.</NKText>
         </>
       ) : null}

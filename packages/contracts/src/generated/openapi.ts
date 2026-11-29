@@ -2392,6 +2392,7 @@ export type LoanCollateralPreview = {
   share_factor_basis_points: number;
   share_collateral_estimate_minor: string;
   savings_principal_estimate_minor: string;
+  fixed_deposit_principal_estimate_minor: string;
 };
 
 export type LoanGuaranteeOfferView = {
