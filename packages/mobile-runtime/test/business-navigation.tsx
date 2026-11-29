@@ -107,6 +107,7 @@ export function businessNavigation(
                 : []),
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
               ...(adminRoleOverride === "foundation_admin" ? ["finance.subscription_policy.manage"] : []),
+              ...(adminRoleOverride === "cbo_admin" ? ["finance.contribution.read"] : []),
               ...(adminRoleOverride !== "platform_admin" ? ["memberships.manage"] : []),
             ]
           : ["organizations.read"],
@@ -1613,6 +1614,35 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
           return Response.json({ verified: true });
+        const schedulePath = `/api/v1/admin/finance/cbos/${business.organization_id}/subscription-obligations`;
+        if (path === schedulePath) {
+          expect(adminRoleOverride).toBe("cbo_admin");
+          expect(url.searchParams.get("limit")).toBe("20");
+          const before = url.searchParams.get("before_period_number");
+          expect(before === null || before === "4").toBe(true);
+          const makeObligation = (period: number) => ({
+            obligation_id: `00000000-0000-4000-8000-${String(700 + period).padStart(12, "0")}`,
+            period_number: period,
+            policy_id: subscriptionDefault.policy_id,
+            policy_version: 1,
+            currency: "KES",
+            amount_minor: "300000",
+            period_months: 4,
+            period_start_at: "2026-08-01T00:00:00Z",
+            due_at: "2026-12-01T00:00:00Z",
+            created_at: "2026-12-01T00:00:00Z",
+          });
+          return Response.json({
+            cbo_organization_id: business.organization_id,
+            anchor_at: "2019-01-01T00:00:00Z",
+            next_period_start_at: "2026-12-01T00:00:00Z",
+            next_due_at: "2027-04-01T00:00:00Z",
+            items: before === null
+              ? Array.from({ length: 20 }, (_, index) => makeObligation(23 - index))
+              : [3, 2, 1].map(makeObligation),
+            next_before_period_number: before === null ? 4 : null,
+          });
+        }
         const subscriptionPoliciesPath = `/api/v1/admin/finance/foundations/${business.organization_id}/cbo-subscription-policies`;
         if (path === subscriptionPoliciesPath) {
           expect(adminRoleOverride).toBe("foundation_admin");
@@ -3281,6 +3311,22 @@ export function businessNavigation(
       ordinaryAdmin.screen.queryByText("Finance policy management"),
     ).toBeNull();
     expect(ordinaryAdmin.requests).not.toContain("/api/v1/admin/finance/policies");
+  });
+
+  it("shows the selected CBO subscription schedule and keeps earlier pages in view", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByText(/Period 23 · KES 3,000.00/)).toBeTruthy());
+    expect(screen.getByText(/Next scheduled due date/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Load earlier periods" }));
+    await waitFor(() => expect(screen.getByText(/Period 1 · KES 3,000.00/)).toBeTruthy());
+    expect(screen.getByText(/Period 23 · KES 3,000.00/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load earlier periods" })).toBeNull();
+    expect(requests.filter((path) => path.endsWith("/subscription-obligations"))).toHaveLength(2);
+
+    const branch = await mount("finance", "admin", false, "branch_admin");
+    expect(branch.screen.queryByText("CBO subscription schedule")).toBeNull();
+    expect(branch.requests.some((path) => path.endsWith("/subscription-obligations"))).toBe(false);
   });
 
   it("validates and publishes wallet debit limits through Platform Finance", async () => {

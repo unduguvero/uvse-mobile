@@ -2018,6 +2018,28 @@ export type DebitLimitPolicyView = {
   published_at: string | null;
 };
 
+export type CboSubscriptionObligationView = {
+  obligation_id: string;
+  period_number: number;
+  policy_id: string;
+  policy_version: number;
+  currency?: "KES";
+  amount_minor: string;
+  period_months: number;
+  period_start_at: string;
+  due_at: string;
+  created_at: string;
+};
+
+export type CboSubscriptionObligationsResponse = {
+  cbo_organization_id: string;
+  anchor_at: string | null;
+  next_period_start_at: string | null;
+  next_due_at: string | null;
+  items: Array<CboSubscriptionObligationView>;
+  next_before_period_number: number | null;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5302,6 +5324,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations": {
+    get: {
+  operationId: "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get";
+  requestBody: never;
+  responses: {
+    "200": CboSubscriptionObligationsResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -5508,7 +5546,8 @@ export const openApiPaths = [
   "/api/v1/integrations/notifications/resend/webhook",
   "/api/v1/admin/finance/debit-limit-policies",
   "/api/v1/admin/finance/debit-limit-policies/drafts",
-  "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish"
+  "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish",
+  "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -5727,7 +5766,8 @@ export const openApiOperationIds = [
   "resend_webhook_api_v1_integrations_notifications_resend_webhook_post",
   "read_debit_limit_history_api_v1_admin_finance_debit_limit_policies_get",
   "draft_debit_limit_policy_api_v1_admin_finance_debit_limit_policies_drafts_post",
-  "publish_debit_limit_policy_api_v1_admin_finance_debit_limit_policies__policy_id__publish_post"
+  "publish_debit_limit_policy_api_v1_admin_finance_debit_limit_policies__policy_id__publish_post",
+  "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

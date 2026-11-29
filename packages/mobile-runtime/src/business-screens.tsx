@@ -60,6 +60,7 @@ import {
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
+import { CboSubscriptionSchedule } from "./cbo-subscription-schedule";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
@@ -3930,6 +3931,7 @@ function FinanceContent({
       })() : null}
       <FinancePolicyManagement />
       <DebitLimitPolicyManagement format={formatMinorKes} />
+      <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionPolicyManagement formatAmount={formatMinorKes} parseAmount={parseFinanceMinorUnits} />
     </>
   );

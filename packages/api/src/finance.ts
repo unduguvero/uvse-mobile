@@ -1,4 +1,5 @@
 import type {
+  CboSubscriptionObligationsResponse,
   CboSubscriptionPolicyDraftRequest,
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyMutationResponse,
@@ -79,6 +80,7 @@ import type {
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 import {
+  CboSubscriptionObligationsSchema,
   CboSubscriptionPolicyHistoryResponseSchema,
   CboSubscriptionPolicyViewSchema,
   DebitLimitPolicyHistorySchema,
@@ -1007,6 +1009,21 @@ export function createFinanceApi(protectedClient: ApiClient) {
           },
           cache: "no-store",
         },
+      );
+    },
+    readCboSubscriptionObligations(cboId: string, before?: number, limit = 20) {
+      if (!isUuid(cboId)) throw new Error("Invalid CBO.");
+      if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
+        throw new Error("Invalid subscription period cursor.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid subscription page size.");
+      return protectedClient.requestValidated<CboSubscriptionObligationsResponse>(
+        `/api/v1/admin/finance/cbos/${cboId}/subscription-obligations`,
+        CboSubscriptionObligationsSchema.refine((page) =>
+          page.cbo_organization_id.toLowerCase() === cboId.toLowerCase() &&
+          (before === undefined || page.items.every((item) => item.period_number < before))
+        ),
+        { cache: "no-store", query: { limit, ...(before === undefined ? {} : { before_period_number: before }) } },
       );
     },
     readCboSubscriptionPolicyHistory(foundationId: string) {

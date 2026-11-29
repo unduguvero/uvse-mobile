@@ -87,3 +87,26 @@ it("rejects a malformed policy response before it reaches Admin surfaces", async
     code: "response_invalid",
   });
 });
+
+it("validates subscription pagination and rejects a response from another CBO", async () => {
+  const cboId = "00000000-0000-4000-8000-000000000014";
+  const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input));
+    expect(url.pathname).toBe(`/api/v1/admin/finance/cbos/${cboId}/subscription-obligations`);
+    expect(url.searchParams.get("before_period_number")).toBe("7");
+    expect(url.searchParams.get("limit")).toBe("2");
+    return Response.json({
+      cbo_organization_id: foundationId,
+      anchor_at: null,
+      next_period_start_at: null,
+      next_due_at: null,
+      items: [],
+      next_before_period_number: null,
+    });
+  });
+  const api = createFinanceApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+  await expect(api.readCboSubscriptionObligations(cboId, 7, 2)).rejects.toMatchObject({ code: "response_invalid" });
+  expect(() => api.readCboSubscriptionObligations("../other", 7, 2)).toThrow("Invalid CBO.");
+  expect(() => api.readCboSubscriptionObligations(cboId, 0, 2)).toThrow("Invalid subscription period cursor.");
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});

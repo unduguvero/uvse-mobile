@@ -23042,6 +23042,138 @@
           }
         }
       }
+    },
+    "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations": {
+      "get": {
+        "tags": [
+          "CBO subscription policies"
+        ],
+        "summary": "Read Cbo Subscription Obligations",
+        "operationId": "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get",
+        "parameters": [
+          {
+            "name": "cbo_organization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cbo Organization Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "before_period_number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Period Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CboSubscriptionObligationsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -34409,6 +34541,146 @@
           "published_at"
         ],
         "title": "DebitLimitPolicyView"
+      },
+      "CboSubscriptionObligationView": {
+        "properties": {
+          "obligation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Obligation Id"
+          },
+          "period_number": {
+            "type": "integer",
+            "title": "Period Number"
+          },
+          "policy_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policy Id"
+          },
+          "policy_version": {
+            "type": "integer",
+            "title": "Policy Version"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency",
+            "default": "KES"
+          },
+          "amount_minor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "title": "Amount Minor"
+          },
+          "period_months": {
+            "type": "integer",
+            "title": "Period Months"
+          },
+          "period_start_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period Start At"
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Due At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "obligation_id",
+          "period_number",
+          "policy_id",
+          "policy_version",
+          "amount_minor",
+          "period_months",
+          "period_start_at",
+          "due_at",
+          "created_at"
+        ],
+        "title": "CboSubscriptionObligationView"
+      },
+      "CboSubscriptionObligationsResponse": {
+        "properties": {
+          "cbo_organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cbo Organization Id"
+          },
+          "anchor_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor At"
+          },
+          "next_period_start_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Period Start At"
+          },
+          "next_due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CboSubscriptionObligationView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_before_period_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Period Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cbo_organization_id",
+          "anchor_at",
+          "next_period_start_at",
+          "next_due_at",
+          "items",
+          "next_before_period_number"
+        ],
+        "title": "CboSubscriptionObligationsResponse"
       }
     }
   }

@@ -1,4 +1,6 @@
 import type {
+  CboSubscriptionObligationsResponse,
+  CboSubscriptionObligationView,
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyView,
   DebitCeilings,
@@ -587,11 +589,11 @@ export const FactorRecoverySubmissionResponseSchema = z.strictObject({
   submitted_at: dateTimeSchema,
 }) satisfies z.ZodType<FactorRecoverySubmissionResponse>;
 
-const debitLimitMinorSchema = z.string().regex(/^[1-9][0-9]{0,18}$/);
+const positiveMinorAmountSchema = z.string().regex(/^[1-9][0-9]{0,18}$/);
 const debitCeilingsSchema = z.strictObject({
-  transaction_minor: debitLimitMinorSchema,
-  daily_minor: debitLimitMinorSchema,
-  monthly_minor: debitLimitMinorSchema,
+  transaction_minor: positiveMinorAmountSchema,
+  daily_minor: positiveMinorAmountSchema,
+  monthly_minor: positiveMinorAmountSchema,
 }).refine(({ transaction_minor, daily_minor, monthly_minor }) => {
   const transaction = transaction_minor.padStart(19, "0");
   const daily = daily_minor.padStart(19, "0");
@@ -613,6 +615,34 @@ export const DebitLimitPolicyHistorySchema = z.strictObject({
   active_policy: DebitLimitPolicyViewSchema.nullable(),
   items: z.array(DebitLimitPolicyViewSchema),
 }).refine((history) => history.active_policy === null || history.active_policy.state === "published") satisfies z.ZodType<DebitLimitPolicyHistory>;
+
+const cboSubscriptionObligationSchema = z.strictObject({
+  obligation_id: uuidSchema,
+  period_number: z.number().int().positive(),
+  policy_id: uuidSchema,
+  policy_version: z.number().int().positive(),
+  currency: z.literal("KES"),
+  amount_minor: positiveMinorAmountSchema,
+  period_months: z.number().int().positive(),
+  period_start_at: dateTimeSchema,
+  due_at: dateTimeSchema,
+  created_at: dateTimeSchema,
+}) satisfies z.ZodType<CboSubscriptionObligationView>;
+
+export const CboSubscriptionObligationsSchema = z.strictObject({
+  cbo_organization_id: uuidSchema,
+  anchor_at: dateTimeSchema.nullable(),
+  next_period_start_at: dateTimeSchema.nullable(),
+  next_due_at: dateTimeSchema.nullable(),
+  items: z.array(cboSubscriptionObligationSchema),
+  next_before_period_number: z.number().int().positive().nullable(),
+}).refine((page) => (
+  page.items.every((row, position) => position === 0 ||
+    row.period_number < page.items[position - 1]!.period_number
+  ) && (page.next_before_period_number === null ||
+    page.next_before_period_number === page.items.at(-1)?.period_number
+  )
+)) satisfies z.ZodType<CboSubscriptionObligationsResponse>;
 
 export const CboSubscriptionPolicyViewSchema = z.strictObject({
   policy_id: uuidSchema,
