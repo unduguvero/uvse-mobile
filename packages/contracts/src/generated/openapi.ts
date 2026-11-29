@@ -1929,9 +1929,112 @@ export type WorkspaceView = {
 
 export type uvse_api__domains__compliance__kyc__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
+export type CboSubscriptionPolicyDraftRequest = {
+  expected_version: number;
+  amount_minor: number;
+  period_months: number;
+  reminder_after_days?: number | null;
+  escalation_after_days?: number | null;
+  rationale: string;
+  effective_at: string;
+};
+
+export type CboSubscriptionPolicyHistoryResponse = {
+  effective_policy: CboSubscriptionPolicyView;
+  items: Array<CboSubscriptionPolicyView>;
+};
+
+export type CboSubscriptionPolicyMutationResponse = {
+  policy_id: string;
+  foundation_organization_id: string | null;
+  previous_policy_id: string | null;
+  version: number;
+  scope: "global" | "foundation";
+  state: "draft" | "published";
+  currency?: "KES";
+  amount_minor: string;
+  period_months: number;
+  reminder_after_days?: number | null;
+  escalation_after_days?: number | null;
+  rationale: string;
+  created_at: string;
+  published_at: string | null;
+  effective_at: string;
+};
+
+export type CboSubscriptionPolicyPublishRequest = {
+  expected_version: number;
+};
+
+export type CboSubscriptionPolicyView = {
+  policy_id: string;
+  foundation_organization_id: string | null;
+  previous_policy_id: string | null;
+  version: number;
+  scope: "global" | "foundation";
+  state: "draft" | "published";
+  currency?: "KES";
+  amount_minor: string;
+  period_months: number;
+  reminder_after_days?: number | null;
+  escalation_after_days?: number | null;
+  rationale: string;
+  created_at: string;
+  published_at: string | null;
+  effective_at: string;
+};
+
 export type uvse_api__domains__iam__onboarding__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
 export interface OpenApiOperations {
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
+    get: {
+  operationId: "read_cbo_subscription_policy_history_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_get";
+  requestBody: never;
+  responses: {
+    "200": CboSubscriptionPolicyHistoryResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/drafts": {
+    post: {
+  operationId: "create_cbo_subscription_policy_draft_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_drafts_post";
+  requestBody: CboSubscriptionPolicyDraftRequest;
+  responses: {
+    "201": CboSubscriptionPolicyMutationResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_cbo_subscription_policy_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies__policy_id__publish_post";
+  requestBody: CboSubscriptionPolicyPublishRequest;
+  responses: {
+    "200": CboSubscriptionPolicyMutationResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/health/live": {
     get: {
   operationId: "live_health_live_get";
@@ -5125,6 +5228,9 @@ export interface OpenApiOperations {
 }
 
 export const openApiPaths = [
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies",
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/drafts",
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/{policy_id}/publish",
   "/health/live",
   "/health/ready",
   "/api/v1/platform/domains",
@@ -5328,6 +5434,9 @@ export const openApiPaths = [
 export type OpenApiPath = (typeof openApiPaths)[number];
 
 export const openApiOperationIds = [
+  "read_cbo_subscription_policy_history_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_get",
+  "create_cbo_subscription_policy_draft_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_drafts_post",
+  "publish_cbo_subscription_policy_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies__policy_id__publish_post",
   "live_health_live_get",
   "ready_health_ready_get",
   "list_domains_api_v1_platform_domains_get",

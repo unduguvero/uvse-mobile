@@ -1,4 +1,6 @@
 import type {
+  CboSubscriptionPolicyHistoryResponse,
+  CboSubscriptionPolicyView,
   AccountSummary,
   AuthenticatedSessionResponse,
   AdminInvitationView,
@@ -581,6 +583,33 @@ export const FactorRecoverySubmissionResponseSchema = z.strictObject({
   version: z.number().int().positive(),
   submitted_at: dateTimeSchema,
 }) satisfies z.ZodType<FactorRecoverySubmissionResponse>;
+
+export const CboSubscriptionPolicyViewSchema = z.strictObject({
+  policy_id: uuidSchema,
+  foundation_organization_id: uuidSchema.nullable(),
+  previous_policy_id: uuidSchema.nullable(),
+  version: z.number().int().positive(),
+  scope: z.enum(["global", "foundation"]),
+  state: z.enum(["draft", "published"]),
+  currency: z.literal("KES"),
+  amount_minor: z.string().regex(/^[1-9][0-9]*$/),
+  period_months: z.number().int().positive(),
+  reminder_after_days: z.number().int().min(1).max(365).nullable().optional(),
+  escalation_after_days: z.number().int().min(1).max(365).nullable().optional(),
+  rationale: z.string().min(1),
+  created_at: dateTimeSchema,
+  published_at: dateTimeSchema.nullable(),
+  effective_at: dateTimeSchema,
+}).refine((policy) => {
+  const { reminder_after_days: reminder, escalation_after_days: escalation } = policy;
+  return (reminder == null && escalation == null)
+    || (reminder != null && escalation != null && escalation > reminder);
+}) satisfies z.ZodType<CboSubscriptionPolicyView>;
+
+export const CboSubscriptionPolicyHistoryResponseSchema = z.strictObject({
+  effective_policy: CboSubscriptionPolicyViewSchema,
+  items: z.array(CboSubscriptionPolicyViewSchema),
+}) satisfies z.ZodType<CboSubscriptionPolicyHistoryResponse>;
 
 export const FinanceWalletViewSchema = z.strictObject({
   wallet_id: uuidSchema,

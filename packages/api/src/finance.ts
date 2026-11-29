@@ -1,4 +1,7 @@
 import type {
+  CboSubscriptionPolicyDraftRequest,
+  CboSubscriptionPolicyHistoryResponse,
+  CboSubscriptionPolicyMutationResponse,
   DepositCreate,
   DepositView,
   ContributionObligationCreate,
@@ -73,6 +76,8 @@ import type {
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 import {
+  CboSubscriptionPolicyHistoryResponseSchema,
+  CboSubscriptionPolicyViewSchema,
   FinanceDecisionViewSchema,
   FinanceOverviewResponseSchema,
   FinanceQuoteResponseSchema,
@@ -164,6 +169,11 @@ function validateContributionObligationPaymentPage(
 function validateIdempotencyKey(key: string) {
   if (key.length < 16 || key.length > 128)
     throw new Error("Invalid finance request key.");
+}
+
+function cboSubscriptionPolicyPath(foundationId: string) {
+  if (!isUuid(foundationId)) throw new Error("Invalid Foundation.");
+  return `/api/v1/admin/finance/foundations/${foundationId}/cbo-subscription-policies`;
 }
 
 export function createFinanceApi(protectedClient: ApiClient) {
@@ -993,6 +1003,54 @@ export function createFinanceApi(protectedClient: ApiClient) {
         },
       );
     },
+    readCboSubscriptionPolicyHistory(foundationId: string) {
+      return protectedClient.requestValidated<CboSubscriptionPolicyHistoryResponse>(
+        cboSubscriptionPolicyPath(foundationId),
+        CboSubscriptionPolicyHistoryResponseSchema,
+        { cache: "no-store" },
+      );
+    },
+    createCboSubscriptionPolicyDraft(
+      foundationId: string,
+      body: CboSubscriptionPolicyDraftRequest,
+      idempotencyKey: string,
+    ) {
+      validateIdempotencyKey(idempotencyKey);
+      if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 0)
+        throw new Error("Refresh this Foundation policy before editing it.");
+      return protectedClient.requestValidated<CboSubscriptionPolicyMutationResponse>(
+        `${cboSubscriptionPolicyPath(foundationId)}/drafts`,
+        CboSubscriptionPolicyViewSchema,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    publishCboSubscriptionPolicy(
+      foundationId: string,
+      policyId: string,
+      expectedVersion: number,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(policyId)) throw new Error("Invalid CBO subscription policy.");
+      validateIdempotencyKey(idempotencyKey);
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Refresh this Foundation policy before publishing it.");
+      return protectedClient.requestValidated<CboSubscriptionPolicyMutationResponse>(
+        `${cboSubscriptionPolicyPath(foundationId)}/${policyId}/publish`,
+        CboSubscriptionPolicyViewSchema,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+          cache: "no-store",
+        },
+      );
+    },
+
     readAdminFinancePolicyHistory() {
       return protectedClient.request<FinancePolicyHistoryResponse>(
         "/api/v1/admin/finance/policies",
