@@ -158,7 +158,7 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
       footer={receipt ? (
         <Button variant="secondary" onPress={() => setReceipt(undefined)}>Back to savings</Button>
       ) : reviewVisible ? (
-        <Button loading={busy} disabled={busy || !ready} onPress={() => void submit()}>Confirm savings {reviewVisible.movement}</Button>
+        <Button loading={busy} disabled={busy || !ready} onPress={() => void submit()}>{`Confirm savings ${reviewVisible.movement}`}</Button>
       ) : (
         <Button variant="secondary" onPress={closeStatement}>Close savings statement</Button>
       )}
@@ -199,8 +199,8 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
               <Button variant="secondary" disabled={loading} onPress={() => setRetry((value) => value + 1)}>Retry statement</Button>
             </View>
           ) : null}
-          {checkingStatement ? (
-            <Button variant="secondary" onPress={() => setCheckingStatement(false)}>Resume {review?.movement} review</Button>
+          {checkingStatement && review ? (
+            <Button variant="secondary" onPress={() => setCheckingStatement(false)}>{`Resume ${review.movement} review`}</Button>
           ) : null}
           {page ? (
             <>
