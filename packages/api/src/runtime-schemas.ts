@@ -1,5 +1,7 @@
 import type {
   CboSubscriptionObligationsResponse,
+  GroupPenaltyPage,
+  GroupPenaltyView,
   SubscriptionApprovalPage,
   SubscriptionPaymentPage,
   SubscriptionPaymentView,
@@ -687,6 +689,23 @@ export const SubscriptionApprovalPageSchema = z.strictObject({
   })),
   next_after: uuidSchema.nullable(),
 }) satisfies z.ZodType<SubscriptionApprovalPage>;
+
+export const GroupPenaltySchema = z.strictObject({
+  assessment_id: uuidSchema,
+  group_id: uuidSchema,
+  member_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  outstanding_at_due_minor: positiveMinorAmountSchema,
+  due_at: dateTimeSchema,
+  assessed_at: dateTimeSchema,
+  journal_batch_id: uuidSchema.nullable(),
+  paid_at: dateTimeSchema.nullable(),
+}).refine((row) => (row.journal_batch_id !== null) === (row.paid_at !== null)) satisfies z.ZodType<GroupPenaltyView>;
+
+export const GroupPenaltyPageSchema = z.strictObject({
+  items: z.array(GroupPenaltySchema),
+  next_before: uuidSchema.nullable(),
+}) satisfies z.ZodType<GroupPenaltyPage>;
 
 const providerStatementSource = z.enum(["mpesa_daraja_stk", "mpesa_daraja_b2c"]);
 const providerStatementDirection = z.enum(["debit", "credit"]);

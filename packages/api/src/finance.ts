@@ -1,5 +1,7 @@
 import type {
   CboSubscriptionObligationsResponse,
+  GroupPenaltyPage,
+  GroupPenaltyView,
   SubscriptionApprovalPage,
   SubscriptionPaymentPage,
   SubscriptionPaymentRequest,
@@ -89,6 +91,8 @@ import type {
 import type { createApiClient } from "./client";
 import {
   CboSubscriptionObligationsSchema,
+  GroupPenaltyPageSchema,
+  GroupPenaltySchema,
   SubscriptionApprovalPageSchema,
   SubscriptionPaymentPageSchema,
   SubscriptionPaymentSchema,
@@ -112,6 +116,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const MEMBER_GROUP_PENALTIES = "/api/v1/client/finance/group-penalties";
 const PROVIDER_STATEMENTS = "/api/v1/admin/finance/provider-statements";
 const DEBIT_LIMIT_POLICIES = "/api/v1/admin/finance/debit-limit-policies";
 
@@ -1138,6 +1143,42 @@ export function createFinanceApi(protectedClient: ApiClient) {
           body: { expected_version: expectedVersion },
           cache: "no-store",
         },
+      );
+    },
+
+    readMemberGroupPenalties(memberId: string, before?: string) {
+      if (!isUuid(memberId)) throw new Error("Invalid member identity.");
+      validatePage(before, 20);
+      return protectedClient.requestValidated<GroupPenaltyPage>(
+        MEMBER_GROUP_PENALTIES,
+        GroupPenaltyPageSchema.refine((page) => page.items.every(
+          (row) => row.member_id.toLowerCase() === memberId.toLowerCase()
+        )),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    readAdminGroupPenalties(groupId: string, before?: string) {
+      if (!isUuid(groupId)) throw new Error("Invalid Group.");
+      validatePage(before, 20);
+      return protectedClient.requestValidated<GroupPenaltyPage>(
+        `/api/v1/admin/finance/groups/${groupId}/penalties`,
+        GroupPenaltyPageSchema.refine((page) => page.items.every(
+          (row) => row.group_id.toLowerCase() === groupId.toLowerCase()
+        )),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    payGroupPenalty(assessmentId: string, memberId: string, pin: string, key: string) {
+      if (!isUuid(assessmentId) || !isUuid(memberId) || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid group penalty payment.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<GroupPenaltyView>(
+        `${MEMBER_GROUP_PENALTIES}/${assessmentId}/pay`,
+        GroupPenaltySchema.refine((row) => row.assessment_id.toLowerCase() === assessmentId.toLowerCase() &&
+          row.member_id.toLowerCase() === memberId.toLowerCase() && row.journal_batch_id !== null
+        ),
+        { method: "POST", headers: { "Idempotency-Key": key }, body: { wallet_pin: pin }, cache: "no-store" },
       );
     },
 

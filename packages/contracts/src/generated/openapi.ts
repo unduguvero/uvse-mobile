@@ -2146,6 +2146,27 @@ export type SubscriptionReceiptView = {
   posted_at: string;
 };
 
+export type GroupPenaltyPage = {
+  items: Array<GroupPenaltyView>;
+  next_before: string | null;
+};
+
+export type GroupPenaltyPaymentRequest = {
+  wallet_pin: string;
+};
+
+export type GroupPenaltyView = {
+  assessment_id: string;
+  group_id: string;
+  member_id: string;
+  amount_minor: string;
+  outstanding_at_due_minor: string;
+  due_at: string;
+  assessed_at: string;
+  journal_batch_id: string | null;
+  paid_at: string | null;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5573,6 +5594,54 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/group-penalties": {
+    get: {
+  operationId: "read_member_group_penalties_api_v1_client_finance_group_penalties_get";
+  requestBody: never;
+  responses: {
+    "200": GroupPenaltyPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/penalties": {
+    get: {
+  operationId: "read_group_admin_penalties_api_v1_admin_finance_groups__group_id__penalties_get";
+  requestBody: never;
+  responses: {
+    "200": GroupPenaltyPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/group-penalties/{assessment_id}/pay": {
+    post: {
+  operationId: "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post";
+  requestBody: GroupPenaltyPaymentRequest;
+  responses: {
+    "201": GroupPenaltyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -5786,7 +5855,10 @@ export const openApiPaths = [
   "/api/v1/admin/finance/cbos/{cbo_id}/subscription-obligations/{obligation_id}/payments",
   "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/decision",
   "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/cancel",
-  "/api/v1/admin/finance/cbo-subscription-approvals"
+  "/api/v1/admin/finance/cbo-subscription-approvals",
+  "/api/v1/client/finance/group-penalties",
+  "/api/v1/admin/finance/groups/{group_id}/penalties",
+  "/api/v1/client/finance/group-penalties/{assessment_id}/pay"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6014,7 +6086,10 @@ export const openApiOperationIds = [
   "read_subscription_payments_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_get",
   "review_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__decision_post",
   "withdraw_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__cancel_post",
-  "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get"
+  "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get",
+  "read_member_group_penalties_api_v1_client_finance_group_penalties_get",
+  "read_group_admin_penalties_api_v1_admin_finance_groups__group_id__penalties_get",
+  "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

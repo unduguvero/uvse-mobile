@@ -82,8 +82,10 @@ export function businessNavigation(
   setRouteParams?: (params: Record<string, string>) => void,
 ) {
   let seedSubscriptionApproval = false;
+  let seedGroupPenalty = false;
   beforeEach(() => {
     seedSubscriptionApproval = false;
+    seedGroupPenalty = false;
     replace.mockClear();
     jest.mocked(pickProviderStatementFile).mockReset();
     setRouteParams?.({});
@@ -108,6 +110,7 @@ export function businessNavigation(
     const platformAdmin =
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
     let statementImported = false;
+    let groupPenaltyPaid = false;
     let comparisonReadCount = 0;
     let subscriptionPaymentRequested = false;
     let subscriptionPaymentReviewed = false;
@@ -154,6 +157,7 @@ export function businessNavigation(
               ...(adminRoleOverride === "foundation_admin" ? ["finance.subscription_policy.manage"] : []),
               ...(adminRoleOverride === "cbo_admin" ? ["finance.contribution.read", "finance.subscription_payment.request"] : []),
               ...(adminRoleOverride === "branch_admin" ? ["finance.subscription_payment.approve"] : []),
+              ...(adminRoleOverride === "group_leader" ? ["finance.contribution.read"] : []),
               ...(adminRoleOverride !== "platform_admin" ? ["memberships.manage"] : []),
             ]
           : ["organizations.read"],
@@ -1660,6 +1664,38 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
           return Response.json({ verified: true });
+        const groupPenaltyId = "00000000-0000-4000-8000-000000000719";
+        const penaltyRoute = "/api/v1/client/finance/group-penalties";
+        const groupPenalty = {
+          assessment_id: groupPenaltyId,
+          group_id: business.organization_id,
+          member_id: business.user_id,
+          amount_minor: "10000",
+          outstanding_at_due_minor: "75000",
+          due_at: "2026-11-28T00:00:00Z",
+          assessed_at: "2026-11-29T00:00:00Z",
+          journal_batch_id: groupPenaltyPaid ? "00000000-0000-4000-8000-000000000720" : null,
+          paid_at: groupPenaltyPaid ? "2026-11-29T12:00:00Z" : null,
+        };
+        if (path === penaltyRoute) {
+          expect(providerAudience).toBe("client");
+          return Response.json({ items: seedGroupPenalty ? [groupPenalty] : [], next_before: null });
+        }
+        if (path === `/api/v1/admin/finance/groups/${business.organization_id}/penalties`) {
+          expect(adminRoleOverride).toBe("group_leader");
+          return Response.json({ items: seedGroupPenalty ? [groupPenalty] : [], next_before: null });
+        }
+        if (path === `${penaltyRoute}/${groupPenaltyId}/pay`) {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({ wallet_pin: "123456" });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          groupPenaltyPaid = true;
+          return Response.json({
+            ...groupPenalty,
+            journal_batch_id: "00000000-0000-4000-8000-000000000720",
+            paid_at: "2026-11-29T12:00:00Z",
+          }, { status: 201 });
+        }
         if (path === providerStatementsPath) {
           expect(platformAdmin).toBe(true);
           if (init?.method === "POST") {
@@ -2288,6 +2324,7 @@ export function businessNavigation(
                 "/api/v1/client/finance/transfer-destinations",
                 "/api/v1/client/finance/recipients",
                 "/api/v1/client/finance/requests",
+                "/api/v1/client/finance/group-penalties",
               ]
             : []),
           `/api/v1/${audience}/community`,
@@ -3459,6 +3496,34 @@ export function businessNavigation(
     const branch = await mount("finance", "admin", false, "branch_admin");
     expect(branch.screen.queryByText("CBO subscription schedule")).toBeNull();
     expect(branch.requests.some((path) => path.endsWith("/subscription-obligations"))).toBe(false);
+  });
+
+  it("charges a Group penalty after wallet PIN and step-up and displays its exact receipt", async () => {
+    if (audience !== "client") return;
+    seedGroupPenalty = true;
+    const { screen, requests } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("KES 100.00 · Assessed")).toBeTruthy());
+    expect(screen.getByText("Outstanding at the deadline · KES 750.00")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Review penalty payment" }));
+    expect(screen.getByRole("button", { name: "Pay penalty" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Pay penalty" }));
+    await waitFor(() => expect(screen.getByText("Penalty paid")).toBeTruthy());
+    expect(screen.getByText(/Journal reference/)).toBeTruthy();
+    expect(requests).toContain("/api/v1/security/client/totp/prove");
+  });
+
+  it("shows assessments to the selected Group Leader without a Member payment action", async () => {
+    if (audience !== "admin") return;
+    seedGroupPenalty = true;
+    const { screen, requests } = await mount("finance", "admin", false, "group_leader");
+    await waitFor(() => expect(screen.getByText("KES 100.00 · Assessed")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Review penalty payment" })).toBeNull();
+    expect(requests).toContain("/api/v1/admin/finance/groups/00000000-0000-4000-8000-000000000003/penalties");
+    const cbo = await mount("finance", "admin", false, "cbo_admin");
+    expect(cbo.screen.queryByText("Group penalties")).toBeNull();
+    expect(cbo.requests.some((path) => path.endsWith("/penalties"))).toBe(false);
   });
 
   it("requests a partial subscription payment using wallet PIN and step-up", async () => {
