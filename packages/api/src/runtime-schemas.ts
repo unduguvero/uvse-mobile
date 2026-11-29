@@ -1,4 +1,6 @@
 import type {
+  ActivationFeeRecoveryPage,
+  ActivationFeeRecoveryView,
   ProviderStatementCasePage,
   ProviderStatementCaseView,
   ProviderStatementFindingView,
@@ -720,6 +722,21 @@ export const BranchEligibilityHistorySchema = z.strictObject({
 }).refine(({ items }) => items.every((row, index) =>
   index === 0 || row.version < items[index - 1]!.version
 )) satisfies z.ZodType<EligibilityPolicyHistoryResponse>;
+
+const activationFeeRecovery = z.strictObject({
+  recovery_id: uuidSchema,
+  state: z.enum(["refunded", "under_review"]),
+  amount_minor: z.string().regex(/^[1-9][0-9]{0,4}$/).refine((value) => Number(value) < 60_000),
+  journal_batch_id: uuidSchema.nullable(),
+  recorded_at: dateTimeSchema,
+}).refine((item) => (item.state === "refunded") === (item.journal_batch_id !== null)) satisfies z.ZodType<ActivationFeeRecoveryView>;
+
+export const ActivationFeeRecoveryPageSchema = z.strictObject({
+  items: z.array(activationFeeRecovery).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) =>
+  page.next_before === null || page.next_before === page.items.at(-1)?.recovery_id
+) satisfies z.ZodType<ActivationFeeRecoveryPage>;
 
 const activationAmount = z.string().regex(/^(0|[1-9][0-9]{0,4})$/);
 const activationFeeFields = {

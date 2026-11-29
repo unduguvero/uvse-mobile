@@ -2263,6 +2263,19 @@ export type ProviderStatementCaseCommand = {
 
 export type CaseAction = "claim" | "release" | "escalate";
 
+export type ActivationFeeRecoveryPage = {
+  items: Array<ActivationFeeRecoveryView>;
+  next_before: string | null;
+};
+
+export type ActivationFeeRecoveryView = {
+  recovery_id: string;
+  state: "refunded" | "under_review";
+  amount_minor: string;
+  journal_batch_id: string | null;
+  recorded_at: string;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5850,6 +5863,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/activation-fee/recoveries": {
+    get: {
+  operationId: "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get";
+  requestBody: never;
+  responses: {
+    "200": ActivationFeeRecoveryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -6073,7 +6102,8 @@ export const openApiPaths = [
   "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/drafts",
   "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish",
   "/api/v1/admin/finance/provider-statement-cases",
-  "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions"
+  "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
+  "/api/v1/client/finance/activation-fee/recoveries"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6311,7 +6341,8 @@ export const openApiOperationIds = [
   "create_eligibility_policy_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_drafts_post",
   "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post",
   "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
-  "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post"
+  "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
+  "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

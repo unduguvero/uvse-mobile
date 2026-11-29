@@ -1,11 +1,16 @@
 import { ApiError } from "@undugu/api";
-import type { ActivationFeePaymentResponse, ActivationFeeStatusResponse } from "@undugu/contracts";
+import type {
+  ActivationFeePaymentResponse,
+  ActivationFeeRecoveryPage,
+  ActivationFeeRecoveryView,
+  ActivationFeeStatusResponse,
+} from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { PasswordField, TextField, TOTPInput } from "@uvse/nativekit/components/inputs";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
@@ -45,7 +50,12 @@ export function ActivationFeeManagement(controls: ActivationFeeControls) {
   const session = useMobileSession();
   const selected = session.state.kind === "business" ? session.state.session : null;
   if (session.audience !== "client" || !selected?.membership_id) return null;
-  return <MemberActivationFee key={selected.session_id} membershipId={selected.membership_id} {...controls} />;
+  return (
+    <Fragment key={selected.session_id}>
+      <MemberActivationFee membershipId={selected.membership_id} {...controls} />
+      <ActivationFeeRecoveries format={controls.format} />
+    </Fragment>
+  );
 }
 
 function MemberActivationFee({ membershipId, format, parse, onPaid }: ActivationFeeControls & {
@@ -178,6 +188,69 @@ function MemberActivationFee({ membershipId, format, parse, onPaid }: Activation
             <StateCard state="success" title="Activation installment paid" message={format(String(receipt.amountMinor))} />
             <NKText>Payment reference · {receipt.payment.payment_id}</NKText>
             <NKText variant="caption">Paid toward activation · {format(receipt.payment.funded_minor)}</NKText>
+          </View>
+        </BottomSheet>
+      ) : null}
+    </Surface>
+  );
+}
+
+
+function ActivationFeeRecoveries({ format }: { format: ActivationFeeControls["format"] }) {
+  const { services } = useMobileSession();
+  const [page, setPage] = useState<ActivationFeeRecoveryPage | null>(null);
+  const [cursor, setCursor] = useState<string>();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [receipt, setReceipt] = useState<ActivationFeeRecoveryView | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    void services.finance.readActivationFeeRecoveries(cursor).then((result) => {
+      if (active) setPage((prior) => cursor && prior
+        ? { ...result, items: [...prior.items, ...result.items] } : result);
+    }).catch(() => {
+      if (active) setFailed(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [cursor, refresh, services]);
+
+  if (!page?.items.length && !failed) return null;
+
+  return (
+    <Surface style={{ gap: 10 }}>
+      <NKText variant="label">Activation fee refunds</NKText>
+      {failed ? (
+        <View style={{ gap: 6 }}>
+          <InlineAlert tone="danger" message="Activation refund history could not be loaded." />
+          <Button variant="secondary" disabled={loading} onPress={() => setRefresh((value) => value + 1)}>Retry refund history</Button>
+        </View>
+      ) : null}
+      {page?.items.map((item) => (
+        <View key={item.recovery_id} style={{ gap: 6 }}>
+          <NKText>{`${format(item.amount_minor)} · ${item.state === "refunded" ? "Refunded to your wallet" : "Refund needs review"}`}</NKText>
+          <NKText variant="caption">{new Date(item.recorded_at).toLocaleDateString()}</NKText>
+          {item.state === "refunded" ? (
+            <Button variant="secondary" onPress={() => setReceipt(item)}>View activation refund receipt</Button>
+          ) : null}
+        </View>
+      ))}
+      {page?.next_before && !failed ? (
+        <Button variant="secondary" disabled={loading} onPress={() => setCursor(page.next_before ?? undefined)}>Load earlier recoveries</Button>
+      ) : null}
+      {receipt ? (
+        <BottomSheet visible title="Activation refund receipt" size="large" onClose={() => setReceipt(null)}
+          footer={<Button variant="secondary" onPress={() => setReceipt(null)}>Close refund receipt</Button>}
+        >
+          <View style={{ gap: 10 }}>
+            <StateCard state="success" title="Returned to your personal wallet" message={format(receipt.amount_minor)} />
+            <NKText>Recorded {new Date(receipt.recorded_at).toLocaleString()}</NKText>
+            <NKText variant="caption">Journal reference · {receipt.journal_batch_id}</NKText>
           </View>
         </BottomSheet>
       ) : null}

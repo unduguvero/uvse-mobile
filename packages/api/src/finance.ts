@@ -1,4 +1,5 @@
 import type {
+  ActivationFeeRecoveryPage,
   CaseState,
   ProviderStatementCaseCommand,
   ProviderStatementCasePage,
@@ -102,6 +103,7 @@ import {
   BranchEligibilityHistorySchema,
   BranchEligibilityPolicySchema,
   ActivationFeePaymentSchema,
+  ActivationFeeRecoveryPageSchema,
   ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
   GroupPenaltyPageSchema,
@@ -1205,6 +1207,14 @@ export function createFinanceApi(protectedClient: ApiClient) {
       );
     },
 
+    readActivationFeeRecoveries(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ActivationFeeRecoveryPage>(
+        `${MEMBER_ACTIVATION_FEE}/recoveries`,
+        ActivationFeeRecoveryPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
     readActivationFee() {
       return protectedClient.requestValidated<ActivationFeeStatusResponse>(
         MEMBER_ACTIVATION_FEE,

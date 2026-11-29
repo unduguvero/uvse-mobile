@@ -86,12 +86,14 @@ export function businessNavigation(
   let seedSubscriptionApproval = false;
   let seedGroupPenalty = false;
   let seedActivationFee = false;
+  let seedActivationRecoveries = false;
   let seedBranchEligibility = false;
   let seedReconciliationCase = false;
   beforeEach(() => {
     seedSubscriptionApproval = false;
     seedGroupPenalty = false;
     seedActivationFee = false;
+    seedActivationRecoveries = false;
     seedBranchEligibility = false;
     seedReconciliationCase = false;
     replace.mockClear();
@@ -1716,6 +1718,28 @@ export function businessNavigation(
           return Response.json(eligibilityPolicy);
         }
         const activationPath = "/api/v1/client/finance/activation-fee";
+        if (path === activationPath + "/recoveries") {
+          expect(providerAudience).toBe("client");
+          const returned = "00000000-0000-4000-8000-000000000725";
+          if (!seedActivationRecoveries) return Response.json({ items: [], next_before: null });
+          if (url.searchParams.get("before") === returned) {
+            return Response.json({ items: [{
+              recovery_id: "00000000-0000-4000-8000-000000000726",
+              state: "under_review",
+              amount_minor: "10000",
+              recorded_at: "2026-11-28T12:00:00Z",
+              journal_batch_id: null,
+            }], next_before: null });
+          }
+          return Response.json({ items: [{
+            recovery_id: returned,
+            state: "refunded",
+            amount_minor: "17500",
+            recorded_at: "2026-11-29T12:00:00Z",
+            journal_batch_id: "00000000-0000-4000-8000-000000000727",
+          }], next_before: returned });
+        }
+
         const activationStatus = {
           branch_organization_id: "00000000-0000-4000-8000-000000000721",
           required: seedActivationFee,
@@ -2449,6 +2473,7 @@ export function businessNavigation(
                 "/api/v1/client/finance/requests",
                 "/api/v1/client/finance/group-penalties",
                 "/api/v1/client/finance/activation-fee",
+                "/api/v1/client/finance/activation-fee/recoveries",
               ]
             : []),
           `/api/v1/${audience}/community`,
@@ -3641,6 +3666,21 @@ export function businessNavigation(
     const cbo = await mount("finance", "admin", false, "cbo_admin");
     expect(cbo.screen.queryByText("Branch eligibility policy")).toBeNull();
     expect(cbo.requests.some((path) => path.includes("/eligibility-policies"))).toBe(false);
+  });
+
+  it("shows prior activation refunds when the current Branch fee is off and keeps earlier reviews", async () => {
+    if (audience !== "client") return;
+    seedActivationRecoveries = true;
+    const { screen, requests } = await mount("finance", "client");
+    await waitFor(() => expect(screen.getByText("KES 175.00 · Refunded to your wallet")).toBeTruthy());
+    expect(screen.queryByLabelText("Activation installment amount")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "View activation refund receipt" }));
+    expect(screen.getByText(/Journal reference.*000000000727/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Close refund receipt" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Load earlier recoveries" }));
+    await waitFor(() => expect(screen.getByText("KES 100.00 · Refund needs review")).toBeTruthy());
+    expect(screen.getByText("KES 175.00 · Refunded to your wallet")).toBeTruthy();
+    expect(requests.filter((path) => path.endsWith("/activation-fee/recoveries"))).toHaveLength(2);
   });
 
   it("reviews an activation installment and retries a lost receipt with the same scoped key", async () => {
