@@ -2098,6 +2098,54 @@ export type ProviderStatementRecord = {
   occurred_at: string;
 };
 
+export type SubscriptionApprovalItem = {
+  payment: SubscriptionPaymentView;
+  cbo_name: string;
+  period_number: number;
+  due_at: string;
+};
+
+export type SubscriptionApprovalPage = {
+  items: Array<SubscriptionApprovalItem>;
+  next_after: string | null;
+};
+
+export type SubscriptionPaymentDecision = {
+  approve: boolean;
+};
+
+export type SubscriptionPaymentPage = {
+  amount_due_minor: string;
+  held_minor: string;
+  pending_minor: string;
+  receipt: SubscriptionReceiptView | null;
+  items: Array<SubscriptionPaymentView>;
+  next_before: string | null;
+};
+
+export type SubscriptionPaymentRequest = {
+  amount_minor: string;
+  wallet_pin: string;
+};
+
+export type SubscriptionPaymentView = {
+  payment_id: string;
+  cbo_organization_id: string;
+  obligation_id: string;
+  amount_minor: string;
+  state: "pending" | "held" | "settled" | "rejected" | "cancelled" | "expired";
+  is_own_request: boolean;
+  created_at: string;
+  expires_at: string;
+  settled_at: string | null;
+};
+
+export type SubscriptionReceiptView = {
+  journal_batch_id: string;
+  amount_minor: string;
+  posted_at: string;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5447,6 +5495,84 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-obligations/{obligation_id}/payments": {
+    post: {
+  operationId: "propose_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_post";
+  requestBody: SubscriptionPaymentRequest;
+  responses: {
+    "201": SubscriptionPaymentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "read_subscription_payments_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_get";
+  requestBody: never;
+  responses: {
+    "200": SubscriptionPaymentPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/decision": {
+    post: {
+  operationId: "review_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__decision_post";
+  requestBody: SubscriptionPaymentDecision;
+  responses: {
+    "200": SubscriptionPaymentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/cancel": {
+    post: {
+  operationId: "withdraw_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__cancel_post";
+  requestBody: never;
+  responses: {
+    "200": SubscriptionPaymentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbo-subscription-approvals": {
+    get: {
+  operationId: "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get";
+  requestBody: never;
+  responses: {
+    "200": SubscriptionApprovalPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -5656,7 +5782,11 @@ export const openApiPaths = [
   "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish",
   "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations",
   "/api/v1/admin/finance/provider-statements",
-  "/api/v1/admin/finance/provider-statements/{batch_id}/findings"
+  "/api/v1/admin/finance/provider-statements/{batch_id}/findings",
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-obligations/{obligation_id}/payments",
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/decision",
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/cancel",
+  "/api/v1/admin/finance/cbo-subscription-approvals"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -5879,7 +6009,12 @@ export const openApiOperationIds = [
   "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get",
   "ingest_provider_statement_api_v1_admin_finance_provider_statements_post",
   "read_provider_statement_batches_api_v1_admin_finance_provider_statements_get",
-  "read_provider_statement_findings_api_v1_admin_finance_provider_statements__batch_id__findings_get"
+  "read_provider_statement_findings_api_v1_admin_finance_provider_statements__batch_id__findings_get",
+  "propose_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_post",
+  "read_subscription_payments_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_get",
+  "review_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__decision_post",
+  "withdraw_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__cancel_post",
+  "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

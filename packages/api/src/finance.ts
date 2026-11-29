@@ -1,5 +1,9 @@
 import type {
   CboSubscriptionObligationsResponse,
+  SubscriptionApprovalPage,
+  SubscriptionPaymentPage,
+  SubscriptionPaymentRequest,
+  SubscriptionPaymentView,
   CboSubscriptionPolicyDraftRequest,
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyMutationResponse,
@@ -85,6 +89,9 @@ import type {
 import type { createApiClient } from "./client";
 import {
   CboSubscriptionObligationsSchema,
+  SubscriptionApprovalPageSchema,
+  SubscriptionPaymentPageSchema,
+  SubscriptionPaymentSchema,
   CboSubscriptionPolicyHistoryResponseSchema,
   CboSubscriptionPolicyViewSchema,
   ProviderStatementBatchPageSchema,
@@ -107,6 +114,12 @@ import {
 type ApiClient = ReturnType<typeof createApiClient>;
 const PROVIDER_STATEMENTS = "/api/v1/admin/finance/provider-statements";
 const DEBIT_LIMIT_POLICIES = "/api/v1/admin/finance/debit-limit-policies";
+
+function subscriptionFundingPath(cboId: string, scopedId: string, payment = false) {
+  if (!isUuid(cboId) || !isUuid(scopedId)) throw new Error("Invalid CBO subscription record.");
+  const subject = payment ? `subscription-payments/${scopedId}` : `subscription-obligations/${scopedId}/payments`;
+  return `/api/v1/admin/finance/cbos/${cboId}/${subject}`;
+}
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -1033,6 +1046,51 @@ export function createFinanceApi(protectedClient: ApiClient) {
           (before === undefined || page.items.every((item) => item.period_number < before))
         ),
         { cache: "no-store", query: { limit, ...(before === undefined ? {} : { before_period_number: before }) } },
+      );
+    },
+    readSubscriptionPayments(cboId: string, obligationId: string, before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<SubscriptionPaymentPage>(
+        subscriptionFundingPath(cboId, obligationId),
+        SubscriptionPaymentPageSchema.refine((page) => page.items.every(
+          (row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.obligation_id.toLowerCase() === obligationId.toLowerCase()
+        )),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    requestSubscriptionPayment(cboId: string, obligationId: string, body: SubscriptionPaymentRequest, key: string) {
+      validateIdempotencyKey(key);
+      if (!/^[1-9][0-9]{0,18}$/.test(body.amount_minor) ||
+          body.amount_minor.padStart(19, "0") > "9223372036854775807" ||
+          !/^\d{6}$/.test(body.wallet_pin)) throw new Error("Invalid subscription payment.");
+      return protectedClient.requestValidated<SubscriptionPaymentView>(
+        subscriptionFundingPath(cboId, obligationId),
+        SubscriptionPaymentSchema.refine((row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.obligation_id.toLowerCase() === obligationId.toLowerCase()),
+        { method: "POST", body, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    readSubscriptionApprovals(after?: string) {
+      validatePage(after, 20);
+      return protectedClient.requestValidated<SubscriptionApprovalPage>(
+        "/api/v1/admin/finance/cbo-subscription-approvals",
+        SubscriptionApprovalPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(after ? { after } : {}) } },
+      );
+    },
+    decideSubscriptionPayment(cboId: string, paymentId: string, approve: boolean, key: string) {
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<SubscriptionPaymentView>(
+        `${subscriptionFundingPath(cboId, paymentId, true)}/decision`,
+        SubscriptionPaymentSchema.refine((row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.payment_id.toLowerCase() === paymentId.toLowerCase()),
+        { method: "POST", body: { approve }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    cancelSubscriptionPayment(cboId: string, paymentId: string, key: string) {
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<SubscriptionPaymentView>(
+        `${subscriptionFundingPath(cboId, paymentId, true)}/cancel`,
+        SubscriptionPaymentSchema.refine((row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.payment_id.toLowerCase() === paymentId.toLowerCase()),
+        { method: "POST", headers: { "Idempotency-Key": key }, cache: "no-store" },
       );
     },
     readCboSubscriptionPolicyHistory(foundationId: string) {

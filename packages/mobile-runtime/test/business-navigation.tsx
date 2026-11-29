@@ -81,7 +81,9 @@ export function businessNavigation(
   replace: jest.Mock,
   setRouteParams?: (params: Record<string, string>) => void,
 ) {
+  let seedSubscriptionApproval = false;
   beforeEach(() => {
+    seedSubscriptionApproval = false;
     replace.mockClear();
     jest.mocked(pickProviderStatementFile).mockReset();
     setRouteParams?.({});
@@ -107,6 +109,10 @@ export function businessNavigation(
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
     let statementImported = false;
     let comparisonReadCount = 0;
+    let subscriptionPaymentRequested = false;
+    let subscriptionPaymentReviewed = false;
+    const subscriptionPaymentId = "00000000-0000-4000-8000-000000000718";
+    const subscriptionObligationId = "00000000-0000-4000-8000-000000000723";
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
       token_type: "Bearer",
@@ -146,7 +152,8 @@ export function businessNavigation(
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
               ...(platformAdmin ? ["finance.provider_statement.manage"] : []),
               ...(adminRoleOverride === "foundation_admin" ? ["finance.subscription_policy.manage"] : []),
-              ...(adminRoleOverride === "cbo_admin" ? ["finance.contribution.read"] : []),
+              ...(adminRoleOverride === "cbo_admin" ? ["finance.contribution.read", "finance.subscription_payment.request"] : []),
+              ...(adminRoleOverride === "branch_admin" ? ["finance.subscription_payment.approve"] : []),
               ...(adminRoleOverride !== "platform_admin" ? ["memberships.manage"] : []),
             ]
           : ["organizations.read"],
@@ -1690,6 +1697,54 @@ export function businessNavigation(
             }] : [],
             next_before: null,
           });
+        }
+        const subscriptionPayment = {
+          payment_id: subscriptionPaymentId,
+          cbo_organization_id: business.organization_id,
+          obligation_id: subscriptionObligationId,
+          amount_minor: "175000",
+          state: "pending",
+          is_own_request: adminRoleOverride === "cbo_admin",
+          created_at: "2026-11-29T06:00:00Z",
+          expires_at: "2026-11-29T07:00:00Z",
+          settled_at: null,
+        };
+        const paymentPath = `/api/v1/admin/finance/cbos/${business.organization_id}/subscription-obligations/${subscriptionObligationId}/payments`;
+        if (path === paymentPath) {
+          expect(adminRoleOverride).toBe("cbo_admin");
+          if (init?.method === "POST") {
+            expect(JSON.parse(String(init.body))).toEqual({ amount_minor: "175000", wallet_pin: "123456" });
+            expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+            subscriptionPaymentRequested = true;
+            return Response.json(subscriptionPayment, { status: 201 });
+          }
+          return Response.json({
+            amount_due_minor: "300000",
+            held_minor: "0",
+            pending_minor: subscriptionPaymentRequested ? "175000" : "0",
+            receipt: null,
+            items: subscriptionPaymentRequested ? [subscriptionPayment] : [],
+            next_before: null,
+          });
+        }
+        if (path === "/api/v1/admin/finance/cbo-subscription-approvals") {
+          expect(adminRoleOverride).toBe("branch_admin");
+          return Response.json({
+            items: seedSubscriptionApproval && !subscriptionPaymentReviewed ? [{
+              payment: subscriptionPayment,
+              cbo_name: "Athens CBO",
+              period_number: 23,
+              due_at: "2026-11-29T00:00:00Z",
+            }] : [],
+            next_after: null,
+          });
+        }
+        if (path === `/api/v1/admin/finance/cbos/${business.organization_id}/subscription-payments/${subscriptionPaymentId}/decision`) {
+          expect(adminRoleOverride).toBe("branch_admin");
+          expect(JSON.parse(String(init?.body))).toEqual({ approve: true });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          subscriptionPaymentReviewed = true;
+          return Response.json({ ...subscriptionPayment, state: "held" });
         }
         const schedulePath = `/api/v1/admin/finance/cbos/${business.organization_id}/subscription-obligations`;
         if (path === schedulePath) {
@@ -3404,6 +3459,40 @@ export function businessNavigation(
     const branch = await mount("finance", "admin", false, "branch_admin");
     expect(branch.screen.queryByText("CBO subscription schedule")).toBeNull();
     expect(branch.requests.some((path) => path.endsWith("/subscription-obligations"))).toBe(false);
+  });
+
+  it("requests a partial subscription payment using wallet PIN and step-up", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Payments for period 23" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Payments for period 23" }));
+    await waitFor(() => expect(screen.getByLabelText("Amount in KES")).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "3000.01");
+    expect(screen.getByRole("button", { name: "Review payment" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "1750");
+    await fireEvent.press(screen.getByRole("button", { name: "Review payment" }));
+    expect(screen.getByRole("button", { name: "Request payment" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Request payment" }));
+    await waitFor(() => expect(screen.getByText(/Awaiting Branch approval/)).toBeTruthy());
+    expect(screen.getByText(/Remaining to request · KES 1,250.00/)).toBeTruthy();
+    expect(requests).toContain("/api/v1/security/admin/totp/prove");
+    expect(requests).not.toContain("/api/v1/admin/finance/cbo-subscription-approvals");
+  });
+
+  it("lets a Branch reviewer hold a scoped CBO payment after fresh step-up", async () => {
+    if (audience !== "admin") return;
+    seedSubscriptionApproval = true;
+    const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
+    await waitFor(() => expect(screen.getByText("Athens CBO · Period 23")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review approval" }));
+    expect(screen.getByRole("button", { name: "Approve payment" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Approve payment" }));
+    await waitFor(() => expect(screen.getByText("Approved and held")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("No subscription payments to review")).toBeTruthy());
+    expect(requests).toContain("/api/v1/security/admin/totp/prove");
   });
 
   it("imports a normalized statement after step-up and displays its masked comparison", async () => {

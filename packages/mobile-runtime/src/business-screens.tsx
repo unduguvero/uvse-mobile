@@ -62,6 +62,7 @@ import { MobileInvitationManagement } from "./invitation-management";
 import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
 import { CboSubscriptionSchedule } from "./cbo-subscription-schedule";
+import { CboSubscriptionApprovals } from "./cbo-subscription-funding";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
@@ -3934,6 +3935,7 @@ function FinanceContent({
       <DebitLimitPolicyManagement format={formatMinorKes} />
       <ProviderStatementManagement />
       <CboSubscriptionSchedule format={formatMinorKes} />
+      <CboSubscriptionApprovals format={formatMinorKes} />
       <CboSubscriptionPolicyManagement formatAmount={formatMinorKes} parseAmount={parseFinanceMinorUnits} />
     </>
   );

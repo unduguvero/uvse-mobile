@@ -1,10 +1,11 @@
-import type { CboSubscriptionObligationsResponse } from "@undugu/contracts";
+import type { CboSubscriptionObligationView, CboSubscriptionObligationsResponse } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useMobileSession } from "./session";
+import { CboSubscriptionFunding } from "./cbo-subscription-funding";
 
 function displayDate(date: string) {
   return new Date(date).toLocaleString(undefined, {
@@ -19,13 +20,21 @@ export function CboSubscriptionSchedule({ format }: { format: (minor: string) =>
   const organizationId = selected?.organization_id;
   if (session.audience !== "admin" || !organizationId || selected.role !== "cbo_admin" ||
     !selected.capabilities.includes("finance.contribution.read")) return null;
-  return <SubscriptionSchedule key={organizationId} organizationId={organizationId} format={format} />;
+  return (
+    <SubscriptionSchedule
+      key={selected.session_id}
+      organizationId={organizationId}
+      canFund={selected.capabilities.includes("finance.subscription_payment.request")}
+      format={format}
+    />
+  );
 }
 
-function SubscriptionSchedule({ organizationId, format }: {
-  organizationId: string; format: (minor: string) => string;
+function SubscriptionSchedule({ organizationId, canFund, format }: {
+  organizationId: string; canFund: boolean; format: (minor: string) => string;
 }) {
   const { services } = useMobileSession();
+  const [selected, setSelected] = useState<CboSubscriptionObligationView | null>(null);
   const [schedule, setSchedule] = useState<CboSubscriptionObligationsResponse | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [cursor, setCursor] = useState<number | undefined>();
@@ -71,8 +80,14 @@ function SubscriptionSchedule({ organizationId, format }: {
           <NKText variant="caption" tone="muted">
             Window starts {displayDate(item.period_start_at)} · Policy version {item.policy_version}
           </NKText>
+          {canFund ? (
+            <Button variant="secondary" onPress={() => setSelected(item)}>{`Payments for period ${item.period_number}`}</Button>
+          ) : null}
         </View>
       ))}
+      {selected ? (
+        <CboSubscriptionFunding cboId={organizationId} obligation={selected} format={format} close={() => setSelected(null)} />
+      ) : null}
       {loading ? <NKText tone="muted">Loading subscription schedule…</NKText> : null}
       {error ? (
         <>

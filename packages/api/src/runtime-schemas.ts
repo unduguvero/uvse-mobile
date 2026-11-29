@@ -1,5 +1,8 @@
 import type {
   CboSubscriptionObligationsResponse,
+  SubscriptionApprovalPage,
+  SubscriptionPaymentPage,
+  SubscriptionPaymentView,
   CboSubscriptionObligationView,
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyView,
@@ -647,6 +650,43 @@ export const CboSubscriptionObligationsSchema = z.strictObject({
     page.next_before_period_number === page.items.at(-1)?.period_number
   )
 )) satisfies z.ZodType<CboSubscriptionObligationsResponse>;
+
+export const SubscriptionPaymentSchema = z.strictObject({
+  payment_id: uuidSchema,
+  cbo_organization_id: uuidSchema,
+  obligation_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  state: z.enum(["pending", "held", "settled", "rejected", "cancelled", "expired"]),
+  is_own_request: z.boolean(),
+  created_at: dateTimeSchema,
+  expires_at: dateTimeSchema,
+  settled_at: dateTimeSchema.nullable(),
+}).refine((row) => (row.state === "settled") === (row.settled_at !== null)) satisfies z.ZodType<SubscriptionPaymentView>;
+
+const unsignedAmount = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+
+export const SubscriptionPaymentPageSchema = z.strictObject({
+  amount_due_minor: positiveMinorAmountSchema,
+  held_minor: unsignedAmount,
+  pending_minor: unsignedAmount,
+  receipt: z.strictObject({
+    journal_batch_id: uuidSchema,
+    amount_minor: positiveMinorAmountSchema,
+    posted_at: dateTimeSchema,
+  }).nullable(),
+  items: z.array(SubscriptionPaymentSchema),
+  next_before: uuidSchema.nullable(),
+}) satisfies z.ZodType<SubscriptionPaymentPage>;
+
+export const SubscriptionApprovalPageSchema = z.strictObject({
+  items: z.array(z.strictObject({
+    payment: SubscriptionPaymentSchema.refine((row) => row.state === "pending" && !row.is_own_request),
+    cbo_name: z.string().min(1),
+    period_number: z.number().int().positive(),
+    due_at: dateTimeSchema,
+  })),
+  next_after: uuidSchema.nullable(),
+}) satisfies z.ZodType<SubscriptionApprovalPage>;
 
 const providerStatementSource = z.enum(["mpesa_daraja_stk", "mpesa_daraja_b2c"]);
 const providerStatementDirection = z.enum(["debit", "credit"]);
