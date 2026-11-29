@@ -20,6 +20,41 @@ import {
   createMobileServices,
 } from "../src";
 
+import { parseProviderStatementFile, pickProviderStatementFile } from "../src/provider-statement-file";
+
+jest.mock("../src/provider-statement-file", () => ({
+  ...jest.requireActual("../src/provider-statement-file"),
+  pickProviderStatementFile: jest.fn(),
+}));
+
+const providerStatementsPath = "/api/v1/admin/finance/provider-statements";
+const statementId = "00000000-0000-4000-8000-000000000128";
+const statementInput = {
+  provider_key: "mpesa_daraja_stk",
+  statement_reference: "greek-fixture-stk",
+  window_start: "2026-11-27T00:00:00Z",
+  window_end: "2026-11-28T00:00:00Z",
+  records: [{
+    line_number: 1,
+    record_kind: "deposit",
+    provider_reference: "SYNTHETIC9835",
+    direction: "credit",
+    amount_minor: "123450",
+    currency: "KES",
+    occurred_at: "2026-11-27T12:00:00Z",
+  }],
+};
+const statementBatch = {
+  batch_id: statementId,
+  provider_key: statementInput.provider_key,
+  statement_reference: statementInput.statement_reference,
+  window_start: statementInput.window_start,
+  window_end: statementInput.window_end,
+  imported_at: "2026-11-29T00:00:00Z",
+  line_count: 1,
+  source_sha256: "f".repeat(64),
+};
+
 type Routes = Record<
   | "home"
   | "finance"
@@ -48,6 +83,7 @@ export function businessNavigation(
 ) {
   beforeEach(() => {
     replace.mockClear();
+    jest.mocked(pickProviderStatementFile).mockReset();
     setRouteParams?.({});
   });
   async function mount(
@@ -69,6 +105,8 @@ export function businessNavigation(
   ) {
     const platformAdmin =
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
+    let statementImported = false;
+    let comparisonReadCount = 0;
     const business: BusinessSessionResponse = {
       access_token: "B".repeat(43),
       token_type: "Bearer",
@@ -106,6 +144,7 @@ export function businessNavigation(
                 ? ["finance.contribution.manage"]
                 : []),
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
+              ...(platformAdmin ? ["finance.provider_statement.manage"] : []),
               ...(adminRoleOverride === "foundation_admin" ? ["finance.subscription_policy.manage"] : []),
               ...(adminRoleOverride === "cbo_admin" ? ["finance.contribution.read"] : []),
               ...(adminRoleOverride !== "platform_admin" ? ["memberships.manage"] : []),
@@ -1614,6 +1653,44 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
           return Response.json({ verified: true });
+        if (path === providerStatementsPath) {
+          expect(platformAdmin).toBe(true);
+          if (init?.method === "POST") {
+            expect(JSON.parse(String(init.body))).toEqual(statementInput);
+            expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+            statementImported = true;
+            return Response.json({ ...statementBatch, job_status: "pending" }, { status: 201 });
+          }
+          return Response.json({
+            items: statementImported ? [{ ...statementBatch, job_status: "pending" }] : [],
+            next_before: null,
+          });
+        }
+        if (path === `${providerStatementsPath}/${statementId}/findings`) {
+          expect(platformAdmin && statementImported).toBe(true);
+          comparisonReadCount += 1;
+          const compared = comparisonReadCount > 1;
+          return Response.json({
+            batch: { ...statementBatch, job_status: compared ? "completed" : "pending" },
+            run_id: compared ? "00000000-0000-4000-8000-000000000129" : null,
+            items: compared ? [{
+              finding_id: "00000000-0000-4000-8000-000000000130",
+              outcome: "missing_internal_intent",
+              receipt_suffix: "9835",
+              source_line_number: 1,
+              expected_minor: null,
+              observed_minor: "123450",
+              expected_currency: null,
+              observed_currency: "KES",
+              expected_direction: null,
+              observed_direction: "credit",
+              intent_id: null,
+              journal_batch_id: null,
+              evaluated_at: "2026-11-29T00:01:00Z",
+            }] : [],
+            next_before: null,
+          });
+        }
         const schedulePath = `/api/v1/admin/finance/cbos/${business.organization_id}/subscription-obligations`;
         if (path === schedulePath) {
           expect(adminRoleOverride).toBe("cbo_admin");
@@ -3327,6 +3404,35 @@ export function businessNavigation(
     const branch = await mount("finance", "admin", false, "branch_admin");
     expect(branch.screen.queryByText("CBO subscription schedule")).toBeNull();
     expect(branch.requests.some((path) => path.endsWith("/subscription-obligations"))).toBe(false);
+  });
+
+  it("imports a normalized statement after step-up and displays its masked comparison", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "platform_admin");
+    await waitFor(() => expect(screen.getByText("No imported statements")).toBeTruthy());
+    jest.mocked(pickProviderStatementFile).mockResolvedValueOnce(
+      parseProviderStatementFile(JSON.stringify(statementInput)),
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Import normalized JSON" }));
+    await waitFor(() => expect(screen.getByText("Review statement import")).toBeTruthy());
+    expect(screen.queryByText("SYNTHETIC9835")).toBeNull();
+    expect(screen.getByRole("button", { name: "Import statement" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Import statement" }));
+    await waitFor(() => expect(screen.getByText("Statement comparison")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Queued").length).toBeGreaterThan(0));
+    expect(screen.queryByText("No discrepancies found in this comparison.")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh comparison" }));
+    await waitFor(() => expect(screen.getByText("Missing internal payment")).toBeTruthy());
+    expect(screen.getByText(/Receipt ending in 9835/)).toBeTruthy();
+    expect(screen.getByText(/KES 1234.50/)).toBeTruthy();
+    expect(screen.queryByText("SYNTHETIC9835")).toBeNull();
+    expect(requests).toContain("/api/v1/security/admin/totp/prove");
+
+    const cbo = await mount("finance", "admin", false, "cbo_admin");
+    await waitFor(() => expect(cbo.screen.getByText(/Period 23/)).toBeTruthy());
+    expect(cbo.screen.queryByText("Provider statement reconciliation")).toBeNull();
+    expect(cbo.requests).not.toContain(providerStatementsPath);
   });
 
   it("validates and publishes wallet debit limits through Platform Finance", async () => {

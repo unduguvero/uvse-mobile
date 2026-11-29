@@ -3,6 +3,10 @@ import type {
   CboSubscriptionObligationView,
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyView,
+  ProviderStatementBatchPage,
+  ProviderStatementBatchView,
+  ProviderStatementFindingsPage,
+  ProviderStatementImport,
   DebitCeilings,
   DebitLimitPolicyHistory,
   DebitLimitPolicyView,
@@ -643,6 +647,81 @@ export const CboSubscriptionObligationsSchema = z.strictObject({
     page.next_before_period_number === page.items.at(-1)?.period_number
   )
 )) satisfies z.ZodType<CboSubscriptionObligationsResponse>;
+
+const providerStatementSource = z.enum(["mpesa_daraja_stk", "mpesa_daraja_b2c"]);
+const providerStatementDirection = z.enum(["debit", "credit"]);
+const providerStatementCurrency = z.string().regex(/^[A-Z]{3}$/);
+const minorStatementAmount = positiveMinorAmountSchema.refine((value) =>
+  value.padStart(19, "0") <= "9223372036854775807"
+);
+const statementReferenceSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_.:-]{2,79}$/);
+export const ProviderStatementImportSchema = z.strictObject({
+  provider_key: providerStatementSource,
+  statement_reference: statementReferenceSchema,
+  window_start: dateTimeSchema,
+  window_end: dateTimeSchema,
+  records: z.array(z.strictObject({
+    line_number: z.number().int().min(1).max(2_147_483_647),
+    record_kind: z.enum(["deposit", "payout", "payout_reversal"]),
+    provider_reference: z.string().regex(/^[A-Z0-9][A-Z0-9-]{5,39}$/).refine((value) => /[A-Z]/.test(value)),
+    direction: providerStatementDirection,
+    amount_minor: minorStatementAmount,
+    currency: providerStatementCurrency,
+    occurred_at: dateTimeSchema,
+  })).max(128),
+}).refine(({ provider_key, window_start, window_end, records }) => {
+  const start = Date.parse(window_start);
+  const end = Date.parse(window_end);
+  return start < end && end - start <= 86_400_000 &&
+    new Set(records.map((row) => row.line_number)).size === records.length &&
+    records.every((row) => {
+      const date = Date.parse(row.occurred_at);
+      return date >= start && date < end &&
+        (row.record_kind === "deposit") === (provider_key === "mpesa_daraja_stk");
+    });
+}) satisfies z.ZodType<ProviderStatementImport>;
+
+export const ProviderStatementBatchSchema = z.strictObject({
+  batch_id: uuidSchema,
+  provider_key: providerStatementSource,
+  statement_reference: z.string().min(1).max(120),
+  window_start: dateTimeSchema,
+  window_end: dateTimeSchema,
+  imported_at: dateTimeSchema,
+  source_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  line_count: z.number().int().nonnegative(),
+  job_status: z.enum(["pending", "leased", "completed", "dead_letter", "unavailable"]),
+}) satisfies z.ZodType<ProviderStatementBatchView>;
+
+export const ProviderStatementBatchPageSchema = z.strictObject({
+  items: z.array(ProviderStatementBatchSchema),
+  next_before: uuidSchema.nullable(),
+}) satisfies z.ZodType<ProviderStatementBatchPage>;
+
+export const ProviderStatementFindingsSchema = z.strictObject({
+  batch: ProviderStatementBatchSchema,
+  run_id: uuidSchema.nullable(),
+  items: z.array(z.strictObject({
+    finding_id: uuidSchema,
+    outcome: z.enum([
+      "ledger_mismatch", "unexpected_provider_success", "missing_internal_intent",
+      "duplicate_statement_reference", "amount_mismatch", "currency_mismatch",
+      "direction_mismatch", "missing_external_statement_record",
+    ]),
+    receipt_suffix: z.string().max(4).nullable(),
+    source_line_number: z.number().int().positive().nullable(),
+    expected_minor: minorStatementAmount.nullable(),
+    observed_minor: minorStatementAmount.nullable(),
+    expected_currency: providerStatementCurrency.nullable(),
+    observed_currency: providerStatementCurrency.nullable(),
+    expected_direction: providerStatementDirection.nullable(),
+    observed_direction: providerStatementDirection.nullable(),
+    intent_id: uuidSchema.nullable(),
+    journal_batch_id: uuidSchema.nullable(),
+    evaluated_at: dateTimeSchema,
+  })),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.run_id !== null || page.items.length === 0) satisfies z.ZodType<ProviderStatementFindingsPage>;
 
 export const CboSubscriptionPolicyViewSchema = z.strictObject({
   policy_id: uuidSchema,

@@ -2040,6 +2040,64 @@ export type CboSubscriptionObligationsResponse = {
   next_before_period_number: number | null;
 };
 
+export type ProviderStatementBatchPage = {
+  items: Array<ProviderStatementBatchView>;
+  next_before: string | null;
+};
+
+export type ProviderStatementBatchView = {
+  batch_id: string;
+  provider_key: "mpesa_daraja_stk" | "mpesa_daraja_b2c";
+  statement_reference: string;
+  window_start: string;
+  window_end: string;
+  imported_at: string;
+  source_sha256: string;
+  line_count: number;
+  job_status: "pending" | "leased" | "completed" | "dead_letter" | "unavailable";
+};
+
+export type ProviderStatementFindingView = {
+  finding_id: string;
+  outcome: "ledger_mismatch" | "unexpected_provider_success" | "missing_internal_intent" | "duplicate_statement_reference" | "amount_mismatch" | "currency_mismatch" | "direction_mismatch" | "missing_external_statement_record";
+  receipt_suffix: string | null;
+  source_line_number: number | null;
+  expected_minor: string | null;
+  observed_minor: string | null;
+  expected_currency: string | null;
+  observed_currency: string | null;
+  expected_direction: "debit" | "credit" | null;
+  observed_direction: "debit" | "credit" | null;
+  intent_id: string | null;
+  journal_batch_id: string | null;
+  evaluated_at: string;
+};
+
+export type ProviderStatementFindingsPage = {
+  batch: ProviderStatementBatchView;
+  run_id: string | null;
+  items: Array<ProviderStatementFindingView>;
+  next_before: string | null;
+};
+
+export type ProviderStatementImport = {
+  provider_key: "mpesa_daraja_stk" | "mpesa_daraja_b2c";
+  statement_reference: string;
+  window_start: string;
+  window_end: string;
+  records: Array<ProviderStatementRecord>;
+};
+
+export type ProviderStatementRecord = {
+  line_number: number;
+  record_kind: "deposit" | "payout" | "payout_reversal";
+  provider_reference: string;
+  direction: "debit" | "credit";
+  amount_minor: string;
+  currency: string;
+  occurred_at: string;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5340,6 +5398,55 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/provider-statements": {
+    post: {
+  operationId: "ingest_provider_statement_api_v1_admin_finance_provider_statements_post";
+  requestBody: ProviderStatementImport;
+  responses: {
+    "201": ProviderStatementBatchView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "read_provider_statement_batches_api_v1_admin_finance_provider_statements_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderStatementBatchPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statements/{batch_id}/findings": {
+    get: {
+  operationId: "read_provider_statement_findings_api_v1_admin_finance_provider_statements__batch_id__findings_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderStatementFindingsPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -5547,7 +5654,9 @@ export const openApiPaths = [
   "/api/v1/admin/finance/debit-limit-policies",
   "/api/v1/admin/finance/debit-limit-policies/drafts",
   "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish",
-  "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations"
+  "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations",
+  "/api/v1/admin/finance/provider-statements",
+  "/api/v1/admin/finance/provider-statements/{batch_id}/findings"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -5767,7 +5876,10 @@ export const openApiOperationIds = [
   "read_debit_limit_history_api_v1_admin_finance_debit_limit_policies_get",
   "draft_debit_limit_policy_api_v1_admin_finance_debit_limit_policies_drafts_post",
   "publish_debit_limit_policy_api_v1_admin_finance_debit_limit_policies__policy_id__publish_post",
-  "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get"
+  "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get",
+  "ingest_provider_statement_api_v1_admin_finance_provider_statements_post",
+  "read_provider_statement_batches_api_v1_admin_finance_provider_statements_get",
+  "read_provider_statement_findings_api_v1_admin_finance_provider_statements__batch_id__findings_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

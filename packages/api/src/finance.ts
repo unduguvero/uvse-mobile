@@ -3,6 +3,10 @@ import type {
   CboSubscriptionPolicyDraftRequest,
   CboSubscriptionPolicyHistoryResponse,
   CboSubscriptionPolicyMutationResponse,
+  ProviderStatementBatchPage,
+  ProviderStatementBatchView,
+  ProviderStatementFindingsPage,
+  ProviderStatementImport,
   DebitLimitPolicyDraft,
   DebitLimitPolicyHistory,
   DebitLimitPolicyView,
@@ -83,6 +87,10 @@ import {
   CboSubscriptionObligationsSchema,
   CboSubscriptionPolicyHistoryResponseSchema,
   CboSubscriptionPolicyViewSchema,
+  ProviderStatementBatchPageSchema,
+  ProviderStatementBatchSchema,
+  ProviderStatementFindingsSchema,
+  ProviderStatementImportSchema,
   DebitLimitPolicyHistorySchema,
   DebitLimitPolicyViewSchema,
   FinanceDecisionViewSchema,
@@ -97,6 +105,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const PROVIDER_STATEMENTS = "/api/v1/admin/finance/provider-statements";
 const DEBIT_LIMIT_POLICIES = "/api/v1/admin/finance/debit-limit-policies";
 
 function isUuid(value: string) {
@@ -1074,6 +1083,33 @@ export function createFinanceApi(protectedClient: ApiClient) {
       );
     },
 
+    readProviderStatementBatches(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ProviderStatementBatchPage>(
+        PROVIDER_STATEMENTS,
+        ProviderStatementBatchPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    importProviderStatement(body: ProviderStatementImport, key: string) {
+      validateIdempotencyKey(key);
+      const parsed = ProviderStatementImportSchema.safeParse(body);
+      if (!parsed.success) throw new Error("Choose a valid normalized statement.");
+      return protectedClient.requestValidated<ProviderStatementBatchView>(
+        PROVIDER_STATEMENTS,
+        ProviderStatementBatchSchema,
+        { method: "POST", body: parsed.data, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    readProviderStatementFindings(batchId: string, before?: string) {
+      if (!isUuid(batchId)) throw new Error("Invalid provider statement.");
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ProviderStatementFindingsPage>(
+        `${PROVIDER_STATEMENTS}/${batchId}/findings`,
+        ProviderStatementFindingsSchema.refine((page) => page.batch.batch_id.toLowerCase() === batchId.toLowerCase()),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
     readAdminDebitLimitPolicies() {
       return protectedClient.requestValidated<DebitLimitPolicyHistory>(
         DEBIT_LIMIT_POLICIES,
