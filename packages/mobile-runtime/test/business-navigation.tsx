@@ -2063,6 +2063,8 @@ export function businessNavigation(
           expect(screen.getByText("3 unread notifications")).toBeTruthy(),
     );
     expect(requests).toContain(`/api/v1/${audience}/notifications`);
+    const foundationSubscriptionPath = "/api/v1/admin/finance/foundations/00000000-0000-4000-8000-000000000003/cbo-subscription-policies";
+    if (audience === "admin") expect(requests).toContain(foundationSubscriptionPath);
     expect(
       screen.getByRole("tab", { name: "Settings" }).props
         .accessibilityState.selected,
@@ -2075,6 +2077,7 @@ export function businessNavigation(
             ? "/api/v1/client/home"
             : "/api/v1/admin/workspace",
           `/api/v1/${audience}/finance`,
+          ...(audience === "admin" ? [foundationSubscriptionPath] : []),
           ...(audience === "client"
             ? ["/api/v1/client/grow/contribution-programs", "/api/v1/client/grow/contribution-invitations", "/api/v1/client/finance/contributions"]
             : ["/api/v1/admin/grow/contribution-programs"]),
