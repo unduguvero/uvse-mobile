@@ -84,10 +84,12 @@ export function businessNavigation(
   let seedSubscriptionApproval = false;
   let seedGroupPenalty = false;
   let seedActivationFee = false;
+  let seedBranchEligibility = false;
   beforeEach(() => {
     seedSubscriptionApproval = false;
     seedGroupPenalty = false;
     seedActivationFee = false;
+    seedBranchEligibility = false;
     replace.mockClear();
     jest.mocked(pickProviderStatementFile).mockReset();
     setRouteParams?.({});
@@ -115,6 +117,7 @@ export function businessNavigation(
     let groupPenaltyPaid = false;
     let activationPaymentKey: string | null = null;
     let activationPaid = false;
+    let eligibilityPolicy: Record<string, unknown> | null = null;
     let comparisonReadCount = 0;
     let subscriptionPaymentRequested = false;
     let subscriptionPaymentReviewed = false;
@@ -161,6 +164,7 @@ export function businessNavigation(
               ...(adminRoleOverride === "foundation_admin" ? ["finance.subscription_policy.manage"] : []),
               ...(adminRoleOverride === "cbo_admin" ? ["finance.contribution.read", "finance.subscription_payment.request"] : []),
               ...(adminRoleOverride === "branch_admin" ? ["finance.subscription_payment.approve"] : []),
+              ...(seedBranchEligibility ? ["finance.eligibility.manage"] : []),
               ...(adminRoleOverride === "group_leader" ? ["finance.contribution.read"] : []),
               ...(adminRoleOverride !== "platform_admin" ? ["memberships.manage"] : []),
             ]
@@ -1668,6 +1672,43 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
           return Response.json({ verified: true });
+        const branchEligibilityPath = `/api/v1/admin/finance/branches/${business.organization_id}/eligibility-policies`;
+        if (path === branchEligibilityPath) {
+          expect(adminRoleOverride).toBe("branch_admin");
+          return Response.json({ items: eligibilityPolicy ? [eligibilityPolicy] : [] });
+        }
+        if (path === branchEligibilityPath + "/drafts") {
+          expect(adminRoleOverride).toBe("branch_admin");
+          const body = JSON.parse(String(init?.body));
+          expect(body).toMatchObject({
+            expected_version: 0, kyc_required: true, activation_fee_required: false,
+            grace_period_seconds: 604800,
+          });
+          expect(body.notice_effective_at).toMatch(/T00:00:00\.000Z$/);
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          eligibilityPolicy = {
+            policy_id: "00000000-0000-4000-8000-000000000723",
+            branch_organization_id: business.organization_id,
+            version: 1,
+            state: "draft",
+            kyc_required: body.kyc_required,
+            activation_fee_required: body.activation_fee_required,
+            grace_period_seconds: body.grace_period_seconds,
+            notice_effective_at: body.notice_effective_at,
+            created_at: "2026-11-29T00:00:00Z",
+            published_at: null,
+            effective_at: null,
+          };
+          return Response.json(eligibilityPolicy, { status: 201 });
+        }
+        if (path === branchEligibilityPath + "/00000000-0000-4000-8000-000000000723/publish") {
+          expect(adminRoleOverride).toBe("branch_admin");
+          expect(JSON.parse(String(init?.body))).toEqual({ expected_version: 1 });
+          const date = new Date(String(eligibilityPolicy?.notice_effective_at));
+          eligibilityPolicy = { ...eligibilityPolicy, state: "published", published_at: "2026-11-29T00:00:00Z",
+            effective_at: new Date(date.getTime() + 7 * 86_400_000).toISOString() };
+          return Response.json(eligibilityPolicy);
+        }
         const activationPath = "/api/v1/client/finance/activation-fee";
         const activationStatus = {
           branch_organization_id: "00000000-0000-4000-8000-000000000721",
@@ -3537,6 +3578,27 @@ export function businessNavigation(
     const branch = await mount("finance", "admin", false, "branch_admin");
     expect(branch.screen.queryByText("CBO subscription schedule")).toBeNull();
     expect(branch.requests.some((path) => path.endsWith("/subscription-obligations"))).toBe(false);
+  });
+
+  it("drafts and separately publishes a scoped Branch eligibility policy with seven days of grace", async () => {
+    if (audience !== "admin") return;
+    seedBranchEligibility = true;
+    const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
+    await waitFor(() => expect(screen.getByText("No Branch eligibility policy is in effect.")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Draft eligibility policy" }));
+    await fireEvent(screen.getByRole("switch", { name: "Require verified KYC" }), "valueChange", true);
+    await fireEvent.press(screen.getByRole("button", { name: "Review eligibility draft" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Save eligibility draft" }));
+    await waitFor(() => expect(screen.getByText("Version 1 · Draft")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review publication" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Publish eligibility policy" }));
+    await waitFor(() => expect(screen.getByText("Version 1 · Scheduled")).toBeTruthy());
+    expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
+    const cbo = await mount("finance", "admin", false, "cbo_admin");
+    expect(cbo.screen.queryByText("Branch eligibility policy")).toBeNull();
+    expect(cbo.requests.some((path) => path.includes("/eligibility-policies"))).toBe(false);
   });
 
   it("reviews an activation installment and retries a lost receipt with the same scoped key", async () => {

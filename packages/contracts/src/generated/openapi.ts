@@ -2203,6 +2203,36 @@ export type ActivationFeeStatusResponse = {
   version: number | null;
 };
 
+export type EligibilityPolicyDraftRequest = {
+  expected_version: number;
+  kyc_required: boolean;
+  activation_fee_required: boolean;
+  grace_period_seconds: number;
+  notice_effective_at: string | null;
+};
+
+export type EligibilityPolicyHistoryResponse = {
+  items: Array<EligibilityPolicyView>;
+};
+
+export type EligibilityPolicyPublishRequest = {
+  expected_version: number;
+};
+
+export type EligibilityPolicyView = {
+  policy_id: string;
+  branch_organization_id: string;
+  version: number;
+  state: "draft" | "published";
+  kyc_required: boolean;
+  activation_fee_required: boolean;
+  grace_period_seconds: number;
+  notice_effective_at: string | null;
+  created_at: string;
+  published_at: string | null;
+  effective_at: string | null;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5710,6 +5740,54 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies": {
+    get: {
+  operationId: "read_eligibility_policy_history_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_get";
+  requestBody: never;
+  responses: {
+    "200": EligibilityPolicyHistoryResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/drafts": {
+    post: {
+  operationId: "create_eligibility_policy_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_drafts_post";
+  requestBody: EligibilityPolicyDraftRequest;
+  responses: {
+    "201": EligibilityPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post";
+  requestBody: EligibilityPolicyPublishRequest;
+  responses: {
+    "200": EligibilityPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -5928,7 +6006,10 @@ export const openApiPaths = [
   "/api/v1/admin/finance/groups/{group_id}/penalties",
   "/api/v1/client/finance/group-penalties/{assessment_id}/pay",
   "/api/v1/client/finance/activation-fee",
-  "/api/v1/client/finance/activation-fee/payments"
+  "/api/v1/client/finance/activation-fee/payments",
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies",
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/drafts",
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6161,7 +6242,10 @@ export const openApiOperationIds = [
   "read_group_admin_penalties_api_v1_admin_finance_groups__group_id__penalties_get",
   "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post",
   "read_activation_fee_status_api_v1_client_finance_activation_fee_get",
-  "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post"
+  "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post",
+  "read_eligibility_policy_history_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_get",
+  "create_eligibility_policy_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_drafts_post",
+  "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

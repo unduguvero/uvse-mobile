@@ -63,6 +63,7 @@ import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
 import { CboSubscriptionSchedule } from "./cbo-subscription-schedule";
 import { CboSubscriptionApprovals } from "./cbo-subscription-funding";
+import { BranchEligibilityPolicyManagement } from "./branch-eligibility-policy-management";
 import { ActivationFeeManagement } from "./activation-fee-management";
 import { GroupPenaltyManagement } from "./group-penalty-management";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
@@ -3934,6 +3935,7 @@ function FinanceContent({
         );
       })() : null}
       <FinancePolicyManagement />
+      <BranchEligibilityPolicyManagement />
       <DebitLimitPolicyManagement format={formatMinorKes} />
       <ProviderStatementManagement />
       <CboSubscriptionSchedule format={formatMinorKes} />

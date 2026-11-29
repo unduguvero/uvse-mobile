@@ -1,4 +1,7 @@
 import type {
+  EligibilityPolicyDraftRequest,
+  EligibilityPolicyHistoryResponse,
+  EligibilityPolicyView,
   ActivationFeePaymentResponse,
   ActivationFeeStatusResponse,
   CboSubscriptionObligationsResponse,
@@ -92,6 +95,8 @@ import type {
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 import {
+  BranchEligibilityHistorySchema,
+  BranchEligibilityPolicySchema,
   ActivationFeePaymentSchema,
   ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
@@ -129,6 +134,11 @@ function subscriptionFundingPath(cboId: string, scopedId: string, payment = fals
   if (!isUuid(cboId) || !isUuid(scopedId)) throw new Error("Invalid CBO subscription record.");
   const subject = payment ? `subscription-payments/${scopedId}` : `subscription-obligations/${scopedId}/payments`;
   return `/api/v1/admin/finance/cbos/${cboId}/${subject}`;
+}
+
+function branchEligibilityPath(branchId: string) {
+  if (!isUuid(branchId)) throw new Error("Invalid Branch.");
+  return `/api/v1/admin/finance/branches/${branchId}/eligibility-policies`;
 }
 
 function isUuid(value: string) {
@@ -1148,6 +1158,43 @@ export function createFinanceApi(protectedClient: ApiClient) {
           body: { expected_version: expectedVersion },
           cache: "no-store",
         },
+      );
+    },
+
+    readBranchEligibilityPolicies(branchId: string) {
+      return protectedClient.requestValidated<EligibilityPolicyHistoryResponse>(
+        branchEligibilityPath(branchId),
+        BranchEligibilityHistorySchema.refine(({ items }) => items.every(
+          (policy) => policy.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+        )),
+        { cache: "no-store" },
+      );
+    },
+    createBranchEligibilityDraft(branchId: string, body: EligibilityPolicyDraftRequest, key: string) {
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<EligibilityPolicyView>(
+        `${branchEligibilityPath(branchId)}/drafts`,
+        BranchEligibilityPolicySchema.refine((policy) =>
+          policy.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+          && policy.state === "draft" && policy.version === body.expected_version + 1
+        ),
+        { method: "POST", body, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    publishBranchEligibilityPolicy(branchId: string, draft: EligibilityPolicyView, key: string) {
+      if (draft.state !== "draft" || draft.branch_organization_id.toLowerCase() !== branchId.toLowerCase()
+        || !isUuid(draft.policy_id) || !Number.isSafeInteger(draft.version) || draft.version < 1) {
+        throw new Error("Invalid Branch policy draft.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<EligibilityPolicyView>(
+        `${branchEligibilityPath(branchId)}/${draft.policy_id}/publish`,
+        BranchEligibilityPolicySchema.refine((policy) =>
+          policy.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+          && policy.policy_id.toLowerCase() === draft.policy_id.toLowerCase()
+          && policy.state === "published" && policy.version === draft.version
+        ),
+        { method: "POST", body: { expected_version: draft.version }, headers: { "Idempotency-Key": key }, cache: "no-store" },
       );
     },
 

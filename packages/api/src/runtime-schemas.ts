@@ -1,4 +1,6 @@
 import type {
+  EligibilityPolicyHistoryResponse,
+  EligibilityPolicyView,
   ActivationFeeStatusResponse,
   ActivationFeePaymentResponse,
   CboSubscriptionObligationsResponse,
@@ -691,6 +693,30 @@ export const SubscriptionApprovalPageSchema = z.strictObject({
   })),
   next_after: uuidSchema.nullable(),
 }) satisfies z.ZodType<SubscriptionApprovalPage>;
+
+export const BranchEligibilityPolicySchema = z.strictObject({
+  policy_id: uuidSchema,
+  branch_organization_id: uuidSchema,
+  version: z.number().int().positive(),
+  state: z.enum(["draft", "published"]),
+  kyc_required: z.boolean(),
+  activation_fee_required: z.boolean(),
+  grace_period_seconds: z.number().int().nonnegative(),
+  notice_effective_at: dateTimeSchema.nullable(),
+  created_at: dateTimeSchema,
+  published_at: dateTimeSchema.nullable(),
+  effective_at: dateTimeSchema.nullable(),
+}).refine((row) => (
+  (row.kyc_required || row.activation_fee_required) === (row.notice_effective_at !== null)
+  && (row.state === "published" ? row.effective_at !== null && row.published_at !== null
+    : row.effective_at === null && row.published_at === null)
+)) satisfies z.ZodType<EligibilityPolicyView>;
+
+export const BranchEligibilityHistorySchema = z.strictObject({
+  items: z.array(BranchEligibilityPolicySchema).max(50),
+}).refine(({ items }) => items.every((row, index) =>
+  index === 0 || row.version < items[index - 1]!.version
+)) satisfies z.ZodType<EligibilityPolicyHistoryResponse>;
 
 const activationAmount = z.string().regex(/^(0|[1-9][0-9]{0,4})$/);
 const activationFeeFields = {
