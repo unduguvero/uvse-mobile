@@ -28384,6 +28384,7 @@
             "type": "string",
             "enum": [
               "personal",
+              "foundation",
               "branch",
               "cbo",
               "group"

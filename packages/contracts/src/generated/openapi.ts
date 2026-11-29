@@ -1051,7 +1051,7 @@ export type FinanceTransferDestinations = {
 export type FinanceWalletView = {
   wallet_id: string;
   account_number: string;
-  owner_kind: "personal" | "branch" | "cbo" | "group";
+  owner_kind: "personal" | "foundation" | "branch" | "cbo" | "group";
   organization_id: string | null;
   organization_name: string | null;
   currency: "KES";

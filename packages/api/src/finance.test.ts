@@ -994,7 +994,7 @@ describe("FastAPI finance overview transport", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
-  it("reads a scoped Admin organization wallet from its protected route", async () => {
+  it.each(["group", "foundation"] as const)("reads a scoped Admin %s wallet from its protected route", async (ownerKind) => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));
       expect(url.pathname).toBe("/api/v1/admin/finance");
@@ -1006,9 +1006,9 @@ describe("FastAPI finance overview transport", () => {
         wallet: {
           wallet_id: id,
           account_number: "UVSE-000000000001",
-          owner_kind: "group",
+          owner_kind: ownerKind,
           organization_id: id,
-          organization_name: "Athena Group",
+          organization_name: ownerKind === "group" ? "Athena Group" : "Olympus Foundation",
           currency: "KES",
           posted_minor: "0",
           held_minor: "0",
@@ -1025,8 +1025,8 @@ describe("FastAPI finance overview transport", () => {
       fetchImpl,
       accessTokenProvider: async () => "a".repeat(43),
     });
-      await expect(createFinanceApi(client).readAdminFinance(id, undefined, 50, undefined, "debit")).resolves.toMatchObject({
-      wallet: { owner_kind: "group", organization_id: id, available_minor: "0" },
+    await expect(createFinanceApi(client).readAdminFinance(id, undefined, 50, undefined, "debit")).resolves.toMatchObject({
+      wallet: { owner_kind: ownerKind, organization_id: id, available_minor: "0" },
     });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });

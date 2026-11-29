@@ -585,7 +585,7 @@ export const FactorRecoverySubmissionResponseSchema = z.strictObject({
 export const FinanceWalletViewSchema = z.strictObject({
   wallet_id: uuidSchema,
   account_number: z.string().min(1),
-  owner_kind: z.enum(["personal", "branch", "cbo", "group"]),
+  owner_kind: z.enum(["personal", "foundation", "branch", "cbo", "group"]),
   organization_id: uuidSchema.nullable(),
   organization_name: z.string().nullable(),
   currency: z.literal("KES"),
