@@ -1,4 +1,7 @@
 import type {
+  PersonalSavingsFundingView,
+  PersonalSavingsReceiptView,
+  PersonalSavingsStatementView,
   LoanApplicationHistoryResponse,
   LoanApplicationView,
   LoanCollateralPreview,
@@ -778,6 +781,28 @@ export const LoanApplicationHistorySchema = z.strictObject({
 
 const collateralMinorAmount = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
 
+const personalSavingsReceiptFields = {
+  journal_batch_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  posted_at: dateTimeSchema,
+};
+
+const personalSavingsReceipt = z.strictObject(personalSavingsReceiptFields) satisfies z.ZodType<PersonalSavingsReceiptView>;
+
+export const PersonalSavingsStatementSchema = z.strictObject({
+  state: z.enum(["not_opened", "active", "frozen", "closed"]),
+  currency: z.literal("KES"),
+  principal_minor: collateralMinorAmount,
+  items: z.array(personalSavingsReceipt).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.journal_batch_id) satisfies z.ZodType<PersonalSavingsStatementView>;
+
+export const PersonalSavingsFundingSchema = z.strictObject({
+  ...personalSavingsReceiptFields,
+  principal_minor: positiveMinorAmountSchema,
+  currency: z.literal("KES"),
+}) satisfies z.ZodType<PersonalSavingsFundingView>;
+
 export const LoanCollateralPreviewSchema = z.strictObject({
   application_id: uuidSchema,
   currency: z.literal("KES"),
@@ -786,6 +811,7 @@ export const LoanCollateralPreviewSchema = z.strictObject({
   residual_minor: collateralMinorAmount,
   share_factor_basis_points: z.number().int().min(0).max(10_000),
   share_collateral_estimate_minor: collateralMinorAmount,
+  savings_principal_estimate_minor: collateralMinorAmount,
 }) satisfies z.ZodType<LoanCollateralPreview>;
 
 const loanGuaranteeOffer = z.strictObject({

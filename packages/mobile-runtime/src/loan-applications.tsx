@@ -57,7 +57,7 @@ function ApplicationList({ format, close }: { format: FormatAmount; close: () =>
   }, [retry, services]);
 
   return (
-    <BottomSheet visible title={selected ? "Share collateral preview" : "Your loan applications"}
+    <BottomSheet visible title={selected ? "Collateral preview" : "Your loan applications"}
       size="large" onClose={close} footer={selected
         ? <Button variant="secondary" onPress={() => setSelected(null)}>Back to applications</Button>
         : <Button variant="secondary" onPress={close}>Close applications</Button>}
@@ -99,8 +99,8 @@ function CollateralPreview({ application, format }: { application: LoanApplicati
       if (active) setPreview(result);
     }).catch((failure: unknown) => {
       if (!active) return;
-      if (failure instanceof ApiError && failure.code === "finance_share_capital_reconciliation_required") {
-        setError({ message: "Your share-capital record needs reconciliation before it can be valued.", retryable: true });
+      if (failure instanceof ApiError && ["finance_share_capital_reconciliation_required", "finance_personal_savings_reconciliation_required"].includes(failure.code)) {
+        setError({ message: "Your collateral records need reconciliation before they can be valued.", retryable: true });
       } else if (failure instanceof ApiError && ["finance_loan_collateral_sandbox_unavailable", "finance_loan_application_unavailable"].includes(failure.code)) {
         setError({ message: "A share collateral preview is unavailable for this application.", retryable: false });
       } else {
@@ -126,6 +126,7 @@ function CollateralPreview({ application, format }: { application: LoanApplicati
           {preview.residual_minor !== "0" ? (
             <NKText variant="caption">Capital toward the next share · {format(preview.residual_minor)}</NKText>
           ) : null}
+          <NKText variant="label">Personal savings estimate · {format(preview.savings_principal_estimate_minor)}</NKText>
           <NKText tone="muted">This estimate reserves no funds or shares.</NKText>
         </>
       ) : null}

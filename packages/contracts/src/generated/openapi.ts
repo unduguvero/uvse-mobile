@@ -2302,6 +2302,35 @@ export type LoanApplicationView = {
   created_at: string;
 };
 
+export type PersonalSavingsFundingRequest = {
+  amount_minor: number;
+  wallet_pin: string;
+};
+
+export type PersonalSavingsFundingView = {
+  journal_batch_id: string;
+  amount_minor: string;
+  posted_at: string;
+  principal_minor: string;
+  currency: "KES";
+};
+
+export type PersonalSavingsReceiptView = {
+  journal_batch_id: string;
+  amount_minor: string;
+  posted_at: string;
+};
+
+export type SavingsState = "not_opened" | "active" | "frozen" | "closed";
+
+export type PersonalSavingsStatementView = {
+  state: SavingsState;
+  currency: "KES";
+  principal_minor: string;
+  items: Array<PersonalSavingsReceiptView>;
+  next_before: string | null;
+};
+
 export type LoanCollateralPreview = {
   application_id: string;
   currency: "KES";
@@ -2310,6 +2339,7 @@ export type LoanCollateralPreview = {
   residual_minor: string;
   share_factor_basis_points: number;
   share_collateral_estimate_minor: string;
+  savings_principal_estimate_minor: string;
 };
 
 export type LoanGuaranteeOfferView = {
@@ -5980,6 +6010,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/personal-savings": {
+    get: {
+  operationId: "read_member_personal_savings_api_v1_client_finance_personal_savings_get";
+  requestBody: never;
+  responses: {
+    "200": PersonalSavingsStatementView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/personal-savings/funding": {
+    post: {
+  operationId: "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post";
+  requestBody: PersonalSavingsFundingRequest;
+  responses: {
+    "201": PersonalSavingsFundingView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/finance/loan-applications": {
     get: {
   operationId: "read_own_loan_applications_api_v1_client_finance_loan_applications_get";
@@ -6314,6 +6376,8 @@ export const openApiPaths = [
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
   "/api/v1/client/finance/activation-fee/recoveries",
   "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers",
+  "/api/v1/client/finance/personal-savings",
+  "/api/v1/client/finance/personal-savings/funding",
   "/api/v1/client/finance/loan-applications",
   "/api/v1/client/finance/loan-applications/{application_id}/collateral-preview",
   "/api/v1/client/finance/loan-guarantee-offers",
@@ -6559,6 +6623,8 @@ export const openApiOperationIds = [
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
   "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get",
   "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post",
+  "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
+  "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
   "read_own_loan_applications_api_v1_client_finance_loan_applications_get",
   "read_own_loan_collateral_preview_api_v1_client_finance_loan_applications__application_id__collateral_preview_get",
   "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get",

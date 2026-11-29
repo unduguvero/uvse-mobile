@@ -252,6 +252,9 @@ export function businessNavigation(
     };
     let profileOverride = workspace.profile;
     const requests: string[] = [];
+    const savingsKeys: string[] = [];
+    let postedPersonalSavings: { journal_batch_id: string; amount_minor: string; posted_at: string } | null = null;
+
     const queryStrings: string[] = [];
     const recipientLookupRequests: Array<{
       audience: string | null;
@@ -1723,6 +1726,34 @@ export function businessNavigation(
             effective_at: new Date(date.getTime() + 7 * 86_400_000).toISOString() };
           return Response.json(eligibilityPolicy);
         }
+        if (path === "/api/v1/client/finance/personal-savings") {
+          expect(providerAudience).toBe("client");
+          return Response.json({
+            state: postedPersonalSavings ? "active" : "not_opened",
+            currency: "KES",
+            principal_minor: postedPersonalSavings ? "25000" : "0",
+            items: postedPersonalSavings ? [postedPersonalSavings] : [],
+            next_before: null,
+          });
+        }
+        if (path === "/api/v1/client/finance/personal-savings/funding") {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({ amount_minor: 25_000, wallet_pin: "123456" });
+          const key = new Headers(init?.headers).get("Idempotency-Key");
+          expect(key).toBeTruthy();
+          savingsKeys.push(key ?? "");
+          if (!postedPersonalSavings) {
+            postedPersonalSavings = {
+              journal_batch_id: "00000000-0000-4000-8000-000000000730",
+              amount_minor: "25000",
+              posted_at: "2026-11-29T12:32:00Z",
+            };
+            return Response.json({}, { status: 503 });
+          }
+          return Response.json({
+            ...postedPersonalSavings, principal_minor: "25000", currency: "KES",
+          }, { status: 201 });
+        }
         if (path === "/api/v1/client/finance/loan-applications") {
           expect(providerAudience).toBe("client");
           return Response.json({ items: seedBorrowerApplications ? [{
@@ -1746,6 +1777,7 @@ export function businessNavigation(
             residual_minor: "2500",
             share_factor_basis_points: 5_000,
             share_collateral_estimate_minor: "50000",
+            savings_principal_estimate_minor: "20000",
           });
         }
         if (path === "/api/v1/client/finance/loan-guarantee-offers/00000000-0000-4000-8000-000000000728/withdrawal") {
@@ -2430,6 +2462,7 @@ export function businessNavigation(
     return {
       screen,
       requests,
+      savingsKeys,
       queryStrings,
       recipientLookupRequests,
       growProgramProposals,
@@ -3758,6 +3791,34 @@ export function businessNavigation(
     expect(cbo.requests.some((path) => path.includes("/eligibility-policies"))).toBe(false);
   });
 
+  it("recovers the same personal savings funding receipt if the first response is lost", async () => {
+    if (audience !== "client") return;
+    const { screen, savingsKeys } = await mount("finance", "client");
+    await fireEvent.press(await screen.findByRole("button", { name: "View personal savings" }));
+    await fireEvent.changeText(await screen.findByLabelText("Savings funding amount"), "250");
+    await fireEvent.press(screen.getByRole("button", { name: "Review savings funding" }));
+
+    async function confirm() {
+      await fireEvent.changeText(screen.getByLabelText("Savings funding Wallet PIN"), "123456");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Confirm savings funding" }));
+    }
+
+    await confirm();
+    expect(await screen.findByText(/Funding outcome is uncertain/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Check savings statement" }));
+    expect(await screen.findByText("KES 250.00 · Wallet funding")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review savings funding" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Resume funding review" }));
+    await confirm();
+    expect(await screen.findByText("Savings funding posted")).toBeTruthy();
+    expect(savingsKeys).toHaveLength(2);
+    expect(savingsKeys[0]).toBe(savingsKeys[1]);
+    await fireEvent.press(screen.getByRole("button", { name: "Back to savings" }));
+    expect(await screen.findByText("Savings principal · KES 250.00")).toBeTruthy();
+    expect(screen.getByText("KES 250.00 · Wallet funding")).toBeTruthy();
+  });
+
   it("opens the borrower's own draft and shows its scoped collateral estimate", async () => {
     if (audience !== "client") return;
     seedBorrowerApplications = true;
@@ -3770,6 +3831,7 @@ export function businessNavigation(
     expect(await screen.findByText("Estimated share collateral · KES 500.00")).toBeTruthy();
     expect(screen.getByText("Branch share capital · KES 1,025.00")).toBeTruthy();
     expect(screen.getByText("Capital toward the next share · KES 25.00")).toBeTruthy();
+    expect(screen.getByText("Personal savings estimate · KES 200.00")).toBeTruthy();
     expect(screen.getByText("This estimate reserves no funds or shares.")).toBeTruthy();
     expect(requests).toContain(applicationsRoute + "/00000000-0000-4000-8000-000000000729/collateral-preview");
     await fireEvent.press(screen.getByRole("button", { name: "Back to applications" }));

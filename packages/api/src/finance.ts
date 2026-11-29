@@ -1,4 +1,6 @@
 import type {
+  PersonalSavingsFundingView,
+  PersonalSavingsStatementView,
   LoanApplicationHistoryResponse,
   LoanCollateralPreview,
   LoanGuaranteeWithdrawalResponse,
@@ -119,6 +121,8 @@ import {
   LoanGuaranteeOfferPageSchema,
   LoanApplicationHistorySchema,
   LoanCollateralPreviewSchema,
+  PersonalSavingsFundingSchema,
+  PersonalSavingsStatementSchema,
   ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
   GroupPenaltyPageSchema,
@@ -148,6 +152,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const PERSONAL_SAVINGS = "/api/v1/client/finance/personal-savings";
 const LOAN_APPLICATIONS = "/api/v1/client/finance/loan-applications";
 const LOAN_GUARANTEE_OFFERS = "/api/v1/client/finance/loan-guarantee-offers";
 const MEMBER_ACTIVATION_FEE = "/api/v1/client/finance/activation-fee";
@@ -1221,6 +1226,31 @@ export function createFinanceApi(protectedClient: ApiClient) {
           && policy.state === "published" && policy.version === draft.version
         ),
         { method: "POST", body: { expected_version: draft.version }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+
+    readPersonalSavings(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<PersonalSavingsStatementView>(
+        PERSONAL_SAVINGS,
+        PersonalSavingsStatementSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    fundPersonalSavings(amountMinor: number, pin: string, key: string) {
+      if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid savings funding.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<PersonalSavingsFundingView>(
+        `${PERSONAL_SAVINGS}/funding`,
+        PersonalSavingsFundingSchema.refine((receipt) =>
+          receipt.amount_minor === String(amountMinor) && BigInt(receipt.principal_minor) >= BigInt(amountMinor)
+        ),
+        {
+          method: "POST", cache: "no-store",
+          body: { amount_minor: amountMinor, wallet_pin: pin }, headers: { "Idempotency-Key": key },
+        },
       );
     },
 

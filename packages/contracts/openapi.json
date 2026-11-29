@@ -25677,6 +25677,242 @@
         }
       }
     },
+    "/api/v1/client/finance/personal-savings": {
+      "get": {
+        "tags": [
+          "Personal savings"
+        ],
+        "summary": "Read Member Personal Savings",
+        "operationId": "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalSavingsStatementView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/client/finance/personal-savings/funding": {
+      "post": {
+        "tags": [
+          "Personal savings"
+        ],
+        "summary": "Fund Member Personal Savings",
+        "operationId": "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalSavingsFundingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalSavingsFundingView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/client/finance/loan-applications": {
       "get": {
         "tags": [
@@ -39478,6 +39714,148 @@
         ],
         "title": "LoanApplicationView"
       },
+      "PersonalSavingsFundingRequest": {
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Minor"
+          },
+          "wallet_pin": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "format": "password",
+            "title": "Wallet Pin",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount_minor",
+          "wallet_pin"
+        ],
+        "title": "PersonalSavingsFundingRequest"
+      },
+      "PersonalSavingsFundingView": {
+        "properties": {
+          "journal_batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Journal Batch Id"
+          },
+          "amount_minor": {
+            "type": "string",
+            "title": "Amount Minor"
+          },
+          "posted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Posted At"
+          },
+          "principal_minor": {
+            "type": "string",
+            "title": "Principal Minor"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "journal_batch_id",
+          "amount_minor",
+          "posted_at",
+          "principal_minor",
+          "currency"
+        ],
+        "title": "PersonalSavingsFundingView"
+      },
+      "PersonalSavingsReceiptView": {
+        "properties": {
+          "journal_batch_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Journal Batch Id"
+          },
+          "amount_minor": {
+            "type": "string",
+            "title": "Amount Minor"
+          },
+          "posted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Posted At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "journal_batch_id",
+          "amount_minor",
+          "posted_at"
+        ],
+        "title": "PersonalSavingsReceiptView"
+      },
+      "SavingsState": {
+        "type": "string",
+        "enum": [
+          "not_opened",
+          "active",
+          "frozen",
+          "closed"
+        ]
+      },
+      "PersonalSavingsStatementView": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/SavingsState"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency"
+          },
+          "principal_minor": {
+            "type": "string",
+            "title": "Principal Minor"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalSavingsReceiptView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "currency",
+          "principal_minor",
+          "items",
+          "next_before"
+        ],
+        "title": "PersonalSavingsStatementView"
+      },
       "LoanCollateralPreview": {
         "properties": {
           "application_id": {
@@ -39509,6 +39887,10 @@
           "share_collateral_estimate_minor": {
             "type": "string",
             "title": "Share Collateral Estimate Minor"
+          },
+          "savings_principal_estimate_minor": {
+            "type": "string",
+            "title": "Savings Principal Estimate Minor"
           }
         },
         "additionalProperties": false,
@@ -39520,7 +39902,8 @@
           "whole_share_units",
           "residual_minor",
           "share_factor_basis_points",
-          "share_collateral_estimate_minor"
+          "share_collateral_estimate_minor",
+          "savings_principal_estimate_minor"
         ],
         "title": "LoanCollateralPreview"
       },

@@ -67,6 +67,7 @@ import { CboSubscriptionApprovals } from "./cbo-subscription-funding";
 import { BranchEligibilityPolicyManagement } from "./branch-eligibility-policy-management";
 import { ActivationFeeManagement } from "./activation-fee-management";
 import { GroupPenaltyManagement } from "./group-penalty-management";
+import { PersonalSavings } from "./personal-savings";
 import { LoanApplications } from "./loan-applications";
 import { LoanGuaranteeOffers } from "./loan-guarantee-offers";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
@@ -3947,6 +3948,11 @@ function FinanceContent({
       <ActivationFeeManagement format={formatMinorKes} parse={parseFinanceMinorUnits} onPaid={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Payment posted. Refresh Finance to update your wallet balance.");
+        });
+      }} />
+      <PersonalSavings format={formatMinorKes} parse={parseFinanceMinorUnits} onFunded={() => {
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("Savings funding posted. Refresh Finance to update your wallet balance.");
         });
       }} />
       <LoanApplications format={formatMinorKes} />
