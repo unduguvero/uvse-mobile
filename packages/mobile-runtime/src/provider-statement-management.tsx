@@ -38,6 +38,10 @@ function providerName(key: ProviderStatementBatchView["provider_key"]) {
   return key === "mpesa_daraja_stk" ? "M-Pesa deposits" : "M-Pesa payouts and reversals";
 }
 
+function lineCountLabel(count: number) {
+  return count === 1 ? "1 line" : `${count} lines`;
+}
+
 function windowLabel(start: string, end: string) {
   return `${new Date(start).toLocaleString()} → ${new Date(end).toLocaleString()}`;
 }
@@ -146,7 +150,7 @@ function StatementPanel() {
       {history?.items.map((batch) => (
         <View key={batch.batch_id} style={{ gap: 4 }}>
           <NKText variant="label">{batch.statement_reference}</NKText>
-          <NKText variant="caption">{providerName(batch.provider_key)} · {batch.line_count} lines</NKText>
+          <NKText variant="caption">{providerName(batch.provider_key)} · {lineCountLabel(batch.line_count)}</NKText>
           <NKText variant="caption" tone="muted">{JOB_STATE[batch.job_status]}</NKText>
           <Button variant="secondary" onPress={() => setSelected(batch.batch_id)}>
             View comparison
@@ -180,7 +184,7 @@ function StatementPanel() {
         >
           <View style={{ gap: 10 }}>
             <NKText variant="label">{draft.statement.statement_reference}</NKText>
-            <NKText>{providerName(draft.statement.provider_key)} · {draft.statement.records.length} lines</NKText>
+            <NKText>{providerName(draft.statement.provider_key)} · {lineCountLabel(draft.statement.records.length)}</NKText>
             <NKText>{windowLabel(draft.statement.window_start, draft.statement.window_end)}</NKText>
             <NKText tone="muted">This comparison only records findings for review.</NKText>
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />

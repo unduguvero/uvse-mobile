@@ -5497,7 +5497,7 @@ function BusinessPage({
                 ? "YOUR COMMUNITY"
                 : undefined
       }
-      workspaceName={activeSession?.organization_name}
+      workspaceName={activeSession?.platform_grant_id ? "Platform workspace" : activeSession?.organization_name}
       profileName={
         workspace?.profile
           ? [workspace.profile.first_name, workspace.profile.middle_name, workspace.profile.last_name]

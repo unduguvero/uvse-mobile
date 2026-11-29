@@ -3410,11 +3410,13 @@ export function businessNavigation(
     if (audience !== "admin") return;
     const { screen, requests } = await mount("finance", "admin", false, "platform_admin");
     await waitFor(() => expect(screen.getByText("No imported statements")).toBeTruthy());
+    expect(screen.getAllByText("Platform workspace").length).toBeGreaterThan(0);
     jest.mocked(pickProviderStatementFile).mockResolvedValueOnce(
       parseProviderStatementFile(JSON.stringify(statementInput)),
     );
     await fireEvent.press(screen.getByRole("button", { name: "Import normalized JSON" }));
     await waitFor(() => expect(screen.getByText("Review statement import")).toBeTruthy());
+    expect(screen.getByText("M-Pesa deposits · 1 line")).toBeTruthy();
     expect(screen.queryByText("SYNTHETIC9835")).toBeNull();
     expect(screen.getByRole("button", { name: "Import statement" })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
