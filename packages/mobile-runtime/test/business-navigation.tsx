@@ -252,6 +252,20 @@ export function businessNavigation(
     };
     let profileOverride = workspace.profile;
     const requests: string[] = [];
+    const fixedDepositTerms = {
+      policy_version: 1, currency: "KES", principal_minor: "100000", term_days: 90,
+      annual_rate_basis_points: 200, interest_minor: "493", maturity_amount_minor: "100493",
+      early_withdrawal_allowed: false, maturity_destination: "source_wallet",
+      terms_digest: "e".repeat(64),
+    };
+    const fixedDepositReceipt = {
+      ...fixedDepositTerms,
+      deposit_id: "00000000-0000-4000-8000-000000000732", state: "funded",
+      funded_at: "2026-11-29T12:40:00Z", matures_at: "2027-02-27T12:40:00Z",
+      matured_at: null, funding_journal_id: "00000000-0000-4000-8000-000000000733",
+      maturity_journal_id: null,
+    };
+    let fixedDepositPosted = false;
     const savingsKeys: string[] = [];
     type SavingsReceipt = {
       journal_batch_id: string;
@@ -1732,6 +1746,26 @@ export function businessNavigation(
           eligibilityPolicy = { ...eligibilityPolicy, state: "published", published_at: "2026-11-29T00:00:00Z",
             effective_at: new Date(date.getTime() + 7 * 86_400_000).toISOString() };
           return Response.json(eligibilityPolicy);
+        }
+        if (path === "/api/v1/client/finance/fixed-deposits") {
+          expect(providerAudience).toBe("client");
+          return Response.json({
+            items: fixedDepositPosted ? [fixedDepositReceipt] : [], next_before: null,
+          });
+        }
+        if (path === "/api/v1/client/finance/fixed-deposits/quotes") {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({ principal_minor: 100_000 });
+          return Response.json(fixedDepositTerms);
+        }
+        if (path === "/api/v1/client/finance/fixed-deposits/funding") {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            principal_minor: 100_000, terms_digest: fixedDepositTerms.terms_digest, wallet_pin: "123456",
+          });
+          expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
+          fixedDepositPosted = true;
+          return Response.json(fixedDepositReceipt, { status: 201 });
         }
         if (path === "/api/v1/client/finance/personal-savings") {
           expect(providerAudience).toBe("client");
@@ -3810,6 +3844,24 @@ export function businessNavigation(
     const cbo = await mount("finance", "admin", false, "cbo_admin");
     expect(cbo.screen.queryByText("Branch eligibility policy")).toBeNull();
     expect(cbo.requests.some((path) => path.includes("/eligibility-policies"))).toBe(false);
+  });
+
+  it("shows exact fixed-deposit maturity terms before PIN and MFA funding", async () => {
+    if (audience !== "client") return;
+    const { screen } = await mount("finance", "client");
+    await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
+    await fireEvent.changeText(await screen.findByLabelText("Fixed deposit amount"), "1000");
+    await fireEvent.press(screen.getByRole("button", { name: "Review deposit terms" }));
+    expect(await screen.findByText("90 days at 2% annual simple interest")).toBeTruthy();
+    expect(screen.getByText("Interest at maturity · KES 4.93")).toBeTruthy();
+    expect(screen.getByText("Maturity payout · KES 1,004.93")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fund fixed deposit" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    await fireEvent.press(screen.getByRole("button", { name: "Fund fixed deposit" }));
+    expect(await screen.findByText("Fixed deposit funded")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Back to fixed deposits" }));
+    expect(await screen.findByText("KES 1,000.00 · Locked until maturity")).toBeTruthy();
   });
 
   it("recovers the same personal savings funding receipt if the first response is lost", async () => {

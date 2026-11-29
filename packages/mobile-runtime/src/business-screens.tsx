@@ -67,6 +67,7 @@ import { CboSubscriptionApprovals } from "./cbo-subscription-funding";
 import { BranchEligibilityPolicyManagement } from "./branch-eligibility-policy-management";
 import { ActivationFeeManagement } from "./activation-fee-management";
 import { GroupPenaltyManagement } from "./group-penalty-management";
+import { FixedDeposits } from "./fixed-deposits";
 import { PersonalSavings } from "./personal-savings";
 import { LoanApplications } from "./loan-applications";
 import { LoanGuaranteeOffers } from "./loan-guarantee-offers";
@@ -3953,6 +3954,11 @@ function FinanceContent({
       <PersonalSavings format={formatMinorKes} parse={parseFinanceMinorUnits} onFunded={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Savings funding posted. Refresh Finance to update your wallet balance.");
+        });
+      }} />
+      <FixedDeposits format={formatMinorKes} parse={parseFinanceMinorUnits} onPosted={() => {
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("Fixed deposit funded. Refresh Finance to update your wallet balance.");
         });
       }} />
       <LoanApplications format={formatMinorKes} />

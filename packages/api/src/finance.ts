@@ -1,4 +1,7 @@
 import type {
+  FixedDepositPage,
+  FixedDepositTermsView,
+  FixedDepositView,
   PersonalSavingsMovementView,
   SavingsMovement,
   PersonalSavingsStatementView,
@@ -122,6 +125,9 @@ import {
   LoanGuaranteeOfferPageSchema,
   LoanApplicationHistorySchema,
   LoanCollateralPreviewSchema,
+  FixedDepositPageSchema,
+  FixedDepositSchema,
+  FixedDepositTermsSchema,
   PersonalSavingsMovementSchema,
   PersonalSavingsStatementSchema,
   ActivationFeeStatusSchema,
@@ -153,6 +159,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const FIXED_DEPOSITS = "/api/v1/client/finance/fixed-deposits";
 const PERSONAL_SAVINGS = "/api/v1/client/finance/personal-savings";
 const LOAN_APPLICATIONS = "/api/v1/client/finance/loan-applications";
 const LOAN_GUARANTEE_OFFERS = "/api/v1/client/finance/loan-guarantee-offers";
@@ -1227,6 +1234,45 @@ export function createFinanceApi(protectedClient: ApiClient) {
           && policy.state === "published" && policy.version === draft.version
         ),
         { method: "POST", body: { expected_version: draft.version }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+
+    readFixedDeposits(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<FixedDepositPage>(
+        FIXED_DEPOSITS, FixedDepositPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    quoteFixedDeposit(principalMinor: number) {
+      if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0) {
+        throw new Error("Invalid fixed-deposit principal.");
+      }
+      return protectedClient.requestValidated<FixedDepositTermsView>(
+        `${FIXED_DEPOSITS}/quotes`,
+        FixedDepositTermsSchema.refine((terms) => terms.principal_minor === String(principalMinor)),
+        { method: "POST", cache: "no-store", body: { principal_minor: principalMinor } },
+      );
+    },
+    fundFixedDeposit(terms: FixedDepositTermsView, pin: string, key: string) {
+      const principalMinor = Number(terms.principal_minor);
+      if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0
+        || !/^[a-f0-9]{64}$/.test(terms.terms_digest) || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid fixed-deposit details.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<FixedDepositView>(
+        `${FIXED_DEPOSITS}/funding`,
+        FixedDepositSchema.refine((receipt) => receipt.state === "funded"
+          && receipt.principal_minor === terms.principal_minor && receipt.terms_digest === terms.terms_digest
+          && receipt.policy_version === terms.policy_version && receipt.term_days === terms.term_days
+          && receipt.annual_rate_basis_points === terms.annual_rate_basis_points
+          && receipt.interest_minor === terms.interest_minor && receipt.maturity_amount_minor === terms.maturity_amount_minor),
+        {
+          method: "POST", cache: "no-store",
+          body: { principal_minor: principalMinor, terms_digest: terms.terms_digest, wallet_pin: pin },
+          headers: { "Idempotency-Key": key },
+        },
       );
     },
 

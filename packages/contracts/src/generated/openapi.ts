@@ -2302,6 +2302,54 @@ export type LoanApplicationView = {
   created_at: string;
 };
 
+export type FixedDepositFundingRequest = {
+  principal_minor: number;
+  terms_digest: string;
+  wallet_pin: string;
+};
+
+export type FixedDepositPage = {
+  items: Array<FixedDepositView>;
+  next_before: string | null;
+};
+
+export type FixedDepositQuoteRequest = {
+  principal_minor: number;
+};
+
+export type FixedDepositTermsView = {
+  policy_version: number;
+  currency: "KES";
+  principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  interest_minor: string;
+  maturity_amount_minor: string;
+  early_withdrawal_allowed: false;
+  maturity_destination: "source_wallet";
+  terms_digest: string;
+};
+
+export type FixedDepositView = {
+  policy_version: number;
+  currency: "KES";
+  principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  interest_minor: string;
+  maturity_amount_minor: string;
+  early_withdrawal_allowed: false;
+  maturity_destination: "source_wallet";
+  terms_digest: string;
+  deposit_id: string;
+  state: "funded" | "matured";
+  funded_at: string;
+  matures_at: string;
+  matured_at: string | null;
+  funding_journal_id: string;
+  maturity_journal_id: string | null;
+};
+
 export type PersonalSavingsMovementRequest = {
   amount_minor: number;
   wallet_pin: string;
@@ -6014,6 +6062,54 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/fixed-deposits/quotes": {
+    post: {
+  operationId: "quote_member_fixed_deposit_api_v1_client_finance_fixed_deposits_quotes_post";
+  requestBody: FixedDepositQuoteRequest;
+  responses: {
+    "200": FixedDepositTermsView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/fixed-deposits": {
+    get: {
+  operationId: "read_member_fixed_deposits_api_v1_client_finance_fixed_deposits_get";
+  requestBody: never;
+  responses: {
+    "200": FixedDepositPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/fixed-deposits/funding": {
+    post: {
+  operationId: "fund_member_fixed_deposit_api_v1_client_finance_fixed_deposits_funding_post";
+  requestBody: FixedDepositFundingRequest;
+  responses: {
+    "201": FixedDepositView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/finance/personal-savings": {
     get: {
   operationId: "read_member_personal_savings_api_v1_client_finance_personal_savings_get";
@@ -6396,6 +6492,9 @@ export const openApiPaths = [
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
   "/api/v1/client/finance/activation-fee/recoveries",
   "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers",
+  "/api/v1/client/finance/fixed-deposits/quotes",
+  "/api/v1/client/finance/fixed-deposits",
+  "/api/v1/client/finance/fixed-deposits/funding",
   "/api/v1/client/finance/personal-savings",
   "/api/v1/client/finance/personal-savings/funding",
   "/api/v1/client/finance/personal-savings/withdrawals",
@@ -6644,6 +6743,9 @@ export const openApiOperationIds = [
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
   "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get",
   "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post",
+  "quote_member_fixed_deposit_api_v1_client_finance_fixed_deposits_quotes_post",
+  "read_member_fixed_deposits_api_v1_client_finance_fixed_deposits_get",
+  "fund_member_fixed_deposit_api_v1_client_finance_fixed_deposits_funding_post",
   "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
   "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
   "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post",

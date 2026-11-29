@@ -1,4 +1,7 @@
 import type {
+  FixedDepositPage,
+  FixedDepositTermsView,
+  FixedDepositView,
   PersonalSavingsMovementView,
   PersonalSavingsReceiptView,
   PersonalSavingsStatementView,
@@ -780,6 +783,47 @@ export const LoanApplicationHistorySchema = z.strictObject({
 }) satisfies z.ZodType<LoanApplicationHistoryResponse>;
 
 const collateralMinorAmount = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+
+const fixedDepositTermFields = {
+  policy_version: z.number().int().positive(),
+  currency: z.literal("KES"),
+  principal_minor: positiveMinorAmountSchema,
+  term_days: z.number().int().positive(),
+  annual_rate_basis_points: z.number().int().nonnegative().max(10_000),
+  interest_minor: collateralMinorAmount,
+  maturity_amount_minor: positiveMinorAmountSchema,
+  early_withdrawal_allowed: z.literal(false),
+  maturity_destination: z.literal("source_wallet"),
+  terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+};
+
+function checkFixedDepositAmounts(terms: FixedDepositTermsView) {
+  return BigInt(terms.principal_minor) + BigInt(terms.interest_minor) === BigInt(terms.maturity_amount_minor);
+}
+
+export const FixedDepositTermsSchema = z.strictObject(fixedDepositTermFields)
+  .refine(checkFixedDepositAmounts) satisfies z.ZodType<FixedDepositTermsView>;
+
+export const FixedDepositSchema = z.strictObject({
+  ...fixedDepositTermFields,
+  deposit_id: uuidSchema,
+  state: z.enum(["funded", "matured"]),
+  funded_at: dateTimeSchema,
+  matures_at: dateTimeSchema,
+  matured_at: dateTimeSchema.nullable(),
+  funding_journal_id: uuidSchema,
+  maturity_journal_id: uuidSchema.nullable(),
+}).refine((term) => checkFixedDepositAmounts(term) && Date.parse(term.matures_at) > Date.parse(term.funded_at)
+  && (term.state === "funded"
+    ? term.matured_at === null && term.maturity_journal_id === null
+    : term.matured_at !== null && Date.parse(term.matured_at) >= Date.parse(term.matures_at)
+      && term.maturity_journal_id !== null)
+) satisfies z.ZodType<FixedDepositView>;
+
+export const FixedDepositPageSchema = z.strictObject({
+  items: z.array(FixedDepositSchema).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.deposit_id) satisfies z.ZodType<FixedDepositPage>;
 
 const personalSavingsReceiptFields = {
   journal_batch_id: uuidSchema,

@@ -25677,6 +25677,343 @@
         }
       }
     },
+    "/api/v1/client/finance/fixed-deposits/quotes": {
+      "post": {
+        "tags": [
+          "Fixed deposits"
+        ],
+        "summary": "Quote Member Fixed Deposit",
+        "operationId": "quote_member_fixed_deposit_api_v1_client_finance_fixed_deposits_quotes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedDepositQuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedDepositTermsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/client/finance/fixed-deposits": {
+      "get": {
+        "tags": [
+          "Fixed deposits"
+        ],
+        "summary": "Read Member Fixed Deposits",
+        "operationId": "read_member_fixed_deposits_api_v1_client_finance_fixed_deposits_get",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedDepositPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/client/finance/fixed-deposits/funding": {
+      "post": {
+        "tags": [
+          "Fixed deposits"
+        ],
+        "summary": "Fund Member Fixed Deposit",
+        "operationId": "fund_member_fixed_deposit_api_v1_client_finance_fixed_deposits_funding_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedDepositFundingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedDepositView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/client/finance/personal-savings": {
       "get": {
         "tags": [
@@ -39827,6 +40164,266 @@
           "created_at"
         ],
         "title": "LoanApplicationView"
+      },
+      "FixedDepositFundingRequest": {
+        "properties": {
+          "principal_minor": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Principal Minor"
+          },
+          "terms_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Terms Digest"
+          },
+          "wallet_pin": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "format": "password",
+            "title": "Wallet Pin",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "principal_minor",
+          "terms_digest",
+          "wallet_pin"
+        ],
+        "title": "FixedDepositFundingRequest"
+      },
+      "FixedDepositPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FixedDepositView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_before"
+        ],
+        "title": "FixedDepositPage"
+      },
+      "FixedDepositQuoteRequest": {
+        "properties": {
+          "principal_minor": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Principal Minor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "principal_minor"
+        ],
+        "title": "FixedDepositQuoteRequest"
+      },
+      "FixedDepositTermsView": {
+        "properties": {
+          "policy_version": {
+            "type": "integer",
+            "title": "Policy Version"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency"
+          },
+          "principal_minor": {
+            "type": "string",
+            "title": "Principal Minor"
+          },
+          "term_days": {
+            "type": "integer",
+            "title": "Term Days"
+          },
+          "annual_rate_basis_points": {
+            "type": "integer",
+            "title": "Annual Rate Basis Points"
+          },
+          "interest_minor": {
+            "type": "string",
+            "title": "Interest Minor"
+          },
+          "maturity_amount_minor": {
+            "type": "string",
+            "title": "Maturity Amount Minor"
+          },
+          "early_withdrawal_allowed": {
+            "type": "boolean",
+            "const": false,
+            "title": "Early Withdrawal Allowed"
+          },
+          "maturity_destination": {
+            "type": "string",
+            "const": "source_wallet",
+            "title": "Maturity Destination"
+          },
+          "terms_digest": {
+            "type": "string",
+            "title": "Terms Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "policy_version",
+          "currency",
+          "principal_minor",
+          "term_days",
+          "annual_rate_basis_points",
+          "interest_minor",
+          "maturity_amount_minor",
+          "early_withdrawal_allowed",
+          "maturity_destination",
+          "terms_digest"
+        ],
+        "title": "FixedDepositTermsView"
+      },
+      "FixedDepositView": {
+        "properties": {
+          "policy_version": {
+            "type": "integer",
+            "title": "Policy Version"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency"
+          },
+          "principal_minor": {
+            "type": "string",
+            "title": "Principal Minor"
+          },
+          "term_days": {
+            "type": "integer",
+            "title": "Term Days"
+          },
+          "annual_rate_basis_points": {
+            "type": "integer",
+            "title": "Annual Rate Basis Points"
+          },
+          "interest_minor": {
+            "type": "string",
+            "title": "Interest Minor"
+          },
+          "maturity_amount_minor": {
+            "type": "string",
+            "title": "Maturity Amount Minor"
+          },
+          "early_withdrawal_allowed": {
+            "type": "boolean",
+            "const": false,
+            "title": "Early Withdrawal Allowed"
+          },
+          "maturity_destination": {
+            "type": "string",
+            "const": "source_wallet",
+            "title": "Maturity Destination"
+          },
+          "terms_digest": {
+            "type": "string",
+            "title": "Terms Digest"
+          },
+          "deposit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deposit Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "funded",
+              "matured"
+            ],
+            "title": "State"
+          },
+          "funded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Funded At"
+          },
+          "matures_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Matures At"
+          },
+          "matured_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matured At"
+          },
+          "funding_journal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Funding Journal Id"
+          },
+          "maturity_journal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maturity Journal Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "policy_version",
+          "currency",
+          "principal_minor",
+          "term_days",
+          "annual_rate_basis_points",
+          "interest_minor",
+          "maturity_amount_minor",
+          "early_withdrawal_allowed",
+          "maturity_destination",
+          "terms_digest",
+          "deposit_id",
+          "state",
+          "funded_at",
+          "matures_at",
+          "matured_at",
+          "funding_journal_id",
+          "maturity_journal_id"
+        ],
+        "title": "FixedDepositView"
       },
       "PersonalSavingsMovementRequest": {
         "properties": {
