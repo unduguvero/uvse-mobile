@@ -2326,6 +2326,16 @@ export type LoanGuaranteeDisclosureTerms = {
   repayment_frequency: string;
 };
 
+export type LoanGuaranteeWithdrawalResponse = {
+  can_withdraw: boolean;
+  withdrawal: LoanGuaranteeWithdrawalView | null;
+};
+
+export type LoanGuaranteeWithdrawalView = {
+  offer_id: string;
+  withdrawn_at: string;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5991,6 +6001,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/withdrawal": {
+    get: {
+  operationId: "read_own_loan_guarantee_withdrawal_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_get";
+  requestBody: never;
+  responses: {
+    "200": LoanGuaranteeWithdrawalResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "withdraw_own_loan_guarantee_consent_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_post";
+  requestBody: never;
+  responses: {
+    "201": LoanGuaranteeWithdrawalView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -6218,7 +6258,8 @@ export const openApiPaths = [
   "/api/v1/client/finance/activation-fee/recoveries",
   "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers",
   "/api/v1/client/finance/loan-guarantee-offers",
-  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/decision"
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/decision",
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/withdrawal"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6461,7 +6502,9 @@ export const openApiOperationIds = [
   "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post",
   "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get",
   "read_own_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_get",
-  "submit_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_post"
+  "submit_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_post",
+  "read_own_loan_guarantee_withdrawal_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_get",
+  "withdraw_own_loan_guarantee_consent_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

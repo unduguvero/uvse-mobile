@@ -126,6 +126,7 @@ export function businessNavigation(
     let activationPaymentKey: string | null = null;
     let activationPaid = false;
     let guaranteeRecorded = false;
+    let guaranteeWithdrawn = false;
     let eligibilityPolicy: Record<string, unknown> | null = null;
     let caseStatus = "open";
     let caseVersion = 0;
@@ -1719,6 +1720,24 @@ export function businessNavigation(
           eligibilityPolicy = { ...eligibilityPolicy, state: "published", published_at: "2026-11-29T00:00:00Z",
             effective_at: new Date(date.getTime() + 7 * 86_400_000).toISOString() };
           return Response.json(eligibilityPolicy);
+        }
+        if (path === "/api/v1/client/finance/loan-guarantee-offers/00000000-0000-4000-8000-000000000728/withdrawal") {
+          expect(providerAudience).toBe("client");
+          const receipt = {
+            offer_id: "00000000-0000-4000-8000-000000000728",
+            withdrawn_at: "2026-11-29T12:20:00Z",
+          };
+          if (init?.method === "POST") {
+            expect(guaranteeRecorded).toBe(true);
+            expect(init.body).toBeUndefined();
+            expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+            guaranteeWithdrawn = true;
+            return Response.json(receipt, { status: 201 });
+          }
+          return Response.json({
+            can_withdraw: guaranteeRecorded && !guaranteeWithdrawn,
+            withdrawal: guaranteeWithdrawn ? receipt : null,
+          });
         }
         if (path === "/api/v1/client/finance/loan-guarantee-offers/00000000-0000-4000-8000-000000000728/decision") {
           expect(providerAudience).toBe("client");
@@ -3734,6 +3753,11 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
     await waitFor(() => expect(screen.getByText("Consent recorded")).toBeTruthy());
     expect(screen.queryByRole("button", { name: "Review consent" })).toBeNull();
+    await fireEvent.press(await screen.findByRole("button", { name: "Review withdrawal" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "765432");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm guarantee response" }));
+    await waitFor(() => expect(screen.getByText("Consent withdrawn")).toBeTruthy());
+    expect(requests.filter((path) => path === "/api/v1/security/client/totp/prove")).toHaveLength(2);
 
   });
 

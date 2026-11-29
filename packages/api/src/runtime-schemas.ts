@@ -1,4 +1,6 @@
 import type {
+  LoanGuaranteeWithdrawalResponse,
+  LoanGuaranteeWithdrawalView,
   LoanGuaranteeDecisionResponse,
   LoanGuaranteeDecisionView,
   LoanGuaranteeOfferPage,
@@ -726,6 +728,16 @@ export const BranchEligibilityHistorySchema = z.strictObject({
 }).refine(({ items }) => items.every((row, index) =>
   index === 0 || row.version < items[index - 1]!.version
 )) satisfies z.ZodType<EligibilityPolicyHistoryResponse>;
+
+export const LoanGuaranteeWithdrawalSchema = z.strictObject({
+  offer_id: uuidSchema,
+  withdrawn_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanGuaranteeWithdrawalView>;
+
+export const LoanGuaranteeWithdrawalResponseSchema = z.strictObject({
+  can_withdraw: z.boolean(),
+  withdrawal: LoanGuaranteeWithdrawalSchema.nullable(),
+}).refine((row) => !row.can_withdraw || row.withdrawal === null) satisfies z.ZodType<LoanGuaranteeWithdrawalResponse>;
 
 export const LoanGuaranteeDecisionSchema = z.strictObject({
   offer_id: uuidSchema,

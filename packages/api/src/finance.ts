@@ -1,4 +1,6 @@
 import type {
+  LoanGuaranteeWithdrawalResponse,
+  LoanGuaranteeWithdrawalView,
   LoanGuaranteeDecisionRequest,
   LoanGuaranteeDecisionResponse,
   LoanGuaranteeDecisionView,
@@ -109,6 +111,8 @@ import {
   ActivationFeePaymentSchema,
   ActivationFeeRecoveryPageSchema,
   LoanGuaranteeDecisionResponseSchema,
+  LoanGuaranteeWithdrawalResponseSchema,
+  LoanGuaranteeWithdrawalSchema,
   LoanGuaranteeDecisionSchema,
   LoanGuaranteeOfferPageSchema,
   ActivationFeeStatusSchema,
@@ -1249,6 +1253,27 @@ export function createFinanceApi(protectedClient: ApiClient) {
           && item.decision === body.decision && item.disclosure_digest === body.disclosure_digest
         ),
         { method: "POST", cache: "no-store", body, headers: { "Idempotency-Key": key } },
+      );
+    },
+    readLoanGuaranteeWithdrawal(offerId: string) {
+      if (!isUuid(offerId)) throw new Error("Invalid guarantee offer.");
+      return protectedClient.requestValidated<LoanGuaranteeWithdrawalResponse>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/withdrawal`,
+        LoanGuaranteeWithdrawalResponseSchema.refine(({ withdrawal }) =>
+          !withdrawal || withdrawal.offer_id.toLowerCase() === offerId.toLowerCase()
+        ),
+        { cache: "no-store" },
+      );
+    },
+    withdrawLoanGuaranteeConsent(offerId: string, key: string) {
+      if (!isUuid(offerId)) throw new Error("Invalid guarantee offer.");
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<LoanGuaranteeWithdrawalView>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/withdrawal`,
+        LoanGuaranteeWithdrawalSchema.refine((item) =>
+          item.offer_id.toLowerCase() === offerId.toLowerCase()
+        ),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key } },
       );
     },
     readActivationFeeRecoveries(before?: string) {

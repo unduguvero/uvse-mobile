@@ -1,5 +1,5 @@
 import { ApiError } from "@undugu/api";
-import type { LoanGuaranteeDecisionView, LoanGuaranteeDisclosureTerms, LoanGuaranteeOfferPage, LoanGuaranteeOfferView } from "@undugu/contracts";
+import type { LoanGuaranteeDecisionView, LoanGuaranteeDisclosureTerms, LoanGuaranteeOfferPage, LoanGuaranteeOfferView, LoanGuaranteeWithdrawalResponse } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { TOTPInput } from "@uvse/nativekit/components/inputs";
@@ -82,6 +82,13 @@ function ReceivedOffers({ format }: { format: FormatAmount }) {
   );
 }
 
+type GuaranteeAction = LoanGuaranteeDecisionView["decision"] | "withdrawn";
+const ACTION_COPY: Record<GuaranteeAction, string> = {
+  accepted: "Record consent for later collateral review.",
+  declined: "Record your decision to decline this offer.",
+  withdrawn: "Withdraw your recorded consent before a binding guarantee is approved.",
+};
+
 function GuaranteeOfferDetail({ offer, format, close }: {
   offer: LoanGuaranteeOfferView;
   format: FormatAmount;
@@ -90,10 +97,11 @@ function GuaranteeOfferDetail({ offer, format, close }: {
   const { services, proveBusinessTotp } = useMobileSession();
   const [terms, setTerms] = useState<LoanGuaranteeDisclosureTerms | null>(null);
   const [recorded, setRecorded] = useState<LoanGuaranteeDecisionView | null>(null);
+  const [withdrawal, setWithdrawal] = useState<LoanGuaranteeWithdrawalResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [review, setReview] = useState<{ decision: LoanGuaranteeDecisionView["decision"]; key: string } | null>(null);
+  const [review, setReview] = useState<{ decision: GuaranteeAction; key: string } | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,11 +112,13 @@ function GuaranteeOfferDetail({ offer, format, close }: {
     setFailed(false);
     void services.finance.readLoanGuaranteeDecision(
       offer.offer_id, offer.disclosure_digest, offer.terms_digest,
-    ).then((result) => {
-      if (active) {
-        setTerms(result.terms);
-        setRecorded(result.decision);
-      }
+    ).then(async (result) => {
+      if (!active) return;
+      setTerms(result.terms);
+      setRecorded(result.decision);
+      const status = result.decision?.decision === "accepted"
+        ? await services.finance.readLoanGuaranteeWithdrawal(offer.offer_id) : null;
+      if (active) setWithdrawal(status);
     }).catch(() => {
       if (active) setFailed(true);
     }).finally(() => {
@@ -128,10 +138,16 @@ function GuaranteeOfferDetail({ offer, format, close }: {
     try {
       await proveBusinessTotp(code);
       proved = true;
-      const receipt = await services.finance.submitLoanGuaranteeDecision(offer.offer_id, {
-        decision: review.decision, disclosure_digest: offer.disclosure_digest,
-      }, review.key);
-      setRecorded(receipt);
+      if (review.decision === "withdrawn") {
+        const receipt = await services.finance.withdrawLoanGuaranteeConsent(offer.offer_id, review.key);
+        setWithdrawal({ can_withdraw: false, withdrawal: receipt });
+      } else {
+        const receipt = await services.finance.submitLoanGuaranteeDecision(offer.offer_id, {
+          decision: review.decision, disclosure_digest: offer.disclosure_digest,
+        }, review.key);
+        setRecorded(receipt);
+        setRefresh((value) => value + 1);
+      }
       setReview(null);
     } catch (failure) {
       if (proved && failure instanceof ApiError && failure.status === 409) {
@@ -148,7 +164,7 @@ function GuaranteeOfferDetail({ offer, format, close }: {
     }
   }
 
-  function prepare(decision: LoanGuaranteeDecisionView["decision"]) {
+  function prepare(decision: GuaranteeAction) {
     setError(null);
     setReview({ decision, key: createMobileIdempotencyKey() });
   }
@@ -179,8 +195,11 @@ function GuaranteeOfferDetail({ offer, format, close }: {
             <Button variant="secondary" onPress={() => setRefresh((value) => value + 1)}>Retry response</Button>
           </View>
         ) : null}
-        {recorded ? (
+        {withdrawal?.withdrawal ? <InlineAlert tone="success" message="Consent withdrawn" /> : recorded ? (
           <InlineAlert tone="success" message={recorded.decision === "accepted" ? "Consent recorded" : "Offer declined"} />
+        ) : null}
+        {withdrawal?.can_withdraw && !loading && !failed && !review ? (
+          <Button variant="secondary" onPress={() => prepare("withdrawn")}>Review withdrawal</Button>
         ) : null}
         {canRespond && !review ? (
           <View style={{ gap: 8 }}>
@@ -190,7 +209,7 @@ function GuaranteeOfferDetail({ offer, format, close }: {
         ) : null}
         {review ? (
           <View style={{ gap: 8 }}>
-            <NKText>{review.decision === "accepted" ? "Record consent for later collateral review." : "Record your decision to decline this offer."}</NKText>
+            <NKText>{ACTION_COPY[review.decision]}</NKText>
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />
             <Button variant="secondary" disabled={busy} onPress={() => {
               setReview(null);
