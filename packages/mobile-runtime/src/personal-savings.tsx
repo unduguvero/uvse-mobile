@@ -1,5 +1,5 @@
 import { ApiError } from "@undugu/api";
-import type { PersonalSavingsFundingView, PersonalSavingsStatementView } from "@undugu/contracts";
+import type { PersonalSavingsMovementView, PersonalSavingsStatementView, SavingsMovement } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { PasswordField, TextField, TOTPInput } from "@uvse/nativekit/components/inputs";
@@ -16,7 +16,7 @@ type SavingsProps = {
   onFunded: () => void;
 };
 
-const FUNDING_ERRORS: Record<string, string> = {
+const MOVEMENT_ERRORS: Record<string, string> = {
   wallet_pin_invalid: "Check your Wallet PIN.",
   finance_insufficient_available_funds: "Your personal wallet has insufficient available funds.",
   finance_wallet_unavailable: "Your personal wallet is unavailable.",
@@ -24,8 +24,9 @@ const FUNDING_ERRORS: Record<string, string> = {
   finance_debit_transaction_limit_exceeded: "This amount exceeds your per-transaction wallet limit.",
   finance_debit_daily_limit_exceeded: "This amount exceeds your remaining daily wallet limit.",
   finance_debit_monthly_limit_exceeded: "This amount exceeds your remaining monthly wallet limit.",
-  finance_savings_account_unavailable: "Your savings account is unavailable for funding.",
-  finance_personal_savings_reconciliation_required: "Your savings record needs reconciliation before funding.",
+  finance_savings_account_unavailable: "Your savings account is unavailable for this movement.",
+  finance_savings_insufficient_available_principal: "Your savings account has insufficient available principal.",
+  finance_personal_savings_reconciliation_required: "Your savings record needs reconciliation.",
 };
 
 export function PersonalSavings(props: SavingsProps) {
@@ -58,14 +59,14 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
   const [loadError, setLoadError] = useState<string>();
   const [retry, setRetry] = useState(0);
   const [amount, setAmount] = useState("");
-  const [review, setReview] = useState<{ amountMinor: number; key: string }>();
+  const [review, setReview] = useState<{ amountMinor: number; key: string; movement: SavingsMovement }>();
   const [pin, setPin] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [checkingStatement, setCheckingStatement] = useState(false);
   const [fundingError, setFundingError] = useState<string>();
-  const [receipt, setReceipt] = useState<PersonalSavingsFundingView>();
+  const [receipt, setReceipt] = useState<PersonalSavingsMovementView>();
 
   useEffect(() => {
     if (!visible) return;
@@ -89,8 +90,14 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
 
   const minor = parse(amount);
   const reviewVisible = checkingStatement ? undefined : review;
-  const canFund = !review && !loading && !loadError && (page?.state === "active" || page?.state === "not_opened");
+  const canMove = !review && !loading && !loadError && (page?.state === "active" || page?.state === "not_opened");
+  const canWithdraw = page?.state === "active" && BigInt(page.principal_minor) > 0n;
+  const validAmount = minor !== null && minor > 0;
   const ready = /^\d{6}$/.test(pin) && /^\d{6}$/.test(code);
+
+  function beginReview(movement: SavingsMovement) {
+    if (validAmount) setReview({ movement, amountMinor: minor, key: createMobileIdempotencyKey() });
+  }
 
   function closeStatement() {
     setCursor(undefined);
@@ -114,7 +121,7 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
     try {
       await proveBusinessTotp(code);
       proved = true;
-      const result = await services.finance.fundPersonalSavings(review.amountMinor, pin, review.key);
+      const result = await services.finance.movePersonalSavings(review.movement, review.amountMinor, pin, review.key);
       resetReview();
       setAmount("");
       setReceipt(result);
@@ -124,11 +131,11 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
     } catch (error) {
       if (!proved) {
         setFundingError("Authenticator verification could not be completed.");
-      } else if (error instanceof ApiError && Object.hasOwn(FUNDING_ERRORS, error.code)) {
-        setFundingError(FUNDING_ERRORS[error.code]);
+      } else if (error instanceof ApiError && Object.hasOwn(MOVEMENT_ERRORS, error.code)) {
+        setFundingError(MOVEMENT_ERRORS[error.code]);
       } else {
         setUncertain(true);
-        setFundingError("Funding outcome is uncertain. Retry this review with a current authenticator code to confirm your receipt.");
+        setFundingError(`${review.movement === "funding" ? "Funding" : "Withdrawal"} outcome is uncertain. Retry this review with a current authenticator code to confirm your receipt.`);
       }
     } finally {
       setPin("");
@@ -141,7 +148,7 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
 
   return (
     <BottomSheet visible size="large"
-      title={receipt ? "Savings funding receipt" : reviewVisible ? "Review savings funding" : "Personal savings statement"}
+      title={receipt ? `Savings ${receipt.movement} receipt` : reviewVisible ? `Review savings ${reviewVisible.movement}` : "Personal savings statement"}
       dismissible={!busy && (!reviewVisible || !uncertain)} onClose={() => {
         if (busy || (reviewVisible && uncertain)) return;
         if (receipt) setReceipt(undefined);
@@ -151,21 +158,25 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
       footer={receipt ? (
         <Button variant="secondary" onPress={() => setReceipt(undefined)}>Back to savings</Button>
       ) : reviewVisible ? (
-        <Button loading={busy} disabled={busy || !ready} onPress={() => void submit()}>Confirm savings funding</Button>
+        <Button loading={busy} disabled={busy || !ready} onPress={() => void submit()}>Confirm savings {reviewVisible.movement}</Button>
       ) : (
         <Button variant="secondary" onPress={closeStatement}>Close savings statement</Button>
       )}
     >
       {receipt ? (
         <View style={{ gap: 10 }}>
-          <StateCard state="success" title="Savings funding posted" message={format(receipt.amount_minor)} />
-          <NKText>Principal after funding · {format(receipt.principal_minor)}</NKText>
+          <StateCard state="success" title={`Savings ${receipt.movement} posted`} message={format(receipt.amount_minor)} />
+          <NKText>Principal after {receipt.movement} · {format(receipt.principal_minor)}</NKText>
           <NKText variant="caption">Journal reference · {receipt.journal_batch_id}</NKText>
         </View>
       ) : reviewVisible ? (
         <View style={{ gap: 10 }}>
-          <NKText>Move {format(String(reviewVisible.amountMinor))} from your personal wallet to savings.</NKText>
-          <PasswordField label="Savings funding Wallet PIN" aria-label="Savings funding Wallet PIN"
+          <NKText>{reviewVisible.movement === "funding"
+            ? `Move ${format(String(reviewVisible.amountMinor))} from your personal wallet to savings.`
+            : `Return ${format(String(reviewVisible.amountMinor))} from savings to your personal wallet.`}
+          </NKText>
+          <PasswordField label={`Savings ${reviewVisible.movement} Wallet PIN`}
+            aria-label={`Savings ${reviewVisible.movement} Wallet PIN`}
             value={pin} onChangeText={(value) => setPin(value.replace(/[^0-9]/g, "").slice(0, 6))}
             keyboardType="number-pad" maxLength={6} autoComplete="off" editable={!busy}
           />
@@ -189,7 +200,7 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
             </View>
           ) : null}
           {checkingStatement ? (
-            <Button variant="secondary" onPress={() => setCheckingStatement(false)}>Resume funding review</Button>
+            <Button variant="secondary" onPress={() => setCheckingStatement(false)}>Resume {review?.movement} review</Button>
           ) : null}
           {page ? (
             <>
@@ -197,26 +208,30 @@ function SavingsStatement({ format, parse, onFunded, close, visible }: SavingsPr
               {page.state === "frozen" || page.state === "closed" ? (
                 <NKText tone="muted">{page.state === "frozen" ? "Funding is frozen." : "This account is closed."}</NKText>
               ) : null}
-              {canFund ? (
+              {canMove ? (
                 <View style={{ gap: 8 }}>
-                  <TextField label="Savings funding amount" aria-label="Savings funding amount"
+                  <TextField label="Savings amount" aria-label="Savings amount"
                     placeholder="Amount in KES" keyboardType="decimal-pad" value={amount}
                     onChangeText={setAmount} maxLength={15}
                   />
-                  <Button disabled={minor === null || minor <= 0} onPress={() => {
-                    if (minor !== null && minor > 0) setReview({ amountMinor: minor, key: createMobileIdempotencyKey() });
-                  }}>Review savings funding</Button>
+                  <Button disabled={!validAmount} onPress={() => beginReview("funding")}>Review savings funding</Button>
+                  {canWithdraw ? (
+                    <Button variant="secondary"
+                      disabled={!validAmount || BigInt(minor) > BigInt(page.principal_minor)}
+                      onPress={() => beginReview("withdrawal")}
+                    >Review savings withdrawal</Button>
+                  ) : null}
                 </View>
               ) : null}
-              {page.items.length ? <NKText variant="label">Funding history</NKText> : <NKText tone="muted">No funding entries yet.</NKText>}
+              {page.items.length ? <NKText variant="label">Savings activity</NKText> : <NKText tone="muted">No savings activity yet.</NKText>}
               {page.items.map((entry) => (
                 <View key={entry.journal_batch_id} style={{ gap: 4 }}>
-                  <NKText>{format(entry.amount_minor)} · Wallet funding</NKText>
+                  <NKText>{format(entry.amount_minor)} · {entry.movement === "funding" ? "Wallet funding" : "Returned to your wallet"}</NKText>
                   <NKText variant="caption">{new Date(entry.posted_at).toLocaleDateString()}</NKText>
                 </View>
               ))}
               {page.next_before && !loadError ? (
-                <Button variant="secondary" disabled={loading} onPress={() => setCursor(page.next_before ?? undefined)}>Load earlier funding</Button>
+                <Button variant="secondary" disabled={loading} onPress={() => setCursor(page.next_before ?? undefined)}>Load earlier activity</Button>
               ) : null}
             </>
           ) : null}

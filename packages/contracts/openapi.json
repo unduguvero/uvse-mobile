@@ -25824,7 +25824,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PersonalSavingsFundingRequest"
+                "$ref": "#/components/schemas/PersonalSavingsMovementRequest"
               }
             }
           }
@@ -25835,7 +25835,121 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PersonalSavingsFundingView"
+                  "$ref": "#/components/schemas/PersonalSavingsMovementView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/client/finance/personal-savings/withdrawals": {
+      "post": {
+        "tags": [
+          "Personal savings"
+        ],
+        "summary": "Withdraw Member Personal Savings",
+        "operationId": "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalSavingsMovementRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalSavingsMovementView"
                 }
               }
             }
@@ -39714,7 +39828,7 @@
         ],
         "title": "LoanApplicationView"
       },
-      "PersonalSavingsFundingRequest": {
+      "PersonalSavingsMovementRequest": {
         "properties": {
           "amount_minor": {
             "type": "integer",
@@ -39737,9 +39851,9 @@
           "amount_minor",
           "wallet_pin"
         ],
-        "title": "PersonalSavingsFundingRequest"
+        "title": "PersonalSavingsMovementRequest"
       },
-      "PersonalSavingsFundingView": {
+      "PersonalSavingsMovementView": {
         "properties": {
           "journal_batch_id": {
             "type": "string",
@@ -39754,6 +39868,9 @@
             "type": "string",
             "format": "date-time",
             "title": "Posted At"
+          },
+          "movement": {
+            "$ref": "#/components/schemas/SavingsMovement"
           },
           "principal_minor": {
             "type": "string",
@@ -39771,10 +39888,18 @@
           "journal_batch_id",
           "amount_minor",
           "posted_at",
+          "movement",
           "principal_minor",
           "currency"
         ],
-        "title": "PersonalSavingsFundingView"
+        "title": "PersonalSavingsMovementView"
+      },
+      "SavingsMovement": {
+        "type": "string",
+        "enum": [
+          "funding",
+          "withdrawal"
+        ]
       },
       "PersonalSavingsReceiptView": {
         "properties": {
@@ -39791,6 +39916,9 @@
             "type": "string",
             "format": "date-time",
             "title": "Posted At"
+          },
+          "movement": {
+            "$ref": "#/components/schemas/SavingsMovement"
           }
         },
         "additionalProperties": false,
@@ -39798,7 +39926,8 @@
         "required": [
           "journal_batch_id",
           "amount_minor",
-          "posted_at"
+          "posted_at",
+          "movement"
         ],
         "title": "PersonalSavingsReceiptView"
       },

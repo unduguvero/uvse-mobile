@@ -2302,23 +2302,27 @@ export type LoanApplicationView = {
   created_at: string;
 };
 
-export type PersonalSavingsFundingRequest = {
+export type PersonalSavingsMovementRequest = {
   amount_minor: number;
   wallet_pin: string;
 };
 
-export type PersonalSavingsFundingView = {
+export type PersonalSavingsMovementView = {
   journal_batch_id: string;
   amount_minor: string;
   posted_at: string;
+  movement: SavingsMovement;
   principal_minor: string;
   currency: "KES";
 };
+
+export type SavingsMovement = "funding" | "withdrawal";
 
 export type PersonalSavingsReceiptView = {
   journal_batch_id: string;
   amount_minor: string;
   posted_at: string;
+  movement: SavingsMovement;
 };
 
 export type SavingsState = "not_opened" | "active" | "frozen" | "closed";
@@ -6029,9 +6033,25 @@ export interface OpenApiOperations {
   "/api/v1/client/finance/personal-savings/funding": {
     post: {
   operationId: "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post";
-  requestBody: PersonalSavingsFundingRequest;
+  requestBody: PersonalSavingsMovementRequest;
   responses: {
-    "201": PersonalSavingsFundingView;
+    "201": PersonalSavingsMovementView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/personal-savings/withdrawals": {
+    post: {
+  operationId: "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post";
+  requestBody: PersonalSavingsMovementRequest;
+  responses: {
+    "201": PersonalSavingsMovementView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -6378,6 +6398,7 @@ export const openApiPaths = [
   "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers",
   "/api/v1/client/finance/personal-savings",
   "/api/v1/client/finance/personal-savings/funding",
+  "/api/v1/client/finance/personal-savings/withdrawals",
   "/api/v1/client/finance/loan-applications",
   "/api/v1/client/finance/loan-applications/{application_id}/collateral-preview",
   "/api/v1/client/finance/loan-guarantee-offers",
@@ -6625,6 +6646,7 @@ export const openApiOperationIds = [
   "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post",
   "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
   "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
+  "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post",
   "read_own_loan_applications_api_v1_client_finance_loan_applications_get",
   "read_own_loan_collateral_preview_api_v1_client_finance_loan_applications__application_id__collateral_preview_get",
   "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get",

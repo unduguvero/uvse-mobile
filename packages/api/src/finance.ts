@@ -1,5 +1,6 @@
 import type {
-  PersonalSavingsFundingView,
+  PersonalSavingsMovementView,
+  SavingsMovement,
   PersonalSavingsStatementView,
   LoanApplicationHistoryResponse,
   LoanCollateralPreview,
@@ -121,7 +122,7 @@ import {
   LoanGuaranteeOfferPageSchema,
   LoanApplicationHistorySchema,
   LoanCollateralPreviewSchema,
-  PersonalSavingsFundingSchema,
+  PersonalSavingsMovementSchema,
   PersonalSavingsStatementSchema,
   ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
@@ -1237,15 +1238,17 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
       );
     },
-    fundPersonalSavings(amountMinor: number, pin: string, key: string) {
+    movePersonalSavings(movement: SavingsMovement, amountMinor: number, pin: string, key: string) {
       if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^\d{6}$/.test(pin)) {
-        throw new Error("Invalid savings funding.");
+        throw new Error("Invalid savings amount or Wallet PIN.");
       }
       validateIdempotencyKey(key);
-      return protectedClient.requestValidated<PersonalSavingsFundingView>(
-        `${PERSONAL_SAVINGS}/funding`,
-        PersonalSavingsFundingSchema.refine((receipt) =>
-          receipt.amount_minor === String(amountMinor) && BigInt(receipt.principal_minor) >= BigInt(amountMinor)
+      const endpoint = movement === "funding" ? "funding" : "withdrawals";
+      return protectedClient.requestValidated<PersonalSavingsMovementView>(
+        `${PERSONAL_SAVINGS}/${endpoint}`,
+        PersonalSavingsMovementSchema.refine((receipt) =>
+          receipt.movement === movement && receipt.amount_minor === String(amountMinor)
+          && (movement === "withdrawal" || BigInt(receipt.principal_minor) >= BigInt(amountMinor))
         ),
         {
           method: "POST", cache: "no-store",

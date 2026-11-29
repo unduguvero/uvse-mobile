@@ -253,7 +253,14 @@ export function businessNavigation(
     let profileOverride = workspace.profile;
     const requests: string[] = [];
     const savingsKeys: string[] = [];
-    let postedPersonalSavings: { journal_batch_id: string; amount_minor: string; posted_at: string } | null = null;
+    type SavingsReceipt = {
+      journal_batch_id: string;
+      amount_minor: string;
+      posted_at: string;
+      movement: "funding" | "withdrawal";
+    };
+    let postedPersonalSavings: SavingsReceipt | null = null;
+    let returnedPersonalSavings: SavingsReceipt | null = null;
 
     const queryStrings: string[] = [];
     const recipientLookupRequests: Array<{
@@ -1731,8 +1738,8 @@ export function businessNavigation(
           return Response.json({
             state: postedPersonalSavings ? "active" : "not_opened",
             currency: "KES",
-            principal_minor: postedPersonalSavings ? "25000" : "0",
-            items: postedPersonalSavings ? [postedPersonalSavings] : [],
+            principal_minor: returnedPersonalSavings ? "15000" : postedPersonalSavings ? "25000" : "0",
+            items: [returnedPersonalSavings, postedPersonalSavings].filter(Boolean),
             next_before: null,
           });
         }
@@ -1747,11 +1754,25 @@ export function businessNavigation(
               journal_batch_id: "00000000-0000-4000-8000-000000000730",
               amount_minor: "25000",
               posted_at: "2026-11-29T12:32:00Z",
+              movement: "funding",
             };
             return Response.json({}, { status: 503 });
           }
           return Response.json({
             ...postedPersonalSavings, principal_minor: "25000", currency: "KES",
+          }, { status: 201 });
+        }
+        if (path === "/api/v1/client/finance/personal-savings/withdrawals") {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({ amount_minor: 10_000, wallet_pin: "123456" });
+          returnedPersonalSavings = {
+            journal_batch_id: "00000000-0000-4000-8000-000000000731",
+            amount_minor: "10000",
+            posted_at: "2026-11-29T12:35:00Z",
+            movement: "withdrawal",
+          };
+          return Response.json({
+            ...returnedPersonalSavings, principal_minor: "15000", currency: "KES",
           }, { status: 201 });
         }
         if (path === "/api/v1/client/finance/loan-applications") {
@@ -3795,7 +3816,7 @@ export function businessNavigation(
     if (audience !== "client") return;
     const { screen, savingsKeys } = await mount("finance", "client");
     await fireEvent.press(await screen.findByRole("button", { name: "View personal savings" }));
-    await fireEvent.changeText(await screen.findByLabelText("Savings funding amount"), "250");
+    await fireEvent.changeText(await screen.findByLabelText("Savings amount"), "250");
     await fireEvent.press(screen.getByRole("button", { name: "Review savings funding" }));
 
     async function confirm() {
@@ -3817,6 +3838,18 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Back to savings" }));
     expect(await screen.findByText("Savings principal · KES 250.00")).toBeTruthy();
     expect(screen.getByText("KES 250.00 · Wallet funding")).toBeTruthy();
+    await fireEvent.changeText(await screen.findByLabelText("Savings amount"), "251");
+    expect(screen.getByRole("button", { name: "Review savings withdrawal" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Savings amount"), "100");
+    await fireEvent.press(screen.getByRole("button", { name: "Review savings withdrawal" }));
+    expect(screen.getByText("Return KES 100.00 from savings to your personal wallet.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Savings withdrawal Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "765432");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm savings withdrawal" }));
+    expect(await screen.findByText("Savings withdrawal posted")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Back to savings" }));
+    expect(await screen.findByText("Savings principal · KES 150.00")).toBeTruthy();
+    expect(screen.getByText("KES 100.00 · Returned to your wallet")).toBeTruthy();
   });
 
   it("opens the borrower's own draft and shows its scoped collateral estimate", async () => {

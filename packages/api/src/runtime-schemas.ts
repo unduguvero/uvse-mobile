@@ -1,5 +1,5 @@
 import type {
-  PersonalSavingsFundingView,
+  PersonalSavingsMovementView,
   PersonalSavingsReceiptView,
   PersonalSavingsStatementView,
   LoanApplicationHistoryResponse,
@@ -785,6 +785,7 @@ const personalSavingsReceiptFields = {
   journal_batch_id: uuidSchema,
   amount_minor: positiveMinorAmountSchema,
   posted_at: dateTimeSchema,
+  movement: z.enum(["funding", "withdrawal"]),
 };
 
 const personalSavingsReceipt = z.strictObject(personalSavingsReceiptFields) satisfies z.ZodType<PersonalSavingsReceiptView>;
@@ -797,11 +798,11 @@ export const PersonalSavingsStatementSchema = z.strictObject({
   next_before: uuidSchema.nullable(),
 }).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.journal_batch_id) satisfies z.ZodType<PersonalSavingsStatementView>;
 
-export const PersonalSavingsFundingSchema = z.strictObject({
+export const PersonalSavingsMovementSchema = z.strictObject({
   ...personalSavingsReceiptFields,
-  principal_minor: positiveMinorAmountSchema,
+  principal_minor: collateralMinorAmount,
   currency: z.literal("KES"),
-}) satisfies z.ZodType<PersonalSavingsFundingView>;
+}) satisfies z.ZodType<PersonalSavingsMovementView>;
 
 export const LoanCollateralPreviewSchema = z.strictObject({
   application_id: uuidSchema,
