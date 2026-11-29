@@ -125,6 +125,7 @@ export function businessNavigation(
     let groupPenaltyPaid = false;
     let activationPaymentKey: string | null = null;
     let activationPaid = false;
+    let guaranteeRecorded = false;
     let eligibilityPolicy: Record<string, unknown> | null = null;
     let caseStatus = "open";
     let caseVersion = 0;
@@ -1718,6 +1719,29 @@ export function businessNavigation(
           eligibilityPolicy = { ...eligibilityPolicy, state: "published", published_at: "2026-11-29T00:00:00Z",
             effective_at: new Date(date.getTime() + 7 * 86_400_000).toISOString() };
           return Response.json(eligibilityPolicy);
+        }
+        if (path === "/api/v1/client/finance/loan-guarantee-offers/00000000-0000-4000-8000-000000000728/decision") {
+          expect(providerAudience).toBe("client");
+          if (init?.method === "POST") {
+            expect(JSON.parse(String(init.body))).toEqual({ decision: "accepted", disclosure_digest: "a".repeat(64) });
+            expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+            guaranteeRecorded = true;
+          }
+          const result = {
+            offer_id: "00000000-0000-4000-8000-000000000728",
+            decision: "accepted",
+            disclosure_digest: "a".repeat(64),
+            decided_at: "2026-11-29T12:00:00Z",
+          };
+          return init?.method === "POST" ? Response.json(result, { status: 201 })
+            : Response.json({ decision: guaranteeRecorded ? result : null, terms: {
+              terms_digest: "d".repeat(64),
+              loan_principal_minor: "50000",
+              interest_enabled: true,
+              interest_rate_basis_points: 300,
+              tenor_days: 90,
+              repayment_frequency: "monthly",
+            } });
         }
         if (path === "/api/v1/client/finance/loan-guarantee-offers") {
           expect(providerAudience).toBe("client");
@@ -3692,11 +3716,25 @@ export function businessNavigation(
     if (audience !== "client") return;
     seedLoanGuaranteeOffers = true;
     const { screen, requests } = await mount("finance", "client");
-    await waitFor(() => expect(screen.getByText("KES 200.00 · For review")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("KES 200.00 · Guarantee offer")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
     expect(screen.getByText("The offer expires after seven days and reserves no assets.")).toBeTruthy();
     expect(screen.getByText("Maximum guarantee · KES 200.00")).toBeTruthy();
     expect(requests).toContain("/api/v1/client/finance/loan-guarantee-offers");
+    await waitFor(() => expect(screen.getByText("Interest · 3%")).toBeTruthy());
+    expect(screen.getByText("Term · 90 days")).toBeTruthy();
+    const accept = await screen.findByRole("button", { name: "Review consent" });
+    await fireEvent.press(accept);
+    expect(screen.getByRole("button", { name: "Confirm guarantee response" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm guarantee response" }));
+    await waitFor(() => expect(screen.getByText("Consent recorded")).toBeTruthy());
+    expect(requests).toContain("/api/v1/security/client/totp/prove");
+    await fireEvent.press(screen.getByRole("button", { name: "Close offer" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
+    await waitFor(() => expect(screen.getByText("Consent recorded")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Review consent" })).toBeNull();
+
   });
 
   it("shows prior activation refunds when the current Branch fee is off and keeps earlier reviews", async () => {

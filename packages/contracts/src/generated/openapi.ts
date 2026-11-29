@@ -2300,6 +2300,32 @@ export type LoanGuaranteeOfferView = {
   expires_at: string;
 };
 
+export type LoanGuaranteeDecisionRequest = {
+  decision: "accepted" | "declined";
+  disclosure_digest: string;
+};
+
+export type LoanGuaranteeDecisionResponse = {
+  decision: LoanGuaranteeDecisionView | null;
+  terms: LoanGuaranteeDisclosureTerms;
+};
+
+export type LoanGuaranteeDecisionView = {
+  offer_id: string;
+  decision: "accepted" | "declined";
+  disclosure_digest: string;
+  decided_at: string;
+};
+
+export type LoanGuaranteeDisclosureTerms = {
+  terms_digest: string;
+  loan_principal_minor: string;
+  interest_enabled: boolean;
+  interest_rate_basis_points: number | null;
+  tenor_days: number;
+  repayment_frequency: string;
+};
+
 export interface OpenApiOperations {
   "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
     get: {
@@ -5935,6 +5961,36 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/decision": {
+    get: {
+  operationId: "read_own_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_get";
+  requestBody: never;
+  responses: {
+    "200": LoanGuaranteeDecisionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "submit_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_post";
+  requestBody: LoanGuaranteeDecisionRequest;
+  responses: {
+    "201": LoanGuaranteeDecisionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -6161,7 +6217,8 @@ export const openApiPaths = [
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
   "/api/v1/client/finance/activation-fee/recoveries",
   "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers",
-  "/api/v1/client/finance/loan-guarantee-offers"
+  "/api/v1/client/finance/loan-guarantee-offers",
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/decision"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6402,7 +6459,9 @@ export const openApiOperationIds = [
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
   "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get",
   "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post",
-  "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get"
+  "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get",
+  "read_own_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_get",
+  "submit_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

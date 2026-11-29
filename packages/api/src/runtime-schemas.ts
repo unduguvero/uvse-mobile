@@ -1,4 +1,6 @@
 import type {
+  LoanGuaranteeDecisionResponse,
+  LoanGuaranteeDecisionView,
   LoanGuaranteeOfferPage,
   LoanGuaranteeOfferView,
   ActivationFeeRecoveryPage,
@@ -724,6 +726,25 @@ export const BranchEligibilityHistorySchema = z.strictObject({
 }).refine(({ items }) => items.every((row, index) =>
   index === 0 || row.version < items[index - 1]!.version
 )) satisfies z.ZodType<EligibilityPolicyHistoryResponse>;
+
+export const LoanGuaranteeDecisionSchema = z.strictObject({
+  offer_id: uuidSchema,
+  decision: z.enum(["accepted", "declined"]),
+  disclosure_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  decided_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanGuaranteeDecisionView>;
+
+export const LoanGuaranteeDecisionResponseSchema = z.strictObject({
+  decision: LoanGuaranteeDecisionSchema.nullable(),
+  terms: z.strictObject({
+    terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+    loan_principal_minor: positiveMinorAmountSchema,
+    interest_enabled: z.boolean(),
+    interest_rate_basis_points: z.number().int().nonnegative().nullable(),
+    tenor_days: z.number().int().positive(),
+    repayment_frequency: z.string().min(1).max(240),
+  }).refine((terms) => !terms.interest_enabled || terms.interest_rate_basis_points !== null),
+}) satisfies z.ZodType<LoanGuaranteeDecisionResponse>;
 
 const loanGuaranteeOffer = z.strictObject({
   offer_id: uuidSchema,

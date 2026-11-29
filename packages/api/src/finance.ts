@@ -1,4 +1,7 @@
 import type {
+  LoanGuaranteeDecisionRequest,
+  LoanGuaranteeDecisionResponse,
+  LoanGuaranteeDecisionView,
   LoanGuaranteeOfferPage,
   ActivationFeeRecoveryPage,
   CaseState,
@@ -105,6 +108,8 @@ import {
   BranchEligibilityPolicySchema,
   ActivationFeePaymentSchema,
   ActivationFeeRecoveryPageSchema,
+  LoanGuaranteeDecisionResponseSchema,
+  LoanGuaranteeDecisionSchema,
   LoanGuaranteeOfferPageSchema,
   ActivationFeeStatusSchema,
   CboSubscriptionObligationsSchema,
@@ -135,6 +140,7 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const LOAN_GUARANTEE_OFFERS = "/api/v1/client/finance/loan-guarantee-offers";
 const MEMBER_ACTIVATION_FEE = "/api/v1/client/finance/activation-fee";
 const MEMBER_GROUP_PENALTIES = "/api/v1/client/finance/group-penalties";
 const PROVIDER_STATEMENTS = "/api/v1/admin/finance/provider-statements";
@@ -1212,9 +1218,37 @@ export function createFinanceApi(protectedClient: ApiClient) {
     readLoanGuaranteeOffers(before?: string) {
       validatePage(before, 20);
       return protectedClient.requestValidated<LoanGuaranteeOfferPage>(
-        "/api/v1/client/finance/loan-guarantee-offers",
+        LOAN_GUARANTEE_OFFERS,
         LoanGuaranteeOfferPageSchema,
         { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    readLoanGuaranteeDecision(offerId: string, digest: string, termsDigest: string) {
+      if (!isUuid(offerId) || !/^[a-f0-9]{64}$/.test(digest) || !/^[a-f0-9]{64}$/.test(termsDigest)) {
+        throw new Error("Invalid guarantee offer.");
+      }
+      return protectedClient.requestValidated<LoanGuaranteeDecisionResponse>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/decision`,
+        LoanGuaranteeDecisionResponseSchema.refine(({ decision, terms }) =>
+          terms.terms_digest === termsDigest && (!decision || (
+            decision.offer_id.toLowerCase() === offerId.toLowerCase() && decision.disclosure_digest === digest
+          ))
+        ),
+        { cache: "no-store" },
+      );
+    },
+    submitLoanGuaranteeDecision(offerId: string, body: LoanGuaranteeDecisionRequest, key: string) {
+      if (!isUuid(offerId) || !/^[a-f0-9]{64}$/.test(body.disclosure_digest)) {
+        throw new Error("Invalid guarantee offer.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<LoanGuaranteeDecisionView>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/decision`,
+        LoanGuaranteeDecisionSchema.refine((item) =>
+          item.offer_id.toLowerCase() === offerId.toLowerCase()
+          && item.decision === body.decision && item.disclosure_digest === body.disclosure_digest
+        ),
+        { method: "POST", cache: "no-store", body, headers: { "Idempotency-Key": key } },
       );
     },
     readActivationFeeRecoveries(before?: string) {
