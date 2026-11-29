@@ -7,6 +7,7 @@ import type {
   FinanceOverviewResponse,
   FinanceReconciliationItem,
   ContributionObligationView,
+  CboSubscriptionPolicyView,
   ParticipationPage,
   NotificationInboxResponse,
   ProgramView,
@@ -104,6 +105,7 @@ export function businessNavigation(
                 ? ["finance.contribution.manage"]
                 : []),
               ...(financePolicyPermission ? ["finance.policy.manage"] : []),
+              ...(adminRoleOverride === "foundation_admin" ? ["finance.subscription_policy.manage"] : []),
               ...(adminRoleOverride !== "platform_admin" ? ["memberships.manage"] : []),
             ]
           : ["organizations.read"],
@@ -192,6 +194,25 @@ export function businessNavigation(
     let remoteRevoked = false;
     let logoutFailure = false;
     let financeUnavailableNow = financeUnavailable;
+    let unverifiedWithdrawalAt: "quote" | "request" | null = null;
+    let subscriptionPolicy: CboSubscriptionPolicyView | null = null;
+    const subscriptionDefault: CboSubscriptionPolicyView = {
+      policy_id: "00000000-0000-4000-8000-000000000500",
+      foundation_organization_id: null,
+      previous_policy_id: null,
+      version: 1,
+      scope: "global",
+      state: "published",
+      currency: "KES",
+      amount_minor: "300000",
+      period_months: 4,
+      reminder_after_days: null,
+      escalation_after_days: null,
+      rationale: "Global baseline",
+      created_at: "2026-11-01T00:00:00Z",
+      published_at: "2026-11-01T00:00:00Z",
+      effective_at: "2026-11-01T00:00:00Z",
+    };
     let adminGrowReleaseHeldForReview = false;
     let financeTimeoutAfterAcceptance: "deposit" | "branch_transfer" | "client_request" | "contribution_request" | "grow_release" | null = null;
     const depositRequestKeys: string[] = [];
@@ -331,7 +352,7 @@ export function businessNavigation(
       currency: "KES",
       source_wallet_id: "00000000-0000-4000-8000-000000000095",
       destination_wallet_id: null,
-      recipient_preview: "••••••••••12",
+      recipient_preview: "••••••5612",
       amount_minor: "25000",
       platform_fee_minor: "500",
       provider_charge_minor: "0",
@@ -1486,6 +1507,8 @@ export function businessNavigation(
             source_wallet_id: "00000000-0000-4000-8000-000000000095",
             recipient_phone: "+254712345612",
           });
+          if (unverifiedWithdrawalAt === "quote")
+            return Response.json({ error: { code: "finance_withdrawal_destination_unverified" } }, { status: 409 });
           return Response.json(withdrawalQuote, { status: 201 });
         }
         if (path === `/api/v1/client/finance/quotes/${withdrawalQuote.quote_id}/validate`)
@@ -1495,6 +1518,8 @@ export function businessNavigation(
           const contributionPayment = typeof requestBody.contribution_obligation_id === "string";
           const postedTransfer = clientTransferPosted && !contributionPayment;
           const internalTransfer = contributionPayment || postedTransfer;
+          if (!internalTransfer && unverifiedWithdrawalAt === "request")
+            return Response.json({ error: { code: "finance_withdrawal_destination_unverified" } }, { status: 409 });
           if (contributionPayment) {
             expect(requestBody).toEqual({
               quote_id: withdrawalQuote.quote_id,
@@ -1583,6 +1608,46 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
           return Response.json({ verified: true });
+        const subscriptionPoliciesPath = `/api/v1/admin/finance/foundations/${business.organization_id}/cbo-subscription-policies`;
+        if (path === subscriptionPoliciesPath) {
+          expect(adminRoleOverride).toBe("foundation_admin");
+          return Response.json({
+            effective_policy: subscriptionDefault,
+            items: subscriptionPolicy ? [subscriptionPolicy, subscriptionDefault] : [subscriptionDefault],
+          });
+        }
+        if (path === `${subscriptionPoliciesPath}/drafts` && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const body = JSON.parse(String(init.body));
+          expect(body).toMatchObject({
+            expected_version: 0,
+            amount_minor: 300000,
+            period_months: 4,
+            reminder_after_days: 7,
+            escalation_after_days: 15,
+            rationale: "Update the notice timing",
+          });
+          subscriptionPolicy = {
+            ...subscriptionDefault,
+            policy_id: "00000000-0000-4000-8000-000000000501",
+            foundation_organization_id: business.organization_id,
+            previous_policy_id: subscriptionDefault.policy_id,
+            scope: "foundation",
+            state: "draft",
+            published_at: null,
+            effective_at: body.effective_at,
+            reminder_after_days: body.reminder_after_days,
+            escalation_after_days: body.escalation_after_days,
+            rationale: body.rationale,
+          };
+          return Response.json(subscriptionPolicy, { status: 201 });
+        }
+        if (subscriptionPolicy && path === `${subscriptionPoliciesPath}/${subscriptionPolicy.policy_id}/publish` && init?.method === "POST") {
+          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          expect(JSON.parse(String(init.body))).toEqual({ expected_version: 1 });
+          subscriptionPolicy = { ...subscriptionPolicy, state: "published", published_at: "2026-11-29T13:00:00Z" };
+          return Response.json(subscriptionPolicy);
+        }
         if (path === "/api/v1/admin/finance/policies" && init?.method === "GET")
           return Response.json({
             items: [
@@ -1909,6 +1974,9 @@ export function businessNavigation(
       },
       setAdminGrowReleaseHeldForReview: (held: boolean) => {
         adminGrowReleaseHeldForReview = held;
+      },
+      setUnverifiedWithdrawalAt: (stage: "quote" | "request" | null) => {
+        unverifiedWithdrawalAt = stage;
       },
       setFinanceTimeoutAfterAcceptance: (operation: "deposit" | "branch_transfer" | "client_request" | "contribution_request" | "grow_release") => {
         financeTimeoutAfterAcceptance = operation;
@@ -3172,6 +3240,38 @@ export function businessNavigation(
     expect(ordinaryAdmin.requests).not.toContain("/api/v1/admin/finance/policies");
   });
 
+  it("versions and publishes CBO subscription notice settings in the selected Foundation", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin");
+    await waitFor(() => expect(screen.getByText(/Current policy · KES 3,000.00 every 4 months/)).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Configure subscription policy" }));
+    expect(screen.getByLabelText("Reminder days after due").props.value).toBe("7");
+    expect(screen.getByLabelText("Escalation days after due").props.value).toBe("14");
+    await fireEvent.changeText(screen.getByLabelText("Reason for policy change"), "Update the notice timing");
+    await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "6");
+    await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+    expect(screen.getByText(/set the reminder before escalation/)).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "15");
+    await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+    expect(screen.getByRole("button", { name: "Save subscription draft" })).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Save subscription draft" }));
+    await waitFor(() => expect(screen.getByText("Subscription policy draft saved.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Version 1 · draft/)).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review publication" }));
+    expect(screen.getByText("Configured reminder at day 7 · escalation at day 15")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Publish subscription policy" }));
+    await waitFor(() => expect(screen.getByText("Subscription policy published.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Version 1 · published/)).toBeTruthy());
+    expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
+
+    const branch = await mount("finance", "admin", false, "branch_admin");
+    expect(branch.screen.queryByText("CBO subscription policy")).toBeNull();
+    expect(branch.requests.some((path) => path.endsWith("/cbo-subscription-policies"))).toBe(false);
+  });
+
   it("creates scoped Branch organizations and saves real organization changes", async () => {
     if (audience !== "admin") return;
     const { screen, requests } = await mount("community");
@@ -3928,7 +4028,7 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal" }));
     await waitFor(() => expect(screen.getByText("Step 3 of 4 · Review fees")).toBeTruthy());
     expect(screen.getByText(/Payout KES 250.00/)).toBeTruthy();
-    expect(screen.getByText(/Recipient ending in 12/)).toBeTruthy();
+    expect(screen.getByText(/Recipient ending in 5612/)).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Confirm M-Pesa phone number"), "+254712345612");
     await fireEvent.press(screen.getByRole("button", { name: "Continue to security" }));
     expect(screen.getByText("Step 4 of 4 · Secure confirmation")).toBeTruthy();
@@ -3950,6 +4050,43 @@ export function businessNavigation(
     expect(requests).toContain("/api/v1/client/finance/quotes");
     expect(requests).toContain("/api/v1/client/finance/requests");
     expect(requests).toContain("/api/v1/security/client/totp/prove");
+  });
+
+  it("lets the member correct a destination rejected at review or submission", async () => {
+    if (audience !== "client") return;
+    const { screen, acceptedFinanceMutationCount, setUnverifiedWithdrawalAt } =
+      await mount("finance", "client", false, "foundation_admin", "chairperson");
+    await waitFor(() => expect(screen.getByText("Available balance")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: /Withdraw\./ }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Organization wallets" }));
+    await fireEvent.press(screen.getByRole("button", { name: /QA Group · Account QA01-GROU-PWAL-LET1 · executive wallet/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+    await fireEvent.changeText(screen.getByLabelText("M-Pesa phone number"), "+254712345612");
+    await fireEvent.changeText(screen.getByLabelText("Amount (KES)"), "250.00");
+
+    setUnverifiedWithdrawalAt("quote");
+    await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Enter an M-Pesa number verified for this wallet/)).toBeTruthy(),
+    );
+    expect(screen.getByText("Step 2 of 4 · Withdrawal details")).toBeTruthy();
+
+    setUnverifiedWithdrawalAt("request");
+    await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal" }));
+    await waitFor(() => expect(screen.getByText("Step 3 of 4 · Review fees")).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText("Confirm M-Pesa phone number"), "+254712345612");
+    await fireEvent.press(screen.getByRole("button", { name: "Continue to security" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Request withdrawal" }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/This number is no longer verified for this wallet/)).toBeTruthy(),
+    );
+    expect(screen.getByText("Step 2 of 4 · Withdrawal details")).toBeTruthy();
+    expect(screen.queryByLabelText("Wallet PIN")).toBeNull();
+    expect(screen.getByLabelText("Amount (KES)").props.value).toBe("250.00");
+    expect(acceptedFinanceMutationCount()).toBe(0);
   });
 
   it("composes an amount-based bulk member transfer with exact legs", async () => {

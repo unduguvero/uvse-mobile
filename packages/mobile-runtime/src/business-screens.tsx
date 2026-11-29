@@ -59,6 +59,7 @@ import {
 } from "./business-home";
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
+import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
 import { useMobileSession } from "./session";
@@ -1841,7 +1842,11 @@ function FinanceContent({
       setWithdrawalStep(3);
     } catch (failure) {
       setFinanceActionError(
-        failure instanceof ApiError ? failure.message : "A withdrawal quote could not be created.",
+        failure instanceof ApiError
+          ? failure.code === "finance_withdrawal_destination_unverified"
+            ? "Enter an M-Pesa number verified for this wallet."
+            : failure.message
+          : "A withdrawal quote could not be created.",
       );
     } finally {
       setFinanceActionBusy(false);
@@ -1899,7 +1904,18 @@ function FinanceContent({
     } catch (failure) {
       if (requestAccepted)
         setFinanceActionError("The withdrawal request was accepted, but the wallet summary could not refresh. Review Finance activity before starting another withdrawal.");
-      else if (requestKey) failFinanceMutation("client_withdrawal", failure, "withdrawal request");
+      else if (
+        requestKey && failure instanceof ApiError &&
+        failure.code === "finance_withdrawal_destination_unverified"
+      ) {
+        clearFinanceMutation("client_withdrawal");
+        setWithdrawalQuote(null);
+        setWithdrawalPhoneConfirmation("");
+        setWithdrawalPin("");
+        setWithdrawalTotp("");
+        setWithdrawalStep(2);
+        setFinanceActionError("This number is no longer verified for this wallet. Enter a verified number and review the fees again.");
+      } else if (requestKey) failFinanceMutation("client_withdrawal", failure, "withdrawal request");
       else setFinanceActionError(
         failure instanceof ApiError ? failure.message : "The withdrawal request could not be submitted.",
       );
@@ -3493,6 +3509,9 @@ function FinanceContent({
                   <NKText variant="caption" tone="muted">
                     Funds settle only after provider confirmation.
                   </NKText>
+                  <NKText variant="caption" tone="muted">
+                    Use an M-Pesa number verified for the selected wallet.
+                  </NKText>
                   <TextField
                     label="M-Pesa phone number"
                     value={withdrawalPhone}
@@ -3521,7 +3540,7 @@ function FinanceContent({
                     Payout {formatMinorKes(withdrawalQuote.amount_minor)} · Fee {formatMinorKes(withdrawalQuote.platform_fee_minor)} · Total {formatMinorKes(withdrawalQuote.total_debit_minor)}
                   </NKText>
                   <NKText tone="muted">
-                    Recipient ending in {withdrawalQuote.recipient_preview?.slice(-2) ?? "••"} · Quote expires {new Date(withdrawalQuote.expires_at).toLocaleTimeString()}
+                    Recipient ending in {withdrawalQuote.recipient_preview?.slice(-4) ?? "••••"} · Quote expires {new Date(withdrawalQuote.expires_at).toLocaleTimeString()}
                   </NKText>
                   <TextField
                     label="Confirm M-Pesa phone number"
@@ -3537,7 +3556,7 @@ function FinanceContent({
                 <>
                   <BusinessSectionTitle title="Secure confirmation" />
                   <NKText tone="muted">
-                    Request {formatMinorKes(withdrawalQuote.total_debit_minor)} to the M-Pesa number ending in {withdrawalQuote.recipient_preview?.slice(-2) ?? "••"}.
+                    Request {formatMinorKes(withdrawalQuote.total_debit_minor)} to the M-Pesa number ending in {withdrawalQuote.recipient_preview?.slice(-4) ?? "••••"}.
                   </NKText>
                   <TOTPInput
                     label="Authenticator code"
@@ -3899,6 +3918,7 @@ function FinanceContent({
         );
       })() : null}
       <FinancePolicyManagement />
+      <CboSubscriptionPolicyManagement formatAmount={formatMinorKes} parseAmount={parseFinanceMinorUnits} />
     </>
   );
 }
