@@ -15,8 +15,9 @@
       "package": "com.nanelabs.undugu.member",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
-        "backgroundColor": "#E8EBE4"
-      }
+        "backgroundColor": "#F6F7F6"
+      },
+      "versionCode": 4
     },
     "plugins": [
       "expo-router",
@@ -107,6 +108,18 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Use Face ID to unlock your UVSE app on this device."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand-light.png",
+          "imageWidth": 144,
+          "backgroundColor": "#F7F8F5",
+          "dark": {
+            "image": "./assets/brand-dark.png",
+            "backgroundColor": "#0F1B18"
+          }
         }
       ]
     ],

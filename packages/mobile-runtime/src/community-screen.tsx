@@ -20,7 +20,7 @@ import { Image, View } from "react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { SelectField, SwitchField, TextField, type Choice } from "@uvse/nativekit/components/inputs";
-import { Card, NKText } from "@uvse/nativekit/components/layouts";
+import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Tabs } from "@uvse/nativekit/components/navigation";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { PersonCard } from "@uvse/nativekit/components/people";
@@ -182,7 +182,7 @@ export function MobileCommunityScreen({
     };
   }, [session.services]);
 
-  const clientTabs: CommunityTab[] = ["My Community", "Members", "Invitations", "Updates"];
+  const clientTabs: CommunityTab[] = ["My Community", "Members", "Invitations"];
   const adminTabs = (() => {
     if (!data || !("role" in data)) return ["Organizations", "People", "Invitations"];
     switch (data.role) {
@@ -211,7 +211,7 @@ export function MobileCommunityScreen({
   const availableTabKey = tabs.join("|");
 
   useEffect(() => {
-    if (!tabs.includes(tab) && tabs[0]) setTab(tabs[0] as CommunityTab);
+    if (!tabs.includes(tab) && !(isClient && tab === "Updates") && tabs[0]) setTab(tabs[0] as CommunityTab);
   }, [tab, availableTabKey]);
 
   if (loading && !data)
@@ -223,7 +223,7 @@ export function MobileCommunityScreen({
     <View style={{ gap: 16 }}>
       <Tabs
         items={tabs.map((item) => ({ key: item, label: item }))}
-        value={tab}
+        value={isClient && tab === "Updates" ? "My Community" : tab}
         variant="capsule"
         size="sm"
         onChange={(item) => {
@@ -237,6 +237,10 @@ export function MobileCommunityScreen({
         <ClientCommunityContent
           data={page ?? data}
           tab={tab}
+          activeOrganizationId={session.state.kind === "business" ? session.state.session?.organization_id ?? null : null}
+          onSwitchWorkspace={() => onNavigate("workspace-switcher")}
+          onUpdates={() => setTab("Updates")}
+          onMembership={() => setTab("My Community")}
           label={label}
           load={load}
           readInvitations={session.readClientInvitations}
@@ -283,19 +287,27 @@ export function MobileCommunityScreen({
 }
 
 function ClientCommunityContent({
+  activeOrganizationId,
   data,
   tab,
   label,
+  onSwitchWorkspace,
+  onUpdates,
+  onMembership,
   load,
   readInvitations,
   respondInvitation,
   readNotifications,
   markNotificationRead,
 }: {
+  activeOrganizationId: string | null;
   data: ClientCommunityResponse;
   tab: CommunityTab;
   label: (text: string, muted?: boolean) => React.ReactNode;
-  load: (cursor?: string) => Promise<void>;
+  load: (cursor?: string, search?: string) => Promise<void>;
+  onSwitchWorkspace: () => void;
+  onUpdates: () => void;
+  onMembership: () => void;
   readInvitations: (cursor?: string, limit?: number) => Promise<ClientInvitationListResponse | undefined>;
   respondInvitation: (
     id: string,
@@ -306,6 +318,8 @@ function ClientCommunityContent({
   readNotifications: (limit?: number) => Promise<NotificationInboxResponse | undefined>;
   markNotificationRead: (notificationId: string) => Promise<NotificationReadResponse | undefined>;
 }) {
+  const theme = useNativeKitTheme();
+  const [memberSearch, setMemberSearch] = useState("");
   const [invitations, setInvitations] = useState<ClientInvitationListResponse | null>(null);
   const [invitationsLoading, setInvitationsLoading] = useState(false);
   const [invitationError, setInvitationError] = useState<string | null>(null);
@@ -396,50 +410,50 @@ function ClientCommunityContent({
     }
   }
 
-  if (tab === "My Community")
+  if (tab === "My Community") {
+    const memberships = [{ organization: data.cbo, office: data.cbo_executive_office }];
+    if (data.group) memberships.push({ organization: data.group, office: data.group_executive_office });
     return (
       <>
         <CommunityHeading title="My membership" />
-        <CommunityCard>
-          {label(data.cbo.name)}
-          {label("Community based organization", true)}
-          {label(
-            data.cbo_executive_office
-              ? `Executive · ${officeLabel(data.cbo_executive_office)}`
-              : "Member",
-            true,
-          )}
-          {data.cbo.public_contact ? (
-            <>
-              {label(data.cbo.public_contact.name ?? "Community contact")}
-              {data.cbo.public_contact.email ? label(data.cbo.public_contact.email, true) : null}
-              {data.cbo.public_contact.phone ? label(data.cbo.public_contact.phone, true) : null}
-            </>
-          ) : null}
-          {data.group ? <>
-            {label(data.group.name)}
-            {label("My group", true)}
-            {label(
-              data.group_executive_office
-                ? `Executive · ${officeLabel(data.group_executive_office)}`
-                : "Member",
-              true,
-            )}
-          </> : label("Not currently in a Group", true)}
-          {data.group?.public_contact ? (
-            <>
-              {label(data.group.public_contact.name ?? "Group contact")}
-              {data.group.public_contact.email ? label(data.group.public_contact.email, true) : null}
-              {data.group.public_contact.phone ? label(data.group.public_contact.phone, true) : null}
-            </>
-          ) : null}
-        </CommunityCard>
+        {memberships.map(({ organization, office }) => {
+          const active = organization.id === activeOrganizationId;
+          return (
+            <Surface key={organization.id} style={{ gap: 10, borderWidth: active ? 2 : 1, borderColor: active ? theme.colors.primary : theme.colors.border }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <NKText variant="subtitle">{organization.name}</NKText>
+                  <NKText variant="caption" tone="muted">{organization.kind === "group" ? "My group" : "Community based organization"}</NKText>
+                </View>
+                <NKText variant="label" style={{ color: theme.colors.primary }}>{office ? `Executive · ${officeLabel(office)}` : "Member"}</NKText>
+              </View>
+              {organization.public_contact ? (
+                <View style={{ gap: 3 }}>
+                  {label(organization.public_contact.name ?? "Community contact")}
+                  {organization.public_contact.email ? label(organization.public_contact.email, true) : null}
+                  {organization.public_contact.phone ? label(organization.public_contact.phone, true) : null}
+                </View>
+              ) : null}
+              <View style={{ borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: 8, alignItems: "flex-end" }}>
+                {active ? <NKText variant="label" style={{ color: theme.colors.primary }}>Active workspace</NKText> : (
+                  <Button variant="ghost" size="sm" onPress={onSwitchWorkspace}>Switch workspace</Button>
+                )}
+              </View>
+            </Surface>
+          );
+        })}
+        {!data.group ? label("Not currently in a Group", true) : null}
+        <Button variant="secondary" onPress={onUpdates}>Community updates</Button>
       </>
     );
+  }
   if (tab === "Members")
     return (
       <>
-        <CommunityHeading title="Group members" />
+        <CommunityHeading title={data.group ? `${data.group.name} members` : "Group members"} />
+        {data.member_directory_state !== "not_in_group" ? (
+          <TextField label="Search members" placeholder="Search members by name" value={memberSearch} onChangeText={setMemberSearch} onSubmitEditing={() => void load(undefined, memberSearch.trim() || undefined)} returnKeyType="search" />
+        ) : null}
         {data.member_directory_state === "not_in_group" ? (
           <CommunityState kind="empty" title="Not currently in a Group" description="Your CBO membership is active. A Group directory will appear here if you are placed in a Group." />
         ) : data.members.length ? (
@@ -455,7 +469,7 @@ function ClientCommunityContent({
                 }}
               />
             ))}
-            {data.next_cursor ? <CommunityButton label="Load more members" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined)} /> : null}
+            {data.next_cursor ? <CommunityButton label="Load more members" variant="secondary" onPress={() => void load(data.next_cursor ?? undefined, memberSearch.trim() || undefined)} /> : null}
           </View>
         ) : (
           <CommunityState kind="empty" title="No other active members yet" description="Only active members of your own Group appear in this privacy-filtered directory." />
@@ -492,6 +506,7 @@ function ClientCommunityContent({
   if (tab === "Updates")
     return (
       <>
+        <Button variant="ghost" onPress={onMembership}>Back to my community</Button>
         <CommunityHeading title="Community updates" />
         {updatesError ? <CommunityState kind="error" title="Updates could not load" description={updatesError} onRetry={() => void loadUpdates()} /> : null}
         {updatesLoading && !updates.length ? <CommunityState kind="loading" title="Loading updates" description="Checking membership and workspace changes for your account." /> : null}

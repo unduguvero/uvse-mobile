@@ -3,6 +3,7 @@ import {
   contributionPayoutStatusCopy,
   formatGrowKes,
   parseGrowKesMinor,
+  personalGoalSavingsMinor,
 } from "./grow-money";
 
 describe("Grow KES entry", () => {
@@ -38,5 +39,22 @@ describe("Grow payout review state", () => {
       label: "Payout posted",
       detail: null,
     });
+  });
+});
+
+describe("Personal goal savings", () => {
+  it("keeps collected amounts in savings until settlement and excludes released cycles", () => {
+    const goals = [
+      { state: "active", cycle_state: "active", collected_minor: "2000" },
+      { state: "active", cycle_state: "release_pending", collected_minor: "15000" },
+      { state: "active", cycle_state: "refund_pending", collected_minor: "700" },
+      { state: "active", cycle_state: "expired", collected_minor: "300" },
+      { state: "completed", cycle_state: "completed", collected_minor: "18000" },
+      { state: "active", cycle_state: "completed", collected_minor: "9000" },
+      { state: "cancelled", cycle_state: "cancelled", collected_minor: "1000" },
+      { state: "completed", cycle_state: null, collected_minor: "12000" },
+    ];
+    expect(personalGoalSavingsMinor(goals)).toBe("18000");
+    expect(personalGoalSavingsMinor(goals.slice(4))).toBe("0");
   });
 });

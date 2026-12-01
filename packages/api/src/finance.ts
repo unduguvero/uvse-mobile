@@ -1,4 +1,49 @@
 import type {
+  FixedDepositPage,
+  FixedDepositTermsView,
+  FixedDepositView,
+  ShareCapitalPositionView,
+  ShareCapitalPurchaseView,
+  GoalWithdrawalAvailability,
+  GoalWithdrawalView,
+  PersonalSavingsMovementView,
+  SavingsMovement,
+  PersonalSavingsStatementView,
+  LoanApplicationHistoryResponse,
+  LoanCollateralPreview,
+  LoanGuaranteeWithdrawalResponse,
+  LoanGuaranteeWithdrawalView,
+  LoanGuaranteeDecisionRequest,
+  LoanGuaranteeDecisionResponse,
+  LoanGuaranteeDecisionView,
+  LoanGuaranteeOfferPage,
+  ActivationFeeRecoveryPage,
+  CaseState,
+  ProviderStatementCaseCommand,
+  ProviderStatementCasePage,
+  ProviderStatementCaseView,
+  EligibilityPolicyDraftRequest,
+  EligibilityPolicyHistoryResponse,
+  EligibilityPolicyView,
+  ActivationFeePaymentResponse,
+  ActivationFeeStatusResponse,
+  CboSubscriptionObligationsResponse,
+  GroupPenaltyPage,
+  GroupPenaltyView,
+  SubscriptionApprovalPage,
+  SubscriptionPaymentPage,
+  SubscriptionPaymentRequest,
+  SubscriptionPaymentView,
+  CboSubscriptionPolicyDraftRequest,
+  CboSubscriptionPolicyHistoryResponse,
+  CboSubscriptionPolicyMutationResponse,
+  ProviderStatementBatchPage,
+  ProviderStatementBatchView,
+  ProviderStatementFindingsPage,
+  ProviderStatementImport,
+  DebitLimitPolicyDraft,
+  DebitLimitPolicyHistory,
+  DebitLimitPolicyView,
   DepositCreate,
   DepositView,
   ContributionObligationCreate,
@@ -73,6 +118,43 @@ import type {
 } from "@undugu/contracts";
 import type { createApiClient } from "./client";
 import {
+  BranchEligibilityHistorySchema,
+  BranchEligibilityPolicySchema,
+  ActivationFeePaymentSchema,
+  ActivationFeeRecoveryPageSchema,
+  LoanGuaranteeDecisionResponseSchema,
+  LoanGuaranteeWithdrawalResponseSchema,
+  LoanGuaranteeWithdrawalSchema,
+  LoanGuaranteeDecisionSchema,
+  LoanGuaranteeOfferPageSchema,
+  LoanApplicationHistorySchema,
+  LoanCollateralPreviewSchema,
+  FixedDepositPageSchema,
+  FixedDepositSchema,
+  FixedDepositTermsSchema,
+  ShareCapitalPositionSchema,
+  ShareCapitalPurchaseSchema,
+  GoalWithdrawalAvailabilitySchema,
+  GoalWithdrawalSchema,
+  PersonalSavingsMovementSchema,
+  PersonalSavingsStatementSchema,
+  ActivationFeeStatusSchema,
+  CboSubscriptionObligationsSchema,
+  GroupPenaltyPageSchema,
+  GroupPenaltySchema,
+  SubscriptionApprovalPageSchema,
+  SubscriptionPaymentPageSchema,
+  SubscriptionPaymentSchema,
+  CboSubscriptionPolicyHistoryResponseSchema,
+  CboSubscriptionPolicyViewSchema,
+  ProviderStatementCasePageSchema,
+  ProviderStatementCaseSchema,
+  ProviderStatementBatchPageSchema,
+  ProviderStatementBatchSchema,
+  ProviderStatementFindingsSchema,
+  ProviderStatementImportSchema,
+  DebitLimitPolicyHistorySchema,
+  DebitLimitPolicyViewSchema,
   FinanceDecisionViewSchema,
   FinanceOverviewResponseSchema,
   FinanceQuoteResponseSchema,
@@ -85,6 +167,27 @@ import {
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
+const FIXED_DEPOSITS = "/api/v1/client/finance/fixed-deposits";
+const SHARE_CAPITAL = "/api/v1/client/finance/share-capital";
+const PERSONAL_SAVINGS = "/api/v1/client/finance/personal-savings";
+const LOAN_APPLICATIONS = "/api/v1/client/finance/loan-applications";
+const LOAN_GUARANTEE_OFFERS = "/api/v1/client/finance/loan-guarantee-offers";
+const MEMBER_ACTIVATION_FEE = "/api/v1/client/finance/activation-fee";
+const MEMBER_GROUP_PENALTIES = "/api/v1/client/finance/group-penalties";
+const PROVIDER_STATEMENTS = "/api/v1/admin/finance/provider-statements";
+const PROVIDER_STATEMENT_CASES = "/api/v1/admin/finance/provider-statement-cases";
+const DEBIT_LIMIT_POLICIES = "/api/v1/admin/finance/debit-limit-policies";
+
+function subscriptionFundingPath(cboId: string, scopedId: string, payment = false) {
+  if (!isUuid(cboId) || !isUuid(scopedId)) throw new Error("Invalid CBO subscription record.");
+  const subject = payment ? `subscription-payments/${scopedId}` : `subscription-obligations/${scopedId}/payments`;
+  return `/api/v1/admin/finance/cbos/${cboId}/${subject}`;
+}
+
+function branchEligibilityPath(branchId: string) {
+  if (!isUuid(branchId)) throw new Error("Invalid Branch.");
+  return `/api/v1/admin/finance/branches/${branchId}/eligibility-policies`;
+}
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -164,6 +267,11 @@ function validateContributionObligationPaymentPage(
 function validateIdempotencyKey(key: string) {
   if (key.length < 16 || key.length > 128)
     throw new Error("Invalid finance request key.");
+}
+
+function cboSubscriptionPolicyPath(foundationId: string) {
+  if (!isUuid(foundationId)) throw new Error("Invalid Foundation.");
+  return `/api/v1/admin/finance/foundations/${foundationId}/cbo-subscription-policies`;
 }
 
 export function createFinanceApi(protectedClient: ApiClient) {
@@ -626,6 +734,27 @@ export function createFinanceApi(protectedClient: ApiClient) {
         },
       );
     },
+    readPersonalGoalWithdrawal(cycleId: string) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      return protectedClient.requestValidated<GoalWithdrawalAvailability>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/withdrawals`,
+        GoalWithdrawalAvailabilitySchema.refine((view) => view.cycle_id.toLowerCase() === cycleId.toLowerCase()),
+        { cache: "no-store" },
+      );
+    },
+    withdrawPersonalGoal(cycleId: string, amountMinor: string, pin: string, key: string) {
+      if (!isUuid(cycleId) || !/^[1-9][0-9]{0,14}$/.test(amountMinor) || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid goal withdrawal details.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<GoalWithdrawalView>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/withdrawals`,
+        GoalWithdrawalSchema.refine((receipt) => receipt.cycle_id.toLowerCase() === cycleId.toLowerCase()
+          && receipt.amount_minor === amountMinor),
+        { method: "POST", body: { amount_minor: amountMinor, wallet_pin: pin },
+          headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
     requestClientGrowExtension(
       cycleId: string,
       body: ExtensionRequestBody,
@@ -989,6 +1118,484 @@ export function createFinanceApi(protectedClient: ApiClient) {
             limit,
             ...(beforePaymentId === undefined ? {} : { before_payment_id: beforePaymentId }),
           },
+          cache: "no-store",
+        },
+      );
+    },
+    readCboSubscriptionObligations(cboId: string, before?: number, limit = 20) {
+      if (!isUuid(cboId)) throw new Error("Invalid CBO.");
+      if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
+        throw new Error("Invalid subscription period cursor.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Invalid subscription page size.");
+      return protectedClient.requestValidated<CboSubscriptionObligationsResponse>(
+        `/api/v1/admin/finance/cbos/${cboId}/subscription-obligations`,
+        CboSubscriptionObligationsSchema.refine((page) =>
+          page.cbo_organization_id.toLowerCase() === cboId.toLowerCase() &&
+          (before === undefined || page.items.every((item) => item.period_number < before))
+        ),
+        { cache: "no-store", query: { limit, ...(before === undefined ? {} : { before_period_number: before }) } },
+      );
+    },
+    readSubscriptionPayments(cboId: string, obligationId: string, before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<SubscriptionPaymentPage>(
+        subscriptionFundingPath(cboId, obligationId),
+        SubscriptionPaymentPageSchema.refine((page) => page.items.every(
+          (row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.obligation_id.toLowerCase() === obligationId.toLowerCase()
+        )),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    requestSubscriptionPayment(cboId: string, obligationId: string, body: SubscriptionPaymentRequest, key: string) {
+      validateIdempotencyKey(key);
+      if (!/^[1-9][0-9]{0,18}$/.test(body.amount_minor) ||
+          body.amount_minor.padStart(19, "0") > "9223372036854775807" ||
+          !/^\d{6}$/.test(body.wallet_pin)) throw new Error("Invalid subscription payment.");
+      return protectedClient.requestValidated<SubscriptionPaymentView>(
+        subscriptionFundingPath(cboId, obligationId),
+        SubscriptionPaymentSchema.refine((row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.obligation_id.toLowerCase() === obligationId.toLowerCase()),
+        { method: "POST", body, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    readSubscriptionApprovals(after?: string) {
+      validatePage(after, 20);
+      return protectedClient.requestValidated<SubscriptionApprovalPage>(
+        "/api/v1/admin/finance/cbo-subscription-approvals",
+        SubscriptionApprovalPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(after ? { after } : {}) } },
+      );
+    },
+    decideSubscriptionPayment(cboId: string, paymentId: string, approve: boolean, key: string) {
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<SubscriptionPaymentView>(
+        `${subscriptionFundingPath(cboId, paymentId, true)}/decision`,
+        SubscriptionPaymentSchema.refine((row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.payment_id.toLowerCase() === paymentId.toLowerCase()),
+        { method: "POST", body: { approve }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    cancelSubscriptionPayment(cboId: string, paymentId: string, key: string) {
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<SubscriptionPaymentView>(
+        `${subscriptionFundingPath(cboId, paymentId, true)}/cancel`,
+        SubscriptionPaymentSchema.refine((row) => row.cbo_organization_id.toLowerCase() === cboId.toLowerCase() && row.payment_id.toLowerCase() === paymentId.toLowerCase()),
+        { method: "POST", headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    readCboSubscriptionPolicyHistory(foundationId: string) {
+      return protectedClient.requestValidated<CboSubscriptionPolicyHistoryResponse>(
+        cboSubscriptionPolicyPath(foundationId),
+        CboSubscriptionPolicyHistoryResponseSchema,
+        { cache: "no-store" },
+      );
+    },
+    createCboSubscriptionPolicyDraft(
+      foundationId: string,
+      body: CboSubscriptionPolicyDraftRequest,
+      idempotencyKey: string,
+    ) {
+      validateIdempotencyKey(idempotencyKey);
+      if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 0)
+        throw new Error("Refresh this Foundation policy before editing it.");
+      return protectedClient.requestValidated<CboSubscriptionPolicyMutationResponse>(
+        `${cboSubscriptionPolicyPath(foundationId)}/drafts`,
+        CboSubscriptionPolicyViewSchema,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    publishCboSubscriptionPolicy(
+      foundationId: string,
+      policyId: string,
+      expectedVersion: number,
+      idempotencyKey: string,
+    ) {
+      if (!isUuid(policyId)) throw new Error("Invalid CBO subscription policy.");
+      validateIdempotencyKey(idempotencyKey);
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Refresh this Foundation policy before publishing it.");
+      return protectedClient.requestValidated<CboSubscriptionPolicyMutationResponse>(
+        `${cboSubscriptionPolicyPath(foundationId)}/${policyId}/publish`,
+        CboSubscriptionPolicyViewSchema,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
+          cache: "no-store",
+        },
+      );
+    },
+
+    readBranchEligibilityPolicies(branchId: string) {
+      return protectedClient.requestValidated<EligibilityPolicyHistoryResponse>(
+        branchEligibilityPath(branchId),
+        BranchEligibilityHistorySchema.refine(({ items }) => items.every(
+          (policy) => policy.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+        )),
+        { cache: "no-store" },
+      );
+    },
+    createBranchEligibilityDraft(branchId: string, body: EligibilityPolicyDraftRequest, key: string) {
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<EligibilityPolicyView>(
+        `${branchEligibilityPath(branchId)}/drafts`,
+        BranchEligibilityPolicySchema.refine((policy) =>
+          policy.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+          && policy.state === "draft" && policy.version === body.expected_version + 1
+        ),
+        { method: "POST", body, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    publishBranchEligibilityPolicy(branchId: string, draft: EligibilityPolicyView, key: string) {
+      if (draft.state !== "draft" || draft.branch_organization_id.toLowerCase() !== branchId.toLowerCase()
+        || !isUuid(draft.policy_id) || !Number.isSafeInteger(draft.version) || draft.version < 1) {
+        throw new Error("Invalid Branch policy draft.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<EligibilityPolicyView>(
+        `${branchEligibilityPath(branchId)}/${draft.policy_id}/publish`,
+        BranchEligibilityPolicySchema.refine((policy) =>
+          policy.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+          && policy.policy_id.toLowerCase() === draft.policy_id.toLowerCase()
+          && policy.state === "published" && policy.version === draft.version
+        ),
+        { method: "POST", body: { expected_version: draft.version }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+
+    readShareCapital() {
+      return protectedClient.requestValidated<ShareCapitalPositionView>(
+        SHARE_CAPITAL, ShareCapitalPositionSchema, { cache: "no-store" },
+      );
+    },
+    purchaseShareCapital(position: Pick<ShareCapitalPositionView, "branch_organization_id" | "unit_price_minor">,
+      units: number, pin: string, key: string) {
+      const { branch_organization_id: branchId, unit_price_minor: price } = position;
+      if (!isUuid(branchId) || !/^[1-9][0-9]{0,18}$/.test(price)
+        || !Number.isSafeInteger(units) || units <= 0 || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid share purchase details.");
+      }
+      const amount = BigInt(price) * BigInt(units);
+      if (amount > 9_223_372_036_854_775_807n) {
+        throw new Error("Invalid share purchase amount.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<ShareCapitalPurchaseView>(
+        `${SHARE_CAPITAL}/purchases`,
+        ShareCapitalPurchaseSchema.refine((receipt) =>
+          receipt.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+          && receipt.purchased_units === units && receipt.unit_price_minor === price
+          && receipt.amount_minor === String(amount)),
+        { method: "POST", body: { units, wallet_pin: pin }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+
+    readFixedDeposits(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<FixedDepositPage>(
+        FIXED_DEPOSITS, FixedDepositPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    quoteFixedDeposit(principalMinor: number) {
+      if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0) {
+        throw new Error("Invalid fixed-deposit principal.");
+      }
+      return protectedClient.requestValidated<FixedDepositTermsView>(
+        `${FIXED_DEPOSITS}/quotes`,
+        FixedDepositTermsSchema.refine((terms) => terms.principal_minor === String(principalMinor)),
+        { method: "POST", cache: "no-store", body: { principal_minor: principalMinor } },
+      );
+    },
+    fundFixedDeposit(terms: FixedDepositTermsView, pin: string, key: string) {
+      const principalMinor = Number(terms.principal_minor);
+      if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0
+        || !/^[a-f0-9]{64}$/.test(terms.terms_digest) || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid fixed-deposit details.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<FixedDepositView>(
+        `${FIXED_DEPOSITS}/funding`,
+        FixedDepositSchema.refine((receipt) => receipt.state === "funded"
+          && receipt.principal_minor === terms.principal_minor && receipt.terms_digest === terms.terms_digest
+          && receipt.policy_version === terms.policy_version && receipt.term_days === terms.term_days
+          && receipt.annual_rate_basis_points === terms.annual_rate_basis_points
+          && receipt.interest_minor === terms.interest_minor && receipt.maturity_amount_minor === terms.maturity_amount_minor),
+        {
+          method: "POST", cache: "no-store",
+          body: { principal_minor: principalMinor, terms_digest: terms.terms_digest, wallet_pin: pin },
+          headers: { "Idempotency-Key": key },
+        },
+      );
+    },
+
+    readPersonalSavings(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<PersonalSavingsStatementView>(
+        PERSONAL_SAVINGS,
+        PersonalSavingsStatementSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    movePersonalSavings(movement: SavingsMovement, amountMinor: number, pin: string, key: string) {
+      if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid savings amount or Wallet PIN.");
+      }
+      validateIdempotencyKey(key);
+      const endpoint = movement === "funding" ? "funding" : "withdrawals";
+      return protectedClient.requestValidated<PersonalSavingsMovementView>(
+        `${PERSONAL_SAVINGS}/${endpoint}`,
+        PersonalSavingsMovementSchema.refine((receipt) =>
+          receipt.movement === movement && receipt.amount_minor === String(amountMinor)
+          && (movement === "withdrawal" || BigInt(receipt.principal_minor) >= BigInt(amountMinor))
+        ),
+        {
+          method: "POST", cache: "no-store",
+          body: { amount_minor: amountMinor, wallet_pin: pin }, headers: { "Idempotency-Key": key },
+        },
+      );
+    },
+
+    readLoanApplications() {
+      return protectedClient.requestValidated<LoanApplicationHistoryResponse>(
+        LOAN_APPLICATIONS, LoanApplicationHistorySchema, { cache: "no-store" },
+      );
+    },
+    readLoanCollateralPreview(applicationId: string) {
+      if (!isUuid(applicationId)) throw new Error("Invalid loan application.");
+      return protectedClient.requestValidated<LoanCollateralPreview>(
+        `${LOAN_APPLICATIONS}/${applicationId}/collateral-preview`,
+        LoanCollateralPreviewSchema.refine((preview) =>
+          preview.application_id.toLowerCase() === applicationId.toLowerCase()
+        ),
+        { cache: "no-store" },
+      );
+    },
+
+    readLoanGuaranteeOffers(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<LoanGuaranteeOfferPage>(
+        LOAN_GUARANTEE_OFFERS,
+        LoanGuaranteeOfferPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    readLoanGuaranteeDecision(offerId: string, digest: string, termsDigest: string) {
+      if (!isUuid(offerId) || !/^[a-f0-9]{64}$/.test(digest) || !/^[a-f0-9]{64}$/.test(termsDigest)) {
+        throw new Error("Invalid guarantee offer.");
+      }
+      return protectedClient.requestValidated<LoanGuaranteeDecisionResponse>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/decision`,
+        LoanGuaranteeDecisionResponseSchema.refine(({ decision, terms }) =>
+          terms.terms_digest === termsDigest && (!decision || (
+            decision.offer_id.toLowerCase() === offerId.toLowerCase() && decision.disclosure_digest === digest
+          ))
+        ),
+        { cache: "no-store" },
+      );
+    },
+    submitLoanGuaranteeDecision(offerId: string, body: LoanGuaranteeDecisionRequest, key: string) {
+      if (!isUuid(offerId) || !/^[a-f0-9]{64}$/.test(body.disclosure_digest)) {
+        throw new Error("Invalid guarantee offer.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<LoanGuaranteeDecisionView>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/decision`,
+        LoanGuaranteeDecisionSchema.refine((item) =>
+          item.offer_id.toLowerCase() === offerId.toLowerCase()
+          && item.decision === body.decision && item.disclosure_digest === body.disclosure_digest
+        ),
+        { method: "POST", cache: "no-store", body, headers: { "Idempotency-Key": key } },
+      );
+    },
+    readLoanGuaranteeWithdrawal(offerId: string) {
+      if (!isUuid(offerId)) throw new Error("Invalid guarantee offer.");
+      return protectedClient.requestValidated<LoanGuaranteeWithdrawalResponse>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/withdrawal`,
+        LoanGuaranteeWithdrawalResponseSchema.refine(({ withdrawal }) =>
+          !withdrawal || withdrawal.offer_id.toLowerCase() === offerId.toLowerCase()
+        ),
+        { cache: "no-store" },
+      );
+    },
+    withdrawLoanGuaranteeConsent(offerId: string, key: string) {
+      if (!isUuid(offerId)) throw new Error("Invalid guarantee offer.");
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<LoanGuaranteeWithdrawalView>(
+        `${LOAN_GUARANTEE_OFFERS}/${offerId}/withdrawal`,
+        LoanGuaranteeWithdrawalSchema.refine((item) =>
+          item.offer_id.toLowerCase() === offerId.toLowerCase()
+        ),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key } },
+      );
+    },
+    readActivationFeeRecoveries(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ActivationFeeRecoveryPage>(
+        `${MEMBER_ACTIVATION_FEE}/recoveries`,
+        ActivationFeeRecoveryPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    readActivationFee() {
+      return protectedClient.requestValidated<ActivationFeeStatusResponse>(
+        MEMBER_ACTIVATION_FEE,
+        ActivationFeeStatusSchema,
+        { cache: "no-store" },
+      );
+    },
+    payActivationFee(installment: {
+      amountMinor: number;
+      membershipId: string;
+      status: ActivationFeeStatusResponse;
+      pin: string;
+      key: string;
+    }) {
+      const { amountMinor, membershipId, status, pin, key } = installment;
+      if (!isUuid(membershipId) || !/^\d{6}$/.test(pin) || !Number.isSafeInteger(amountMinor)
+        || amountMinor < 1 || amountMinor > Number(status.remaining_minor) || !status.payment_available) {
+        throw new Error("Invalid activation fee payment.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<ActivationFeePaymentResponse>(
+        `${MEMBER_ACTIVATION_FEE}/payments`,
+        ActivationFeePaymentSchema.refine((row) =>
+          row.branch_organization_id.toLowerCase() === status.branch_organization_id.toLowerCase()
+          && row.version === (status.version ?? 1) + 1
+          && Number(row.funded_minor) === Number(status.funded_minor) + amountMinor
+        ),
+        {
+          method: "POST", cache: "no-store", headers: { "Idempotency-Key": key },
+          body: {
+            amount_minor: String(amountMinor),
+            wallet_pin: pin,
+            review: { membership_id: membershipId, expected_version: status.version },
+          },
+        },
+      );
+    },
+
+    readMemberGroupPenalties(memberId: string, before?: string) {
+      if (!isUuid(memberId)) throw new Error("Invalid member identity.");
+      validatePage(before, 20);
+      return protectedClient.requestValidated<GroupPenaltyPage>(
+        MEMBER_GROUP_PENALTIES,
+        GroupPenaltyPageSchema.refine((page) => page.items.every(
+          (row) => row.member_id.toLowerCase() === memberId.toLowerCase()
+        )),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    readAdminGroupPenalties(groupId: string, before?: string) {
+      if (!isUuid(groupId)) throw new Error("Invalid Group.");
+      validatePage(before, 20);
+      return protectedClient.requestValidated<GroupPenaltyPage>(
+        `/api/v1/admin/finance/groups/${groupId}/penalties`,
+        GroupPenaltyPageSchema.refine((page) => page.items.every(
+          (row) => row.group_id.toLowerCase() === groupId.toLowerCase()
+        )),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    payGroupPenalty(assessmentId: string, memberId: string, pin: string, key: string) {
+      if (!isUuid(assessmentId) || !isUuid(memberId) || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid group penalty payment.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<GroupPenaltyView>(
+        `${MEMBER_GROUP_PENALTIES}/${assessmentId}/pay`,
+        GroupPenaltySchema.refine((row) => row.assessment_id.toLowerCase() === assessmentId.toLowerCase() &&
+          row.member_id.toLowerCase() === memberId.toLowerCase() && row.journal_batch_id !== null
+        ),
+        { method: "POST", headers: { "Idempotency-Key": key }, body: { wallet_pin: pin }, cache: "no-store" },
+      );
+    },
+
+    readProviderStatementCases(state?: CaseState, before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ProviderStatementCasePage>(
+        PROVIDER_STATEMENT_CASES,
+        ProviderStatementCasePageSchema.refine((page) => !state || page.items.every((item) => item.state === state)),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}), ...(state ? { state } : {}) } },
+      );
+    },
+    updateProviderStatementCase(findingId: string, body: ProviderStatementCaseCommand, key: string) {
+      if (!isUuid(findingId) || !Number.isSafeInteger(body.expected_version) || body.expected_version < 0) {
+        throw new Error("Invalid provider statement case.");
+      }
+      validateIdempotencyKey(key);
+      const state = { claim: "investigating", release: "open", escalate: "escalated" }[body.action];
+      return protectedClient.requestValidated<ProviderStatementCaseView>(
+        `${PROVIDER_STATEMENT_CASES}/${findingId}/actions`,
+        ProviderStatementCaseSchema.refine((item) =>
+          item.finding.finding_id.toLowerCase() === findingId.toLowerCase()
+          && item.version === body.expected_version + 1 && item.state === state
+          && item.is_owned_by_you === (state !== "open")
+        ),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key }, body },
+      );
+    },
+
+    readProviderStatementBatches(before?: string) {
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ProviderStatementBatchPage>(
+        PROVIDER_STATEMENTS,
+        ProviderStatementBatchPageSchema,
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    importProviderStatement(body: ProviderStatementImport, key: string) {
+      validateIdempotencyKey(key);
+      const parsed = ProviderStatementImportSchema.safeParse(body);
+      if (!parsed.success) throw new Error("Choose a valid normalized statement.");
+      return protectedClient.requestValidated<ProviderStatementBatchView>(
+        PROVIDER_STATEMENTS,
+        ProviderStatementBatchSchema,
+        { method: "POST", body: parsed.data, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+    readProviderStatementFindings(batchId: string, before?: string) {
+      if (!isUuid(batchId)) throw new Error("Invalid provider statement.");
+      validatePage(before, 20);
+      return protectedClient.requestValidated<ProviderStatementFindingsPage>(
+        `${PROVIDER_STATEMENTS}/${batchId}/findings`,
+        ProviderStatementFindingsSchema.refine((page) => page.batch.batch_id.toLowerCase() === batchId.toLowerCase()),
+        { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    readAdminDebitLimitPolicies() {
+      return protectedClient.requestValidated<DebitLimitPolicyHistory>(
+        DEBIT_LIMIT_POLICIES,
+        DebitLimitPolicyHistorySchema,
+        { cache: "no-store" },
+      );
+    },
+    createAdminDebitLimitDraft(body: DebitLimitPolicyDraft, idempotencyKey: string) {
+      validateIdempotencyKey(idempotencyKey);
+      if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 0)
+        throw new Error("Refresh the wallet debit policies before editing.");
+      return protectedClient.requestValidated<DebitLimitPolicyView>(
+        `${DEBIT_LIMIT_POLICIES}/drafts`,
+        DebitLimitPolicyViewSchema,
+        { method: "POST", headers: { "Idempotency-Key": idempotencyKey }, body, cache: "no-store" },
+      );
+    },
+    publishAdminDebitLimitPolicy(policyId: string, expectedVersion: number, idempotencyKey: string) {
+      if (!isUuid(policyId)) throw new Error("Invalid debit limit policy.");
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Refresh the wallet debit policies before publishing.");
+      validateIdempotencyKey(idempotencyKey);
+      return protectedClient.requestValidated<DebitLimitPolicyView>(
+        `${DEBIT_LIMIT_POLICIES}/${policyId}/publish`,
+        DebitLimitPolicyViewSchema,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body: { expected_version: expectedVersion },
           cache: "no-store",
         },
       );

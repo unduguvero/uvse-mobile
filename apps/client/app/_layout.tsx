@@ -28,7 +28,7 @@ import clientBrandLogo from "../assets/brand-light.png";
 import clientBrandLogoDark from "../assets/brand-dark.png";
 
 const clientBrand = {
-  accessibilityLabel: "UVSE logo",
+  accessibilityLabel: "Undugu Vero logo",
   logo: clientBrandLogo,
   logoDark: clientBrandLogoDark,
   name: "UVSE",

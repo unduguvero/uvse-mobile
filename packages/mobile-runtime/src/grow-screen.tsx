@@ -30,10 +30,7 @@ import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, Target, TrendingUp, WalletCards } from "lucide-react-native";
-import {
-  Button,
-  FloatingActionMenu,
-} from "@uvse/nativekit/components/buttons";
+import { Button } from "@uvse/nativekit/components/buttons";
 import { BottomSheet, Dialog } from "@uvse/nativekit/components/overlays";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { TOTPInput, PasswordField, TextField } from "@uvse/nativekit/components/inputs";
@@ -54,8 +51,11 @@ import {
   formatGrowKes,
   MAX_GROW_MINOR_UNITS,
   parseGrowKesMinor,
+  personalGoalSavingsMinor,
 } from "./grow-money";
 import { useMobileSession } from "./session";
+import { useOptionalMobileAppearance } from "./appearance";
+import { PersonalGoalWithdrawal } from "./personal-goal-withdrawal";
 
 function deadlineForDate(value: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -180,12 +180,17 @@ function ContributionPayoutStatus({
 }
 
 export function MobileGrowScreen({
+  initialCategory,
   onFloatingActionChange,
+  openFinance,
 }: {
+  initialCategory?: "goals" | "contributions";
   onFloatingActionChange?: (action: ReactNode | null) => void;
+  openFinance?: () => void;
 }) {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
+  const appearance = useOptionalMobileAppearance();
   const [items, setItems] = useState<ProgramPage["items"]>([]);
   const [contributionObligations, setContributionObligations] = useState<ContributionObligation[]>([]);
   const [adminObligationSubscriptions, setAdminObligationSubscriptions] = useState<Record<string, ContributionSubscriptionAdminPage["items"]>>({});
@@ -223,8 +228,11 @@ export function MobileGrowScreen({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState("goals");
+  const [activeTab, setActiveTab] = useState<string>(initialCategory ?? "goals");
   const [proposalOpen, setProposalOpen] = useState(false);
+  const [growActionsOpen, setGrowActionsOpen] = useState(false);
+  const [catalogueSearch, setCatalogueSearch] = useState("");
+  const [catalogueFilter, setCatalogueFilter] = useState<"all" | "mine" | "active" | "drafts" | "closed">("all");
   const [contributionCreateOpen, setContributionCreateOpen] = useState(false);
   const [contributionCreateStep, setContributionCreateStep] = useState(1);
   const [contributionCreateRetryLocked, setContributionCreateRetryLocked] = useState(false);
@@ -290,53 +298,31 @@ export function MobileGrowScreen({
   const obligationInvitationIntents = useRef<Record<string, { accept: boolean; key: string }>>({});
   const obligationInviteIntents = useRef<Record<string, string>>({});
   const obligationDecisionIntents = useRef<Record<string, { body: string; key: string }>>({});
-  const growActionMenu = useMemo(() => {
-    if (session.audience !== "client") return null;
-    return (
-      <FloatingActionMenu
-        accessibilityLabel="Open Grow actions"
-        title="Grow actions"
-        icon={
-          <Ionicons color={theme.colors.onPrimary} name="add" size={24} />
-        }
-        actions={[
-          {
-            id: "programs",
-            label: "Programs",
-            description: "Browse community programs in your authorized scope.",
-            icon: <Ionicons color={theme.colors.primary} name="albums-outline" size={20} />,
-            onPress: () => setActiveTab("programs"),
-          },
-          {
-            id: "goals",
-            label: "Goals",
-            description: "Start or review personal and organization goals.",
-            icon: <Ionicons color={theme.colors.primary} name="flag-outline" size={20} />,
-            onPress: () => {
-              setActiveTab("goals");
-              setProposalType("personal_goal");
-              setStep(1);
-              setProposalOpen(true);
-            },
-          },
-          {
-            id: "rotations",
-            label: "Rotations",
-            description: "View Group rotations and proposals.",
-            icon: <Ionicons color={theme.colors.primary} name="sync-outline" size={20} />,
-            onPress: () => setActiveTab("rotations"),
-          },
-          {
-            id: "investments",
-            label: "Investments",
-            description: "Investment features are not available yet.",
-            icon: <Ionicons color={theme.colors.muted} name="trending-up-outline" size={20} />,
-            onPress: () => setActiveTab("investments"),
-          },
-        ]}
-      />
-    );
-  }, [session.audience, theme.colors.muted, theme.colors.onPrimary, theme.colors.primary]);
+  const growActionMenu = useMemo(() => session.audience === "client" ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Open Grow actions"
+      onPress={() => setGrowActionsOpen(true)}
+      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.primary, alignItems: "center", justifyContent: "center" }}
+    >
+      <Ionicons name="add" size={24} color={theme.colors.onPrimary} />
+    </Pressable>
+  ) : null, [session.audience, theme.colors.onPrimary, theme.colors.primary]);
+
+  function browseCategory(category: string) {
+    setActiveTab(category);
+    setCatalogueSearch("");
+    setCatalogueFilter("all");
+    setGrowActionsOpen(false);
+  }
+
+  function propose(type: typeof proposalType, category: string) {
+    browseCategory(category);
+    setProposalType(type);
+    setRecurrence(type === "merry_go_round" ? "monthly" : null);
+    setStep(1);
+    setProposalOpen(true);
+  }
 
   useEffect(() => {
     onFloatingActionChange?.(growActionMenu);
@@ -1094,12 +1080,12 @@ export function MobileGrowScreen({
   useEffect(() => {
     setActiveTab(
       session.audience === "client"
-        ? "goals"
+        ? initialCategory ?? "goals"
         : workspaceKind === "branch"
           ? "escrow"
           : "programs",
     );
-  }, [session.audience, workspaceKind]);
+  }, [session.audience, workspaceKind, initialCategory]);
 
   async function createProgram() {
     if (!scopeId) return;
@@ -1203,7 +1189,7 @@ export function MobileGrowScreen({
         delete next[program.program_id];
         return next;
       });
-      setNotice("The rotation roster and round amount are approved. The first recipient is set.");
+      setNotice("Rotation approved. The system randomly assigned the recipient order.");
       await load();
       await loadParticipants(program.program_id);
     } catch (failure) {
@@ -2028,22 +2014,64 @@ export function MobileGrowScreen({
   const selectedTab = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : tabs[0]?.id ?? "programs";
+  const query = catalogueSearch.trim().toLowerCase();
+  function matchesCatalogue(title: string, state: string, mine: boolean) {
+    if (query && ![title, state].some((item) => item.toLowerCase().includes(query))) return false;
+    if (catalogueFilter === "mine") return mine;
+    if (catalogueFilter === "active") return state === "active" || state === "open";
+    if (catalogueFilter === "drafts") return state === "draft" || state === "proposed";
+    if (catalogueFilter === "closed") return ["closed", "completed", "cancelled", "expired", "ended"].includes(state);
+    return true;
+  }
   const displayedPrograms = items.filter((program) => {
-    if (session.audience === "client") {
-      if (selectedTab === "rotations") return program.program_type === "merry_go_round";
-      if (selectedTab === "programs") return program.program_type === "organization_goal";
-      return selectedTab === "goals" && program.program_type === "personal_goal";
-    }
-    return selectedTab === "programs" || selectedTab === "participation";
+    if (session.audience === "admin") return selectedTab === "programs" || selectedTab === "participation";
+    const expectedType = selectedTab === "goals" ? "personal_goal"
+      : selectedTab === "programs" ? "organization_goal"
+      : selectedTab === "rotations" ? "merry_go_round" : null;
+    return program.program_type === expectedType && matchesCatalogue(
+      program.title, program.state, program.program_type === "personal_goal" || Boolean(program.participation_id),
+    );
   });
+  const displayedObligations = contributionObligations.filter((obligation) => matchesCatalogue(
+    obligation.title, obligation.state, Boolean(obligation.assigned_minor),
+  ));
   const canProposeOrganizationGoal =
     (workspaceKind === "cbo" && clientExecutiveOffice.cbo_executive_office !== null)
     || (workspaceKind === "group" && clientExecutiveOffice.group_executive_office !== null);
+  const canProposeRotation = workspaceKind === "group" && clientExecutiveOffice.group_executive_office !== null;
+  const personalGoals = items.filter((item) => item.program_type === "personal_goal");
+  const goalSavings = personalGoalSavingsMinor(personalGoals);
+  const activeGoals = personalGoals.filter((item) => item.state === "active").length;
+  const pendingGoals = personalGoals.filter((item) => item.closeout_state === "pending" || item.extension_request_id).length;
+  const categories = [
+    { id: "programs", title: "Programs", description: "Community initiatives", glyph: "albums-outline", newLabel: canProposeOrganizationGoal ? "Propose program" : null, proposal: "organization_goal" },
+    { id: "goals", title: "Goals", description: "Personal and shared savings", glyph: "flag-outline", newLabel: "New goal", proposal: "personal_goal" },
+    { id: "rotations", title: "Rotations", description: "Merry-go-round circles", glyph: "sync-outline", newLabel: canProposeRotation ? "Propose rotation" : null, proposal: "merry_go_round" },
+    { id: "contributions", title: "Contributions", description: "Community commitments", glyph: "people-outline", newLabel: null, proposal: null },
+    { id: "investments", title: "Investments", description: "Financial products", glyph: "trending-up-outline", newLabel: null, proposal: null },
+  ] as const;
 
   return (
     <View style={{ gap: 20 }}>
       {error ? <InlineAlert message={error} tone="danger" /> : null}
       {notice ? <InlineAlert message={notice} tone="success" /> : null}
+      {session.audience === "client" && hasLoadedOnce.current ? (
+        <GradientBackground colors={["#174D3F", "#09332C"]} radius={22} style={{ gap: 10, padding: 17, overflow: "hidden" }}>
+          <PatternBackdrop pattern="topographic" intensity="ambient" opacity={0.035} colors={["#D1E7DD"]} mode="inherit" />
+          <NKText variant="label" style={{ color: "#D1E7DD", fontSize: 10, letterSpacing: 1 }}>PERSONAL GOAL SAVINGS</NKText>
+          <NKText variant="numeric" style={{ color: "#FFFFFF", fontSize: 25 }}>{appearance?.walletAmountsVisible === false ? "••••••••" : formatGrowKes(goalSavings)}</NKText>
+          <View style={{ flexDirection: "row", gap: 12, borderTopWidth: 1, borderTopColor: "#FFFFFF35", paddingTop: 8 }}>
+            <View style={{ flex: 1 }}>
+              <NKText variant="numeric" style={{ color: "#FFFFFF" }}>{activeGoals}</NKText>
+              <NKText variant="caption" style={{ color: "#D1E7DD" }}>Active goals</NKText>
+            </View>
+            <View style={{ flex: 1 }}>
+              <NKText variant="numeric" style={{ color: "#FFFFFF" }}>{pendingGoals}</NKText>
+              <NKText variant="caption" style={{ color: "#D1E7DD" }}>Pending goal requests</NKText>
+            </View>
+          </View>
+        </GradientBackground>
+      ) : null}
       {session.audience === "client" ? (
         <View
           accessibilityRole="tablist"
@@ -2065,7 +2093,7 @@ export function MobileGrowScreen({
                 accessibilityRole="tab"
                 accessibilityLabel={tab.label}
                 accessibilityState={{ selected }}
-                onPress={() => setActiveTab(tab.id)}
+                onPress={() => browseCategory(tab.id)}
                 style={({ pressed }) => ({
                   flex: 1,
                   minWidth: 0,
@@ -2119,17 +2147,41 @@ export function MobileGrowScreen({
       )}
       {session.audience === "client" ? (
         <>
+          <BottomSheet visible={growActionsOpen} title="Grow actions" onClose={() => setGrowActionsOpen(false)} size="large">
+            <Surface style={{ gap: 0 }}>
+              {categories.map(({ id, title, description, glyph, newLabel, proposal }, index) => (
+                <View key={id} style={{ flexDirection: "row", alignItems: "center", gap: 6, borderTopWidth: index ? 1 : 0, borderColor: theme.colors.border }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Browse ${title}`} onPress={() => browseCategory(id)} style={{ flex: 1, flexDirection: "row", alignItems: "center", minHeight: 60, gap: 8 }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.inset }}>
+                      <Ionicons name={glyph} size={18} color={theme.colors.primary} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <NKText variant="label">{title}</NKText>
+                      <NKText variant="caption" tone="muted">{description}</NKText>
+                    </View>
+                  </Pressable>
+                  {newLabel && proposal ? <Button size="sm" variant="secondary" onPress={() => propose(proposal, id)}>{newLabel}</Button> : null}
+                </View>
+              ))}
+            </Surface>
+          </BottomSheet>
+          {selectedTab !== "investments" ? (
+            <View style={{ gap: 9 }}>
+              <TextField label="Search Grow" placeholder={`Search ${selectedTab}`} value={catalogueSearch} onChangeText={setCatalogueSearch} />
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+                {([ ["all", "All"], ["mine", "My items"], ["active", "Active"], ["drafts", "Drafts"], ["closed", "Closed"] ] as const).map(([key, label]) => (
+                  <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: catalogueFilter === key }} onPress={() => setCatalogueFilter(key)} style={{ minHeight: 44, justifyContent: "center", borderRadius: 999, paddingHorizontal: 9, backgroundColor: catalogueFilter === key ? theme.colors.primary : theme.colors.inset }}>
+                    <NKText variant="caption" style={{ color: catalogueFilter === key ? theme.colors.onPrimary : theme.colors.muted }}>{label}</NKText>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
           {selectedTab === "goals" ? (
             <>
               <GrowSectionTitle title="Your personal goals" action={`${displayedPrograms.length} goals`} />
-              {displayedPrograms.length === 0 ? (
-                <Button
-                  onPress={() => {
-                    setProposalType("personal_goal");
-                    setStep(1);
-                    setProposalOpen(true);
-                  }}
-                >
+              {displayedPrograms.length === 0 && catalogueFilter === "all" && !query ? (
+                <Button onPress={() => propose("personal_goal", "goals")}>
                   {canProposeOrganizationGoal ? "Start a goal" : "Start a personal goal"}
                 </Button>
               ) : null}
@@ -2160,22 +2212,23 @@ export function MobileGrowScreen({
               <Surface style={{ gap: theme.spacing.sm, backgroundColor: theme.colors.secondary }}>
                 <NKText variant="subtitle">Review before participating</NKText>
                 <NKText variant="body" tone="muted">Investment products require eligibility, disclosures, and provider integration.</NKText>
+                {openFinance ? <Button variant="secondary" onPress={openFinance}>View financial products in Finance</Button> : null}
               </Surface>
             </>
           ) : null}
           {selectedTab === "contributions" ? (
             <>
-              <GrowSectionTitle title="Community contributions" action={`${contributionObligations.length} available`} />
-              {contributionObligations.length === 0 ? (
-                <InlineAlert message="There are no community contribution requests in your active CBO or Group workspace." />
-              ) : contributionObligations.map((obligation) => (
+              <GrowSectionTitle title="Community contributions" action={`${displayedObligations.length} available`} />
+              {displayedObligations.length === 0 ? (
+                <InlineAlert message={query || catalogueFilter !== "all" ? "No matching contributions." : "There are no community contribution requests in your active CBO or Group workspace."} />
+              ) : displayedObligations.map((obligation) => (
                 <Surface key={obligation.obligation_id} style={{ gap: theme.spacing.md }}>
                   <View style={{ gap: theme.spacing.xs }}>
                     <NKText variant="subtitle">{obligation.title}</NKText>
                     {obligation.description ? <NKText variant="body" tone="muted">{obligation.description}</NKText> : null}
                     <NKText variant="caption" tone="muted">{obligation.organization_kind.toUpperCase()} · Due {obligation.due_at?.slice(0, 10) ?? "No due date"} · {obligation.state}</NKText>
                   </View>
-                  <NKText variant="body">{formatGrowKes(obligation.paid_minor)} raised of {formatGrowKes(obligation.target_minor)} · {formatGrowKes(obligation.remaining_minor)} remaining</NKText>
+                  <NKText variant="body">{appearance?.walletAmountsVisible === false ? "Amounts hidden" : `${formatGrowKes(obligation.paid_minor)} raised of ${formatGrowKes(obligation.target_minor)} · ${formatGrowKes(obligation.remaining_minor)} remaining`}</NKText>
                   {obligation.subscription_state === "invited" ? (
                     <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
                       <View style={{ flex: 1 }}><Button disabled={busyId !== null || (obligationInvitationRetryLocks[obligation.obligation_id] === true && obligationInvitationIntents.current[obligation.obligation_id]?.accept !== true)} loading={busyId === `obligation:${obligation.obligation_id}`} onPress={() => void decideContributionInvitation(obligation, true)}>{obligationInvitationRetryLocks[obligation.obligation_id] === true && obligationInvitationIntents.current[obligation.obligation_id]?.accept === true ? "Retry acceptance" : "Accept invitation"}</Button></View>
@@ -2528,7 +2581,7 @@ export function MobileGrowScreen({
               {session.audience === "admin" && program.state === "proposed" && program.program_type === "merry_go_round" ? (
                 <View style={{ gap: theme.spacing.md, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.lg }}>
                   <NKText variant="label">Review rotation roster</NKText>
-                  <NKText variant="body" tone="muted">Only members who requested to join or accepted an invitation can be selected. The proposal starter is included first by default; arrange the remaining recipient order before approval. At least two members are required.</NKText>
+                  <NKText variant="body" tone="muted">Select at least two members who requested to join or accepted an invitation. The proposal starter is included. The system randomly assigns the recipient order after approval.</NKText>
                   <Button
                     variant="secondary"
                     disabled={busyId !== null}
@@ -2546,7 +2599,6 @@ export function MobileGrowScreen({
                     const member = adminPeople.find((item) => item.membership_id === participant.membership_id);
                     const selected = (selectedRoundMembers[program.program_id] ?? []).includes(participant.membership_id ?? "");
                     const isStarter = participant.membership_id === participants[program.program_id]?.[0]?.membership_id;
-                    const position = (selectedRoundMembers[program.program_id] ?? []).indexOf(participant.membership_id ?? "");
                     return participant.membership_id ? <Button
                       key={participant.participation_id}
                       variant={selected ? "primary" : "secondary"}
@@ -2554,7 +2606,7 @@ export function MobileGrowScreen({
                       onPress={() => setSelectedRoundMembers((current) => {
                         const existing = current[program.program_id] ?? [];
                         return { ...current, [program.program_id]: selected ? existing.filter((id) => id !== participant.membership_id) : [...existing, participant.membership_id!] };
-                      })}>{`${selected ? `${position + 1}. ` : "＋ "}${isStarter ? "Proposal starter · " : ""}${member?.display_name ?? "Member"} · ${participant.state}`}</Button> : null;
+                      })}>{`${selected ? "Selected · " : "＋ "}${isStarter ? "Proposal starter · " : ""}${member?.display_name ?? "Member"} · ${participant.state}`}</Button> : null;
                   })}
                   {participants[program.program_id] ? <>
                     <NKText variant="body" tone="muted">Invite eligible Group members</NKText>
@@ -2995,6 +3047,11 @@ export function MobileGrowScreen({
               {session.audience === "client" && program.extension_request_id ? (
                 <InlineAlert message="Your deadline extension request is waiting for Admin review. Contributions are paused until it is decided." />
               ) : null}
+              {session.audience === "client" && program.program_type === "personal_goal" &&
+                program.can_request_end && program.cycle_id && program.cycle_state === "active" &&
+                BigInt(program.collected_minor) > 0n && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
+                  <PersonalGoalWithdrawal key={program.cycle_id} cycleId={program.cycle_id} onPosted={() => { void load(); }} />
+                ) : null}
               {session.audience === "client" &&
               program.closeout_request_id &&
               program.closeout_state === "pending" ? (
@@ -3411,7 +3468,7 @@ export function MobileGrowScreen({
               {proposalType !== "merry_go_round" && fundingMode === "matched_per_participant" ? (
                 <InlineAlert message="Each approved participant adds their assigned amount to the target. The Admin will show the new total before approval." />
               ) : null}
-              <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader will confirm the participants, equal contribution amount and first recipient before the rotation begins." : proposalType === "organization_goal" ? "An Admin must approve this organization goal before its first contribution cycle begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
+              <InlineAlert message={proposalType === "merry_go_round" ? "The Group Leader confirms the roster and equal contribution. The system randomly assigns the recipient order." : proposalType === "organization_goal" ? "An Admin must approve this organization goal before its first contribution cycle begins." : "An Admin must approve your goal before its first contribution cycle begins."} />
             </>
           ) : null}
         </ScrollView>
@@ -3549,9 +3606,9 @@ export function MobileGrowScreen({
               <View style={{ gap: theme.spacing.sm }}>
                 {growFormAction.kind === "merry_approval" ? (
                   <>
-                    <NKText variant="body" tone="muted">Confirm the selected members and equal amount before locking the roster.</NKText>
-                    {(selectedRoundMembers[growFormAction.program.program_id] ?? []).map((membershipId, index) => (
-                      <NKText key={membershipId} variant="body">{`${index + 1}. ${adminPeople.find((member) => member.membership_id === membershipId)?.display_name ?? "Member"}`}</NKText>
+                    <NKText variant="body" tone="muted">Confirm the roster and equal amount. The system randomly assigns the recipient order.</NKText>
+                    {(selectedRoundMembers[growFormAction.program.program_id] ?? []).map((membershipId) => (
+                      <NKText key={membershipId} variant="body">{adminPeople.find((member) => member.membership_id === membershipId)?.display_name ?? "Member"}</NKText>
                     ))}
                     <NKText variant="label">{`Each member: ${formatGrowKes(parseGrowKesMinor(assignmentAmounts[growFormAction.program.program_id] ?? "") ?? "0")}`}</NKText>
                   </>
