@@ -21,11 +21,12 @@ export function BusinessRoute({
   screen: MobileBusinessScreenName;
 }) {
   const router = useRouter();
-  const params = useLocalSearchParams<{ financeAction?: string }>();
+  const params = useLocalSearchParams<{ financeAction?: string; growCategory?: string }>();
   const { state, audience } = useMobileSession();
   const financeAction = Array.isArray(params.financeAction)
     ? params.financeAction[0]
     : params.financeAction;
+  const growCategory = params.growCategory === "contributions" ? "contributions" : params.growCategory === "goals" ? "goals" : undefined;
   const initialFinanceAction = isFinanceAction(financeAction)
     ? financeAction
     : undefined;
@@ -41,6 +42,10 @@ export function BusinessRoute({
           pathname: "/finance",
           params: { financeAction: options.financeAction },
         } as Href);
+        return;
+      }
+      if (next === "grow" && options?.growCategory) {
+        router.replace({ pathname: "/grow", params: { growCategory: options.growCategory } } as Href);
         return;
       }
       router.replace((next === "home" ? "/member" : `/${next}`) as Href);
@@ -61,6 +66,7 @@ export function BusinessRoute({
       audience="client"
       screen={screen}
       initialFinanceAction={screen === "finance" ? initialFinanceAction : undefined}
+      initialGrowCategory={screen === "grow" ? growCategory : undefined}
       onNavigate={navigate}
     />
   );

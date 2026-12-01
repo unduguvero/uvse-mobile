@@ -42,7 +42,7 @@ module.exports = {
       "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-secure-store.js",
   },
   transformIgnorePatterns: [
-    "node_modules/.pnpm/(?!(react-native|@react-native\\+|@react-native-community\\+|expo|@expo\\+)[^/]+/)",
-    "node_modules/(?!\\.pnpm|((jest-)?react-native|@react-native(-community)?|expo|@expo)/)",
+    "node_modules/.pnpm/(?!(react-native|@react-native\\+|@react-native-community\\+|expo|@expo\\+|marked)[^/]+/)",
+    "node_modules/(?!\\.pnpm|((jest-)?react-native|@react-native(-community)?|expo|@expo|marked)/)",
   ],
 };

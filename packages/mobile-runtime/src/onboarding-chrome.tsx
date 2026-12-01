@@ -1,8 +1,8 @@
-import { Check, Moon, ShieldCheck, Sparkles, Sun, type LucideIcon } from "lucide-react-native";
+import { Check, Moon, ShieldCheck, Sun, type LucideIcon } from "lucide-react-native";
 import { GradientBackground } from "@uvse/nativekit-charts";
 import { Icon } from "@uvse/nativekit-icons";
-import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { NKText } from "@uvse/nativekit/components/layouts";
+import { BrandLogo } from "@uvse/nativekit/components/people";
 import { SlideIn } from "@uvse/nativekit/components/motion";
 import { useNativeKitMode, useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useState, type ReactNode } from "react";
@@ -19,27 +19,7 @@ export function OnboardingBrandBar({
   const appearance = useOptionalMobileAppearance();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-      <View
-        accessible
-        accessibilityLabel={`Undugu Vero ${audience} logo`}
-        style={{ width: 40, height: 40, borderRadius: 14, overflow: "hidden" }}
-      >
-        <GradientBackground
-          colors={dark ? ["#1A6650", "#104638"] : ["#1C6B54", "#104638"]}
-          radius={14}
-          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-        >
-          <PatternBackdrop
-            pattern="topographic"
-            intensity="ambient"
-            opacity={0.03}
-            colors={[theme.colors.accent]}
-            mode="inherit"
-            style={{ borderRadius: 14 }}
-          />
-          <Icon component={Sparkles} color="#F6C453" size={21} />
-        </GradientBackground>
-      </View>
+      <BrandLogo size={40} variant="rounded" />
       <View style={{ flex: 1, gap: 2 }}>
         <NKBrandName />
         <BrandTagline audience={audience} />
@@ -306,7 +286,7 @@ export function OnboardingSectionLabel({
 export function OnboardingProgressHeader({
   label,
   step,
-  total = 7,
+  total = 6,
   testID,
 }: {
   label: string;

@@ -160,7 +160,6 @@ export function MobileSummarySetup({
               { label: "Username", value: `@${summary.personal.username}` },
               { label: "Phone", value: summary.personal.phone },
               { label: "Organization", value: summary.account.organization_name ?? "Platform administration" },
-              { label: "Identity document", value: summary.kyc_status.replaceAll("_", " ") },
               {
                 label: "Authenticator",
                 value: summary.security.totp_verified

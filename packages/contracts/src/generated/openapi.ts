@@ -13,6 +13,20 @@ export type AccountSummary = {
   invitation_id?: string | null;
 };
 
+export type AdditionalAdminAssignmentRequest = {
+  proof: string;
+  expected_revision: number;
+};
+
+export type AdditionalAdminAssignmentResponse = {
+  id: string;
+  assignment_id: string;
+  organization_id: string;
+  role: ScopedRole;
+  revision: number;
+  state?: "accepted";
+};
+
 export type AdminApprovalView = {
   membership_id: string;
   display_name: string;
@@ -1127,6 +1141,7 @@ export type InvitationView = {
   scope_name: string;
   expires_at: string;
   revision: number;
+  assigned_email?: string | null;
 };
 
 export type KraPinStatus = "not_provided" | "pending_verification" | "verified" | "needs_changes";
@@ -2313,6 +2328,56 @@ export type FixedDepositPage = {
   next_before: string | null;
 };
 
+export type FixedDepositPolicyDraft = {
+  expected_version: number;
+  minimum_principal_minor: string;
+  maximum_principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  new_deposits_allowed: boolean;
+  rationale: string;
+};
+
+export type FixedDepositPolicyHistory = {
+  latest_version: number;
+  active_terms: FixedDepositPolicyTermsView;
+  active_policy_id: string | null;
+  items: Array<FixedDepositPolicyView>;
+};
+
+export type FixedDepositPolicyPublication = {
+  expected_version: number;
+  effective_at?: string | null;
+};
+
+export type FixedDepositPolicyTermsView = {
+  version: number;
+  minimum_principal_minor: string;
+  maximum_principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  new_deposits_allowed: boolean;
+};
+
+export type FixedDepositPolicyView = {
+  version: number;
+  minimum_principal_minor: string;
+  maximum_principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  new_deposits_allowed: boolean;
+  policy_id: string;
+  state: "draft" | "published";
+  rationale: string;
+  created_at: string;
+  created_by: string;
+  created_audit_id: string;
+  published_at: string | null;
+  published_by: string | null;
+  published_audit_id: string | null;
+  effective_at: string | null;
+};
+
 export type FixedDepositQuoteRequest = {
   principal_minor: number;
 };
@@ -2442,6 +2507,52 @@ export type LoanGuaranteeWithdrawalResponse = {
 export type LoanGuaranteeWithdrawalView = {
   offer_id: string;
   withdrawn_at: string;
+};
+
+export type ShareCapitalPositionView = {
+  branch_organization_id: string;
+  unit_price_minor: string;
+  total_capital_minor: string;
+  owned_share_units: number;
+  residual_minor: string;
+};
+
+export type ShareCapitalPurchaseRequest = {
+  units: number;
+  wallet_pin: string;
+};
+
+export type ShareCapitalPurchaseView = {
+  branch_organization_id: string;
+  unit_price_minor: string;
+  total_capital_minor: string;
+  owned_share_units: number;
+  residual_minor: string;
+  purchase_id: string;
+  purchased_units: number;
+  amount_minor: string;
+  created_at: string;
+};
+
+export type GoalWithdrawalAvailability = {
+  cycle_id: string;
+  balance_minor: string;
+  calendar_year: number;
+  remaining_ordinary_withdrawals: number;
+};
+
+export type GoalWithdrawalRequest = {
+  amount_minor: string;
+  wallet_pin: string;
+};
+
+export type GoalWithdrawalView = {
+  withdrawal_id: string;
+  cycle_id: string;
+  amount_minor: string;
+  calendar_year: number;
+  balance_minor: string;
+  state?: "posted";
 };
 
 export interface OpenApiOperations {
@@ -2736,6 +2847,23 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": InvitationListResponse;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/invitations/additional-assignment/accept": {
+    post: {
+  operationId: "accept_additional_admin_assignment_api_v1_admin_invitations_additional_assignment_accept_post";
+  requestBody: AdditionalAdminAssignmentRequest;
+  responses: {
+    "200": AdditionalAdminAssignmentResponse;
     "400": ErrorResponse;
     "401": ErrorResponse;
     "403": ErrorResponse;
@@ -5573,6 +5701,21 @@ export interface OpenApiOperations {
     "503": ErrorResponse;
   };
 };
+    get: {
+  operationId: "get_client_avatar_revision_api_v1_client_profile_avatar_get";
+  requestBody: never;
+  responses: {
+    "200": ProfileAvatarDeleteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
   };
   "/api/v1/client/profile/avatar/{avatar_id}": {
     get: {
@@ -5626,6 +5769,21 @@ export interface OpenApiOperations {
 };
     delete: {
   operationId: "delete_admin_avatar_api_v1_admin_profile_avatar_delete";
+  requestBody: never;
+  responses: {
+    "200": ProfileAvatarDeleteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "get_admin_avatar_revision_api_v1_admin_profile_avatar_get";
   requestBody: never;
   responses: {
     "200": ProfileAvatarDeleteView;
@@ -5861,6 +6019,54 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": SubscriptionApprovalPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/fixed-deposit-policies": {
+    get: {
+  operationId: "read_fixed_deposit_policy_history_api_v1_admin_finance_fixed_deposit_policies_get";
+  requestBody: never;
+  responses: {
+    "200": FixedDepositPolicyHistory;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/fixed-deposit-policies/drafts": {
+    post: {
+  operationId: "create_fixed_deposit_policy_draft_api_v1_admin_finance_fixed_deposit_policies_drafts_post";
+  requestBody: FixedDepositPolicyDraft;
+  responses: {
+    "201": FixedDepositPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/fixed-deposit-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_reviewed_fixed_deposit_policy_api_v1_admin_finance_fixed_deposit_policies__policy_id__publish_post";
+  requestBody: FixedDepositPolicyPublication;
+  responses: {
+    "200": FixedDepositPolicyView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -6267,6 +6473,66 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/share-capital": {
+    get: {
+  operationId: "read_client_share_capital_api_v1_client_finance_share_capital_get";
+  requestBody: never;
+  responses: {
+    "200": ShareCapitalPositionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/share-capital/purchases": {
+    post: {
+  operationId: "purchase_client_share_capital_api_v1_client_finance_share_capital_purchases_post";
+  requestBody: ShareCapitalPurchaseRequest;
+  responses: {
+    "201": ShareCapitalPurchaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/withdrawals": {
+    get: {
+  operationId: "read_personal_goal_withdrawal_availability_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_get";
+  requestBody: never;
+  responses: {
+    "200": GoalWithdrawalAvailability;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "withdraw_personal_goal_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_post";
+  requestBody: GoalWithdrawalRequest;
+  responses: {
+    "201": GoalWithdrawalView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -6288,6 +6554,7 @@ export const openApiPaths = [
   "/api/v1/onboarding/{audience}/email-verification/confirm",
   "/api/v1/auth/logout",
   "/api/v1/admin/invitations",
+  "/api/v1/admin/invitations/additional-assignment/accept",
   "/api/v1/client/invitations",
   "/api/v1/client/invitations/{invitation_id}/respond",
   "/api/v1/admin/invitations/{invitation_id}",
@@ -6481,6 +6748,9 @@ export const openApiPaths = [
   "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/decision",
   "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/cancel",
   "/api/v1/admin/finance/cbo-subscription-approvals",
+  "/api/v1/admin/finance/fixed-deposit-policies",
+  "/api/v1/admin/finance/fixed-deposit-policies/drafts",
+  "/api/v1/admin/finance/fixed-deposit-policies/{policy_id}/publish",
   "/api/v1/client/finance/group-penalties",
   "/api/v1/admin/finance/groups/{group_id}/penalties",
   "/api/v1/client/finance/group-penalties/{assessment_id}/pay",
@@ -6503,7 +6773,10 @@ export const openApiPaths = [
   "/api/v1/client/finance/loan-applications/{application_id}/collateral-preview",
   "/api/v1/client/finance/loan-guarantee-offers",
   "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/decision",
-  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/withdrawal"
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/withdrawal",
+  "/api/v1/client/finance/share-capital",
+  "/api/v1/client/finance/share-capital/purchases",
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/withdrawals"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -6528,6 +6801,7 @@ export const openApiOperationIds = [
   "logout_api_v1_auth_logout_post",
   "create_invitation_api_v1_admin_invitations_post",
   "list_invitations_api_v1_admin_invitations_get",
+  "accept_additional_admin_assignment_api_v1_admin_invitations_additional_assignment_accept_post",
   "list_client_invitations_api_v1_client_invitations_get",
   "respond_client_invitation_api_v1_client_invitations__invitation_id__respond_post",
   "get_invitation_api_v1_admin_invitations__invitation_id__get",
@@ -6713,10 +6987,12 @@ export const openApiOperationIds = [
   "get_onboarding_avatar_source_api_v1_onboarding__audience__profile_avatar__avatar_id__source_get",
   "put_client_avatar_api_v1_client_profile_avatar_put",
   "delete_client_avatar_api_v1_client_profile_avatar_delete",
+  "get_client_avatar_revision_api_v1_client_profile_avatar_get",
   "get_client_avatar_api_v1_client_profile_avatar__avatar_id__get",
   "get_client_avatar_source_api_v1_client_profile_avatar__avatar_id__source_get",
   "put_admin_avatar_api_v1_admin_profile_avatar_put",
   "delete_admin_avatar_api_v1_admin_profile_avatar_delete",
+  "get_admin_avatar_revision_api_v1_admin_profile_avatar_get",
   "get_admin_avatar_api_v1_admin_profile_avatar__avatar_id__get",
   "get_admin_avatar_source_api_v1_admin_profile_avatar__avatar_id__source_get",
   "resend_webhook_api_v1_integrations_notifications_resend_webhook_post",
@@ -6732,6 +7008,9 @@ export const openApiOperationIds = [
   "review_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__decision_post",
   "withdraw_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__cancel_post",
   "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get",
+  "read_fixed_deposit_policy_history_api_v1_admin_finance_fixed_deposit_policies_get",
+  "create_fixed_deposit_policy_draft_api_v1_admin_finance_fixed_deposit_policies_drafts_post",
+  "publish_reviewed_fixed_deposit_policy_api_v1_admin_finance_fixed_deposit_policies__policy_id__publish_post",
   "read_member_group_penalties_api_v1_client_finance_group_penalties_get",
   "read_group_admin_penalties_api_v1_admin_finance_groups__group_id__penalties_get",
   "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post",
@@ -6756,7 +7035,11 @@ export const openApiOperationIds = [
   "read_own_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_get",
   "submit_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_post",
   "read_own_loan_guarantee_withdrawal_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_get",
-  "withdraw_own_loan_guarantee_consent_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_post"
+  "withdraw_own_loan_guarantee_consent_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_post",
+  "read_client_share_capital_api_v1_client_finance_share_capital_get",
+  "purchase_client_share_capital_api_v1_client_finance_share_capital_purchases_post",
+  "read_personal_goal_withdrawal_availability_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_get",
+  "withdraw_personal_goal_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

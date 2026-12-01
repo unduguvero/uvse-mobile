@@ -16,6 +16,8 @@ interface MobileAppearanceContextValue {
   error: string | null;
   mode: MobileAppearanceMode;
   setMode: (mode: MobileAppearanceMode) => Promise<void>;
+  walletAmountsVisible: boolean;
+  toggleWalletAmounts: () => void;
 }
 
 const preferenceKey = "undugu.mobile.appearance";
@@ -37,6 +39,7 @@ export function MobileAppearanceProvider({
 }) {
   const [mode, setModeState] = useState<MobileAppearanceMode>("system");
   const [error, setError] = useState<string | null>(null);
+  const [walletAmountsVisible, setWalletAmountsVisible] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
@@ -74,9 +77,12 @@ export function MobileAppearanceProvider({
     }
   }, []);
 
+  const toggleWalletAmounts = useCallback(() => {
+    setWalletAmountsVisible((visible) => !visible);
+  }, []);
   const value = useMemo(
-    () => ({ error, mode, setMode }),
-    [error, mode, setMode],
+    () => ({ error, mode, setMode, walletAmountsVisible, toggleWalletAmounts }),
+    [error, mode, setMode, toggleWalletAmounts, walletAmountsVisible],
   );
   return (
     <MobileAppearanceContext.Provider value={value}>

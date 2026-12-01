@@ -1,7 +1,12 @@
 import type {
+  AdditionalAdminAssignmentResponse,
   FixedDepositPage,
   FixedDepositTermsView,
   FixedDepositView,
+  ShareCapitalPositionView,
+  ShareCapitalPurchaseView,
+  GoalWithdrawalAvailability,
+  GoalWithdrawalView,
   PersonalSavingsMovementView,
   PersonalSavingsReceiptView,
   PersonalSavingsStatementView,
@@ -88,6 +93,7 @@ import type {
   PasswordResetStartResponse,
   PersonalSummary,
   PinView,
+  ProfileAvatarDeleteView,
   ProfileAvatarView,
   ProfileView,
   ProofView,
@@ -219,7 +225,7 @@ export const ChallengeResponseSchema = z.strictObject({
   attempts_remaining: z.number().int().nonnegative(),
 }) satisfies z.ZodType<ChallengeResponse>;
 
-const profileAvatarSchema = z.strictObject({
+export const ProfileAvatarSchema = z.strictObject({
   id: uuidSchema,
   version: z.number().int().positive(),
   media_type: z.enum(["image/jpeg", "image/png"]),
@@ -228,6 +234,14 @@ const profileAvatarSchema = z.strictObject({
   height: z.number().int().positive(),
   updated_at: dateTimeSchema,
 }) satisfies z.ZodType<ProfileAvatarView>;
+
+export const ProfileAvatarStateSchema = z.strictObject({
+  version: z.number().int().nonnegative(),
+}) satisfies z.ZodType<ProfileAvatarDeleteView>;
+
+export const ProfileAvatarDeleteSchema = z.strictObject({
+  version: z.number().int().positive(),
+}) satisfies z.ZodType<ProfileAvatarDeleteView>;
 
 export const ProfileViewSchema = z.strictObject({
   first_name: z.string(),
@@ -238,7 +252,7 @@ export const ProfileViewSchema = z.strictObject({
   email: z.string().email(),
   email_verified: z.boolean(),
   username: z.string().nullable().optional(),
-  avatar: profileAvatarSchema.nullable().optional(),
+  avatar: ProfileAvatarSchema.nullable().optional(),
 }) satisfies z.ZodType<ProfileView>;
 
 export const LoginChallengeResponseSchema = z.strictObject({
@@ -325,10 +339,20 @@ export const InvitationViewSchema = z.strictObject({
   audience: audienceSchema,
   target_role: z.string().min(1),
   masked_email: z.string().min(1),
+  assigned_email: z.string().email().nullable().optional(),
   scope_name: z.string().min(1),
   expires_at: dateTimeSchema,
   revision: z.number().int().positive(),
 }) satisfies z.ZodType<InvitationView>;
+
+export const AdditionalAdminAssignmentResponseSchema = z.strictObject({
+  id: uuidSchema,
+  assignment_id: uuidSchema,
+  organization_id: uuidSchema,
+  role: z.enum(["foundation_admin", "branch_admin", "cbo_admin", "group_leader"]),
+  revision: z.number().int().min(2),
+  state: z.literal("accepted"),
+}) satisfies z.ZodType<AdditionalAdminAssignmentResponse>;
 
 export const OnboardingStateResponseSchema = z.strictObject({
   user_id: uuidSchema,
@@ -783,6 +807,42 @@ export const LoanApplicationHistorySchema = z.strictObject({
 }) satisfies z.ZodType<LoanApplicationHistoryResponse>;
 
 const collateralMinorAmount = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+
+const goalWithdrawalPositionFields = {
+  cycle_id: uuidSchema,
+  balance_minor: collateralMinorAmount,
+  calendar_year: z.number().int().min(1900).max(9999),
+};
+
+export const GoalWithdrawalAvailabilitySchema = z.strictObject({
+  ...goalWithdrawalPositionFields,
+  remaining_ordinary_withdrawals: z.number().int().nonnegative(),
+}) satisfies z.ZodType<GoalWithdrawalAvailability>;
+
+export const GoalWithdrawalSchema = z.strictObject({
+  ...goalWithdrawalPositionFields,
+  withdrawal_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  state: z.literal("posted"),
+}) satisfies z.ZodType<GoalWithdrawalView>;
+
+const shareCapitalPositionFields = {
+  branch_organization_id: uuidSchema,
+  unit_price_minor: positiveMinorAmountSchema,
+  total_capital_minor: collateralMinorAmount,
+  owned_share_units: z.number().int().nonnegative(),
+  residual_minor: collateralMinorAmount,
+};
+
+export const ShareCapitalPositionSchema = z.strictObject(shareCapitalPositionFields) satisfies z.ZodType<ShareCapitalPositionView>;
+
+export const ShareCapitalPurchaseSchema = z.strictObject({
+  ...shareCapitalPositionFields,
+  purchase_id: uuidSchema,
+  purchased_units: z.number().int().positive(),
+  amount_minor: positiveMinorAmountSchema,
+  created_at: dateTimeSchema,
+}) satisfies z.ZodType<ShareCapitalPurchaseView>;
 
 const fixedDepositTermFields = {
   policy_version: z.number().int().positive(),

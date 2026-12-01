@@ -9,12 +9,14 @@ shift || true
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/android-build-sequential.sh client|admin|all [--debug-arm64|--release-all-abis] [--install]
+Usage: scripts/android-build-sequential.sh client|admin|all [--debug-arm64|--release-arm64|--release-all-abis] [--install]
 
 Default: sequential arm64 debug APK builds. --install installs each APK with
 adb after that app builds; it does not launch the app or claim runtime QA.
 --release-all-abis explicitly builds release APKs for armeabi-v7a, arm64-v8a,
 x86 and x86_64. Release signing must be reviewed separately.
+--release-arm64 builds a standalone arm64-v8a APK for the HTTPS origin in
+EXPO_PUBLIC_API_URL. Verify its signer and version against the installed app.
 ANDROID_SERIAL selects the device for --install; with no value, exactly one
 connected device must be present. The variable is ignored for build selection.
 USAGE
@@ -30,6 +32,7 @@ esac
 while (($#)); do
   case "$1" in
     --debug-arm64) mode="debug-arm64" ;;
+    --release-arm64) mode="release-arm64" ;;
     --release-all-abis) mode="release-all-abis" ;;
     --install) install_apk=true ;;
     -h|--help) usage; exit 0 ;;
@@ -38,9 +41,14 @@ while (($#)); do
   shift
 done
 
-if [[ "${mode}" == "release-all-abis" && "${install_apk}" == true ]]; then
+if [[ "${mode}" != "debug-arm64" && "${install_apk}" == true ]]; then
   printf '%s\n' 'Release verification APKs are not installed by this runner.' >&2
   exit 2
+fi
+
+if [[ "${mode}" == "release-arm64" ]]; then
+  node -e 'const url = new URL(process.env.EXPO_PUBLIC_API_URL); if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("Set EXPO_PUBLIC_API_URL to a bare HTTPS origin");'
+  export EXPO_NO_DOTENV=1
 fi
 
 build_root="${repo_root}/_local/builds"
@@ -89,6 +97,7 @@ for app in "${apps[@]}"; do
 
   app_id="$(node -e 'const c=require(process.argv[1]); console.log(c.expo.android.package)' "${app_root}/app.json")"
   [[ -n "${app_id}" ]] || { printf 'Missing Android package ID in %s/app.json\n' "${app_root}" >&2; exit 1; }
+  workers=2
   if [[ "${mode}" == "debug-arm64" ]]; then
     task=assembleDebug
     variant=debug
@@ -101,6 +110,11 @@ for app in "${apps[@]}"; do
     abi=armeabi-v7a,arm64-v8a,x86,x86_64
     abi_args=(-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64)
     apk="${android_root}/app/build/outputs/apk/release/app-release.apk"
+    if [[ "${mode}" == "release-arm64" ]]; then
+      abi=arm64-v8a
+      abi_args=(-PreactNativeArchitectures=arm64-v8a)
+      workers=1
+    fi
   fi
 
   log="${log_root}/uvse-${app}-${variant}-${timestamp}.log"
@@ -114,7 +128,7 @@ for app in "${apps[@]}"; do
   (
     cd "${android_root}"
     "${wrapper}" ":app:${task}" "${abi_args[@]}" \
-      --max-workers=2 --no-parallel --no-daemon --console=plain
+      "--max-workers=${workers}" --no-parallel --no-daemon --console=plain
   ) 2>&1 | tee -a "${log}" &
   gradle_pid=$!
   (

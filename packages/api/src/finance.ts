@@ -2,6 +2,10 @@ import type {
   FixedDepositPage,
   FixedDepositTermsView,
   FixedDepositView,
+  ShareCapitalPositionView,
+  ShareCapitalPurchaseView,
+  GoalWithdrawalAvailability,
+  GoalWithdrawalView,
   PersonalSavingsMovementView,
   SavingsMovement,
   PersonalSavingsStatementView,
@@ -128,6 +132,10 @@ import {
   FixedDepositPageSchema,
   FixedDepositSchema,
   FixedDepositTermsSchema,
+  ShareCapitalPositionSchema,
+  ShareCapitalPurchaseSchema,
+  GoalWithdrawalAvailabilitySchema,
+  GoalWithdrawalSchema,
   PersonalSavingsMovementSchema,
   PersonalSavingsStatementSchema,
   ActivationFeeStatusSchema,
@@ -160,6 +168,7 @@ import {
 
 type ApiClient = ReturnType<typeof createApiClient>;
 const FIXED_DEPOSITS = "/api/v1/client/finance/fixed-deposits";
+const SHARE_CAPITAL = "/api/v1/client/finance/share-capital";
 const PERSONAL_SAVINGS = "/api/v1/client/finance/personal-savings";
 const LOAN_APPLICATIONS = "/api/v1/client/finance/loan-applications";
 const LOAN_GUARANTEE_OFFERS = "/api/v1/client/finance/loan-guarantee-offers";
@@ -725,6 +734,27 @@ export function createFinanceApi(protectedClient: ApiClient) {
         },
       );
     },
+    readPersonalGoalWithdrawal(cycleId: string) {
+      if (!isUuid(cycleId)) throw new Error("Invalid contribution cycle.");
+      return protectedClient.requestValidated<GoalWithdrawalAvailability>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/withdrawals`,
+        GoalWithdrawalAvailabilitySchema.refine((view) => view.cycle_id.toLowerCase() === cycleId.toLowerCase()),
+        { cache: "no-store" },
+      );
+    },
+    withdrawPersonalGoal(cycleId: string, amountMinor: string, pin: string, key: string) {
+      if (!isUuid(cycleId) || !/^[1-9][0-9]{0,14}$/.test(amountMinor) || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid goal withdrawal details.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<GoalWithdrawalView>(
+        `/api/v1/client/grow/contribution-cycles/${cycleId}/withdrawals`,
+        GoalWithdrawalSchema.refine((receipt) => receipt.cycle_id.toLowerCase() === cycleId.toLowerCase()
+          && receipt.amount_minor === amountMinor),
+        { method: "POST", body: { amount_minor: amountMinor, wallet_pin: pin },
+          headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
     requestClientGrowExtension(
       cycleId: string,
       body: ExtensionRequestBody,
@@ -1234,6 +1264,33 @@ export function createFinanceApi(protectedClient: ApiClient) {
           && policy.state === "published" && policy.version === draft.version
         ),
         { method: "POST", body: { expected_version: draft.version }, headers: { "Idempotency-Key": key }, cache: "no-store" },
+      );
+    },
+
+    readShareCapital() {
+      return protectedClient.requestValidated<ShareCapitalPositionView>(
+        SHARE_CAPITAL, ShareCapitalPositionSchema, { cache: "no-store" },
+      );
+    },
+    purchaseShareCapital(position: Pick<ShareCapitalPositionView, "branch_organization_id" | "unit_price_minor">,
+      units: number, pin: string, key: string) {
+      const { branch_organization_id: branchId, unit_price_minor: price } = position;
+      if (!isUuid(branchId) || !/^[1-9][0-9]{0,18}$/.test(price)
+        || !Number.isSafeInteger(units) || units <= 0 || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid share purchase details.");
+      }
+      const amount = BigInt(price) * BigInt(units);
+      if (amount > 9_223_372_036_854_775_807n) {
+        throw new Error("Invalid share purchase amount.");
+      }
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<ShareCapitalPurchaseView>(
+        `${SHARE_CAPITAL}/purchases`,
+        ShareCapitalPurchaseSchema.refine((receipt) =>
+          receipt.branch_organization_id.toLowerCase() === branchId.toLowerCase()
+          && receipt.purchased_units === units && receipt.unit_price_minor === price
+          && receipt.amount_minor === String(amount)),
+        { method: "POST", body: { units, wallet_pin: pin }, headers: { "Idempotency-Key": key }, cache: "no-store" },
       );
     },
 

@@ -3,8 +3,9 @@ import type {
   AuditListResponse,
   ContextChoice,
   DepositView,
+  KycDocumentView,
   KycPendingResponse,
-  KycView,
+  KycReviewView,
   NotificationInboxResponse,
   AdminCommunityResponse,
   FinanceOverviewResponse,
@@ -22,13 +23,15 @@ import type {
   IdentityLinkPendingResponse,
   IdentityLinkedAccountsResponse,
   OwnSessionResponse,
+  ProfileAvatarView,
+  ProfileView,
   ProfileWriteRequest,
   WorkspaceChoicesResponse,
   WorkspaceView,
 } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, SetStateAction } from "react";
-import { AppState, Image, Pressable, ScrollView, View } from "react-native";
+import { AppState, Image, Linking, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, IconButton } from "@uvse/nativekit/components/buttons";
 import { ListItem } from "@uvse/nativekit/components/data-display";
@@ -47,7 +50,10 @@ import { Tabs } from "@uvse/nativekit/components/navigation";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AnimatedProgressBar, SlideIn } from "@uvse/nativekit/components/motion";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
-import { useMobileAppearance } from "./appearance";
+import { useMobileAppearance, useOptionalMobileAppearance } from "./appearance";
+import { AdditionalAdminAssignment } from "./additional-admin-assignment";
+import { ClientWalletHero, type ClientWalletAction } from "./client-wallet-hero";
+import { ClientActivityControls, ClientActivityRow, ClientLedgerGroups, ClientWalletSummary, type ClientActivityFilter } from "./client-finance-layout";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import {
   MobileBusinessHome,
@@ -69,6 +75,7 @@ import { ActivationFeeManagement } from "./activation-fee-management";
 import { GroupPenaltyManagement } from "./group-penalty-management";
 import { FixedDeposits } from "./fixed-deposits";
 import { PersonalSavings } from "./personal-savings";
+import { ShareCapital } from "./share-capital";
 import { LoanApplications } from "./loan-applications";
 import { LoanGuaranteeOffers } from "./loan-guarantee-offers";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
@@ -76,6 +83,8 @@ import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
 import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
+import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
+import { OnboardingCheckbox } from "./onboarding-chrome";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
 const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
@@ -90,16 +99,22 @@ type FinanceMutationKind =
   | "client_withdrawal"
   | "branch_transfer";
 
+type PrivateKycPdfRenderer = (data: ArrayBuffer, pageIndex: number) => Promise<string>;
+
 export function MobileBusinessScreen({
   audience,
   screen,
   initialFinanceAction,
+  initialGrowCategory,
   onNavigate,
+  renderKycPdfPage,
 }: {
   audience: "client" | "admin";
   screen: MobileBusinessScreenName;
   initialFinanceAction?: MobileFinanceAction;
+  initialGrowCategory?: "goals" | "contributions";
   onNavigate: MobileBusinessNavigation;
+  renderKycPdfPage?: PrivateKycPdfRenderer;
 }) {
   const session = useMobileSession();
   if (
@@ -121,7 +136,9 @@ export function MobileBusinessScreen({
       key={`${audience}:${session.state.session.session_id}:${screen}`}
       screen={screen}
       initialFinanceAction={initialFinanceAction}
+      initialGrowCategory={initialGrowCategory}
       onNavigate={onNavigate}
+      renderKycPdfPage={renderKycPdfPage}
     />
   );
 }
@@ -162,21 +179,35 @@ function FinanceActionStepper({
   label,
   step,
   total,
+  stages,
 }: {
   label: string;
   step: number;
   total: number;
+  stages?: readonly string[];
 }) {
+  const theme = useNativeKitTheme();
   return (
     <View style={{ gap: 8 }}>
       <NKText variant="caption" tone="muted">
         {`Step ${step} of ${total} · ${label}`}
       </NKText>
-      <AnimatedProgressBar
-        value={step}
-        max={total}
-        accessibilityLabel={`${label}, step ${step} of ${total}`}
-      />
+      {stages ? (
+        <View
+          accessible accessibilityRole="progressbar"
+          accessibilityLabel={label}
+          accessibilityValue={{ min: 1, max: total, now: step }}
+          style={{ flexDirection: "row", gap: 4, padding: 4, borderRadius: 14, backgroundColor: theme.colors.inset }}
+        >
+          {stages.map((stage, index) => (
+            <View key={stage} style={{ flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 2, borderRadius: 10, backgroundColor: index + 1 === step ? theme.colors.primary : "transparent" }}>
+              <NKText variant="caption" numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: "center", fontSize: 10, color: index + 1 === step ? theme.colors.onPrimary : theme.colors.muted }}>{stage}</NKText>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <AnimatedProgressBar value={step} max={total} accessibilityLabel={`${label}, step ${step} of ${total}`} />
+      )}
     </View>
   );
 }
@@ -299,6 +330,8 @@ function SettingsContent({
   const session = useMobileSession();
   const theme = useNativeKitTheme();
   const { audience, state } = session;
+  const [acceptAssignmentOpen, setAcceptAssignmentOpen] = useState(false);
+  const [assignmentAccepted, setAssignmentAccepted] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const profile = workspace?.profile;
@@ -385,8 +418,27 @@ function SettingsContent({
             icon: "business-outline",
             onPress: () => onNavigate("community"),
           },
+          ...(audience === "admin" ? [{
+            label: "Accept a workspace invitation",
+            description: "Add an authorized workspace to your existing Admin account",
+            icon: "person-add-outline" as const,
+            onPress: () => {
+              setAssignmentAccepted(false);
+              setAcceptAssignmentOpen(true);
+            },
+          }] : []),
         ]}
       />
+      {acceptAssignmentOpen && audience === "admin" ? (
+        <AdditionalAdminAssignment
+          onClose={() => setAcceptAssignmentOpen(false)}
+          onAccepted={() => {
+            setAcceptAssignmentOpen(false);
+            setAssignmentAccepted(true);
+          }}
+        />
+      ) : null}
+      {assignmentAccepted ? <InlineAlert tone="success" message="Assignment accepted. Switch workspace to use it." /> : null}
       <SettingsRowsGroup
         title="Account & security"
         items={[
@@ -434,6 +486,13 @@ function SettingsContent({
           <AppearancePreferences />
         </Surface>
       </View>
+
+      {audience === "client" ? (
+        <SettingsRowsGroup title="Financial security & membership" items={[
+          { label: "Wallet & transactions", description: "Personal deposits, transfers and withdrawals", icon: "wallet-outline", onPress: () => onNavigate("finance") },
+          { label: "Payment security", description: "Wallet PIN and authenticator safeguards", icon: "shield-checkmark-outline", onPress: () => onNavigate("wallet-pin") },
+        ]} />
+      ) : null}
 
       <SettingsRowsGroup
         title="Support & notifications"
@@ -716,10 +775,12 @@ function FinanceContent({
   const [financeActivityLoadingMore, setFinanceActivityLoadingMore] = useState(false);
   const [financeActivityError, setFinanceActivityError] = useState<string | null>(null);
   const [balanceVisible, setBalanceVisible] = useState(true);
+  const appearance = useOptionalMobileAppearance();
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [direction, setDirection] = useState<"debit" | "credit" | undefined>();
+  const [requestsOnly, setRequestsOnly] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [transferDestinationsSnapshot, setTransferDestinationsSnapshot] = useState<{
     scopeKey: string;
@@ -817,6 +878,16 @@ function FinanceContent({
   const [decisionTotp, setDecisionTotp] = useState("");
   const [reconciliationTotp, setReconciliationTotp] = useState("");
   const [clientStatusQueryTotp, setClientStatusQueryTotp] = useState("");
+  useEffect(() => {
+    if (audience !== "client") return;
+    const debounce = setTimeout(() => setAppliedSearch(search.trim()), 250);
+    return () => clearTimeout(debounce);
+  }, [audience, search]);
+  const clientActivityFilter: ClientActivityFilter = requestsOnly ? "requests" : direction ?? "all";
+  const chooseClientActivityFilter = (value: ClientActivityFilter) => {
+    setRequestsOnly(value === "requests");
+    setDirection(value === "debit" || value === "credit" ? value : undefined);
+  };
   const financeReader = useRef(session.readFinance);
   const financeActivityGeneration = useRef(0);
   const financeActivityLoadingMoreRef = useRef(false);
@@ -949,6 +1020,7 @@ function FinanceContent({
       : undefined;
   const role = state.kind === "business" ? state.session?.role : undefined;
   const businessSession = state.kind === "business" ? state.session : null;
+  const assignedBranchId = audience === "admin" && role === "branch_admin" ? organizationId : undefined;
   const needsOrganizationChoice =
     audience === "admin" && role !== "cbo_admin" && role !== "group_leader";
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string>();
@@ -961,8 +1033,11 @@ function FinanceContent({
   }>({ cbo: null, group: null });
   const [financeScopeLoading, setFinanceScopeLoading] = useState(false);
   const organizationChoiceId = needsOrganizationChoice
-    ? selectedOrganizationId
+    ? selectedOrganizationId ?? assignedBranchId
     : organizationId;
+  const financeWalletChoices = assignedBranchId
+    ? [{ id: assignedBranchId, kind: "branch" as const, name: businessSession?.organization_name ?? "Assigned Branch" }, ...financeOrganizations]
+    : financeOrganizations;
   const sessionId =
     state.kind === "business" ? state.session?.session_id : undefined;
   const financeScopeKey = JSON.stringify([
@@ -1052,6 +1127,8 @@ function FinanceContent({
     overviewSnapshot?.scopeKey === financeScopeKey
       ? overviewSnapshot.value
       : null;
+  const branchWallet = assignedBranchId && overview?.wallet.owner_kind === "branch" &&
+    overview.wallet.organization_id === assignedBranchId ? overview.wallet : null;
   const financeRequests =
     financeRequestsSnapshot?.scopeKey === financeScopeKey
       ? financeRequestsSnapshot.value
@@ -1144,11 +1221,12 @@ function FinanceContent({
           cbo: (cboResult as AdminCommunityResponse).next_cursor,
           group: (groupResult as AdminCommunityResponse).next_cursor,
         });
-        setSelectedOrganizationId((current) =>
-          organizations.some((organization) => organization.id === current)
-            ? current
-            : organizations[0]?.id,
-        );
+        setSelectedOrganizationId((current) => {
+          if (current && (current === assignedBranchId || organizations.some((organization) => organization.id === current))) {
+            return current;
+          }
+          return assignedBranchId ?? organizations[0]?.id;
+        });
       })
       .catch((failure: unknown) => {
         if (active)
@@ -1164,7 +1242,7 @@ function FinanceContent({
     return () => {
       active = false;
     };
-  }, [audience, financeScopeKey, needsOrganizationChoice, sessionId]);
+  }, [assignedBranchId, audience, financeScopeKey, needsOrganizationChoice, sessionId]);
   function loadMoreFinanceOrganizations(kind: "cbo" | "group") {
     const cursor = financeScopeCursors[kind];
     if (!cursor) return;
@@ -1776,7 +1854,7 @@ function FinanceContent({
   }
 
   async function submitBranchTransfer() {
-    if (!overview || overview.wallet.owner_kind !== "branch" || !branchTransferDestination) {
+    if (!branchWallet || !branchTransferDestination) {
       setFinanceActionError("Choose an eligible Branch transfer destination.");
       return;
     }
@@ -1793,7 +1871,7 @@ function FinanceContent({
       requestKey = financeMutationKey("branch_transfer");
       const result = await session.services.finance.createAdminBranchTransfer(
         {
-          source_wallet_id: overview.wallet.wallet_id,
+          source_wallet_id: branchWallet.wallet_id,
           amount_minor: String(amountMinor),
           justification: branchTransferJustification.trim() || null,
           ...(branchTransferDestination.kind === "member"
@@ -2210,23 +2288,26 @@ function FinanceContent({
     };
   }, [depositIntent?.deposit_id, session.services.finance]);
 
-  const actions =
-    audience === "client"
-      ? ([
-          { label: "Deposit", icon: "add-outline" },
-          { label: "Send", icon: "paper-plane-outline" },
-          { label: "Withdraw", icon: "arrow-up-outline" },
-        ] as const)
-      : ([
-          ...(role === "branch_admin" && branchTransferDestinations
-            ? ([{ label: "Transfer", icon: "arrow-up-outline" }] as const)
-            : []),
-          ...(canApproveFinance
-            ? ([{ label: "Approvals", icon: "checkmark-circle-outline" }] as const)
-            : []),
-        ] as const);
+  const actions = [
+    ...(branchWallet && branchTransferDestinations
+      ? ([{ label: "Transfer", icon: "arrow-up-outline" }] as const)
+      : []),
+    ...(canApproveFinance
+      ? ([{ label: "Approvals", icon: "checkmark-circle-outline" }] as const)
+      : []),
+  ];
+  const clientActions: ClientWalletAction[] = [
+    { label: "Deposit", icon: "add-outline", description: "Top up your personal wallet with a secure M-Pesa prompt.", onPress: () => openFinanceAction("Deposit") },
+    { label: "Send", icon: "paper-plane-outline", description: "Transfer to your CBO or Group, or request organization approval.", onPress: () => openFinanceAction("Send") },
+    { label: "Withdraw", icon: "arrow-up-outline", description: "Send money to an M-Pesa number after fee, number and security checks.", onPress: () => openFinanceAction("Withdraw") },
+  ];
   const financeActionSheetOpen =
     branchTransferOpen || depositOpen || transferOpen || withdrawalOpen;
+  const visibleClientRequests = appliedSearch
+    ? financeRequests.filter((item) => [item.operation, item.state, item.request_id, item.destination_account_number]
+        .some((value) => value?.replaceAll("_", " ").toLowerCase().includes(appliedSearch.toLowerCase())))
+    : financeRequests;
+  const showClientRequests = audience === "client" && financeTab === "activity" && (requestsOnly || (!direction && !appliedSearch));
   function openFinanceAction(label: string) {
     setFinanceActionError(null);
     setFinanceActionNotice(null);
@@ -2257,7 +2338,7 @@ function FinanceContent({
       setWithdrawalOpen(true);
     }
     if (label === "Approvals") setApprovalInboxOpen(true);
-    if (label === "Transfer" && audience === "admin" && role === "branch_admin") {
+    if (label === "Transfer" && branchWallet) {
       setBranchTransferStep(1);
       setBranchTransferWalletTab("organization");
       setBranchTransferPeopleQuery("");
@@ -2277,9 +2358,9 @@ function FinanceContent({
       ) : null}
       {needsOrganizationChoice ? (
         <>
-          <BusinessSectionTitle title="Authorized CBO and Group wallets" />
-          {financeOrganizations.length ? (
-            financeOrganizations.map((organization) => (
+          <BusinessSectionTitle title={assignedBranchId ? "Authorized wallets" : "Authorized CBO and Group wallets"} />
+          {financeWalletChoices.length ? (
+            financeWalletChoices.map((organization) => (
               <Surface key={organization.id} style={{ gap: 12 }}>
                 <NKText style={{ color: theme.colors.foreground, }}>
                   {organization.name} · {organization.kind.toUpperCase()}
@@ -2316,11 +2397,18 @@ function FinanceContent({
       {error ? (
         <InlineAlert tone="danger" message={error} />
       ) : null}
-      {overview ? (
+      {overview && audience === "client" ? (
+        <ClientWalletHero
+          key={overview.wallet.account_number}
+          overview={overview}
+          actions={clientActions}
+          hideForSheet={financeActionSheetOpen}
+        />
+      ) : overview ? (
         <GradientBackground
           colors={["#194F42", "#123A34"]}
           radius={24}
-          style={{ minHeight: audience === "client" ? 220 : 168, padding: 18, overflow: "hidden" }}
+          style={{ minHeight: 168, padding: 18, overflow: "hidden" }}
         >
           <PatternBackdrop
             pattern="topographic"
@@ -2342,7 +2430,7 @@ function FinanceContent({
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Ionicons color="#E5F2EB" name="wallet-outline" size={17} />
                 <NKText variant="label" style={{ color: "#E5F2EB", fontSize: 12 }}>
-                  {audience === "client" ? "Available balance" : "Funds across your scope"}
+                  Funds across your scope
                 </NKText>
               </View>
               <Pressable
@@ -2377,9 +2465,7 @@ function FinanceContent({
                   : "••••••••"}
               </NKText>
               <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                {audience === "client"
-                  ? `Personal wallet · ${overview.wallet.organization_name ?? "KES"}`
-                  : `${overview.wallet.organization_name ?? "Authorized organization wallet"} · KES`}
+                {`${overview.wallet.organization_name ?? "Authorized organization wallet"} · KES`}
               </NKText>
               <NKText variant="caption" style={{ color: "#D5E9DD" }}>
                 Account number · {overview.wallet.account_number}
@@ -2391,66 +2477,20 @@ function FinanceContent({
                 Protected · {financeActionSheetOpen ? "••••••••" : formatMinorKes(overview.wallet.held_minor)} reserved
               </NKText>
             </View>
-            {audience === "client" ? (
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {actions.map((action) => {
-                  const primary = action.label === "Deposit";
-                  return (
-                    <Pressable
-                      key={action.label}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${action.label}. ${
-                        action.label === "Deposit"
-                          ? "Top up your personal wallet with a secure M-Pesa prompt."
-                          : action.label === "Send"
-                            ? "Transfer to your CBO or Group, or request organization approval."
-                            : "Send money to an M-Pesa number after fee, number and security checks."
-                      }`}
-                      onPress={() => openFinanceAction(action.label)}
-                      style={({ pressed }) => ({
-                        flex: 1,
-                        minHeight: 48,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 5,
-                        borderRadius: 13,
-                        borderWidth: primary ? 0 : 1,
-                        borderColor: "#FFFFFF40",
-                        backgroundColor: primary ? "#FBC65F" : "#FFFFFF1D",
-                        opacity: pressed ? 0.8 : 1,
-                      })}
-                    >
-                      <Ionicons
-                        color={primary ? "#143E34" : "#FFFFFF"}
-                        name={action.icon}
-                        size={16}
-                      />
-                      <NKText
-                        variant="label"
-                        style={{ color: primary ? "#143E34" : "#FFFFFF", fontSize: 11 }}
-                      >
-                        {action.label}
-                      </NKText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
           </View>
         </GradientBackground>
       ) : null}
-      {overview ? (
+      {overview && audience === "admin" ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Surface style={{ flex: 1, gap: 3, padding: 12 }}>
             <NKText variant="caption" tone="muted">
-              {audience === "client" ? "Money in" : "Incoming"}
+              Incoming
             </NKText>
             <NKText variant="label">+ {formatMinorKes(overview.metrics.inflow_minor)}</NKText>
           </Surface>
           <Surface style={{ flex: 1, gap: 3, padding: 12 }}>
             <NKText variant="caption" tone="muted">
-              {audience === "client" ? "Money out" : "Outgoing"}
+              Outgoing
             </NKText>
             <NKText variant="label">− {formatMinorKes(overview.metrics.outflow_minor)}</NKText>
           </Surface>
@@ -2465,7 +2505,7 @@ function FinanceContent({
                 action.label === "Approvals"
                   ? canApproveFinance
                   : action.label === "Transfer" &&
-                    role === "branch_admin" &&
+                    branchWallet !== null &&
                     branchTransferDestinations !== null;
               return (
                 <FinanceActionCard
@@ -2505,102 +2545,71 @@ function FinanceContent({
       ) : (
         <BusinessSectionTitle title="Recent activity" />
       )}
-      {audience === "client" && financeTab === "savings" ? (
-        <Surface style={{ gap: 12 }}>
-          <BusinessSectionTitle title="Savings live in Grow" />
-          <NKText variant="body" tone="muted">
-            Open Grow to review your goals, community programs and rotation plans.
-          </NKText>
-          <Button variant="secondary" onPress={() => onNavigate("grow")}>
-            Explore Grow
-          </Button>
-        </Surface>
+      {audience === "client" && financeTab !== "activity" && overview ? (
+        <ClientWalletSummary
+          overview={overview}
+          tab={financeTab}
+          hidden={appearance?.walletAmountsVisible === false || financeActionSheetOpen}
+          onGrow={() => onNavigate("grow")}
+        />
       ) : null}
-      {audience === "client" && financeTab === "insights" && overview ? (
-        <Surface style={{ gap: 12 }}>
-          <NKText variant="label">Past 30 days</NKText>
-          <NKText variant="body" tone="muted">
-            In {formatMinorKes(overview.metrics.inflow_minor)} · Out {formatMinorKes(overview.metrics.outflow_minor)}
-          </NKText>
-          <NKText variant="caption" tone="muted">
-            Values come from posted activity in your authorized wallet.
-          </NKText>
-        </Surface>
+      {audience === "client" && financeTab === "activity" ? (
+        <ClientActivityControls
+          filter={clientActivityFilter}
+          search={search}
+          onFilter={chooseClientActivityFilter}
+          onSearch={setSearch}
+          onApply={() => setAppliedSearch(search.trim())}
+        />
       ) : null}
-      {(audience !== "client" || financeTab === "activity") ? (
+      {audience === "admin" ? (
         <>
-          <TextField
-            label="Search transactions"
-            value={search}
-            onChangeText={setSearch}
-            returnKeyType="search"
-            maxLength={64}
-            autoComplete="off"
-          />
+          <TextField label="Search transactions" value={search} onChangeText={setSearch} returnKeyType="search" maxLength={64} autoComplete="off" />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Button
-              variant={direction === undefined ? "primary" : "secondary"}
-              onPress={() => setDirection(undefined)}>{"All"}</Button>
-            <Button
-              variant={direction === "credit" ? "primary" : "secondary"}
-              onPress={() => setDirection("credit")}>{"Money in"}</Button>
-            <Button
-              variant={direction === "debit" ? "primary" : "secondary"}
-              onPress={() => setDirection("debit")}>{"Money out"}</Button>
-            <Button onPress={() => setAppliedSearch(search.trim())}>{"Apply search"}</Button>
+            <Button variant={direction === undefined ? "primary" : "secondary"} onPress={() => setDirection(undefined)}>All</Button>
+            <Button variant={direction === "credit" ? "primary" : "secondary"} onPress={() => setDirection("credit")}>Money in</Button>
+            <Button variant={direction === "debit" ? "primary" : "secondary"} onPress={() => setDirection("debit")}>Money out</Button>
+            <Button onPress={() => setAppliedSearch(search.trim())}>Apply search</Button>
           </View>
-          {overview?.items.length ? (
-            overview.items.map((item) => (
-              <Surface key={item.entry_id} style={{ gap: 12 }}>
-                <NKText style={{ color: theme.colors.foreground }}>
-                  {item.operation.replaceAll(".", " ").replaceAll("_", " ")}
-                </NKText>
-                <NKText style={{ color: theme.colors.muted }}>
-                  {item.direction === "credit" ? "+" : "−"}{formatMinorKes(item.amount_minor)} · {new Date(item.posted_at).toLocaleDateString()}
-                </NKText>
-                <Button
-                  variant="secondary"
-                  onPress={() => setDetailId(detailId === item.entry_id ? null : item.entry_id)}>
+        </>
+      ) : null}
+      {(audience === "admin" || (financeTab === "activity" && !requestsOnly)) ? (
+        <>
+          {overview?.items.length ? audience === "client" ? (
+            <>
+              <BusinessSectionTitle title="Transactions" />
+              <ClientLedgerGroups items={overview.items} />
+            </>
+          ) : overview.items.map((item) => {
+            const date = new Date(item.posted_at);
+            return (
+              <Surface style={{ gap: 12 }} key={item.entry_id}>
+                <NKText style={{ color: theme.colors.foreground }}>{item.operation.replaceAll(/[._]/g, " ")}</NKText>
+                <NKText style={{ color: theme.colors.foreground }}>{`${item.direction === "credit" ? "+" : "−"}${formatMinorKes(item.amount_minor)} · ${date.toLocaleDateString()}`}</NKText>
+                <Button variant="secondary" onPress={() => setDetailId(detailId === item.entry_id ? null : item.entry_id)}>
                   {detailId === item.entry_id ? "Hide details" : "Transaction details"}
                 </Button>
                 {detailId === item.entry_id ? (
                   <View accessibilityRole="summary" style={{ gap: 4 }}>
-                    <NKText style={{ color: theme.colors.foreground }}>
-                      Transaction reference: {item.entry_id}
-                    </NKText>
-                    <NKText style={{ color: theme.colors.muted }}>
-                      Posted {new Date(item.posted_at).toLocaleString()} · {item.direction === "credit" ? "Money in" : "Money out"}
-                    </NKText>
-                    <NKText style={{ color: theme.colors.muted }}>
-                      Activity: {item.operation}
-                    </NKText>
+                    <NKText>Transaction reference: {item.entry_id}</NKText>
+                    <NKText tone="muted">Posted {date.toLocaleString()} · {item.direction === "credit" ? "Money in" : "Money out"}</NKText>
+                    <NKText tone="muted">Activity: {item.operation}</NKText>
                   </View>
                 ) : null}
               </Surface>
-            ))
-          ) : overview ? (
-            <StateCard
-              state="offline"
-              title="No wallet activity yet"
-              message="Your posted transactions will appear here."
-            />
+            );
+          }) : overview ? (
+            <StateCard state="empty" title={appliedSearch || direction ? "No matching transactions" : "No wallet activity yet"} message={appliedSearch || direction ? "Try another search or filter." : "Your posted transactions will appear here."} />
           ) : null}
-          {financeActivityError ? (
-            <InlineAlert tone="danger" message={financeActivityError} />
-          ) : null}
+          {financeActivityError ? <InlineAlert tone="danger" message={financeActivityError} /> : null}
           {overview?.next_cursor ? (
-            <Button
-              variant="secondary"
-              loading={financeActivityLoadingMore}
-              disabled={financeActivityLoadingMore}
-              onPress={loadMoreFinanceActivity}
-            >
+            <Button variant="secondary" loading={financeActivityLoadingMore} disabled={financeActivityLoadingMore} onPress={loadMoreFinanceActivity}>
               Load more activity
             </Button>
           ) : null}
         </>
       ) : null}
-      {audience === "admin" && role === "branch_admin" && branchTransferDestinations ? (
+      {branchWallet && branchTransferDestinations ? (
         <Surface style={{ gap: 12 }}>
           <BusinessSectionTitle title="Branch wallet transfer" />
           <NKText style={{ color: theme.colors.muted, }}>
@@ -2619,7 +2628,7 @@ function FinanceContent({
       {financeActionNotice && !branchTransferOpen && !depositOpen && !transferOpen && !withdrawalOpen ? (
         <InlineAlert tone="success" message={financeActionNotice} />
       ) : null}
-      {branchTransferOpen && branchTransferDestinations ? (
+      {branchTransferOpen && branchTransferDestinations && branchWallet ? (
         <BottomSheet
           visible={branchTransferOpen}
           title="Branch wallet transfer"
@@ -2703,8 +2712,8 @@ function FinanceContent({
                 <Button
                   fullWidth
                   loading={recipientLookupBusy}
-                  disabled={recipientLookupBusy || recipientLookupInput.trim().length < 3 || !overview?.wallet.wallet_id}
-                  onPress={() => overview?.wallet.wallet_id && void searchFinanceRecipients(overview.wallet.wallet_id)}
+                  disabled={recipientLookupBusy || recipientLookupInput.trim().length < 3}
+                  onPress={() => void searchFinanceRecipients(branchWallet.wallet_id)}
                 >Find recipient</Button>
                 {recipientLookupItems.length ? (
                   <View style={{ gap: 8 }}>
@@ -2865,6 +2874,7 @@ function FinanceContent({
           <FinanceActionStepper
             step={depositIntent && depositIntent.state !== "failed" ? 3 : depositReview ? 2 : 1}
             total={3}
+            stages={["M-Pesa & amount", "Review", "Result"]}
             label={depositIntent && depositIntent.state !== "failed" ? "M-Pesa confirmation" : depositReview ? "Review details" : "Deposit details"}
           />
           <View testID="client-deposit-details">
@@ -3002,6 +3012,7 @@ function FinanceContent({
           <FinanceActionStepper
             step={transferStep}
             total={transferReviewStep}
+            stages={transferReviewStep === 4 ? ["Source", "Recipient", "Amount", "Review"] : undefined}
             label={transferStepLabel}
           />
           <View style={{ gap: 12 }}>
@@ -3467,6 +3478,7 @@ function FinanceContent({
           <FinanceActionStepper
             step={withdrawalStep}
             total={4}
+            stages={["Source", "M-Pesa & amount", "Review", "Security"]}
             label={["Source wallet", "Withdrawal details", "Review fees", "Secure confirmation"][withdrawalStep - 1] ?? "Source wallet"}
           />
           {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
@@ -3786,14 +3798,22 @@ function FinanceContent({
           </BottomSheet>
         );
       })() : null}
-      {audience === "client" ? (
+      {showClientRequests ? (
         <Surface style={{ gap: 12 }}>
           <BusinessSectionTitle title="Finance requests" />
-          {financeRequests.length ? financeRequests.map((item) => (
+          {visibleClientRequests.length ? visibleClientRequests.map((item) => (
             <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request_id}>
-              <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-                {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
-              </NKText>
+              <ClientActivityRow
+                title={item.destination_account_number ?? (item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer")}
+                subtitle={item.operation === "withdrawal" ? "M-Pesa withdrawal" : "Wallet transfer"}
+                amount={item.amount_minor}
+                incoming={false}
+                status={item.state.replaceAll("_", " ")}
+                pending={["pending_approval", "approved", "processing", "needs_reconciliation"].includes(item.state)}
+                onPress={() => setRequestDetailId(requestDetailId === item.request_id ? null : item.request_id)}
+              />
+              {requestDetailId === item.request_id ? (
+                <View accessibilityRole="summary" style={{ gap: 8 }}>
               <NKText style={{ color: theme.colors.muted, }}>
               Fee {formatMinorKes(item.platform_fee_minor ?? "0")} · Total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals
               </NKText>
@@ -3802,11 +3822,7 @@ function FinanceContent({
                   Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
                 </NKText>
               )) : null}
-              <Button
-                variant="secondary"
-                onPress={() => setRequestDetailId(requestDetailId === item.request_id ? null : item.request_id)}>{requestDetailId === item.request_id ? "Hide details" : "Transaction details"}</Button>
-              {requestDetailId === item.request_id ? (
-                <View accessibilityRole="summary" style={{ gap: 8 }}>
+
                   <NKText style={{ color: theme.colors.muted, }}>
                     Reference {item.request_id} · created {new Date(item.created_at).toLocaleString()}
                   </NKText>
@@ -3956,6 +3972,13 @@ function FinanceContent({
           setFinanceActionError("Savings funding posted. Refresh Finance to update your wallet balance.");
         });
       }} />
+      <ShareCapital format={formatMinorKes}
+        availableMinor={overview?.wallet.owner_kind === "personal" ? overview.wallet.available_minor : undefined}
+        onPosted={() => {
+          void loadFinanceOverview().catch(() => {
+            setFinanceActionError("Share purchase posted. Refresh Finance to update your wallet balance.");
+          });
+        }} />
       <FixedDeposits format={formatMinorKes} parse={parseFinanceMinorUnits} onPosted={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Fixed deposit funded. Refresh Finance to update your wallet balance.");
@@ -4590,7 +4613,9 @@ function imageAsDataUri(data: ArrayBuffer, mediaType: string) {
   return `data:${mediaType};base64,${globalThis.btoa(binary)}`;
 }
 
-function MobileKycReview() {
+const officialKraPinChecker = "https://itax.kra.go.ke/KRA-Portal/pinChecker.htm?actionCode=loadPage";
+
+function MobileKycReview({ renderPdfPage }: { renderPdfPage?: PrivateKycPdfRenderer }) {
   const session = useMobileSession();
   const [organizations, setOrganizations] = useState<WorkspaceView["organizations"]>([]);
   const [organizationId, setOrganizationId] = useState("");
@@ -4598,8 +4623,10 @@ function MobileKycReview() {
   const [scopeLoading, setScopeLoading] = useState(true);
   const [queueLoading, setQueueLoading] = useState(false);
   const [subjectId, setSubjectId] = useState("");
-  const [snapshot, setSnapshot] = useState<KycView | null>(null);
-  const [image, setImage] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<KycReviewView | null>(null);
+  const [preview, setPreview] = useState<{ uri: string; document: KycDocumentView; pageIndex: number } | null>(null);
+  const [showIdentifiers, setShowIdentifiers] = useState(false);
+  const [manualKraCheck, setManualKraCheck] = useState(false);
   const [pending, setPending] = useState<KycDecision | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -4659,9 +4686,13 @@ function MobileKycReview() {
 
   useEffect(() => {
     const ticket = ++queueOperation.current;
+    operation.current += 1;
+    setBusy(false);
     setSnapshot(null);
     setSubjectId("");
-    setImage(null);
+    setShowIdentifiers(false);
+    setManualKraCheck(false);
+    setPreview(null);
     setPending(null);
     if (!authorized || !organizationId) {
       setCases([]);
@@ -4695,8 +4726,12 @@ function MobileKycReview() {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (nextState !== "active") {
-        setImage(null);
+        operation.current += 1;
+        setBusy(false);
+        setPreview(null);
         setPending(null);
+        setShowIdentifiers(false);
+        setManualKraCheck(false);
       }
     });
     return () => subscription.remove();
@@ -4712,7 +4747,7 @@ function MobileKycReview() {
       await action(current);
     } catch (failure) {
       if (current()) {
-        setImage(null);
+        setPreview(null);
         setError(
           failure instanceof ApiError
             ? failure.message
@@ -4722,6 +4757,47 @@ function MobileKycReview() {
     } finally {
       if (current()) setBusy(false);
     }
+  }
+
+  function openDocument(document: KycDocumentView, pageIndex = 0) {
+    setPreview(null);
+    setPending(null);
+    void run(async (current) => {
+      const pdf = document.media_type === "application/pdf";
+      if (pdf && (!renderPdfPage || !document.page_count)) {
+        setError("Private PDF preview is unavailable in this app. Use the authorized KYC reviewer to inspect this file.");
+        return;
+      }
+      const result = await session.downloadAdminKycDocument(document.id);
+      if (!result) return;
+      try {
+        if (!current()) return;
+        if (result.mediaType !== document.media_type) throw new Error("Unexpected KYC media type.");
+        const uri = result.mediaType === "application/pdf"
+          ? await renderPdfPage!(result.data, pageIndex)
+          : imageAsDataUri(result.data, result.mediaType);
+        if (current()) setPreview({ uri, document, pageIndex });
+      } finally {
+        new Uint8Array(result.data).fill(0);
+      }
+    });
+  }
+
+  function decideKraPin(decision: "verified" | "needs_changes") {
+    if (!snapshot || !manualKraCheck || snapshot.kra_pin_status !== "pending_verification") return;
+    void run(async (current) => {
+      const result = await session.reviewAdminKraPin(subjectId, {
+        decision,
+        expected_revision: snapshot.revision,
+        reason_code: decision === "verified" ? "kra_pin_checker_active" : "kra_pin_checker_mismatch",
+        manual_check_completed: true,
+      });
+      if (!current() || !result) return;
+      setSnapshot({ ...snapshot, ...result });
+      setPreview(null);
+      setManualKraCheck(false);
+      setShowIdentifiers(false);
+    });
   }
 
   if (!authorized)
@@ -4783,8 +4859,10 @@ function MobileKycReview() {
                 const result = await session.readAdminKyc(item.subject_id);
                 if (!current() || !result) return;
                 setSnapshot(result);
-                setImage(null);
+                setPreview(null);
                 setPending(null);
+                setShowIdentifiers(false);
+                setManualKraCheck(false);
               });
             }}>{`${item.subject_id} · ${item.document_count} document${item.document_count === 1 ? "" : "s"}`}</Button>
         ))
@@ -4807,31 +4885,49 @@ function MobileKycReview() {
                 key={document.id}
                 disabled={busy}
                 variant="secondary"
-                onPress={() => {
-                  setImage(null);
-                  void run(async (current) => {
-                    const result = await session.downloadAdminKycDocument(
-                      document.id,
-                    );
-                    if (!current() || !result) return;
-                    setImage(imageAsDataUri(result.data, result.mediaType));
-                    setPending(null);
-                  });
-                }}>{`View ${document.document_type.replaceAll("_", " ")}`}</Button>
+                onPress={() => openDocument(document)}>{`View ${document.document_type.replaceAll("_", " ")}`}</Button>
             ))
           )}
-          {image ? (
+          {preview ? (
             <>
               <Image
                 accessibilityLabel="Private identity document"
                 resizeMode="contain"
-                source={{ uri: image }}
-                style={{ width: "100%", height: 300 }}
+                source={{ uri: preview.uri }}
+                style={{ width: "100%", height: 420 }}
               />
-              <Button
-                onPress={() => setImage(null)}
-                variant="secondary">{"Hide private document"}</Button>
+              {preview.document.media_type === "application/pdf" && preview.document.page_count ? (
+                <>
+                  <NKText>{`Page ${preview.pageIndex + 1} of ${preview.document.page_count}`}</NKText>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <Button disabled={busy || preview.pageIndex === 0} variant="secondary" onPress={() => openDocument(preview.document, preview.pageIndex - 1)}>Previous page</Button>
+                    <Button disabled={busy || preview.pageIndex + 1 >= preview.document.page_count} variant="secondary" onPress={() => openDocument(preview.document, preview.pageIndex + 1)}>Next page</Button>
+                  </View>
+                </>
+              ) : null}
+              <Button onPress={() => setPreview(null)} variant="secondary">Hide private document</Button>
             </>
+          ) : null}
+          {snapshot.national_id_number || snapshot.passport_number || snapshot.kra_pin ? (
+            <Surface style={{ gap: 8 }}>
+              <Button variant="secondary" onPress={() => setShowIdentifiers(!showIdentifiers)}>{showIdentifiers ? "Hide submitted identifiers" : "Show submitted identifiers"}</Button>
+              {showIdentifiers ? (
+                <>
+                  {snapshot.national_id_number ? <NKText>{`National ID: ${snapshot.national_id_number}`}</NKText> : null}
+                  {snapshot.passport_number ? <NKText>{`Passport: ${snapshot.passport_number}`}</NKText> : null}
+                  {snapshot.kra_pin ? <NKText>{`KRA PIN: ${snapshot.kra_pin}`}</NKText> : null}
+                </>
+              ) : null}
+            </Surface>
+          ) : null}
+          {snapshot.kra_pin_status === "pending_verification" && snapshot.has_kra_pin_certificate ? (
+            <Surface style={{ gap: 8 }}>
+              <BusinessSectionTitle title="Manual KRA PIN review" />
+              <Button variant="secondary" disabled={busy} onPress={() => void run(async () => { await Linking.openURL(officialKraPinChecker); })}>Open official KRA PIN Checker</Button>
+              <OnboardingCheckbox checked={manualKraCheck} onChange={setManualKraCheck} disabled={busy} label="I compared the PIN and certificate with the official checker" />
+              <Button disabled={busy || !manualKraCheck} onPress={() => decideKraPin("verified")}>Verify KRA PIN</Button>
+              <Button variant="secondary" disabled={busy || !manualKraCheck} onPress={() => decideKraPin("needs_changes")}>Request KRA corrections</Button>
+            </Surface>
           ) : null}
           {snapshot.documents.length > 0 ? (
             <>
@@ -4839,7 +4935,7 @@ function MobileKycReview() {
               {(Object.keys(kycDecisions) as KycDecision[]).map((decision) => (
                 <Button
                   key={decision}
-                  disabled={busy}
+                  disabled={busy || (decision === "verified" && !!snapshot.kra_pin && snapshot.kra_pin_status !== "verified")}
                   variant="secondary"
                   onPress={() => setPending(decision)}>{kycDecisions[decision].label}</Button>
               ))}
@@ -4862,9 +4958,10 @@ function MobileKycReview() {
                           },
                         );
                         if (!current() || !result) return;
-                        setSnapshot(result);
+                        setSnapshot({ ...snapshot, ...result });
                         setPending(null);
-                        setImage(null);
+                        setShowIdentifiers(false);
+                        setPreview(null);
                       });
                     }}>{"Confirm review decision"}</Button>
                   <Button
@@ -5365,14 +5462,116 @@ function MobileWorkspaceSwitcher({
   );
 }
 
+function ProfilePhoto({ profile, onChanged, onRefresh }: {
+  profile: ProfileView;
+  onChanged: (avatar: ProfileAvatarView | null) => void;
+  onRefresh: () => Promise<void>;
+}) {
+  const session = useMobileSession();
+  const [preview, setPreview] = useState<{ id: string; uri: string } | null>(null);
+  const [absentVersion, setAbsentVersion] = useState<number | null>(null);
+  const [retryVersion, setRetryVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const avatarId = profile.avatar?.id;
+  const revision = profile.avatar?.version ?? absentVersion;
+  useEffect(() => {
+    let active = true;
+    if (avatarId) {
+      setAbsentVersion(null);
+      void session.readBusinessProfileAvatar(avatarId).then((image) => {
+        if (active && image) setPreview({ id: avatarId, uri: imageAsDataUri(image.data, image.mediaType) });
+      }).catch(() => {
+        if (active) setPreview(null);
+      });
+    } else {
+      setPreview(null);
+      void session.readBusinessProfileAvatarVersion().then((result) => {
+        if (active && result) setAbsentVersion(result.version);
+      }).catch(() => {
+        if (active) setError("Unable to load your profile photo status. Please retry.");
+      });
+    }
+    return () => { active = false; };
+  }, [avatarId, retryVersion, session.services]);
+
+  async function update(remove: boolean) {
+    if (inFlight.current || revision === null) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      if (remove) {
+        const result = await session.removeBusinessProfileAvatar(revision);
+        if (result) {
+          setAbsentVersion(result.version);
+          onChanged(null);
+        }
+      } else {
+        const image = await pickPrivateDocument();
+        if (!image) return;
+        const result = await session.uploadBusinessProfileAvatar(revision, image);
+        if (result) onChanged(result);
+      }
+      setConfirmRemoval(false);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === "profile_avatar_revision_conflict") {
+        setConfirmRemoval(false);
+        setAbsentVersion(null);
+        await onRefresh();
+        setRetryVersion((value) => value + 1);
+        setError("Your saved photo changed. Review the current photo and retry.");
+      } else {
+        setError(failure instanceof ApiError || failure instanceof PrivateDocumentError
+          ? failure.message
+          : "Unable to update your profile photo. Please retry.");
+      }
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <NKText variant="label">Profile photo</NKText>
+      {preview && preview.id === avatarId ? (
+        <Image source={{ uri: preview.uri }} accessibilityRole="image" accessibilityLabel="Your profile photo" accessible resizeMode="cover" style={{ width: 64, height: 64, borderRadius: 32 }} />
+      ) : null}
+      {error ? <InlineAlert tone="danger" message={error} /> : null}
+      {confirmRemoval ? (
+        <>
+          <Button tone="danger" disabled={busy} loading={busy} onPress={() => void update(true)}>Confirm removal</Button>
+          <Button variant="secondary" disabled={busy} onPress={() => setConfirmRemoval(false)}>Keep profile photo</Button>
+        </>
+      ) : (
+        <>
+          <Button variant="secondary" disabled={busy || revision === null} loading={busy} onPress={() => void update(false)}>{avatarId ? "Change profile photo" : "Add profile photo"}</Button>
+          {revision === null && error ? <Button variant="outline" onPress={() => {
+            setError(null);
+            setRetryVersion((value) => value + 1);
+          }}>Retry photo status</Button> : null}
+          {avatarId ? <Button variant="outline" disabled={busy} onPress={() => setConfirmRemoval(true)}>Remove profile photo</Button> : null}
+        </>
+      )}
+    </View>
+  );
+}
+
 function BusinessPage({
   screen,
   initialFinanceAction,
+  initialGrowCategory,
   onNavigate,
+  renderKycPdfPage,
 }: {
   screen: Exclude<MobileBusinessScreenName, "home">;
   initialFinanceAction?: MobileFinanceAction;
+  initialGrowCategory?: "goals" | "contributions";
   onNavigate: MobileBusinessNavigation;
+  renderKycPdfPage?: PrivateKycPdfRenderer;
 }) {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
@@ -5418,6 +5617,16 @@ function BusinessPage({
     setLastName(profile.last_name);
     setPhone(profile.phone);
   }, [workspace?.profile?.revision]);
+  function updateProfilePhoto(avatar: ProfileAvatarView | null) {
+    setWorkspace((current) => current?.profile ? {
+      ...current,
+      profile: { ...current.profile, avatar },
+    } : current);
+  }
+  function closeKyc() {
+    setShowKyc(false);
+    void load();
+  }
   async function savePersonalDetails() {
     const profile = workspace?.profile;
     if (!profile || profileSaving) return;
@@ -5470,7 +5679,7 @@ function BusinessPage({
         : "Manage people and organizations in your assigned scope.",
     grow:
       session.audience === "client"
-        ? "Build your future, with your community beside you."
+        ? "Save, participate and build together."
         : "Manage programs, participation and escrow with confidence.",
     settings: "Everything personal, secure and in your control.",
     notifications:
@@ -5508,12 +5717,12 @@ function BusinessPage({
         : "Finance overview"
       : screen === "grow"
         ? session.audience === "client"
-          ? "Grow with purpose."
+          ? "Grow"
           : "Grow your community."
         : titles[screen];
   return (
     <MobileBusinessShell
-      floatingAction={screen === "grow" ? growActionMenu : undefined}
+      pageAction={screen === "grow" && session.audience === "client" ? growActionMenu : undefined}
       activeTab={activeTab}
       audience={session.audience}
       title={pageTitle}
@@ -5522,7 +5731,7 @@ function BusinessPage({
         screen === "finance"
           ? session.audience === "client" ? "PERSONAL FINANCES" : "ORGANIZATION MONEY"
           : screen === "grow"
-            ? session.audience === "client" ? "PROGRAMS · GOALS · ROTATIONS · INVESTMENTS" : "PROGRAMS & PARTICIPATION"
+            ? session.audience === "client" ? "YOUR FUTURE" : "PROGRAMS & PARTICIPATION"
             : screen === "settings"
               ? "YOUR ACCOUNT"
               : screen === "security"
@@ -5562,7 +5771,7 @@ function BusinessPage({
         <SettingsContent onNavigate={onNavigate} workspace={workspace} />
       ) : null}
       {screen === "grow" ? (
-        <MobileGrowScreen onFloatingActionChange={setGrowActionMenu} />
+        <MobileGrowScreen initialCategory={initialGrowCategory} onFloatingActionChange={setGrowActionMenu} openFinance={() => onNavigate("finance")} />
       ) : null}
       {screen === "community" ? (
         <MobileCommunityScreen onNavigate={onNavigate} />
@@ -5581,7 +5790,7 @@ function BusinessPage({
       {screen === "security" ? (
         <MobileSessionManagement onNavigate={onNavigate} />
       ) : null}
-      {screen === "kyc-review" ? <MobileKycReview /> : null}
+      {screen === "kyc-review" ? <MobileKycReview renderPdfPage={renderKycPdfPage} /> : null}
       {screen === "workspace-switcher" ? (
         <MobileWorkspaceSwitcher onNavigate={onNavigate} />
       ) : null}
@@ -5633,6 +5842,9 @@ function BusinessPage({
                 />
               ) : null}
               {screen === "account" && workspace.profile ? (
+                <ProfilePhoto key={workspace.session.user_id} profile={workspace.profile} onChanged={updateProfilePhoto} onRefresh={load} />
+              ) : null}
+              {screen === "account" && workspace.profile ? (
                 <Button
                   variant="secondary"
                   onPress={() => {
@@ -5673,23 +5885,17 @@ function BusinessPage({
                   </NKText>
                   <Button
                     variant="secondary"
-                    onPress={() => setShowKyc(!showKyc)}>{
-                      showKyc
-                        ? "Hide identity documents"
-                        : "Manage identity documents"
-                    }</Button>
+                    onPress={() => setShowKyc(true)}>
+                    Manage identity documents
+                  </Button>
                 </Surface>
                 <BottomSheet
                   visible={showKyc}
                   title="Identity documents"
-                  onClose={() => setShowKyc(false)}
+                  onClose={closeKyc}
                   size="large"
                 >
-                  <MobileKycSetup
-                    key={showKyc ? "identity-sheet-open" : "identity-sheet-closed"}
-                    sheetMode
-                    onClose={() => setShowKyc(false)}
-                  />
+                  {showKyc ? <MobileKycSetup onClose={closeKyc} /> : null}
                 </BottomSheet>
               </>
             ) : (

@@ -389,6 +389,37 @@ it("cannot restore pending PIN setup after local session removal", async () => {
   expect(await storage.get()).toBeNull();
 });
 
+it("continues the same authenticator enrollment after returning from the authenticator app", async () => {
+  let onChange: ((state: import("react-native").AppStateStatus) => void) | undefined;
+  const listener = jest.spyOn(AppState, "addEventListener").mockImplementation((type, callback) => {
+    if (type === "change") onChange = callback;
+    return { remove: jest.fn() };
+  });
+  const { screen, fetchImpl, storage } = await mount();
+  try {
+    await fireEvent.press(screen.getByRole("button", { name: "Set up authenticator" }));
+    await waitFor(() => expect(screen.getByLabelText("Authenticator setup key").props.value).toBe(secret));
+    await act(async () => onChange?.("background"));
+    expect(screen.queryByLabelText("Authenticator setup key")).toBeNull();
+    await act(async () => onChange?.("active"));
+    expect(screen.queryByRole("button", { name: "Set up authenticator" })).toBeNull();
+    expect(screen.queryByLabelText("Authenticator setup key")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Show setup key" }));
+    expect(screen.getByLabelText("Authenticator setup key").props.value).toBe(secret);
+    const code = screen.getByLabelText("Authenticator code");
+    await fireEvent.changeText(code, "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Verify authenticator" }));
+    await waitFor(() => expect(screen.getByText("Save your recovery codes")).toBeTruthy());
+    const requests = fetchImpl.mock.calls;
+    expect(requests.filter(([url]) => String(url).endsWith("/totp/enrollment"))).toHaveLength(1);
+    const confirmation = requests.find(([url]) => String(url).endsWith("/totp/confirm"));
+    expect(JSON.parse(String(confirmation?.[1]?.body))).toEqual({ enrollment_id: enrollmentId, code: "123456" });
+    expect(JSON.stringify(await storage.get())).not.toContain(secret);
+  } finally {
+    listener.mockRestore();
+  }
+});
+
 it("clears one-time material when the app backgrounds and ignores its delayed replacement", async () => {
   let onChange:
     ((state: import("react-native").AppStateStatus) => void) | undefined;

@@ -108,6 +108,7 @@ function harness(
           audience,
           target_role: "member",
           masked_email: "m***@example.test",
+          assigned_email: "invited@example.test",
           scope_name: "North",
           expires_at: "2099-01-01T00:00:00Z",
           revision: 1,
@@ -217,15 +218,9 @@ async function signup(registerError = false) {
   expect(
     screen.getByLabelText("Invitation link or proof").props.autoCapitalize,
   ).toBe("none");
-  expect(screen.getByLabelText("Invitation email address").props.autoCapitalize).toBe(
-    "none",
-  );
+  expect(screen.queryByLabelText("Invitation email address")).toBeNull();
   const continueButton = screen.getByRole("button", { name: "Continue" });
   expect(continueButton.props.accessibilityState.disabled).toBe(true);
-  await fireEvent.changeText(
-    screen.getByLabelText("Invitation email address"),
-    "member@example.com",
-  );
   await fireEvent.changeText(
     screen.getByLabelText("Invitation link or proof"),
     proof,
@@ -237,6 +232,10 @@ async function signup(registerError = false) {
   await waitFor(() =>
     expect(screen.getByLabelText("Password (8–128 characters)")).toBeTruthy(),
   );
+  expect(screen.getByLabelText("Invitation email address").props).toMatchObject({
+    editable: false,
+    value: "invited@example.test",
+  });
   await fireEvent.changeText(
     screen.getByLabelText("Password (8–128 characters)"),
     "correct horse battery staple",
@@ -260,7 +259,6 @@ describe(`${audience} FastAPI invitation boundary`, () => {
     expect(JSON.parse(String(resolution?.[1]?.body))).toEqual({
       proof,
       audience,
-      email: "member@example.com",
     });
     await waitFor(() =>
       expect(screen.getByText("Invitation confirmed.")).toBeTruthy(),
@@ -413,10 +411,6 @@ describe(`${audience} FastAPI invitation boundary`, () => {
         screen.getByLabelText("Invitation link or proof").props.value,
       ).toBe(url),
     );
-    await fireEvent.changeText(
-      screen.getByLabelText("Invitation email address"),
-      "member@example.com",
-    );
     await fireEvent.press(
       screen.getByRole("button", { name: "Continue" }),
     );
@@ -429,7 +423,6 @@ describe(`${audience} FastAPI invitation boundary`, () => {
     expect(JSON.parse(String(resolve?.[1]?.body))).toEqual({
       proof,
       audience,
-      email: "member@example.com",
     });
     initial.mockRestore();
   });
@@ -477,9 +470,10 @@ it("saves and edits the verified subject profile without enabling unfinished sec
   expect(
     screen.getByText(/Security enrollment is still being prepared/),
   ).toBeTruthy();
+  expect(screen.queryByLabelText("Middle name (optional)")).toBeNull();
   await fireEvent.changeText(
-    screen.getByLabelText("Middle name (optional)"),
-    "Wanjiku",
+    screen.getByLabelText("First name"),
+    "Amina Wanjiku",
   );
   await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
   await waitFor(() =>
@@ -494,7 +488,8 @@ it("saves and edits the verified subject profile without enabling unfinished sec
     ([url, init]) => String(url).endsWith("/profile") && init?.method === "PUT",
   );
   expect(JSON.parse(String(writes[1]![1]?.body))).toMatchObject({
-    middle_name: "Wanjiku",
+    first_name: "Amina Wanjiku",
+    middle_name: null,
     expected_revision: 1,
   });
   await waitFor(() =>

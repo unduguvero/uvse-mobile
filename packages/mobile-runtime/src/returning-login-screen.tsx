@@ -1,3 +1,4 @@
+import { LegalMarkdown } from "./legal-markdown";
 import { ApiError } from "@undugu/api";
 import type {
   AuthenticatedSessionResponse,
@@ -270,7 +271,7 @@ function LoginLegalConsent({
                 open={expanded}
                 title={`${expanded ? "Hide" : "Read"} ${document.title}`}
               >
-                <NKText>{document.content}</NKText>
+                <LegalMarkdown content={document.content} />
               </Accordion>
               <CheckboxField
                 checked={accepted}
