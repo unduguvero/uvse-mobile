@@ -44,8 +44,14 @@ test("optional private KYC presentation uses public NativeKit components", () =>
     "utf8",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
-  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /from "\.\/onboarding-chrome"/);
+  assert.match(source, /<OnboardingFeedback message=\{error\}/);
+  const sharedFeedback = readFileSync(
+    new URL("../../packages/mobile-runtime/src/onboarding-chrome.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(sharedFeedback, /export function OnboardingFeedback[\s\S]*?accessibilityRole="alert"/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
 });
 
@@ -199,7 +205,8 @@ test("Grow uses public NativeKit controls, feedback, navigation and confirmation
   }
   assert.match(source, /<Dialog/);
   assert.match(source, /variant="destructive"/);
-  assert.match(source, /FloatingActionMenu/);
+  assert.match(source, /accessibilityLabel="Open Grow actions"/);
+  assert.match(source, /<BottomSheet visible=\{growActionsOpen\} title="Grow actions"/);
   assert.match(source, /id: "investments", label: "Investments"/);
   assert.match(source, /accessibilityRole="tab"/);
   assert.match(source, /selectedTab === "investments"/);
@@ -381,7 +388,7 @@ test("native brand labels follow UVSE names without changing app identifiers", (
     new URL("../../apps/admin/app/_layout.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(clientLayout, /accessibilityLabel: "UVSE logo"/);
+  assert.match(clientLayout, /accessibilityLabel: "Undugu Vero logo"/);
   assert.match(clientLayout, /name: "UVSE"/);
   assert.match(clientLayout, /shortName: "UVSE"/);
   assert.match(adminLayout, /accessibilityLabel: "UVSE Admin logo"/);
