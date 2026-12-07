@@ -28,7 +28,7 @@ const documents: LegalDocumentView[] = [
     content_hash: "a".repeat(64),
     published_at: "2026-11-01T00:00:00Z",
     effective_at: "2026-11-01T00:00:00Z",
-    content: "Canonical privacy policy content shown in full.",
+    content: "## How we handle information\n\nCanonical privacy policy content shown in full.\n\nContact [our privacy team](mailto:privacy@example.test).",
   },
   {
     id: "00000000-0000-4000-8000-000000000011",
@@ -106,6 +106,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
             audience,
             target_role: "member",
             masked_email: "s***@example.test",
+            assigned_email: "member@example.test",
             scope_name: "Synthetic Group",
             expires_at: "2099-01-01T00:00:00Z",
             revision: 1,
@@ -162,10 +163,6 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       screen.getByLabelText("Invitation link or proof"),
       proof,
     );
-    await fireEvent.changeText(
-      screen.getByLabelText("Invitation email address"),
-      "member@example.test",
-    );
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() =>
       expect(screen.getByLabelText("Password (8–128 characters)")).toBeTruthy(),
@@ -202,6 +199,8 @@ export function invitationSignupJourney(audience: "client" | "admin") {
     await fireEvent.press(
       screen.getByRole("button", { name: "Read Privacy policy" }),
     );
+    expect(screen.getByRole("header", { name: "How we handle information" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "our privacy team" })).toBeTruthy();
     expect(
       screen.getByText("Canonical privacy policy content shown in full."),
     ).toBeTruthy();
@@ -293,7 +292,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
         version: document.version,
       })),
     );
-    await waitFor(() => expect(screen.getByText("Step 4 of 7")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 4 of 6")).toBeTruthy());
     expect(screen.queryByText("Confirm it's really you.")).toBeNull();
   });
 }

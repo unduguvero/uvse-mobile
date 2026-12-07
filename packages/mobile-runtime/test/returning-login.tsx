@@ -2,6 +2,7 @@ import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import type {
   AuthenticatedSessionResponse,
   ContextChoice,
+  LegalDocumentView,
   LoginPreviewResponse,
   SelectedContext,
 } from "@undugu/contracts";
@@ -28,14 +29,32 @@ export function returningLogin(audience: "client" | "admin") {
       organization_kind: "foundation",
       capabilities: ["member.home.read"],
     };
+    const policy: LegalDocumentView = {
+      id: "00000000-0000-4000-8000-000000000012",
+      document_type: "privacy_policy",
+      title: "Privacy policy",
+      version: "2.0",
+      content_hash: "a".repeat(64),
+      effective_at: "2026-11-01T00:00:00Z",
+      published_at: "2026-11-01T00:00:00Z",
+      content: "# Review scope\n\nRead the **privacy terms** or [ask a question](https://example.test/privacy).",
+    };
+    const terms: LegalDocumentView = {
+      ...policy,
+      id: "00000000-0000-4000-8000-000000000013",
+      document_type: "terms_of_service",
+      title: "Terms of service",
+      content_hash: "b".repeat(64),
+      content: "## Your account\n\nRead the **membership terms**.",
+    };
     const preview: LoginPreviewResponse = {
       user_id: userId,
       audience,
       expires_at: "2099-01-01T00:00:00Z",
-      missing_gates: [],
-      ready: true,
+      missing_gates: ["current_legal"],
+      ready: false,
       allowed_actions: ["logout", "discover_contexts", "complete_login"],
-      legal_documents: [],
+      legal_documents: [policy, terms],
       contexts: [choice],
       next_cursor: null,
       preferred_context: workspace,
@@ -63,7 +82,7 @@ export function returningLogin(audience: "client" | "admin") {
     };
     const storage = createMemorySessionStorage();
     const requests: string[] = [];
-    const fetchImpl = jest.fn(async (input: RequestInfo | URL) => {
+    const fetchImpl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input)).pathname;
       requests.push(path);
       if (path.endsWith("/auth/login"))
@@ -82,8 +101,16 @@ export function returningLogin(audience: "client" | "admin") {
           expires_at: "2099-01-01T00:00:00Z",
           preview,
         });
-      if (path.endsWith("/auth/login/complete"))
+      if (path.endsWith("/auth/login/complete")) {
+        expect(JSON.parse(String(init?.body)).legal_acceptances).toEqual([policy, terms].map((document) => ({
+          accepted: true,
+          document_id: document.id,
+          document_type: document.document_type,
+          version: document.version,
+          content_hash: document.content_hash,
+        })));
         return Response.json(authenticated);
+      }
       throw new Error(`Unexpected API route ${path}`);
     });
     const services = createMobileServices(audience, {
@@ -149,6 +176,17 @@ export function returningLogin(audience: "client" | "admin") {
     );
     expect(await storage.get()).toBeNull();
     expect(screen.getByRole("radio", { name: /North Community/ })).toBeTruthy();
+
+    expect(screen.getByRole("button", { name: "Continue to workspace" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "Read Privacy policy" }));
+    expect(screen.getByRole("header", { name: "Review scope" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "ask a question" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue to workspace" })).toBeDisabled();
+    expect(requests).not.toContain("/api/v1/auth/login/complete");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Accept Privacy policy, version 2.0" }));
+    expect(screen.getByRole("button", { name: "Continue to workspace" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "Accept Terms of service, version 2.0" }));
+    expect(screen.getByRole("button", { name: "Continue to workspace" })).toBeEnabled();
 
     await fireEvent.press(
       screen.getByRole("button", { name: "Continue to workspace" }),

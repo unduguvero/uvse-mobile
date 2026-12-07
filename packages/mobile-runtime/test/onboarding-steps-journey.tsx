@@ -18,12 +18,10 @@ jest.mock("expo-secure-store", () => ({
 }));
 
 export function onboardingStepsJourney(audience: "client" | "admin") {
-  it("keeps Profile, optional KYC and Security on distinct numbered screens without premature summary or activation", async () => {
+  it("moves directly from Profile to Security without identity or avatar collection or premature activation", async () => {
     jest.spyOn(Linking, "getInitialURL").mockResolvedValue(null);
     let profile: ProfileView | null = null;
-    let kycStatus = "not_submitted",
-      revision = 0,
-      version = 1;
+    let version = 1;
     let failNextProfileSave = false;
     const status = (): OnboardingStateResponse => ({
       user_id: "00000000-0000-4000-8000-000000000002",
@@ -36,8 +34,8 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
       verification: null,
       allowed_actions: [],
       profile,
-      kyc_status: kycStatus,
-      kyc_revision: revision,
+      kyc_status: "not_submitted",
+      kyc_revision: 0,
       gates: {
         email_verified: true,
         privacy_policy_current: true,
@@ -80,24 +78,6 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
           version++;
           return Response.json(profile);
         }
-        if (path === base + "/kyc")
-          return Response.json({
-            status: kycStatus,
-            revision,
-            organization_id: null,
-            documents: [],
-          });
-        if (path === base + "/kyc/skip") {
-          kycStatus = "skipped";
-          revision++;
-          version++;
-          return Response.json({
-            status: kycStatus,
-            revision,
-            organization_id: null,
-            documents: [],
-          });
-        }
         throw new Error(
           "Unexpected API command in separated onboarding journey: " + path,
         );
@@ -121,12 +101,12 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
         <MobileInvitationScreen />
       </MobileSessionProvider>,
     );
-    await waitFor(() => expect(screen.getByText("Step 4 of 7")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 4 of 6")).toBeTruthy());
     expect(screen.getByTestId("onboarding-progress-card")).toBeTruthy();
     expect(screen.getByTestId("profile-details-card")).toBeTruthy();
     expect(
       screen.getByLabelText("Account setup progress").props.accessibilityValue,
-      ).toMatchObject({ min: 1, max: 7, now: 4 });
+      ).toMatchObject({ min: 1, max: 6, now: 4 });
     expect(screen.queryByText("Identity documents (optional)")).toBeNull();
     expect(screen.queryByText("Secure your account")).toBeNull();
     await fireEvent.changeText(
@@ -145,44 +125,17 @@ export function onboardingStepsJourney(audience: "client" | "admin") {
       expect(screen.getByTestId("onboarding-feedback")).toBeTruthy();
     });
     await fireEvent.press(screen.getByRole("button", { name: "Save profile" }));
-    await waitFor(() => expect(screen.getByText("Step 5 of 7")).toBeTruthy());
-    expect(
-      screen.getByLabelText("Account setup progress").props.accessibilityValue,
-      ).toMatchObject({ min: 1, max: 7, now: 5 });
-    expect(screen.queryByText("Complete your profile")).toBeNull();
-    expect(screen.queryByText("Secure your account")).toBeNull();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Skip identity documents for now" }),
-      ).toBeTruthy(),
-    );
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Skip identity documents for now" }),
-    );
-    await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Step 5 of 6")).toBeTruthy());
+    expect(screen.getByLabelText("Account setup progress").props.accessibilityValue)
+      .toMatchObject({ min: 1, max: 6, now: 5 });
     expect(screen.getByText("Add another layer of security.")).toBeTruthy();
     expect(screen.queryByText("Identity documents (optional)")).toBeNull();
-    expect(screen.queryByText("Review your account")).toBeNull();
-    expect(
-      fetchImpl.mock.calls.some(([url]) =>
-        /summary|confirm$/.test(String(url)),
-      ),
-    ).toBe(false);
+    expect(screen.queryByText("Review your details.")).toBeNull();
+    expect(fetchImpl.mock.calls.some(([url]) => /kyc|avatar|summary|confirm$/.test(String(url)))).toBe(false);
     expect(await storage.get()).toMatchObject({ purpose: "onboarding" });
-    await fireEvent.press(screen.getByRole("button", { name: "Back to KYC" }));
-    await waitFor(() => expect(screen.getByText("Step 5 of 7")).toBeTruthy());
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Continue to Add identity evidence" }),
-    );
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Continue to Optional KRA verification" }),
-    );
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Continue to Review and submit" }),
-    );
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Continue after KYC" }),
-    );
-    await waitFor(() => expect(screen.getByText("Step 6 of 7")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Back to Profile" }));
+    await waitFor(() => expect(screen.getByText("Step 4 of 6")).toBeTruthy());
+    expect(screen.queryByLabelText("Middle name (optional)")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add profile photo" })).toBeNull();
   });
 }

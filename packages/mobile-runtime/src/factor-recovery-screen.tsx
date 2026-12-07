@@ -3,7 +3,7 @@ import { AppState, Pressable, ScrollView, View } from "react-native";
 import { ShieldCheck } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { TOTPInput } from "@uvse/nativekit/components/inputs";
+import { SessionTOTPInput as TOTPInput } from "./session-activity";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Accordion } from "@uvse/nativekit/components/people";
 import { copySecurityMaterial, downloadRecoveryCodes } from "./security-material";

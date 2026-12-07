@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { ShieldCheck } from "lucide-react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { TOTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
+import {
+  SessionPasswordField as PasswordField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Accordion } from "@uvse/nativekit/components/people";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
@@ -46,7 +49,9 @@ export function MobileSecuritySetup({
   const theme = useNativeKitTheme();
   const status =
     session.state.kind === "continuation" ? session.state.status : null;
-  const [enrollment, setEnrollment] = useState<EnrollmentView | null>(null);
+  const [enrollment, setEnrollment] = useState<Pick<EnrollmentView, "enrollment_id" | "expires_at" | "secret"> | null>(null);
+  const [foreground, setForeground] = useState(AppState.currentState !== "background" && AppState.currentState !== "inactive");
+  const [showSetupKey, setShowSetupKey] = useState(false);
   const [recovery, setRecovery] = useState<RecoveryView | null>(null);
   const [recoveryExpanded, setRecoveryExpanded] = useState(true);
   const [replacementRecovery, setReplacementRecovery] = useState(false);
@@ -73,9 +78,16 @@ export function MobileSecuritySetup({
     mounted.current = true;
     const interval = setInterval(() => setNow(Date.now()), 1000);
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") return;
+      const active = state === "active";
+      setForeground(active);
+      if (active) {
+        setNow(Date.now());
+        return;
+      }
       viewGeneration.current += 1;
-      setEnrollment(null);
+      // Keep the pending server enrollment in this view. Returning from an
+      // authenticator app must not issue a different key or challenge.
+      setShowSetupKey(false);
       setRecovery((value) =>
         value && retainedBundle.current === value.bundle_id
           ? { bundle_id: value.bundle_id, codes: [] }
@@ -101,7 +113,16 @@ export function MobileSecuritySetup({
     };
   }, []);
   useEffect(() => {
-    if (status?.gates.totp_verified) setEnrollment(null);
+    if (!enrollment || Date.parse(enrollment.expires_at) > now) return;
+    setEnrollment(null);
+    setShowSetupKey(false);
+    setCode("");
+  }, [enrollment, now]);
+  useEffect(() => {
+    if (status?.gates.totp_verified) {
+      setEnrollment(null);
+      setShowSetupKey(false);
+    }
     if (status?.gates.recovery_codes_acknowledged) {
       retainedBundle.current = null;
       setRecovery(null);
@@ -135,7 +156,7 @@ export function MobileSecuritySetup({
     }
     onFeedback?.(null);
   }, [enrollment, error, fresh, materialNotice, onFeedback, recovery]);
-  if (!status || !status.gates.profile_complete || !status.capabilities?.totp)
+  if (!foreground || !status || !status.gates.profile_complete || !status.capabilities?.totp)
     return null;
   const securitySubject = status.user_id;
   const configured = status.gates.totp_verified;
@@ -359,7 +380,11 @@ export function MobileSecuritySetup({
               onPress={() => {
                 void run(async (isCurrent) => {
                   const result = await session.startTotp();
-                  if (result && isCurrent()) setEnrollment(result);
+                  if (result && isCurrent()) {
+                    const { enrollment_id, expires_at, secret } = result;
+                    setEnrollment({ enrollment_id, expires_at, secret });
+                    setShowSetupKey(true);
+                  }
                 });
               }}
             >
@@ -373,35 +398,50 @@ export function MobileSecuritySetup({
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
                   <NKText style={{ fontSize: 12, lineHeight: 15 }} variant="label">Authenticator setup</NKText>
-                  <NKText style={{ fontSize: 10, lineHeight: 14 }} tone="muted">Add this setup key in your authenticator app. Never share it.</NKText>
+                  <NKText style={{ fontSize: 10, lineHeight: 14 }} tone="muted">
+                    Add the setup key in your authenticator app and enter its code here. Keep the key private.
+                  </NKText>
                 </View>
               </Surface>
-              <OnboardingField
-                label="Authenticator setup key"
-                value={enrollment.secret}
-                editable={false}
-                selectTextOnFocus
-                style={{ fontFamily: theme.typography.mono, fontSize: 11 }}
-              />
-              <Button
-                variant="secondary"
-                fullWidth
-                disabled={busy || Date.parse(enrollment.expires_at) <= now}
-                onPress={() => {
-                  void run(async (isCurrent) => {
-                    const copied = await copySecurityMaterial(
-                      enrollment.secret,
-                      () =>
-                        isCurrent() &&
-                        Date.parse(enrollment.expires_at) > Date.now(),
-                    );
-                    if (copied && isCurrent())
-                      setMaterialNotice("Setup key copied. Keep it private.");
-                  });
-                }}
-              >
-                Copy setup key
-              </Button>
+              {showSetupKey ? (
+                <>
+                  <OnboardingField
+                    label="Authenticator setup key"
+                    value={enrollment.secret}
+                    editable={false}
+                    selectTextOnFocus
+                    style={{ fontFamily: theme.typography.mono, fontSize: 11 }}
+                  />
+                  <Button
+                    variant="secondary"
+                    fullWidth
+                    disabled={busy || Date.parse(enrollment.expires_at) <= now}
+                    onPress={() => {
+                      void run(async (isCurrent) => {
+                        const copied = await copySecurityMaterial(
+                          enrollment.secret,
+                          () =>
+                            isCurrent() &&
+                            Date.parse(enrollment.expires_at) > Date.now(),
+                        );
+                        if (copied && isCurrent())
+                          setMaterialNotice("Setup key copied. Keep it private.");
+                      });
+                    }}
+                  >
+                    Copy setup key
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  disabled={busy || Date.parse(enrollment.expires_at) <= now}
+                  onPress={() => setShowSetupKey(true)}
+                >
+                  Show setup key
+                </Button>
+              )}
               {codeField}
               <Button
                 disabled={
@@ -418,6 +458,7 @@ export function MobileSecuritySetup({
                     );
                     if (result && isCurrent()) {
                       setEnrollment(null);
+                      setShowSetupKey(false);
                       setCode("");
                       setRecovery(result);
                       setRecoveryExpanded(true);
@@ -439,6 +480,7 @@ export function MobileSecuritySetup({
                     await session.cancelTotp(enrollment.enrollment_id);
                     if (isCurrent()) {
                       setEnrollment(null);
+                      setShowSetupKey(false);
                       setCode("");
                     }
                   });

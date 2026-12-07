@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Undugu Vero Client",
+    "name": "UVSE",
     "slug": "undugu-client",
     "scheme": "undugu-client",
     "version": "0.1.0",
@@ -15,8 +15,9 @@
       "package": "com.nanelabs.undugu.member",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
-        "backgroundColor": "#E8EBE4"
-      }
+        "backgroundColor": "#F6F7F6"
+      },
+      "versionCode": 4
     },
     "plugins": [
       "expo-router",
@@ -106,7 +107,19 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Use Face ID to unlock your Undugu Vero Client app on this device."
+          "faceIDPermission": "Use Face ID to unlock your UVSE app on this device."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand-light.png",
+          "imageWidth": 144,
+          "backgroundColor": "#F7F8F5",
+          "dark": {
+            "image": "./assets/brand-dark.png",
+            "backgroundColor": "#0F1B18"
+          }
         }
       ]
     ],

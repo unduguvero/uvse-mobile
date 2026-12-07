@@ -959,6 +959,10 @@ export function NKText({
   return <Text {...props}>{children}</Text>;
 }
 
+export function BrandLogo() {
+  return <View accessible accessibilityRole="image" accessibilityLabel="Undugu Vero logo" />;
+}
+
 export function BrandHeader({
   identity,
 }: {

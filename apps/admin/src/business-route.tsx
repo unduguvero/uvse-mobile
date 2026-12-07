@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from "react";
+import { Platform } from "react-native";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { LoadingScreen } from "@uvse/nativekit/components/feedback";
 import {
@@ -18,6 +19,8 @@ function isFinanceAction(value: string | undefined): value is MobileFinanceActio
     value === "withdrawal"
   );
 }
+
+import { renderPrivatePdfPage } from "./private-kyc-pdf-preview";
 
 /** The app owns paths; shared screens request destinations through callbacks. */
 export function BusinessRoute({
@@ -68,6 +71,7 @@ export function BusinessRoute({
       screen={screen}
       initialFinanceAction={screen === "finance" ? initialFinanceAction : undefined}
       onNavigate={navigate}
+      renderKycPdfPage={screen === "kyc-review" && Platform.OS === "android" ? renderPrivatePdfPage : undefined}
     />
   );
 }

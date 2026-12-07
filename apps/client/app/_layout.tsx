@@ -28,11 +28,11 @@ import clientBrandLogo from "../assets/brand-light.png";
 import clientBrandLogoDark from "../assets/brand-dark.png";
 
 const clientBrand = {
-  accessibilityLabel: "Undugu Vero Client logo",
+  accessibilityLabel: "Undugu Vero logo",
   logo: clientBrandLogo,
   logoDark: clientBrandLogoDark,
-  name: "Undugu Vero Client",
-  shortName: "UV Client",
+  name: "UVSE",
+  shortName: "UVSE",
 };
 
 const fontAssets = {

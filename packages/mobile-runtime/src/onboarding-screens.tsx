@@ -1,3 +1,4 @@
+import { LegalMarkdown } from "./legal-markdown";
 import { ApiError } from "@undugu/api";
 import {
   ChevronLeft,
@@ -5,19 +6,19 @@ import {
   ClipboardList,
   CircleCheck,
   Eye,
-  FileText,
   LockKeyhole,
   Mail,
   ShieldCheck,
   UserRound,
 } from "lucide-react-native";
 import type {
+  ChallengeResponse,
   InvitationView,
   LegalAcceptance,
   LegalDocumentView,
 } from "@undugu/contracts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { AppState, Linking, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@uvse/nativekit-icons";
 import { Button } from "@uvse/nativekit/components/buttons";
@@ -40,7 +41,6 @@ import { useMobileSession } from "./session";
 import { MobileBusinessHome } from "./business-home";
 import { MobileSummarySetup } from "./summary-setup";
 import { MobileCompletionRecoveryScreen } from "./completion-recovery-screen";
-import { MobileKycSetup } from "./kyc-setup";
 import { MobileSecuritySetup } from "./security-setup";
 import {
   OnboardingBrandBar,
@@ -249,7 +249,7 @@ function LegalConsentSection({
                 }
                 title={`${expanded ? "Close" : "Read"} ${document.title}`}
               >
-                <NKText>{document.content}</NKText>
+                <LegalMarkdown content={document.content} />
               </Accordion>
             </View>
           );
@@ -316,6 +316,7 @@ export function MobileResumeScreen() {
       />
       <OnboardingFeedback message={error ?? session.error} />
       <OnboardingField
+        autoCapitalize="none"
         autoComplete="email"
         keyboardType="email-address"
         label="Email address"
@@ -357,21 +358,18 @@ function ProfileEditor({
       ? session.state.status?.profile
       : null;
   const [firstName, setFirstName] = useState(profile?.first_name ?? "");
-  const [middleName, setMiddleName] = useState(profile?.middle_name ?? "");
   const [lastName, setLastName] = useState(profile?.last_name ?? "");
   const [phone, setPhone] = useState(profile?.phone ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const savedFirst = profile?.first_name;
-  const savedMiddle = profile?.middle_name;
   const savedLast = profile?.last_name;
   const savedPhone = profile?.phone;
   useEffect(() => {
     setFirstName(savedFirst ?? "");
-    setMiddleName(savedMiddle ?? "");
     setLastName(savedLast ?? "");
     setPhone(savedPhone ?? "");
-  }, [savedFirst, savedMiddle, savedLast, savedPhone]);
+  }, [savedFirst, savedLast, savedPhone]);
   useEffect(() => {
     onFeedback?.(error);
   }, [error, onFeedback]);
@@ -382,7 +380,6 @@ function ProfileEditor({
   const unchanged =
     !!profile &&
     firstName.trim() === profile.first_name &&
-    (middleName.trim() || null) === profile.middle_name &&
     lastName.trim() === profile.last_name &&
     phone === profile.phone;
   async function save() {
@@ -395,7 +392,7 @@ function ProfileEditor({
     try {
       await session.saveProfile({
         first_name: firstName.trim(),
-        middle_name: middleName.trim() || null,
+        middle_name: profile?.middle_name ?? null,
         last_name: lastName.trim(),
         phone,
         expected_revision: profile?.revision ?? 0,
@@ -436,13 +433,6 @@ function ProfileEditor({
             onChangeText={setFirstName}
             maxLength={80}
             autoComplete="given-name"
-          />
-          <OnboardingField
-            editable={!busy}
-            label="Middle name (optional)"
-            value={middleName}
-            onChangeText={setMiddleName}
-            maxLength={80}
           />
           <OnboardingField
             editable={!busy}
@@ -507,10 +497,87 @@ function ProfileEditor({
   );
 }
 
+function AdminEmailVerification({ verification, busy, run }: {
+  verification: ChallengeResponse | null;
+  busy: boolean;
+  run: (command: () => Promise<unknown>) => Promise<void>;
+}) {
+  const session = useMobileSession();
+  const [code, setCode] = useState("");
+  const pending = useRef(false);
+  const challengeId = verification?.challenge_id;
+  const canConfirm = !!verification && verification.attempts_remaining > 0 &&
+    Date.parse(verification.expires_at) > Date.now();
+  const cooldown = verification?.retry_after_seconds ?? 0;
+
+  useEffect(() => {
+    setCode("");
+  }, [challengeId]);
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state !== "active") setCode("");
+    });
+    return () => listener.remove();
+  }, []);
+
+  async function act(command: () => Promise<unknown>) {
+    if (busy || pending.current) return;
+    pending.current = true;
+    setCode("");
+    try {
+      await run(command);
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  function confirm() {
+    if (!challengeId || !canConfirm || !/^\d{6}$/.test(code)) return;
+    void act(async () => {
+      try {
+        return await session.confirmVerification(challengeId, code);
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.code === "verification_invalid") {
+          // Read the server's remaining attempts without issuing a new code.
+          await session.refresh().catch(() => undefined);
+        }
+        throw failure;
+      }
+    });
+  }
+
+  return <>
+    <OnboardingSectionLabel icon={Mail}>EMAIL VERIFICATION</OnboardingSectionLabel>
+    <ScreenHeading title="Verify your email." subtitle="Use the email address assigned to this Admin account." />
+    {canConfirm && verification ? <>
+      <OnboardingNote>{`A code was requested for your account email. Check your inbox. ${verification.attempts_remaining} attempts remaining.`}</OnboardingNote>
+      <OnboardingField
+        label="Email verification code"
+        keyboardType="number-pad"
+        autoComplete="off"
+        maxLength={6}
+        secureTextEntry
+        editable={!busy}
+        value={code}
+        onChangeText={(value) => setCode(value.replace(/[^0-9]/g, "").slice(0, 6))}
+      />
+      <Button fullWidth loading={busy} disabled={busy || !/^\d{6}$/.test(code)} onPress={confirm}>
+        Verify email
+      </Button>
+    </> : verification ? <OnboardingNote>This code expired or ran out of verification attempts.</OnboardingNote> : null}
+    {cooldown > 0 ? <OnboardingNote>{`Wait ${cooldown} seconds from the last status check, then refresh before requesting a new code.`}</OnboardingNote> : null}
+    <Button fullWidth variant={verification ? "outline" : "primary"} disabled={busy || cooldown > 0} onPress={() => void act(session.sendVerification)}>
+      {verification ? "Request a new code" : "Send verification code"}
+    </Button>
+    <Button fullWidth variant="outline" disabled={busy} onPress={() => void act(session.refresh)}>
+      Refresh verification status
+    </Button>
+  </>;
+}
+
 export function MobileInvitationScreen() {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
-  const [email, setEmail] = useState("");
   const [input, setInput] = useState("");
   const [invitation, setInvitation] = useState<InvitationView | null>(null);
   const [proof, setProof] = useState<string | null>(null);
@@ -555,7 +622,6 @@ export function MobileInvitationScreen() {
   }, [session.audience]);
   useEffect(() => {
     if (session.state.kind === "continuation") {
-      setEmail("");
       setInput("");
       setInvitation(null);
       setAcceptances([]);
@@ -567,6 +633,9 @@ export function MobileInvitationScreen() {
   }, [session.state.kind]);
   const status =
     session.state.kind === "continuation" ? session.state.status : null;
+  const needsAdminEmail = session.audience === "admin" && status?.audience === "admin" &&
+    status.legal_current && !status.email_verified && status.next_action === "verify_email" &&
+    status.allowed_actions.includes("verify_email");
   const accepted =
     documents.length === 2 &&
     documents.every((document) =>
@@ -620,7 +689,7 @@ export function MobileInvitationScreen() {
     session.state.kind === "continuation"
       ? status?.legal_current === false
         ? "Password & consent"
-        : "Invitation confirmed"
+        : needsAdminEmail ? "Verify email" : "Invitation confirmed"
       : invitation
         ? "Password & consent"
         : "Join or sign up";
@@ -687,6 +756,8 @@ export function MobileInvitationScreen() {
                 Accept and continue
               </Button>
             </>
+          ) : needsAdminEmail ? (
+            <AdminEmailVerification key={status.user_id} verification={status.verification} busy={busy} run={run} />
           ) : (
             <>
               <OnboardingSectionLabel icon={CircleCheck}>INVITATION</OnboardingSectionLabel>
@@ -714,7 +785,7 @@ export function MobileInvitationScreen() {
             }
             subtitle={
               invitation
-                ? `Invitation for ${invitation.masked_email}${invitation.scope_name ? ` · ${invitation.scope_name}` : ""}. Set a password and accept the current documents.`
+                ? `Set a password and accept the current documents to join ${invitation.scope_name}.`
                 : "Use the invitation shared by your group or organization administrator. Membership is invite-only."
             }
           />
@@ -729,27 +800,15 @@ export function MobileInvitationScreen() {
                     accessibilityLabel="Invitation link or proof"
                     onChangeText={setInput}
                     value={input}
-                    placeholder="e.g. UVSE-ITHACA-2026"
-                  />
-                  <OnboardingField
-                    accessibilityLabel="Invitation email address"
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    autoCorrect={false}
-                    keyboardType="email-address"
-                    label="Email address"
-                    onChangeText={setEmail}
-                    placeholder="you@example.com"
-                    value={email}
+                    placeholder="Paste the code or link"
+                    maxLength={180}
+                    editable={!busy}
                   />
                   <OnboardingNote>Only an authorized invitation can grant access to the real application.</OnboardingNote>
                 </View>
               </Card>
               <Button
-                disabled={
-                  !parseInvitationProof(input, session.audience) ||
-                  !/^\S+@\S+\.\S+$/.test(email.trim())
-                }
+                disabled={!parseInvitationProof(input, session.audience)}
                 fullWidth
                 loading={busy}
                 onPress={() => {
@@ -764,14 +823,12 @@ export function MobileInvitationScreen() {
                       await session.services.api.resolveInvitation({
                         proof: nextProof,
                         audience: session.audience,
-                        email: email.trim(),
                       });
-                    if (resolved.audience !== session.audience)
-                      throw new Error("Invalid invitation audience.");
+                    if (resolved.audience !== session.audience || !resolved.assigned_email)
+                      throw new Error("This invitation could not be verified. Request a current invitation from your administrator.");
                     setInvitation(resolved);
                     setProof(nextProof);
                     setInput("");
-                    setEmail("");
                   });
                 }}
               >
@@ -782,6 +839,12 @@ export function MobileInvitationScreen() {
             <>
               <Card padding="md" variant="outlined">
                 <View style={{ gap: 14 }}>
+                  <OnboardingField
+                    label="Invitation email address"
+                    accessibilityState={{ disabled: true }}
+                    editable={false}
+                    value={invitation.assigned_email ?? ""}
+                  />
                   <OnboardingField
                     autoCapitalize="none"
                     autoComplete="new-password"
@@ -942,22 +1005,8 @@ export function MobileOnboardingStepScreen({
     !!status.gates.recovery_codes_acknowledged &&
     !!status.gates.wallet_pin_configured &&
     !!status.capabilities?.complete;
-  const progressStep =
-    current === "profile"
-      ? 4
-      : current === "kyc"
-        ? 5
-        : current === "security"
-          ? 6
-          : 7;
-  const progressLabel =
-    current === "profile"
-      ? "Your profile"
-      : current === "kyc"
-        ? "KYC documents"
-        : current === "security"
-          ? "Account security"
-          : "Review";
+  const progressStep = current === "profile" ? 4 : current === "security" ? 5 : 6;
+  const progressLabel = current === "profile" ? "Your profile" : current === "security" ? "Account security" : "Review";
   return (
     <OnboardingScreen
       screenKey={current}
@@ -984,28 +1033,18 @@ export function MobileOnboardingStepScreen({
         tone={error || session.error ? "danger" : stepFeedback?.tone}
       />
       <OnboardingSectionLabel
-        icon={current === "profile" ? UserRound : current === "kyc" ? FileText : current === "security" ? ShieldCheck : ClipboardList}
+        icon={current === "profile" ? UserRound : current === "security" ? ShieldCheck : ClipboardList}
       >
         {current === "profile"
           ? "MEMBER PROFILE"
-          : current === "kyc"
-            ? "IDENTITY CHECK"
-            : current === "security"
-              ? "MFA PROTECTION"
-              : "FINAL REVIEW"}
+          : current === "security"
+            ? "MFA PROTECTION"
+            : "FINAL REVIEW"}
       </OnboardingSectionLabel>
       {current === "profile" ? (
         <ProfileEditor
           onFeedback={reportStepFeedback}
-          onContinue={() =>
-            navigate(status.capabilities?.kyc ? "kyc" : "security")
-          }
-        />
-      ) : current === "kyc" ? (
-        <MobileKycSetup
-          onBack={() => navigate("profile")}
           onContinue={() => navigate("security")}
-          onFeedback={reportStepFeedback}
         />
       ) : current === "security" ? (
         <>
@@ -1026,12 +1065,12 @@ export function MobileOnboardingStepScreen({
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Button
-              accessibilityLabel={status.capabilities?.kyc ? "Back to KYC" : "Back to Profile"}
+              accessibilityLabel="Back to Profile"
               fullWidth
               leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
               tone="neutral"
               variant="outline"
-              onPress={() => navigate(status.capabilities?.kyc ? "kyc" : "profile")}
+              onPress={() => navigate("profile")}
             >Back</Button>
           </View>
           <View style={{ flex: 2 }}>
