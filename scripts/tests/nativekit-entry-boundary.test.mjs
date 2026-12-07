@@ -22,6 +22,10 @@ function sourceFiles(directory) {
   });
 }
 
+function assertUsesSessionInputComponents(source) {
+  assert.match(source, /from "\.\/session-activity"/);
+}
+
 test("welcome and returning-login screens have no legacy visual imports", () => {
   for (const path of sources) {
     const source = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -36,6 +40,17 @@ test("returning-login uses only public NativeKit component entrypoints", () => {
   );
   assert.match(source, /@uvse\/nativekit\/components\//);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
+});
+
+test("session activity fields wrap public NativeKit inputs", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/session-activity.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /PasswordField as NativePasswordField/);
+  assert.match(source, /TextField as NativeTextField/);
+  assert.match(source, /TOTPInput as NativeTOTPInput/);
 });
 
 test("optional private KYC presentation uses public NativeKit components", () => {
@@ -56,7 +71,7 @@ test("security setup uses only public NativeKit presentation components", () => 
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionInputComponents(source);
   assert.match(source, /@uvse\/nativekit\/components\/people/);
   assert.match(source, /OnboardingCheckbox/);
   assert.match(source, /OnboardingField/);
@@ -90,7 +105,7 @@ test("completion recovery uses only public NativeKit presentation components", (
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /OnboardingFeedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionInputComponents(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/people/);
   assert.match(chrome, /@uvse\/nativekit\/components\/layouts/);
@@ -123,7 +138,7 @@ test("invitation management uses only public NativeKit presentation components",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionInputComponents(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
@@ -136,7 +151,7 @@ test("community screen uses only public NativeKit presentation components", () =
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionInputComponents(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/navigation/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
@@ -151,7 +166,7 @@ test("business home uses only public NativeKit presentation components", () => {
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/data-display/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionInputComponents(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /ToggleGroup/);
   assert.match(source, /label="Organization type"/);
@@ -182,7 +197,7 @@ test("business screens use only public NativeKit presentation components", () =>
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/data-display/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionInputComponents(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/navigation/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
@@ -194,9 +209,10 @@ test("Grow uses public NativeKit controls, feedback, navigation and confirmation
     new URL("../../packages/mobile-runtime/src/grow-screen.tsx", import.meta.url),
     "utf8",
   );
-  for (const component of ["buttons", "feedback", "inputs", "layouts", "navigation", "overlays"]) {
+  for (const component of ["buttons", "feedback", "layouts", "navigation", "overlays"]) {
     assert.match(source, new RegExp(`@uvse\\/nativekit\\/components\\/${component}`));
   }
+  assertUsesSessionInputComponents(source);
   assert.match(source, /<Dialog/);
   assert.match(source, /variant="destructive"/);
   assert.match(source, /FloatingActionMenu/);
