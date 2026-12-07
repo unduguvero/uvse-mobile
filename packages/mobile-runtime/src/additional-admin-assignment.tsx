@@ -2,7 +2,10 @@ import { ApiError } from "@undugu/api";
 import type { InvitationView } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
-import { TextField, TOTPInput } from "@uvse/nativekit/components/inputs";
+import {
+  SessionTextField as TextField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import { NKText } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useRef, useState } from "react";

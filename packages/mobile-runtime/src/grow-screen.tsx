@@ -33,7 +33,11 @@ import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, Target, TrendingUp, Wal
 import { Button } from "@uvse/nativekit/components/buttons";
 import { BottomSheet, Dialog } from "@uvse/nativekit/components/overlays";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { TOTPInput, PasswordField, TextField } from "@uvse/nativekit/components/inputs";
+import {
+  SessionPasswordField as PasswordField,
+  SessionTextField as TextField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import {
   NKText,
   SectionHeader,

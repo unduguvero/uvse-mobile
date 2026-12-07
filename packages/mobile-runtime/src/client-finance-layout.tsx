@@ -2,10 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import type { FinanceOverviewResponse, FinanceStatementItem } from "@undugu/contracts";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Button } from "@uvse/nativekit/components/buttons";
+import { SessionTextInput as TextInput } from "./session-activity";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { formatGrowKes } from "./grow-money";
 
 const activityDate = new Intl.DateTimeFormat("en-GB", {

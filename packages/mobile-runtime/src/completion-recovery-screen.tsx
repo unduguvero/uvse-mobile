@@ -2,7 +2,10 @@ import { ApiError } from "@undugu/api";
 import type { CompletionRecoveryView } from "@undugu/contracts";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { TOTPInput, PasswordField } from "@uvse/nativekit/components/inputs";
+import {
+  SessionPasswordField as PasswordField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BrandHeader } from "@uvse/nativekit/components/people";
 import { AppState, ScrollView, View } from "react-native";
