@@ -2,13 +2,17 @@ import { ApiError } from "@undugu/api";
 import type { EligibilityPolicyDraftRequest, EligibilityPolicyView } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
-import { SwitchField, TextField, TOTPInput } from "@uvse/nativekit/components/inputs";
+import { SwitchField } from "@uvse/nativekit/components/inputs";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
+import {
+  SessionTextField as TextField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 
 const DAY_SECONDS = 86_400;
 const DEFAULT_GRACE_DAYS = 7;

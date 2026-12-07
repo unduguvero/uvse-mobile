@@ -2,7 +2,10 @@ import { ApiError } from "@undugu/api";
 import type { GroupPenaltyPage, GroupPenaltyView } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { PasswordField, TOTPInput } from "@uvse/nativekit/components/inputs";
+import {
+  SessionPasswordField as PasswordField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useState } from "react";

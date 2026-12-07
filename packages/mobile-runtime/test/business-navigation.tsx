@@ -6287,20 +6287,18 @@ export function businessNavigation(
       .mockImplementation(() => ({ remove: jest.fn() }));
     let cleanup: (() => void) | undefined;
     try {
-      const { screen } = await mount("account");
+      const { screen } = await mount("finance");
       cleanup = screen.unmount;
       await waitFor(() =>
-        expect(
-          screen.getByRole("button", { name: "Edit personal information" }),
-        ).toBeTruthy(),
-      );
-      await fireEvent.press(
-        screen.getByRole("button", { name: "Edit personal information" }),
+        expect(screen.getByLabelText("Search transactions")).toBeTruthy(),
       );
       await act(async () => {
         jest.advanceTimersByTime(4 * 60 * 1000);
       });
-      await fireEvent.changeText(screen.getByLabelText("First name"), "N");
+      await fireEvent.changeText(
+        screen.getByLabelText("Search transactions"),
+        "transfer",
+      );
 
       await act(async () => {
         jest.advanceTimersByTime(4 * 60 * 1000);
@@ -6430,6 +6428,9 @@ export function businessNavigation(
 
     it("uses the private Android renderer for each page of a reviewed PDF", async () => {
       seedKycPdf = true;
+      const appStateSubscription = jest
+        .spyOn(AppState, "addEventListener")
+        .mockImplementation(() => ({ remove: jest.fn() }));
       const platform = jest.replaceProperty(Platform, "OS", "android");
       try {
         const { screen, requests } = await mount("kyc-review");
@@ -6446,24 +6447,32 @@ export function businessNavigation(
         expect(requests.filter((path) => path.includes("/kyc/admin/documents/"))).toHaveLength(2);
       } finally {
         platform.restore();
+        appStateSubscription.mockRestore();
       }
     });
 
     it("requires a manual checker attestation before recording a KRA decision", async () => {
       seedKraPinReview = true;
-      const { screen, requests } = await mount("kyc-review");
-      const open = await screen.findByRole("button", { name: "Open pending review for 00000000-0000-4000-8000-000000000010" });
-      await fireEvent.press(open);
-      expect(await screen.findByRole("button", { name: "Verify KRA PIN" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Verify documents" })).toBeDisabled();
-      expect(screen.queryByText("KRA PIN: A123456789B")).toBeNull();
-      await fireEvent.press(screen.getByRole("button", { name: "Show submitted identifiers" }));
-      expect(screen.getByText("KRA PIN: A123456789B")).toBeTruthy();
-      await fireEvent.press(screen.getByRole("checkbox", { name: "I compared the PIN and certificate with the official checker" }));
-      await fireEvent.press(screen.getByRole("button", { name: "Verify KRA PIN" }));
-      await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 3/)).toBeTruthy());
-      expect(requests.filter((path) => path.endsWith("/kra-pin-review"))).toHaveLength(1);
-      expect(screen.queryByText("KRA PIN: A123456789B")).toBeNull();
+      const appStateSubscription = jest
+        .spyOn(AppState, "addEventListener")
+        .mockImplementation(() => ({ remove: jest.fn() }));
+      try {
+        const { screen, requests } = await mount("kyc-review");
+        const open = await screen.findByRole("button", { name: "Open pending review for 00000000-0000-4000-8000-000000000010" });
+        await fireEvent.press(open);
+        expect(await screen.findByRole("button", { name: "Verify KRA PIN" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Verify documents" })).toBeDisabled();
+        expect(screen.queryByText("KRA PIN: A123456789B")).toBeNull();
+        await fireEvent.press(screen.getByRole("button", { name: "Show submitted identifiers" }));
+        expect(screen.getByText("KRA PIN: A123456789B")).toBeTruthy();
+        await fireEvent.press(screen.getByRole("checkbox", { name: "I compared the PIN and certificate with the official checker" }));
+        await fireEvent.press(screen.getByRole("button", { name: "Verify KRA PIN" }));
+        await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 3/)).toBeTruthy());
+        expect(requests.filter((path) => path.endsWith("/kra-pin-review"))).toHaveLength(1);
+        expect(screen.queryByText("KRA PIN: A123456789B")).toBeNull();
+      } finally {
+        appStateSubscription.mockRestore();
+      }
     });
 
     it("loads a member case, previews its private document, and confirms a revisioned review", async () => {
