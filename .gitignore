@@ -14,3 +14,7 @@ playwright-report
 *.tsbuildinfo
 output
 /_local/
+
+# Local Git worktrees
+
+/.worktrees/
