@@ -33,7 +33,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { Button, IconButton } from "@uvse/nativekit/components/buttons";
 import { ListItem } from "@uvse/nativekit/components/data-display";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { TOTPInput, PasswordField, TextField } from "@uvse/nativekit/components/inputs";
+import {
+  SessionPasswordField as PasswordField,
+  SessionTextField as TextField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import { Card, Divider, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import {
   AvatarGroup,

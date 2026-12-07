@@ -40,6 +40,8 @@ module.exports = {
       "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-file-system.js",
     "^expo-secure-store$":
       "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-secure-store.js",
+    "^expo-local-authentication$":
+      "<rootDir>/../../packages/mobile-runtime/test/mocks/expo-local-authentication.js",
   },
   transformIgnorePatterns: [
     "node_modules/.pnpm/(?!(react-native|@react-native\\+|@react-native-community\\+|expo|@expo\\+)[^/]+/)",

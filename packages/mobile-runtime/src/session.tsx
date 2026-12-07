@@ -40,6 +40,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { MobileSessionLock } from "./session-lock";
 import { createMobileServices, type MobileApiServices } from "./services";
 export type MobileSessionState =
   | { kind: "restoring" }
@@ -1275,9 +1276,17 @@ export function MobileSessionProvider({
     [audience, injected],
   );
   const value = useSessionValue(audience, services);
+  const businessSession =
+    value.state.kind === "business" ? value.state.session : null;
   return (
     <MobileSessionContext.Provider value={value}>
-      {children}
+      <MobileSessionLock
+        active={businessSession?.purpose === "business"}
+        onSignIn={value.logout}
+        sessionId={businessSession?.session_id ?? null}
+      >
+        {children}
+      </MobileSessionLock>
     </MobileSessionContext.Provider>
   );
 }

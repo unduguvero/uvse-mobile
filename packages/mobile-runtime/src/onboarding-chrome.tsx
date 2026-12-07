@@ -6,8 +6,13 @@ import { NKText } from "@uvse/nativekit/components/layouts";
 import { SlideIn } from "@uvse/nativekit/components/motion";
 import { useNativeKitMode, useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useState, type ReactNode } from "react";
-import { Pressable, TextInput, View, type TextInputProps } from "react-native";
+import {
+  Pressable,
+  View,
+  type TextInputProps,
+} from "react-native";
 import { useOptionalMobileAppearance } from "./appearance";
+import { SessionTextInput as TextInput } from "./session-activity";
 
 export function OnboardingBrandBar({
   audience,
