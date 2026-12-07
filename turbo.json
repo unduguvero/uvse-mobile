@@ -1,9 +1,17 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [".nvmrc", "pnpm-workspace.yaml", "**/.env*"],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": []
+      "dependsOn": ["^build"]
+    },
+    "@undugu/admin-mobile#build": {
+      "outputs": ["dist/**"],
+      "env": ["EXPO_PUBLIC_API_URL"]
+    },
+    "@undugu/client-mobile#build": {
+      "outputs": ["dist/**"],
+      "env": ["EXPO_PUBLIC_API_URL"]
     },
     "dev": {
       "cache": false,

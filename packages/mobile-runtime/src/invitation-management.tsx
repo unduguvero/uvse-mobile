@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { TextField } from "@uvse/nativekit/components/inputs";
+import { SessionTextField as TextField } from "./session-activity";
 import { Card, NKText } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { Icon } from "@uvse/nativekit-icons";

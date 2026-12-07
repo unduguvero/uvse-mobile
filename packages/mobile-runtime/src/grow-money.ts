@@ -1,6 +1,20 @@
 export const MAX_GROW_MINOR_UNITS = 9_223_372_036_854_775_807n;
 const MAX_GROW_ENTRY_MINOR_UNITS = 999_999_999_999_999n;
 
+export function personalGoalSavingsMinor(
+  goals: readonly { state: string; cycle_state?: string | null; collected_minor: string }[],
+): string {
+  let total = 0n;
+  for (const goal of goals) {
+    const state = goal.cycle_state ?? goal.state;
+    // Completed cycles retain the historical collection after paying out of escrow.
+    if (state !== "completed" && state !== "cancelled") {
+      total += BigInt(goal.collected_minor);
+    }
+  }
+  return total.toString();
+}
+
 export function contributionPayoutStatusCopy(state: string): {
   label: string;
   detail: string | null;

@@ -13,15 +13,15 @@ import {
 } from "lucide-react-native";
 import { Icon } from "@uvse/nativekit-icons";
 import { Button } from "@uvse/nativekit/components/buttons";
-import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { AnimatedProgressBar } from "@uvse/nativekit/components/motion";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { pickKycDocument, PrivateDocumentError } from "./private-document";
 import { useMobileSession } from "./session";
 import { OnboardingFeedback, OnboardingNote } from "./onboarding-chrome";
+import { SessionTextInput as TextInput } from "./session-activity";
 
 const statusLabels: Record<KycView["status"], string> = {
   not_submitted: "Identity documents not submitted",
@@ -104,27 +104,10 @@ function NumberField({
   );
 }
 
-export function MobileKycSetup({
-  onBack,
-  onClose,
-  onContinue,
-  onFeedback,
-  sheetMode = false,
-}: {
-  onBack?: () => void;
-  onClose?: () => void;
-  onContinue?: () => void;
-  onFeedback?: (message: string | null) => void;
-  sheetMode?: boolean;
-} = {}) {
+export function MobileKycSetup({ onClose }: { onClose: () => void }) {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
-  const owner =
-    session.state.kind === "continuation"
-      ? session.state.status?.user_id
-      : session.state.kind === "business"
-        ? session.state.session?.user_id
-        : undefined;
+  const owner = session.state.kind === "business" ? session.state.session?.user_id : undefined;
   const [snapshot, setSnapshot] = useState<KycView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +125,7 @@ export function MobileKycSetup({
   useEffect(() => {
     mounted.current = true;
     const ticket = ++operation.current;
+    if (!owner) return;
     void session
       .readKyc()
       .then((result) => {
@@ -150,15 +134,13 @@ export function MobileKycSetup({
       })
       .catch(() => {
         if (mounted.current && operation.current === ticket)
-          setError("Identity document status could not be loaded. You can continue setup and retry later.");
+          setError("Identity document status could not be loaded. Close this screen and retry.");
       });
     return () => {
       mounted.current = false;
       operation.current += 1;
     };
   }, [owner, session.services]);
-
-  useEffect(() => onFeedback?.(error), [error, onFeedback]);
 
   async function run<T>(command: (isCurrent: () => boolean) => Promise<T>) {
     const ticket = ++operation.current;
@@ -292,7 +274,7 @@ export function MobileKycSetup({
         </View>
         {current ? (
           <OnboardingNote>
-            {`${documentLabels[current.document_type]} saved privately${current.media_type === "application/pdf" ? ` · PDF${current.page_count ? ` · ${current.page_count} pages` : ""}` : " · image"}`}
+            {`${documentLabels[current.document_type]} saved privately${current.media_type === "application/pdf" ? ` · PDF${current.page_count ? ` · ${current.page_count} ${current.page_count === 1 ? "page" : "pages"}` : ""}` : " · image"}`}
           </OnboardingNote>
         ) : null}
         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -345,13 +327,12 @@ export function MobileKycSetup({
 
   function nextStep() {
     if (step < 4) setStep((value) => Math.min(4, value + 1) as Step);
-    else onClose?.();
+    else onClose();
   }
 
   function previousStep() {
     if (step > 1) setStep((value) => Math.max(1, value - 1) as Step);
-    else if (sheetMode) onClose?.();
-    else onBack?.();
+    else onClose();
   }
 
   const titleByStep: Record<Step, string> = {
@@ -361,11 +342,7 @@ export function MobileKycSetup({
     4: "Review and submit",
   };
 
-  const optionalSkip =
-    !sheetMode &&
-    snapshot &&
-    snapshot.documents.length === 0 &&
-    snapshot.status !== "skipped";
+  if (!owner) return null;
 
   return (
     <Surface testID="identity-document-card" level="surface" style={{ gap: 12 }}>
@@ -380,9 +357,7 @@ export function MobileKycSetup({
         </View>
         <AnimatedProgressBar value={step} max={4} accessibilityLabel={`KYC step ${step} of 4`} />
       </View>
-      {error ? (
-        sheetMode ? <OnboardingFeedback message={error} /> : !onFeedback ? <InlineAlert tone="danger" message={error} /> : null
-      ) : null}
+      <OnboardingFeedback message={error} />
       <NKText variant="heading" accessibilityRole="header">
         {step === 1 ? "Verify your identity." : titleByStep[step]}
       </NKText>
@@ -421,7 +396,7 @@ export function MobileKycSetup({
               <NKText variant="label">National ID upload format</NKText>
               {([
                 ["separate", "Front and back separately"],
-                ["combined", "One two-page PDF"],
+                ["combined", "One PDF with both ID sides"],
               ] as const).map(([value, label]) => (
                 <Pressable
                   key={value}
@@ -448,7 +423,10 @@ export function MobileKycSetup({
             </>
           ) : documentType === "national_id" ? (
             <>
-              {pickerButtons("national_id_combined", "Two-page PDF", ["file"])}
+              {pickerButtons("national_id_combined", "One- or two-page PDF", ["file"])}
+              <NKText variant="caption" tone="muted">
+                Put both sides on one page or use two pages with one side per page.
+              </NKText>
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityLabel="Confirm this PDF contains the front and back of my National ID"
@@ -468,6 +446,9 @@ export function MobileKycSetup({
               <OnboardingNote>
                 Changing identity document type or upload format may replace the current identity evidence.
               </OnboardingNote>
+              <NKText variant="caption" tone="muted">
+                Put both sides on one page or use two pages with one side per page.
+              </NKText>
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityLabel="Confirm replacement of existing identity evidence"
@@ -574,50 +555,28 @@ export function MobileKycSetup({
         </>
       ) : null}
 
-      {optionalSkip ? (
-        <Button
-          fullWidth
-          disabled={busy}
-          onPress={() => {
-            if (!snapshot) return;
-            void run(async () => {
-              const result = await session.skipKyc(snapshot.revision);
-              if (result && mounted.current) onContinue?.();
-              return result;
-            });
-          }}
-          variant="secondary"
-        >
-          Skip identity documents for now
-        </Button>
-      ) : null}
-
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Button
             fullWidth
-            accessibilityLabel={step === 1 ? (sheetMode ? "Close KYC setup" : "Back to previous onboarding step") : "Back to previous KYC step"}
+            accessibilityLabel={step === 1 ? "Close KYC setup" : "Back to previous KYC step"}
             leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
             tone="neutral"
             variant="outline"
             onPress={previousStep}
           >
-            {step === 1 ? (sheetMode ? "Close" : "Back") : "Back"}
+            {step === 1 ? "Close" : "Back"}
           </Button>
         </View>
         <View style={{ flex: 2 }}>
           <Button
             fullWidth
             disabled={busy || (step === 1 && !snapshot)}
-            accessibilityLabel={step < 4 ? `Continue to ${titleByStep[(step + 1) as Step]}` : "Continue after KYC"}
+            accessibilityLabel={step < 4 ? `Continue to ${titleByStep[(step + 1) as Step]}` : "Finish identity document setup"}
             trailing={<Icon component={step < 4 ? ChevronRight : CircleCheck} color={theme.colors.onPrimary} size={16} />}
-            onPress={() => {
-              if (step < 4) nextStep();
-              else if (sheetMode) onClose?.();
-              else onContinue?.();
-            }}
+            onPress={nextStep}
           >
-            {step < 4 ? "Continue" : sheetMode ? "Done" : "Continue"}
+            {step < 4 ? "Continue" : "Done"}
           </Button>
         </View>
       </View>

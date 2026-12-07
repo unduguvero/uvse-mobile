@@ -292,7 +292,7 @@ export function completionJourney(audience: "client" | "admin") {
       await waitFor(() =>
         expect(screen.getByText("Review your details.")).toBeTruthy(),
       );
-      expect(screen.getByText("Step 7 of 7")).toBeTruthy();
+      expect(screen.getByText("Step 6 of 6")).toBeTruthy();
       expect(screen.getByTestId("summary-card-account")).toBeTruthy();
       expect(screen.getByText("Authenticator")).toBeTruthy();
       expect(screen.getByText("Wallet PIN")).toBeTruthy();
@@ -323,13 +323,13 @@ export function completionJourney(audience: "client" | "admin") {
         expect(
           screen.getByText(
             audience === "client"
-              ? "Total wallet balance"
+              ? "Welcome back"
               : "Community overview",
           ),
         ).toBeTruthy(),
       );
       if (audience === "client")
-        expect(screen.getByText(/Good morning,/)).toBeTruthy();
+        expect(screen.getByLabelText("Quick access")).toBeTruthy();
       expect(await storage.get()).toMatchObject({
         purpose: "business",
         access_token: business.access_token,
@@ -350,7 +350,7 @@ export function completionJourney(audience: "client" | "admin") {
         expect(
           screen.getByText(
             audience === "client"
-              ? "Total wallet balance"
+              ? "Welcome back"
               : "Community overview",
           ),
         ).toBeTruthy(),
@@ -451,7 +451,7 @@ export function completionJourney(audience: "client" | "admin") {
         expect(
           restored.getByText(
             audience === "client"
-              ? "Total wallet balance"
+              ? "Welcome back"
               : "Community overview",
           ),
         ).toBeTruthy(),

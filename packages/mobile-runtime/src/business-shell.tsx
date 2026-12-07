@@ -16,7 +16,7 @@ import { Button, IconButton } from "@uvse/nativekit/components/buttons";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AdaptiveShell, NKText } from "@uvse/nativekit/components/layouts";
 import { NavigationBar } from "@uvse/nativekit/components/navigation";
-import { Avatar } from "@uvse/nativekit/components/people";
+import { Avatar, BrandLogo } from "@uvse/nativekit/components/people";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
@@ -69,6 +69,7 @@ export function MobileBusinessShell({
   eyebrow,
   floatingAction,
   onNavigate,
+  pageAction,
   profileName,
   subtitle,
   title,
@@ -80,6 +81,7 @@ export function MobileBusinessShell({
   eyebrow?: string;
   floatingAction?: ReactNode;
   onNavigate?: (destination: MobileBusinessShellDestination) => void;
+  pageAction?: ReactNode;
   profileName?: string;
   subtitle: string;
   title: string;
@@ -140,7 +142,7 @@ export function MobileBusinessShell({
         paddingBottom: insets.bottom,
       }}
     >
-      <UVSESymbol size={36} tone="primary" />
+      {audience === "client" ? <BrandLogo size={36} variant="rounded" /> : <UVSESymbol size={36} tone="primary" />}
       <NavigationBar
         items={navigationItems}
         onChange={navigate}
@@ -177,7 +179,11 @@ export function MobileBusinessShell({
           opacity: pressed ? 0.76 : 1,
         })}
       >
-        <UVSESymbol size={38} tone="primary" accessibleLabel="Undugu Vero logo" />
+        {audience === "client" ? (
+          <BrandLogo size={38} variant="rounded" />
+        ) : (
+          <UVSESymbol size={38} tone="primary" accessibleLabel="Undugu Vero logo" />
+        )}
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <NKText
             variant="caption"
@@ -223,8 +229,8 @@ export function MobileBusinessShell({
           name={profileName?.trim() || (audience === "admin" ? "Admin Staff" : "Community Member")}
           accessibilityLabel="Profile initials"
           size={40}
-          shape="rounded"
-          tone="warning"
+          shape={audience === "client" ? "circle" : "rounded"}
+          tone={audience === "client" ? "neutral" : "warning"}
         />
       </Pressable>
     </View>
@@ -239,8 +245,8 @@ export function MobileBusinessShell({
       >
         <ScrollView
           contentContainerStyle={{
-            gap: 20,
-            paddingHorizontal: 20,
+            gap: audience === "client" ? 16 : 20,
+            paddingHorizontal: audience === "client" ? 16 : 20,
             paddingTop: 8,
             paddingBottom: 24 + (expanded ? insets.bottom : 0),
             maxWidth: 1120,
@@ -250,7 +256,8 @@ export function MobileBusinessShell({
           keyboardShouldPersistTaps="handled"
           style={{ flex: 1, backgroundColor: theme.colors.canvas }}
         >
-          <View style={{ gap: 5 }}>
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+            <View style={{ gap: 5, flex: 1, minWidth: 0 }}>
             {eyebrow ? (
               <NKText
                 variant="caption"
@@ -268,13 +275,15 @@ export function MobileBusinessShell({
             <NKText
               accessibilityRole="header"
               variant="heading"
-              style={{ fontSize: 26, lineHeight: 31 }}
+              style={audience === "client" ? { fontSize: activeTab === "home" ? 24 : 22, lineHeight: 28 } : { fontSize: 26, lineHeight: 31 }}
             >
               {title}
             </NKText>
-            <NKText tone="muted" style={{ lineHeight: 20 }}>
+            <NKText tone="muted" style={audience === "client" ? { fontSize: 12, lineHeight: 17 } : { lineHeight: 20 }}>
               {subtitle}
             </NKText>
+            </View>
+            {pageAction}
           </View>
           {children}
         </ScrollView>
