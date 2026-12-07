@@ -27,11 +27,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import adminBrandLogo from "../assets/brand.png";
 
 const adminBrand = {
-  accessibilityLabel: "Undugu Vero Admin logo",
+  accessibilityLabel: "UVSE Admin logo",
   logo: adminBrandLogo,
   logoDark: adminBrandLogo,
-  name: "Undugu Vero Admin",
-  shortName: "UV Admin",
+  name: "UVSE Admin",
+  shortName: "UVSE Admin",
 };
 
 const fontAssets = {

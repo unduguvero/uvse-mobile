@@ -1,9 +1,8 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Linking } from "react-native";
-import { createMemorySessionStorage } from "@undugu/auth";
-import type { KycView, OnboardingStateResponse } from "@undugu/contracts";
+import { businessPair, createMemorySessionStorage } from "@undugu/auth";
+import type { BusinessSessionResponse, BusinessSessionView, KycView } from "@undugu/contracts";
 import {
-  MobileOnboardingStepScreen,
   MobileSessionProvider,
   createMobileServices,
 } from "../src";
@@ -28,17 +27,32 @@ const assetId = "00000000-0000-4000-8000-000000000002";
 
 export function kycJourney(audience: "client" | "admin") {
   describe(`${audience} optional private KYC`, () => {
-    function harness() {
-      const continuation = {
-        access_token: "C".repeat(43),
+    function harness(pageCount = 2) {
+      const view: BusinessSessionView = {
         audience,
-        purpose: "onboarding",
+        purpose: "business",
         session_id: subject,
         user_id: "00000000-0000-4000-8000-000000000003",
         expires_at: "2099-01-01T00:00:00Z",
+        role: audience === "client" ? "member" : "foundation_admin",
+        organization_id: "00000000-0000-4000-8000-000000000004",
+        organization_name: "Synthetic organization",
+        membership_id: audience === "client" ? "00000000-0000-4000-8000-000000000005" : null,
+        assignment_id: audience === "admin" ? "00000000-0000-4000-8000-000000000005" : null,
+        platform_grant_id: null,
+        capabilities: [],
+      };
+      const business: BusinessSessionResponse = {
+        ...view,
+        access_token: "B".repeat(43),
+        token_type: "Bearer",
+        refresh_token: `uvr1_${"R".repeat(43)}`,
+        refresh_expires_at: "2099-01-02T00:00:00Z",
+        refresh_absolute_expires_at: "2099-02-01T00:00:00Z",
+        family_id: "00000000-0000-4000-8000-000000000006",
+        receipt_id: "00000000-0000-4000-8000-000000000007",
       };
       let revision = 0;
-      let version = 1;
       let kycStatus: KycView["status"] = "not_submitted";
       let documents: KycView["documents"] = [];
       const snapshot = (): KycView => ({
@@ -54,59 +68,15 @@ export function kycJourney(audience: "client" | "admin") {
         kra_pin_status: "not_provided",
         has_kra_pin_certificate: documents.some((item) => item.document_type === "kra_pin_certificate"),
       });
-      const state = (): OnboardingStateResponse => ({
-        user_id: continuation.user_id,
-        audience,
-        purpose: "onboarding",
-        email_verified: true,
-        legal_current: true,
-        state_version: version,
-        next_action: "verify_totp",
-        verification: null,
-        allowed_actions: ["verify_totp"],
-        kyc_status: kycStatus,
-        kyc_revision: revision,
-        profile: {
-          first_name: "Amina",
-          middle_name: null,
-          last_name: "Member",
-          phone: "+254712345678",
-          email: "member@example.test",
-          email_verified: true,
-          revision: 1,
-        },
-        gates: {
-          email_verified: true,
-          privacy_policy_current: true,
-          terms_of_service_current: true,
-          profile_complete: true,
-          totp_verified: false,
-          recovery_codes_acknowledged: false,
-          wallet_pin_configured: false,
-        },
-        capabilities: {
-          profile: true,
-          kyc: true,
-          totp: false,
-          wallet_pin: false,
-          complete: false,
-        },
-      });
       const fetchImpl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input));
-        const base = `/api/v1/onboarding/${audience}`;
+        const base = `/api/v1/kyc/${audience}`;
         if (url.pathname === "/api/v1/legal/current")
           return Response.json({ documents: [] });
-        if (url.pathname === base + "/state") return Response.json(state());
-        if (url.pathname === base + "/kyc") return Response.json(snapshot());
-        if (url.pathname === base + "/kyc/skip") {
-          expect(JSON.parse(String(init?.body))).toEqual({ expected_revision: revision });
-          revision++;
-          version++;
-          kycStatus = "skipped";
-          return Response.json(snapshot());
-        }
-        if (url.pathname.startsWith(base + "/kyc/documents/") && init?.method === "PUT") {
+        expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"B".repeat(43)}`);
+        if (url.pathname === "/api/v1/auth/session") return Response.json(view);
+        if (url.pathname === base) return Response.json(snapshot());
+        if (url.pathname.startsWith(base + "/documents/") && init?.method === "PUT") {
           const type = url.pathname.split("/").at(-1) as KycView["documents"][number]["document_type"];
           expect(url.searchParams.get("expected_revision")).toBe(String(revision));
           expect(url.searchParams.get("replace_submission")).toBe("false");
@@ -119,27 +89,25 @@ export function kycJourney(audience: "client" | "admin") {
               media_type: new Headers(init.headers).get("Content-Type") ?? "image/png",
               byte_length: 8,
               created_at: "2026-11-21T00:00:00Z",
-              page_count: type === "national_id_combined" ? 2 : null,
+              page_count: type === "national_id_combined" ? pageCount : null,
             },
           ];
           revision++;
-          version++;
           return Response.json(snapshot());
         }
-        if (url.pathname === base + "/kyc/submit") {
+        if (url.pathname === base + "/submit") {
           const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
           expect(body.expected_revision).toBe(revision);
-          expect(body.document_set_type).toBe("national_id");
-          expect(body.national_id_number).toBe("00123456");
+          if (body.document_set_type === "passport") expect(body.passport_number).toBe("A1234567");
+          else expect(body.national_id_number).toBe("00123456");
           expect(body.kra_pin).toBe(body.kra_pin === null ? null : "A123456789B");
           revision++;
-          version++;
           kycStatus = "pending_verification";
           return Response.json(snapshot());
         }
         throw new Error("Unexpected independent API request");
       });
-      const storage = createMemorySessionStorage(continuation);
+      const storage = createMemorySessionStorage(businessPair(business, { audience, user_id: view.user_id }, Date.now()));
       return {
         fetchImpl,
         storage,
@@ -151,16 +119,16 @@ export function kycJourney(audience: "client" | "admin") {
       };
     }
 
-    async function mount() {
+    async function mount(pageCount?: number) {
       jest.spyOn(Linking, "getInitialURL").mockResolvedValue(null);
       jest.mocked(pickKycDocument).mockResolvedValue({
         body: new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: "image/png" }),
         contentType: "image/png",
       });
-      const env = harness();
+      const env = harness(pageCount);
       const screen = await render(
         <MobileSessionProvider audience={audience} services={env.services}>
-          <MobileOnboardingStepScreen step="kyc" />
+          <MobileKycSetup onClose={jest.fn()} />
         </MobileSessionProvider>,
       );
       await waitFor(() => expect(screen.getByText("Verify your identity.")).toBeTruthy());
@@ -178,7 +146,7 @@ export function kycJourney(audience: "client" | "admin") {
       const env = harness();
       const screen = await render(
         <MobileSessionProvider audience={audience} services={env.services}>
-          <MobileKycSetup sheetMode onClose={jest.fn()} />
+          <MobileKycSetup onClose={jest.fn()} />
         </MobileSessionProvider>,
       );
       await waitFor(() => expect(screen.getByText("Step 1 of 4 · Your identity details")).toBeTruthy());
@@ -191,7 +159,7 @@ export function kycJourney(audience: "client" | "admin") {
       expect(screen.getByRole("button", { name: "Continue to Optional KRA verification" })).toBeTruthy();
     });
 
-    it("allows identity-only National ID submission in Client and Admin onboarding", async () => {
+    it("allows identity-only National ID submission in the signed-in account", async () => {
       const { screen, fetchImpl, storage } = await mount();
       await advanceToEvidence(screen);
       const uploadButtons = screen.getAllByRole("button", { name: "Camera" });
@@ -209,7 +177,7 @@ export function kycJourney(audience: "client" | "admin") {
       expect(submit).toBeEnabled();
       await fireEvent.press(submit);
       await waitFor(() => expect(screen.getByText("Awaiting document review")).toBeTruthy());
-      const submitRequest = fetchImpl.mock.calls.find(([url]) => new URL(String(url)).pathname.endsWith("/kyc/submit"));
+      const submitRequest = fetchImpl.mock.calls.find(([url]) => new URL(String(url)).pathname.endsWith(`/kyc/${audience}/submit`));
       expect(submitRequest).toBeTruthy();
       expect(JSON.parse(String(submitRequest?.[1]?.body))).toMatchObject({
         document_set_type: "national_id",
@@ -238,19 +206,30 @@ export function kycJourney(audience: "client" | "admin") {
       expect(screen.getByRole("button", { name: "Submit for identity review" })).toBeEnabled();
       await fireEvent.press(screen.getByRole("button", { name: "Submit for identity review" }));
       await waitFor(() => expect(screen.getByText("Awaiting document review")).toBeTruthy());
-      const submitRequest = fetchImpl.mock.calls.find(([url]) => new URL(String(url)).pathname.endsWith("/kyc/submit"));
+      const submitRequest = fetchImpl.mock.calls.find(([url]) => new URL(String(url)).pathname.endsWith(`/kyc/${audience}/submit`));
       expect(JSON.parse(String(submitRequest?.[1]?.body))).toMatchObject({
         kra_pin: "A123456789B",
         national_id_number: "00123456",
       });
     });
 
-    it("keeps KYC optional during activation and does not activate a skipped journey", async () => {
-      const { screen, fetchImpl } = await mount();
-      await fireEvent.press(screen.getByRole("button", { name: "Skip identity documents for now" }));
-      await waitFor(() => expect(screen.getByText("Identity documents skipped")).toBeTruthy());
-      expect(screen.queryByText("Member home")).toBeNull();
-      expect(fetchImpl.mock.calls.some(([url]) => new URL(String(url)).pathname.endsWith("/kyc/skip"))).toBe(true);
+    it.each([1, 2])("accepts a combined National ID PDF with %s pages after confirmation of both sides", async (pageCount) => {
+      const { screen, fetchImpl } = await mount(pageCount);
+      await advanceToEvidence(screen);
+      await fireEvent.press(screen.getByRole("radio", { name: "One PDF with both ID sides" }));
+      jest.mocked(pickKycDocument).mockResolvedValueOnce({
+        body: new Blob(["%PDF-1.7"], { type: "application/pdf" }), contentType: "application/pdf",
+      });
+      await fireEvent.press(screen.getByRole("button", { name: "PDF" }));
+      await waitFor(() => expect(screen.getByText(new RegExp(`saved privately · PDF · ${pageCount} page`))).toBeTruthy());
+      await fireEvent.press(screen.getByRole("checkbox", { name: "Confirm this PDF contains the front and back of my National ID" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Continue to Optional KRA verification" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Continue to Review and submit" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Submit for identity review" }));
+      await waitFor(() => expect(screen.getByText("Awaiting document review")).toBeTruthy());
+      const submitted = fetchImpl.mock.calls.find(([url]) => new URL(String(url)).pathname.endsWith(`/kyc/${audience}/submit`));
+      expect(JSON.parse(String(submitted?.[1]?.body))).toMatchObject({ confirm_combined_sides: true, national_id_number: "00123456" });
+      expect(fetchImpl.mock.calls.every(([url]) => !new URL(String(url)).pathname.includes("/onboarding/"))).toBe(true);
     });
   });
 }

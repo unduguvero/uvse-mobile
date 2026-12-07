@@ -69,7 +69,7 @@ const setup = (
   },
   ...overrides,
 });
-it("restores four numbered steps from current gates and keeps legal/email prerequisites outside them", () => {
+it("proceeds from a saved profile to security without collecting identity documents during onboarding", () => {
   expect(getOnboardingStep(setup())).toBe("profile");
   expect(getOnboardingStep(setup({ legal_current: false }))).toBeNull();
   expect(getOnboardingStep(setup({ email_verified: false }))).toBeNull();
@@ -77,7 +77,7 @@ it("restores four numbered steps from current gates and keeps legal/email prereq
     getOnboardingStep(
       setup({ gates: { profile_complete: true }, kyc_status: "not_submitted" }),
     ),
-  ).toBe("kyc");
+  ).toBe("security");
   for (const kyc_status of [
     "skipped",
     "pending_verification",
@@ -110,7 +110,8 @@ it("guards direct links with mandatory server prerequisites without making optio
     kyc_status: "not_submitted",
   });
   expect(getAllowedOnboardingStep(profile, "security")).toBe("security");
-  expect(getAllowedOnboardingStep(profile, "summary")).toBe("kyc");
+  expect(getAllowedOnboardingStep(profile, "kyc")).toBe("security");
+  expect(getAllowedOnboardingStep(profile, "summary")).toBe("security");
   expect(getAllowedOnboardingStep(profile, "profile")).toBe("profile");
   expect(getOnboardingStepPath("profile", "client")).toBe("/onboarding");
   expect(getOnboardingStepPath("profile", "admin")).toBe("/staff-onboarding");
@@ -125,5 +126,5 @@ it("guards direct links with mandatory server prerequisites without making optio
       audience: "client",
       status: profile,
     }),
-  ).toBe("/kyc-setup");
+  ).toBe("/security-setup");
 });

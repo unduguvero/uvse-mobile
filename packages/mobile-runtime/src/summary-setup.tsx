@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { Icon } from "@uvse/nativekit-icons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
-import { TOTPInput } from "@uvse/nativekit/components/inputs";
+import { SessionTOTPInput as TOTPInput } from "./session-activity";
 import { Card, Divider, NKText } from "@uvse/nativekit/components/layouts";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { View } from "react-native";
@@ -160,7 +160,6 @@ export function MobileSummarySetup({
               { label: "Username", value: `@${summary.personal.username}` },
               { label: "Phone", value: summary.personal.phone },
               { label: "Organization", value: summary.account.organization_name ?? "Platform administration" },
-              { label: "Identity document", value: summary.kyc_status.replaceAll("_", " ") },
               {
                 label: "Authenticator",
                 value: summary.security.totp_verified

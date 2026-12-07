@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Undugu Vero Admin",
+    "name": "UVSE Admin",
     "slug": "undugu-admin",
     "scheme": "undugu-admin",
     "version": "0.1.0",
@@ -16,7 +16,8 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundColor": "#FFFFFF"
-      }
+      },
+      "versionCode": 7
     },
     "plugins": [
       "expo-router",
@@ -106,7 +107,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Use Face ID to unlock your Undugu Vero Admin app on this device."
+          "faceIDPermission": "Use Face ID to unlock your UVSE Admin app on this device."
         }
       ]
     ],

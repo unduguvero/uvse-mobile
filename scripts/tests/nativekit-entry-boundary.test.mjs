@@ -22,6 +22,10 @@ function sourceFiles(directory) {
   });
 }
 
+function assertUsesSessionActivityInputs(source) {
+  assert.match(source, /from "\.\/session-activity"/);
+}
+
 test("welcome and returning-login screens have no legacy visual imports", () => {
   for (const path of sources) {
     const source = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -38,14 +42,31 @@ test("returning-login uses only public NativeKit component entrypoints", () => {
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
 
+test("session activity fields wrap public NativeKit inputs", () => {
+  const source = readFileSync(
+    new URL("../../packages/mobile-runtime/src/session-activity.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assert.match(source, /PasswordField as NativePasswordField/);
+  assert.match(source, /TextField as NativeTextField/);
+  assert.match(source, /TOTPInput as NativeTOTPInput/);
+});
+
 test("optional private KYC presentation uses public NativeKit components", () => {
   const source = readFileSync(
     new URL("../../packages/mobile-runtime/src/kyc-setup.tsx", import.meta.url),
     "utf8",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
-  assert.match(source, /@uvse\/nativekit\/components\/feedback/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /from "\.\/onboarding-chrome"/);
+  assert.match(source, /<OnboardingFeedback message=\{error\}/);
+  const sharedFeedback = readFileSync(
+    new URL("../../packages/mobile-runtime/src/onboarding-chrome.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(sharedFeedback, /export function OnboardingFeedback[\s\S]*?accessibilityRole="alert"/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
 });
 
@@ -56,7 +77,7 @@ test("security setup uses only public NativeKit presentation components", () => 
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /@uvse\/nativekit\/components\/people/);
   assert.match(source, /OnboardingCheckbox/);
   assert.match(source, /OnboardingField/);
@@ -90,7 +111,7 @@ test("completion recovery uses only public NativeKit presentation components", (
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /OnboardingFeedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/people/);
   assert.match(chrome, /@uvse\/nativekit\/components\/layouts/);
@@ -109,6 +130,7 @@ test("factor recovery uses only public NativeKit presentation components", () =>
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /OnboardingFeedback/);
   assert.match(source, /OnboardingField/);
   assert.match(source, /from "\.\/onboarding-chrome"/);
@@ -123,7 +145,7 @@ test("invitation management uses only public NativeKit presentation components",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
@@ -136,7 +158,7 @@ test("community screen uses only public NativeKit presentation components", () =
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/navigation/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
@@ -151,7 +173,7 @@ test("business home uses only public NativeKit presentation components", () => {
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/data-display/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /ToggleGroup/);
   assert.match(source, /label="Organization type"/);
@@ -182,7 +204,7 @@ test("business screens use only public NativeKit presentation components", () =>
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
   assert.match(source, /@uvse\/nativekit\/components\/data-display/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
-  assert.match(source, /@uvse\/nativekit\/components\/inputs/);
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
   assert.match(source, /@uvse\/nativekit\/components\/navigation/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
@@ -194,12 +216,14 @@ test("Grow uses public NativeKit controls, feedback, navigation and confirmation
     new URL("../../packages/mobile-runtime/src/grow-screen.tsx", import.meta.url),
     "utf8",
   );
-  for (const component of ["buttons", "feedback", "inputs", "layouts", "navigation", "overlays"]) {
+  for (const component of ["buttons", "feedback", "layouts", "navigation", "overlays"]) {
     assert.match(source, new RegExp(`@uvse\\/nativekit\\/components\\/${component}`));
   }
+  assertUsesSessionActivityInputs(source);
   assert.match(source, /<Dialog/);
   assert.match(source, /variant="destructive"/);
-  assert.match(source, /FloatingActionMenu/);
+  assert.match(source, /accessibilityLabel="Open Grow actions"/);
+  assert.match(source, /<BottomSheet visible=\{growActionsOpen\} title="Grow actions"/);
   assert.match(source, /id: "investments", label: "Investments"/);
   assert.match(source, /accessibilityRole="tab"/);
   assert.match(source, /selectedTab === "investments"/);
@@ -342,6 +366,51 @@ test("Client and Admin supply their app-owned logos to NativeKit branding", () =
     assert.match(root, new RegExp(`import ${variable === "clientBrand" ? "clientBrandLogo" : "adminBrandLogo"}`));
     assert.match(root, new RegExp(`const ${variable} =`));
   }
+});
+
+test("native brand labels follow UVSE names without changing app identifiers", () => {
+  const client = JSON.parse(
+    readFileSync(new URL("../../apps/client/app.json", import.meta.url), "utf8"),
+  ).expo;
+  const admin = JSON.parse(
+    readFileSync(new URL("../../apps/admin/app.json", import.meta.url), "utf8"),
+  ).expo;
+  const permissionFor = (config) =>
+    config.plugins.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-local-authentication",
+    )[1].faceIDPermission;
+
+  assert.equal(client.name, "UVSE");
+  assert.equal(client.slug, "undugu-client");
+  assert.equal(client.scheme, "undugu-client");
+  assert.equal(client.ios.bundleIdentifier, "com.nanelabs.undugu.member");
+  assert.equal(client.android.package, "com.nanelabs.undugu.member");
+  assert.equal(permissionFor(client), "Use Face ID to unlock your UVSE app on this device.");
+
+  assert.equal(admin.name, "UVSE Admin");
+  assert.equal(admin.slug, "undugu-admin");
+  assert.equal(admin.scheme, "undugu-admin");
+  assert.equal(admin.ios.bundleIdentifier, "com.nanelabs.undugu.admin");
+  assert.equal(admin.android.package, "com.nanelabs.undugu.admin");
+  assert.equal(
+    permissionFor(admin),
+    "Use Face ID to unlock your UVSE Admin app on this device.",
+  );
+
+  const clientLayout = readFileSync(
+    new URL("../../apps/client/app/_layout.tsx", import.meta.url),
+    "utf8",
+  );
+  const adminLayout = readFileSync(
+    new URL("../../apps/admin/app/_layout.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(clientLayout, /accessibilityLabel: "Undugu Vero logo"/);
+  assert.match(clientLayout, /name: "UVSE"/);
+  assert.match(clientLayout, /shortName: "UVSE"/);
+  assert.match(adminLayout, /accessibilityLabel: "UVSE Admin logo"/);
+  assert.match(adminLayout, /name: "UVSE Admin"/);
+  assert.match(adminLayout, /shortName: "UVSE Admin"/);
 });
 
 test("app/runtime legacy visual imports stay within the reviewed migration allowlist", () => {

@@ -1,5 +1,6 @@
-import { ApiError, type PrivateKycDocument } from "@undugu/api";
+import { ApiError, type PrivateImage, type PrivateKycDocument } from "@undugu/api";
 import type {
+  AdditionalAdminAssignmentRequest,
   ContinuationResponse,
   OnboardingStateResponse,
   OpenApiOperations,
@@ -40,7 +41,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { MobileSessionLock } from "./session-lock";
 import { createMobileServices, type MobileApiServices } from "./services";
+import { createMobileIdempotencyKey } from "./idempotency";
 export type MobileSessionState =
   | { kind: "restoring" }
   | { kind: "signed_out" }
@@ -485,6 +488,32 @@ function useSessionValue(
         if (isCurrent(epoch)) await readBusiness(epoch);
         return result;
       });
+    },
+    readBusinessProfileAvatarVersion: () => {
+      const epoch = generation.current;
+      if (state.kind !== "business" || state.audience !== audience)
+        return Promise.reject(new Error("An active business session is required."));
+      return guarded(epoch, () => services.api.readBusinessProfileAvatarVersion(audience));
+    },
+    readBusinessProfileAvatar: (avatarId: string) => {
+      const epoch = generation.current;
+      if (state.kind !== "business" || state.audience !== audience)
+        return Promise.reject(new Error("An active business session is required."));
+      return guarded(epoch, () => services.api.readBusinessProfileAvatar(audience, avatarId));
+    },
+    uploadBusinessProfileAvatar: (expectedRevision: number, image: PrivateImage) => {
+      const epoch = generation.current;
+      if (state.kind !== "business" || state.audience !== audience)
+        return Promise.reject(new Error("An active business session is required."));
+      return guarded(epoch, () => services.api.uploadBusinessProfileAvatar(
+        audience, expectedRevision, image, createMobileIdempotencyKey(),
+      ));
+    },
+    removeBusinessProfileAvatar: (expectedRevision: number) => {
+      const epoch = generation.current;
+      if (state.kind !== "business" || state.audience !== audience)
+        return Promise.reject(new Error("An active business session is required."));
+      return guarded(epoch, () => services.api.removeBusinessProfileAvatar(audience, expectedRevision));
     },
     startTotp: () => material(() => services.api.startTotp(audience)),
     cancelTotp: (enrollment_id: string) => {
@@ -1058,6 +1087,16 @@ function useSessionValue(
         services.api.proveBusinessTotp(audience, code),
       );
     },
+    acceptAdditionalAdminAssignment: (body: AdditionalAdminAssignmentRequest, code: string, key: string) => {
+      const epoch = generation.current;
+      return guarded(epoch, async () => {
+        if (audience !== "admin" || state.kind !== "business" || state.session?.audience !== "admin")
+          throw new Error("Sign in to UVSE Admin before accepting a workspace assignment.");
+        await services.api.proveBusinessTotp("admin", code);
+        if (!isCurrent(epoch)) return;
+        return services.api.acceptAdditionalAdminAssignment(body, key);
+      });
+    },
     authentication: services.authentication,
     completeReturningLogin: (
       response: AuthenticatedSessionResponse,
@@ -1275,9 +1314,17 @@ export function MobileSessionProvider({
     [audience, injected],
   );
   const value = useSessionValue(audience, services);
+  const businessSession =
+    value.state.kind === "business" ? value.state.session : null;
   return (
     <MobileSessionContext.Provider value={value}>
-      {children}
+      <MobileSessionLock
+        active={businessSession?.purpose === "business"}
+        onSignIn={value.logout}
+        sessionId={businessSession?.session_id ?? null}
+      >
+        {children}
+      </MobileSessionLock>
     </MobileSessionContext.Provider>
   );
 }

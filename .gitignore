@@ -1,6 +1,8 @@
+/.worktrees/
 node_modules
 .env.local
 .expo
+.metro-cache
 apps/admin/android/
 apps/client/android/
 .next

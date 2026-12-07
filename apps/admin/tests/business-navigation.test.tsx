@@ -14,6 +14,9 @@ import inviteMember from "../app/invite-member";
 import workspaceSwitcher from "../app/workspace-switcher";
 import approvals from "../app/approvals";
 const mockReplace = jest.fn();
+jest.mock("../src/private-kyc-pdf-preview", () => ({
+  renderPrivatePdfPage: async (_data: ArrayBuffer, page: number) => `data:image/png;base64,synthetic_page_${page}`,
+}));
 const mockRouteParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   useRouter: () => ({ replace: mockReplace }),

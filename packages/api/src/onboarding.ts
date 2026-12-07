@@ -1,10 +1,13 @@
 import type {
+  AdditionalAdminAssignmentResponse,
   AuditListResponse,
   OpenApiOperations,
   ContinuationResponse,
   InvitationView,
   OnboardingStateResponse,
   ChallengeResponse,
+  ProfileAvatarDeleteView,
+  ProfileAvatarView,
   ProfileView,
   ProfileWriteRequest,
   EnrollmentView,
@@ -34,6 +37,7 @@ import type {
 } from "@undugu/contracts";
 import { createApiClient } from "./client";
 import {
+  AdditionalAdminAssignmentResponseSchema,
   AdminInvitationViewSchema,
   BusinessSessionResponseSchema,
   BusinessSessionViewSchema,
@@ -51,6 +55,9 @@ import {
   OnboardingSummarySchema,
   OrganizationViewSchema,
   PinViewSchema,
+  ProfileAvatarDeleteSchema,
+  ProfileAvatarSchema,
+  ProfileAvatarStateSchema,
   ProfileViewSchema,
   ProofViewSchema,
   RecoveryViewSchema,
@@ -69,6 +76,25 @@ export interface PrivateKycDocument {
   body: Blob | ArrayBuffer;
   contentType: "image/png" | "image/jpeg" | "application/pdf";
 }
+async function avatarUploadBody(image: PrivateImage, expectedRevision: number, boundary: string) {
+  if (!/^[a-zA-Z0-9-]{16,70}$/.test(boundary) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
+    throw new Error("Invalid profile photo upload.");
+  const extension = image.contentType === "image/png" ? "png" : "jpg";
+  const toBytes = (value: string) => Uint8Array.from(value, (character) => character.charCodeAt(0));
+  const header = toBytes(
+    `--${boundary}\r\nContent-Disposition: form-data; name="expected_revision"\r\n\r\n${expectedRevision}\r\n` +
+    `--${boundary}\r\nContent-Disposition: form-data; name="image"; filename="profile.${extension}"\r\n` +
+    `Content-Type: ${image.contentType}\r\n\r\n`,
+  );
+  const footer = toBytes(`\r\n--${boundary}--\r\n`);
+  const imageBytes = new Uint8Array(image.body instanceof ArrayBuffer ? image.body : await image.body.arrayBuffer());
+  const payload = new Uint8Array(header.length + imageBytes.length + footer.length);
+  payload.set(header, 0);
+  payload.set(imageBytes, header.length);
+  payload.set(footer, header.length + imageBytes.length);
+  return payload.buffer;
+}
+
 export function createOnboardingApi(
   publicClient: ReturnType<typeof createApiClient>,
   protectedClient: ReturnType<typeof createApiClient>,
@@ -83,6 +109,15 @@ export function createOnboardingApi(
         "/api/v1/invitations/resolve",
         InvitationViewSchema,
         { method: "POST", body },
+      ),
+    acceptAdditionalAdminAssignment: (
+      body: Request<"/api/v1/admin/invitations/additional-assignment/accept">,
+      idempotencyKey: string,
+    ) =>
+      protectedClient.requestValidated<AdditionalAdminAssignmentResponse>(
+        "/api/v1/admin/invitations/additional-assignment/accept",
+        AdditionalAdminAssignmentResponseSchema,
+        { method: "POST", body, headers: { "Idempotency-Key": idempotencyKey } },
       ),
     register: (
       body: Request<"/api/v1/auth/register">,
@@ -140,6 +175,36 @@ export function createOnboardingApi(
         `/api/v1/${audience}/profile`,
         ProfileViewSchema,
         { method: "PUT", body },
+      ),
+    readBusinessProfileAvatarVersion: (audience: Audience) =>
+      protectedClient.requestValidated<ProfileAvatarDeleteView>(
+        `/api/v1/${audience}/profile/avatar`,
+        ProfileAvatarStateSchema,
+        { method: "GET" },
+      ),
+    readBusinessProfileAvatar: (audience: Audience, avatarId: string) => {
+      if (!/^[0-9a-f-]{36}$/i.test(avatarId)) throw new Error("Invalid profile photo identifier.");
+      return protectedClient.getBinary(`/api/v1/${audience}/profile/avatar/${avatarId}`);
+    },
+    uploadBusinessProfileAvatar: async (
+      audience: Audience,
+      expectedRevision: number,
+      image: PrivateImage,
+      boundary: string,
+    ) => protectedClient.requestValidated<ProfileAvatarView>(
+      `/api/v1/${audience}/profile/avatar`,
+      ProfileAvatarSchema,
+      {
+        method: "PUT",
+        rawBody: await avatarUploadBody(image, expectedRevision, boundary),
+        headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+      },
+    ),
+    removeBusinessProfileAvatar: (audience: Audience, expected_revision: number) =>
+      protectedClient.requestValidated<ProfileAvatarDeleteView>(
+        `/api/v1/${audience}/profile/avatar`,
+        ProfileAvatarDeleteSchema,
+        { method: "DELETE", query: { expected_revision } },
       ),
     startTotp: (audience: Audience) =>
       protectedClient.requestValidated<EnrollmentView>(

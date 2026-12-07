@@ -43,6 +43,7 @@
     "react-native": "catalog:native",
     "nativewind": "catalog:native",
     "lucide-react-native": "catalog:native",
+    "marked": "18.3.0",
     "react-native-css": "catalog:native",
     "react-native-safe-area-context": "catalog:native",
     "react-native-passkey": "3.6.2"

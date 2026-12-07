@@ -1,4 +1,49 @@
 import type {
+  AdditionalAdminAssignmentResponse,
+  FixedDepositPage,
+  FixedDepositTermsView,
+  FixedDepositView,
+  ShareCapitalPositionView,
+  ShareCapitalPurchaseView,
+  GoalWithdrawalAvailability,
+  GoalWithdrawalView,
+  PersonalSavingsMovementView,
+  PersonalSavingsReceiptView,
+  PersonalSavingsStatementView,
+  LoanApplicationHistoryResponse,
+  LoanApplicationView,
+  LoanCollateralPreview,
+  LoanGuaranteeWithdrawalResponse,
+  LoanGuaranteeWithdrawalView,
+  LoanGuaranteeDecisionResponse,
+  LoanGuaranteeDecisionView,
+  LoanGuaranteeOfferPage,
+  LoanGuaranteeOfferView,
+  ActivationFeeRecoveryPage,
+  ActivationFeeRecoveryView,
+  ProviderStatementCasePage,
+  ProviderStatementCaseView,
+  ProviderStatementFindingView,
+  EligibilityPolicyHistoryResponse,
+  EligibilityPolicyView,
+  ActivationFeeStatusResponse,
+  ActivationFeePaymentResponse,
+  CboSubscriptionObligationsResponse,
+  GroupPenaltyPage,
+  GroupPenaltyView,
+  SubscriptionApprovalPage,
+  SubscriptionPaymentPage,
+  SubscriptionPaymentView,
+  CboSubscriptionObligationView,
+  CboSubscriptionPolicyHistoryResponse,
+  CboSubscriptionPolicyView,
+  ProviderStatementBatchPage,
+  ProviderStatementBatchView,
+  ProviderStatementFindingsPage,
+  ProviderStatementImport,
+  DebitCeilings,
+  DebitLimitPolicyHistory,
+  DebitLimitPolicyView,
   AccountSummary,
   AuthenticatedSessionResponse,
   AdminInvitationView,
@@ -48,6 +93,7 @@ import type {
   PasswordResetStartResponse,
   PersonalSummary,
   PinView,
+  ProfileAvatarDeleteView,
   ProfileAvatarView,
   ProfileView,
   ProofView,
@@ -179,7 +225,7 @@ export const ChallengeResponseSchema = z.strictObject({
   attempts_remaining: z.number().int().nonnegative(),
 }) satisfies z.ZodType<ChallengeResponse>;
 
-const profileAvatarSchema = z.strictObject({
+export const ProfileAvatarSchema = z.strictObject({
   id: uuidSchema,
   version: z.number().int().positive(),
   media_type: z.enum(["image/jpeg", "image/png"]),
@@ -188,6 +234,14 @@ const profileAvatarSchema = z.strictObject({
   height: z.number().int().positive(),
   updated_at: dateTimeSchema,
 }) satisfies z.ZodType<ProfileAvatarView>;
+
+export const ProfileAvatarStateSchema = z.strictObject({
+  version: z.number().int().nonnegative(),
+}) satisfies z.ZodType<ProfileAvatarDeleteView>;
+
+export const ProfileAvatarDeleteSchema = z.strictObject({
+  version: z.number().int().positive(),
+}) satisfies z.ZodType<ProfileAvatarDeleteView>;
 
 export const ProfileViewSchema = z.strictObject({
   first_name: z.string(),
@@ -198,7 +252,7 @@ export const ProfileViewSchema = z.strictObject({
   email: z.string().email(),
   email_verified: z.boolean(),
   username: z.string().nullable().optional(),
-  avatar: profileAvatarSchema.nullable().optional(),
+  avatar: ProfileAvatarSchema.nullable().optional(),
 }) satisfies z.ZodType<ProfileView>;
 
 export const LoginChallengeResponseSchema = z.strictObject({
@@ -285,10 +339,20 @@ export const InvitationViewSchema = z.strictObject({
   audience: audienceSchema,
   target_role: z.string().min(1),
   masked_email: z.string().min(1),
+  assigned_email: z.string().email().nullable().optional(),
   scope_name: z.string().min(1),
   expires_at: dateTimeSchema,
   revision: z.number().int().positive(),
 }) satisfies z.ZodType<InvitationView>;
+
+export const AdditionalAdminAssignmentResponseSchema = z.strictObject({
+  id: uuidSchema,
+  assignment_id: uuidSchema,
+  organization_id: uuidSchema,
+  role: z.enum(["foundation_admin", "branch_admin", "cbo_admin", "group_leader"]),
+  revision: z.number().int().min(2),
+  state: z.literal("accepted"),
+}) satisfies z.ZodType<AdditionalAdminAssignmentResponse>;
 
 export const OnboardingStateResponseSchema = z.strictObject({
   user_id: uuidSchema,
@@ -582,10 +646,494 @@ export const FactorRecoverySubmissionResponseSchema = z.strictObject({
   submitted_at: dateTimeSchema,
 }) satisfies z.ZodType<FactorRecoverySubmissionResponse>;
 
+const positiveMinorAmountSchema = z.string().regex(/^[1-9][0-9]{0,18}$/);
+const debitCeilingsSchema = z.strictObject({
+  transaction_minor: positiveMinorAmountSchema,
+  daily_minor: positiveMinorAmountSchema,
+  monthly_minor: positiveMinorAmountSchema,
+}).refine(({ transaction_minor, daily_minor, monthly_minor }) => {
+  const transaction = transaction_minor.padStart(19, "0");
+  const daily = daily_minor.padStart(19, "0");
+  const monthly = monthly_minor.padStart(19, "0");
+  return transaction <= daily && daily <= monthly && monthly <= "9223372036854775807";
+}) satisfies z.ZodType<DebitCeilings>;
+
+export const DebitLimitPolicyViewSchema = z.strictObject({
+  policy_id: uuidSchema,
+  version: z.number().int().positive(),
+  state: z.enum(["draft", "published"]),
+  time_zone: z.string().min(1).max(64),
+  member: debitCeilingsSchema,
+  organization: debitCeilingsSchema,
+  published_at: dateTimeSchema.nullable(),
+}).refine((policy) => (policy.state === "published") === (policy.published_at !== null)) satisfies z.ZodType<DebitLimitPolicyView>;
+
+export const DebitLimitPolicyHistorySchema = z.strictObject({
+  active_policy: DebitLimitPolicyViewSchema.nullable(),
+  items: z.array(DebitLimitPolicyViewSchema),
+}).refine((history) => history.active_policy === null || history.active_policy.state === "published") satisfies z.ZodType<DebitLimitPolicyHistory>;
+
+const cboSubscriptionObligationSchema = z.strictObject({
+  obligation_id: uuidSchema,
+  period_number: z.number().int().positive(),
+  policy_id: uuidSchema,
+  policy_version: z.number().int().positive(),
+  currency: z.literal("KES"),
+  amount_minor: positiveMinorAmountSchema,
+  period_months: z.number().int().positive(),
+  period_start_at: dateTimeSchema,
+  due_at: dateTimeSchema,
+  created_at: dateTimeSchema,
+}) satisfies z.ZodType<CboSubscriptionObligationView>;
+
+export const CboSubscriptionObligationsSchema = z.strictObject({
+  cbo_organization_id: uuidSchema,
+  anchor_at: dateTimeSchema.nullable(),
+  next_period_start_at: dateTimeSchema.nullable(),
+  next_due_at: dateTimeSchema.nullable(),
+  items: z.array(cboSubscriptionObligationSchema),
+  next_before_period_number: z.number().int().positive().nullable(),
+}).refine((page) => (
+  page.items.every((row, position) => position === 0 ||
+    row.period_number < page.items[position - 1]!.period_number
+  ) && (page.next_before_period_number === null ||
+    page.next_before_period_number === page.items.at(-1)?.period_number
+  )
+)) satisfies z.ZodType<CboSubscriptionObligationsResponse>;
+
+export const SubscriptionPaymentSchema = z.strictObject({
+  payment_id: uuidSchema,
+  cbo_organization_id: uuidSchema,
+  obligation_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  state: z.enum(["pending", "held", "settled", "rejected", "cancelled", "expired"]),
+  is_own_request: z.boolean(),
+  created_at: dateTimeSchema,
+  expires_at: dateTimeSchema,
+  settled_at: dateTimeSchema.nullable(),
+}).refine((row) => (row.state === "settled") === (row.settled_at !== null)) satisfies z.ZodType<SubscriptionPaymentView>;
+
+const unsignedAmount = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+
+export const SubscriptionPaymentPageSchema = z.strictObject({
+  amount_due_minor: positiveMinorAmountSchema,
+  held_minor: unsignedAmount,
+  pending_minor: unsignedAmount,
+  receipt: z.strictObject({
+    journal_batch_id: uuidSchema,
+    amount_minor: positiveMinorAmountSchema,
+    posted_at: dateTimeSchema,
+  }).nullable(),
+  items: z.array(SubscriptionPaymentSchema),
+  next_before: uuidSchema.nullable(),
+}) satisfies z.ZodType<SubscriptionPaymentPage>;
+
+export const SubscriptionApprovalPageSchema = z.strictObject({
+  items: z.array(z.strictObject({
+    payment: SubscriptionPaymentSchema.refine((row) => row.state === "pending" && !row.is_own_request),
+    cbo_name: z.string().min(1),
+    period_number: z.number().int().positive(),
+    due_at: dateTimeSchema,
+  })),
+  next_after: uuidSchema.nullable(),
+}) satisfies z.ZodType<SubscriptionApprovalPage>;
+
+export const BranchEligibilityPolicySchema = z.strictObject({
+  policy_id: uuidSchema,
+  branch_organization_id: uuidSchema,
+  version: z.number().int().positive(),
+  state: z.enum(["draft", "published"]),
+  kyc_required: z.boolean(),
+  activation_fee_required: z.boolean(),
+  grace_period_seconds: z.number().int().nonnegative(),
+  notice_effective_at: dateTimeSchema.nullable(),
+  created_at: dateTimeSchema,
+  published_at: dateTimeSchema.nullable(),
+  effective_at: dateTimeSchema.nullable(),
+}).refine((row) => (
+  (row.kyc_required || row.activation_fee_required) === (row.notice_effective_at !== null)
+  && (row.state === "published" ? row.effective_at !== null && row.published_at !== null
+    : row.effective_at === null && row.published_at === null)
+)) satisfies z.ZodType<EligibilityPolicyView>;
+
+export const BranchEligibilityHistorySchema = z.strictObject({
+  items: z.array(BranchEligibilityPolicySchema).max(50),
+}).refine(({ items }) => items.every((row, index) =>
+  index === 0 || row.version < items[index - 1]!.version
+)) satisfies z.ZodType<EligibilityPolicyHistoryResponse>;
+
+export const LoanGuaranteeWithdrawalSchema = z.strictObject({
+  offer_id: uuidSchema,
+  withdrawn_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanGuaranteeWithdrawalView>;
+
+export const LoanGuaranteeWithdrawalResponseSchema = z.strictObject({
+  can_withdraw: z.boolean(),
+  withdrawal: LoanGuaranteeWithdrawalSchema.nullable(),
+}).refine((row) => !row.can_withdraw || row.withdrawal === null) satisfies z.ZodType<LoanGuaranteeWithdrawalResponse>;
+
+export const LoanGuaranteeDecisionSchema = z.strictObject({
+  offer_id: uuidSchema,
+  decision: z.enum(["accepted", "declined"]),
+  disclosure_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  decided_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanGuaranteeDecisionView>;
+
+export const LoanGuaranteeDecisionResponseSchema = z.strictObject({
+  decision: LoanGuaranteeDecisionSchema.nullable(),
+  terms: z.strictObject({
+    terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+    loan_principal_minor: positiveMinorAmountSchema,
+    interest_enabled: z.boolean(),
+    interest_rate_basis_points: z.number().int().nonnegative().nullable(),
+    tenor_days: z.number().int().positive(),
+    repayment_frequency: z.string().min(1).max(240),
+  }).refine((terms) => !terms.interest_enabled || terms.interest_rate_basis_points !== null),
+}) satisfies z.ZodType<LoanGuaranteeDecisionResponse>;
+
+const loanApplication = z.strictObject({
+  application_id: uuidSchema,
+  cbo_organization_id: uuidSchema,
+  product_code: z.string().min(1).max(80),
+  product_policy_version: z.number().int().positive(),
+  requested_principal_minor: positiveMinorAmountSchema,
+  state: z.enum(["draft", "security_pending", "review_pending", "approved", "rejected", "cancelled", "expired"]),
+  terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  created_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanApplicationView>;
+
+export const LoanApplicationHistorySchema = z.strictObject({
+  items: z.array(loanApplication).max(100),
+}) satisfies z.ZodType<LoanApplicationHistoryResponse>;
+
+const collateralMinorAmount = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+
+const goalWithdrawalPositionFields = {
+  cycle_id: uuidSchema,
+  balance_minor: collateralMinorAmount,
+  calendar_year: z.number().int().min(1900).max(9999),
+};
+
+export const GoalWithdrawalAvailabilitySchema = z.strictObject({
+  ...goalWithdrawalPositionFields,
+  remaining_ordinary_withdrawals: z.number().int().nonnegative(),
+}) satisfies z.ZodType<GoalWithdrawalAvailability>;
+
+export const GoalWithdrawalSchema = z.strictObject({
+  ...goalWithdrawalPositionFields,
+  withdrawal_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  state: z.literal("posted"),
+}) satisfies z.ZodType<GoalWithdrawalView>;
+
+const shareCapitalPositionFields = {
+  branch_organization_id: uuidSchema,
+  unit_price_minor: positiveMinorAmountSchema,
+  total_capital_minor: collateralMinorAmount,
+  owned_share_units: z.number().int().nonnegative(),
+  residual_minor: collateralMinorAmount,
+};
+
+export const ShareCapitalPositionSchema = z.strictObject(shareCapitalPositionFields) satisfies z.ZodType<ShareCapitalPositionView>;
+
+export const ShareCapitalPurchaseSchema = z.strictObject({
+  ...shareCapitalPositionFields,
+  purchase_id: uuidSchema,
+  purchased_units: z.number().int().positive(),
+  amount_minor: positiveMinorAmountSchema,
+  created_at: dateTimeSchema,
+}) satisfies z.ZodType<ShareCapitalPurchaseView>;
+
+const fixedDepositTermFields = {
+  policy_version: z.number().int().positive(),
+  currency: z.literal("KES"),
+  principal_minor: positiveMinorAmountSchema,
+  term_days: z.number().int().positive(),
+  annual_rate_basis_points: z.number().int().nonnegative().max(10_000),
+  interest_minor: collateralMinorAmount,
+  maturity_amount_minor: positiveMinorAmountSchema,
+  early_withdrawal_allowed: z.literal(false),
+  maturity_destination: z.literal("source_wallet"),
+  terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+};
+
+function checkFixedDepositAmounts(terms: FixedDepositTermsView) {
+  return BigInt(terms.principal_minor) + BigInt(terms.interest_minor) === BigInt(terms.maturity_amount_minor);
+}
+
+export const FixedDepositTermsSchema = z.strictObject(fixedDepositTermFields)
+  .refine(checkFixedDepositAmounts) satisfies z.ZodType<FixedDepositTermsView>;
+
+export const FixedDepositSchema = z.strictObject({
+  ...fixedDepositTermFields,
+  deposit_id: uuidSchema,
+  state: z.enum(["funded", "matured"]),
+  funded_at: dateTimeSchema,
+  matures_at: dateTimeSchema,
+  matured_at: dateTimeSchema.nullable(),
+  funding_journal_id: uuidSchema,
+  maturity_journal_id: uuidSchema.nullable(),
+}).refine((term) => checkFixedDepositAmounts(term) && Date.parse(term.matures_at) > Date.parse(term.funded_at)
+  && (term.state === "funded"
+    ? term.matured_at === null && term.maturity_journal_id === null
+    : term.matured_at !== null && Date.parse(term.matured_at) >= Date.parse(term.matures_at)
+      && term.maturity_journal_id !== null)
+) satisfies z.ZodType<FixedDepositView>;
+
+export const FixedDepositPageSchema = z.strictObject({
+  items: z.array(FixedDepositSchema).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.deposit_id) satisfies z.ZodType<FixedDepositPage>;
+
+const personalSavingsReceiptFields = {
+  journal_batch_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  posted_at: dateTimeSchema,
+  movement: z.enum(["funding", "withdrawal"]),
+};
+
+const personalSavingsReceipt = z.strictObject(personalSavingsReceiptFields) satisfies z.ZodType<PersonalSavingsReceiptView>;
+
+export const PersonalSavingsStatementSchema = z.strictObject({
+  state: z.enum(["not_opened", "active", "frozen", "closed"]),
+  currency: z.literal("KES"),
+  principal_minor: collateralMinorAmount,
+  items: z.array(personalSavingsReceipt).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.journal_batch_id) satisfies z.ZodType<PersonalSavingsStatementView>;
+
+export const PersonalSavingsMovementSchema = z.strictObject({
+  ...personalSavingsReceiptFields,
+  principal_minor: collateralMinorAmount,
+  currency: z.literal("KES"),
+}) satisfies z.ZodType<PersonalSavingsMovementView>;
+
+export const LoanCollateralPreviewSchema = z.strictObject({
+  application_id: uuidSchema,
+  currency: z.literal("KES"),
+  share_capital_minor: collateralMinorAmount,
+  whole_share_units: z.number().int().nonnegative(),
+  residual_minor: collateralMinorAmount,
+  share_factor_basis_points: z.number().int().min(0).max(10_000),
+  share_collateral_estimate_minor: collateralMinorAmount,
+  savings_principal_estimate_minor: collateralMinorAmount,
+  fixed_deposit_principal_estimate_minor: collateralMinorAmount,
+}) satisfies z.ZodType<LoanCollateralPreview>;
+
+const loanGuaranteeOffer = z.strictObject({
+  offer_id: uuidSchema,
+  application_id: uuidSchema,
+  status: z.enum(["offered", "expired", "unavailable"]),
+  maximum_liability_minor: positiveMinorAmountSchema,
+  currency: z.literal("KES"),
+  terms_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  disclosure_version: z.number().int().positive(),
+  disclosure_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  risk_disclosure: z.string().min(1).max(2_000),
+  expires_at: dateTimeSchema,
+}) satisfies z.ZodType<LoanGuaranteeOfferView>;
+
+export const LoanGuaranteeOfferPageSchema = z.strictObject({
+  items: z.array(loanGuaranteeOffer).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) =>
+  page.next_before === null || page.next_before === page.items.at(-1)?.offer_id
+) satisfies z.ZodType<LoanGuaranteeOfferPage>;
+
+const activationFeeRecovery = z.strictObject({
+  recovery_id: uuidSchema,
+  state: z.enum(["refunded", "under_review"]),
+  amount_minor: z.string().regex(/^[1-9][0-9]{0,4}$/).refine((value) => Number(value) < 60_000),
+  journal_batch_id: uuidSchema.nullable(),
+  recorded_at: dateTimeSchema,
+}).refine((item) => (item.state === "refunded") === (item.journal_batch_id !== null)) satisfies z.ZodType<ActivationFeeRecoveryView>;
+
+export const ActivationFeeRecoveryPageSchema = z.strictObject({
+  items: z.array(activationFeeRecovery).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) =>
+  page.next_before === null || page.next_before === page.items.at(-1)?.recovery_id
+) satisfies z.ZodType<ActivationFeeRecoveryPage>;
+
+const activationAmount = z.string().regex(/^(0|[1-9][0-9]{0,4})$/);
+const activationFeeFields = {
+  branch_organization_id: uuidSchema,
+  required: z.boolean(),
+  payment_available: z.boolean(),
+  effective_at: dateTimeSchema.nullable(),
+  fee_minor: z.literal("60000"),
+  funded_minor: activationAmount,
+  remaining_minor: activationAmount,
+  satisfied: z.boolean(),
+  version: z.number().int().positive().nullable(),
+};
+
+function coherentActivationStatus(row: ActivationFeeStatusResponse) {
+  return Number(row.funded_minor) + Number(row.remaining_minor) === Number(row.fee_minor)
+    && row.satisfied === (row.remaining_minor === "0")
+    && (!row.satisfied || !row.payment_available)
+    && (row.version !== null || row.funded_minor === "0");
+}
+
+export const ActivationFeeStatusSchema = z.strictObject(activationFeeFields)
+  .refine(coherentActivationStatus) satisfies z.ZodType<ActivationFeeStatusResponse>;
+
+export const ActivationFeePaymentSchema = z.strictObject({
+  ...activationFeeFields,
+  payment_id: uuidSchema,
+}).refine((row) => coherentActivationStatus(row) && row.version !== null) satisfies z.ZodType<ActivationFeePaymentResponse>;
+
+export const GroupPenaltySchema = z.strictObject({
+  assessment_id: uuidSchema,
+  group_id: uuidSchema,
+  member_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  outstanding_at_due_minor: positiveMinorAmountSchema,
+  due_at: dateTimeSchema,
+  assessed_at: dateTimeSchema,
+  journal_batch_id: uuidSchema.nullable(),
+  paid_at: dateTimeSchema.nullable(),
+}).refine((row) => (row.journal_batch_id !== null) === (row.paid_at !== null)) satisfies z.ZodType<GroupPenaltyView>;
+
+export const GroupPenaltyPageSchema = z.strictObject({
+  items: z.array(GroupPenaltySchema),
+  next_before: uuidSchema.nullable(),
+}) satisfies z.ZodType<GroupPenaltyPage>;
+
+const providerStatementSource = z.enum(["mpesa_daraja_stk", "mpesa_daraja_b2c"]);
+const providerStatementDirection = z.enum(["debit", "credit"]);
+const providerStatementCurrency = z.string().regex(/^[A-Z]{3}$/);
+const minorStatementAmount = positiveMinorAmountSchema.refine((value) =>
+  value.padStart(19, "0") <= "9223372036854775807"
+);
+const statementReferenceSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_.:-]{2,79}$/);
+export const ProviderStatementImportSchema = z.strictObject({
+  provider_key: providerStatementSource,
+  statement_reference: statementReferenceSchema,
+  window_start: dateTimeSchema,
+  window_end: dateTimeSchema,
+  records: z.array(z.strictObject({
+    line_number: z.number().int().min(1).max(2_147_483_647),
+    record_kind: z.enum(["deposit", "payout", "payout_reversal"]),
+    provider_reference: z.string().regex(/^[A-Z0-9][A-Z0-9-]{5,39}$/).refine((value) => /[A-Z]/.test(value)),
+    direction: providerStatementDirection,
+    amount_minor: minorStatementAmount,
+    currency: providerStatementCurrency,
+    occurred_at: dateTimeSchema,
+  })).max(128),
+}).refine(({ provider_key, window_start, window_end, records }) => {
+  const start = Date.parse(window_start);
+  const end = Date.parse(window_end);
+  return start < end && end - start <= 86_400_000 &&
+    new Set(records.map((row) => row.line_number)).size === records.length &&
+    records.every((row) => {
+      const date = Date.parse(row.occurred_at);
+      return date >= start && date < end &&
+        (row.record_kind === "deposit") === (provider_key === "mpesa_daraja_stk");
+    });
+}) satisfies z.ZodType<ProviderStatementImport>;
+
+export const ProviderStatementBatchSchema = z.strictObject({
+  batch_id: uuidSchema,
+  provider_key: providerStatementSource,
+  statement_reference: z.string().min(1).max(120),
+  window_start: dateTimeSchema,
+  window_end: dateTimeSchema,
+  imported_at: dateTimeSchema,
+  source_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  line_count: z.number().int().nonnegative(),
+  job_status: z.enum(["pending", "leased", "completed", "dead_letter", "unavailable"]),
+}) satisfies z.ZodType<ProviderStatementBatchView>;
+
+export const ProviderStatementBatchPageSchema = z.strictObject({
+  items: z.array(ProviderStatementBatchSchema),
+  next_before: uuidSchema.nullable(),
+}) satisfies z.ZodType<ProviderStatementBatchPage>;
+
+const providerStatementFinding = z.strictObject({
+  finding_id: uuidSchema,
+  outcome: z.enum([
+    "ledger_mismatch", "unexpected_provider_success", "missing_internal_intent",
+    "duplicate_statement_reference", "amount_mismatch", "currency_mismatch",
+    "direction_mismatch", "missing_external_statement_record",
+  ]),
+  receipt_suffix: z.string().max(4).nullable(),
+  source_line_number: z.number().int().positive().nullable(),
+  expected_minor: minorStatementAmount.nullable(),
+  observed_minor: minorStatementAmount.nullable(),
+  expected_currency: providerStatementCurrency.nullable(),
+  observed_currency: providerStatementCurrency.nullable(),
+  expected_direction: providerStatementDirection.nullable(),
+  observed_direction: providerStatementDirection.nullable(),
+  intent_id: uuidSchema.nullable(),
+  journal_batch_id: uuidSchema.nullable(),
+  evaluated_at: dateTimeSchema,
+}) satisfies z.ZodType<ProviderStatementFindingView>;
+
+export const ProviderStatementFindingsSchema = z.strictObject({
+  batch: ProviderStatementBatchSchema,
+  run_id: uuidSchema.nullable(),
+  items: z.array(providerStatementFinding),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.run_id !== null || page.items.length === 0) satisfies z.ZodType<ProviderStatementFindingsPage>;
+
+export const ProviderStatementCaseSchema = z.strictObject({
+  batch_id: uuidSchema,
+  finding: providerStatementFinding,
+  state: z.enum(["open", "investigating", "escalated"]),
+  owner_id: uuidSchema.nullable(),
+  is_owned_by_you: z.boolean(),
+  version: z.number().int().nonnegative(),
+  updated_at: dateTimeSchema.nullable(),
+  severity: z.enum(["medium", "high"]),
+  recommended_action: z.enum([
+    "trace_internal_intent", "trace_provider_receipt", "compare_source_amount",
+    "check_currency", "check_direction", "check_duplicate_reference", "inspect_ledger_link",
+    "inspect_provider_status",
+  ]),
+}).refine((item) =>
+  (item.state === "open") === (item.owner_id === null)
+  && (!item.is_owned_by_you || item.owner_id !== null)
+  && (item.version === 0) === (item.updated_at === null)
+  && (item.version !== 0 || item.state === "open")
+) satisfies z.ZodType<ProviderStatementCaseView>;
+
+export const ProviderStatementCasePageSchema = z.strictObject({
+  items: z.array(ProviderStatementCaseSchema).max(50),
+  next_before: uuidSchema.nullable(),
+}).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.finding.finding_id) satisfies z.ZodType<ProviderStatementCasePage>;
+
+export const CboSubscriptionPolicyViewSchema = z.strictObject({
+  policy_id: uuidSchema,
+  foundation_organization_id: uuidSchema.nullable(),
+  previous_policy_id: uuidSchema.nullable(),
+  version: z.number().int().positive(),
+  scope: z.enum(["global", "foundation"]),
+  state: z.enum(["draft", "published"]),
+  currency: z.literal("KES"),
+  amount_minor: z.string().regex(/^[1-9][0-9]*$/),
+  period_months: z.number().int().positive(),
+  reminder_after_days: z.number().int().min(1).max(365).nullable().optional(),
+  escalation_after_days: z.number().int().min(1).max(365).nullable().optional(),
+  rationale: z.string().min(1),
+  created_at: dateTimeSchema,
+  published_at: dateTimeSchema.nullable(),
+  effective_at: dateTimeSchema,
+}).refine((policy) => {
+  const { reminder_after_days: reminder, escalation_after_days: escalation } = policy;
+  return (reminder == null && escalation == null)
+    || (reminder != null && escalation != null && escalation > reminder);
+}) satisfies z.ZodType<CboSubscriptionPolicyView>;
+
+export const CboSubscriptionPolicyHistoryResponseSchema = z.strictObject({
+  effective_policy: CboSubscriptionPolicyViewSchema,
+  items: z.array(CboSubscriptionPolicyViewSchema),
+}) satisfies z.ZodType<CboSubscriptionPolicyHistoryResponse>;
+
 export const FinanceWalletViewSchema = z.strictObject({
   wallet_id: uuidSchema,
   account_number: z.string().min(1),
-  owner_kind: z.enum(["personal", "branch", "cbo", "group"]),
+  owner_kind: z.enum(["personal", "foundation", "branch", "cbo", "group"]),
   organization_id: uuidSchema.nullable(),
   organization_name: z.string().nullable(),
   currency: z.literal("KES"),

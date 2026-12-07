@@ -13,6 +13,20 @@ export type AccountSummary = {
   invitation_id?: string | null;
 };
 
+export type AdditionalAdminAssignmentRequest = {
+  proof: string;
+  expected_revision: number;
+};
+
+export type AdditionalAdminAssignmentResponse = {
+  id: string;
+  assignment_id: string;
+  organization_id: string;
+  role: ScopedRole;
+  revision: number;
+  state?: "accepted";
+};
+
 export type AdminApprovalView = {
   membership_id: string;
   display_name: string;
@@ -1051,7 +1065,7 @@ export type FinanceTransferDestinations = {
 export type FinanceWalletView = {
   wallet_id: string;
   account_number: string;
-  owner_kind: "personal" | "branch" | "cbo" | "group";
+  owner_kind: "personal" | "foundation" | "branch" | "cbo" | "group";
   organization_id: string | null;
   organization_name: string | null;
   currency: "KES";
@@ -1127,6 +1141,7 @@ export type InvitationView = {
   scope_name: string;
   expires_at: string;
   revision: number;
+  assigned_email?: string | null;
 };
 
 export type KraPinStatus = "not_provided" | "pending_verification" | "verified" | "needs_changes";
@@ -1929,9 +1944,666 @@ export type WorkspaceView = {
 
 export type uvse_api__domains__compliance__kyc__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
+export type CboSubscriptionPolicyDraftRequest = {
+  expected_version: number;
+  amount_minor: number;
+  period_months: number;
+  reminder_after_days?: number | null;
+  escalation_after_days?: number | null;
+  rationale: string;
+  effective_at: string;
+};
+
+export type CboSubscriptionPolicyHistoryResponse = {
+  effective_policy: CboSubscriptionPolicyView;
+  items: Array<CboSubscriptionPolicyView>;
+};
+
+export type CboSubscriptionPolicyMutationResponse = {
+  policy_id: string;
+  foundation_organization_id: string | null;
+  previous_policy_id: string | null;
+  version: number;
+  scope: "global" | "foundation";
+  state: "draft" | "published";
+  currency?: "KES";
+  amount_minor: string;
+  period_months: number;
+  reminder_after_days?: number | null;
+  escalation_after_days?: number | null;
+  rationale: string;
+  created_at: string;
+  published_at: string | null;
+  effective_at: string;
+};
+
+export type CboSubscriptionPolicyPublishRequest = {
+  expected_version: number;
+};
+
+export type CboSubscriptionPolicyView = {
+  policy_id: string;
+  foundation_organization_id: string | null;
+  previous_policy_id: string | null;
+  version: number;
+  scope: "global" | "foundation";
+  state: "draft" | "published";
+  currency?: "KES";
+  amount_minor: string;
+  period_months: number;
+  reminder_after_days?: number | null;
+  escalation_after_days?: number | null;
+  rationale: string;
+  created_at: string;
+  published_at: string | null;
+  effective_at: string;
+};
+
 export type uvse_api__domains__iam__onboarding__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
+export type DebitCeilings = {
+  transaction_minor: string;
+  daily_minor: string;
+  monthly_minor: string;
+};
+
+export type DebitLimitPolicyDraft = {
+  expected_version: number;
+  time_zone: string;
+  member: DebitCeilings;
+  organization: DebitCeilings;
+};
+
+export type DebitLimitPolicyHistory = {
+  active_policy: DebitLimitPolicyView | null;
+  items: Array<DebitLimitPolicyView>;
+};
+
+export type DebitLimitPolicyPublication = {
+  expected_version: number;
+};
+
+export type DebitLimitPolicyView = {
+  policy_id: string;
+  version: number;
+  state: "draft" | "published";
+  time_zone: string;
+  member: DebitCeilings;
+  organization: DebitCeilings;
+  published_at: string | null;
+};
+
+export type CboSubscriptionObligationView = {
+  obligation_id: string;
+  period_number: number;
+  policy_id: string;
+  policy_version: number;
+  currency?: "KES";
+  amount_minor: string;
+  period_months: number;
+  period_start_at: string;
+  due_at: string;
+  created_at: string;
+};
+
+export type CboSubscriptionObligationsResponse = {
+  cbo_organization_id: string;
+  anchor_at: string | null;
+  next_period_start_at: string | null;
+  next_due_at: string | null;
+  items: Array<CboSubscriptionObligationView>;
+  next_before_period_number: number | null;
+};
+
+export type ProviderStatementBatchPage = {
+  items: Array<ProviderStatementBatchView>;
+  next_before: string | null;
+};
+
+export type ProviderStatementBatchView = {
+  batch_id: string;
+  provider_key: "mpesa_daraja_stk" | "mpesa_daraja_b2c";
+  statement_reference: string;
+  window_start: string;
+  window_end: string;
+  imported_at: string;
+  source_sha256: string;
+  line_count: number;
+  job_status: "pending" | "leased" | "completed" | "dead_letter" | "unavailable";
+};
+
+export type ProviderStatementFindingView = {
+  finding_id: string;
+  outcome: "ledger_mismatch" | "unexpected_provider_success" | "missing_internal_intent" | "duplicate_statement_reference" | "amount_mismatch" | "currency_mismatch" | "direction_mismatch" | "missing_external_statement_record";
+  receipt_suffix: string | null;
+  source_line_number: number | null;
+  expected_minor: string | null;
+  observed_minor: string | null;
+  expected_currency: string | null;
+  observed_currency: string | null;
+  expected_direction: "debit" | "credit" | null;
+  observed_direction: "debit" | "credit" | null;
+  intent_id: string | null;
+  journal_batch_id: string | null;
+  evaluated_at: string;
+};
+
+export type ProviderStatementFindingsPage = {
+  batch: ProviderStatementBatchView;
+  run_id: string | null;
+  items: Array<ProviderStatementFindingView>;
+  next_before: string | null;
+};
+
+export type ProviderStatementImport = {
+  provider_key: "mpesa_daraja_stk" | "mpesa_daraja_b2c";
+  statement_reference: string;
+  window_start: string;
+  window_end: string;
+  records: Array<ProviderStatementRecord>;
+};
+
+export type ProviderStatementRecord = {
+  line_number: number;
+  record_kind: "deposit" | "payout" | "payout_reversal";
+  provider_reference: string;
+  direction: "debit" | "credit";
+  amount_minor: string;
+  currency: string;
+  occurred_at: string;
+};
+
+export type SubscriptionApprovalItem = {
+  payment: SubscriptionPaymentView;
+  cbo_name: string;
+  period_number: number;
+  due_at: string;
+};
+
+export type SubscriptionApprovalPage = {
+  items: Array<SubscriptionApprovalItem>;
+  next_after: string | null;
+};
+
+export type SubscriptionPaymentDecision = {
+  approve: boolean;
+};
+
+export type SubscriptionPaymentPage = {
+  amount_due_minor: string;
+  held_minor: string;
+  pending_minor: string;
+  receipt: SubscriptionReceiptView | null;
+  items: Array<SubscriptionPaymentView>;
+  next_before: string | null;
+};
+
+export type SubscriptionPaymentRequest = {
+  amount_minor: string;
+  wallet_pin: string;
+};
+
+export type SubscriptionPaymentView = {
+  payment_id: string;
+  cbo_organization_id: string;
+  obligation_id: string;
+  amount_minor: string;
+  state: "pending" | "held" | "settled" | "rejected" | "cancelled" | "expired";
+  is_own_request: boolean;
+  created_at: string;
+  expires_at: string;
+  settled_at: string | null;
+};
+
+export type SubscriptionReceiptView = {
+  journal_batch_id: string;
+  amount_minor: string;
+  posted_at: string;
+};
+
+export type GroupPenaltyPage = {
+  items: Array<GroupPenaltyView>;
+  next_before: string | null;
+};
+
+export type GroupPenaltyPaymentRequest = {
+  wallet_pin: string;
+};
+
+export type GroupPenaltyView = {
+  assessment_id: string;
+  group_id: string;
+  member_id: string;
+  amount_minor: string;
+  outstanding_at_due_minor: string;
+  due_at: string;
+  assessed_at: string;
+  journal_batch_id: string | null;
+  paid_at: string | null;
+};
+
+export type ActivationFeePaymentRequest = {
+  amount_minor: string;
+  wallet_pin: string;
+  review?: ActivationFeePaymentReview | null;
+};
+
+export type ActivationFeePaymentResponse = {
+  branch_organization_id: string;
+  required: boolean;
+  payment_available: boolean;
+  effective_at: string | null;
+  fee_minor: string;
+  funded_minor: string;
+  remaining_minor: string;
+  satisfied: boolean;
+  version: number | null;
+  payment_id: string;
+};
+
+export type ActivationFeePaymentReview = {
+  membership_id: string;
+  expected_version: number | null;
+};
+
+export type ActivationFeeStatusResponse = {
+  branch_organization_id: string;
+  required: boolean;
+  payment_available: boolean;
+  effective_at: string | null;
+  fee_minor: string;
+  funded_minor: string;
+  remaining_minor: string;
+  satisfied: boolean;
+  version: number | null;
+};
+
+export type EligibilityPolicyDraftRequest = {
+  expected_version: number;
+  kyc_required: boolean;
+  activation_fee_required: boolean;
+  grace_period_seconds: number;
+  notice_effective_at: string | null;
+};
+
+export type EligibilityPolicyHistoryResponse = {
+  items: Array<EligibilityPolicyView>;
+};
+
+export type EligibilityPolicyPublishRequest = {
+  expected_version: number;
+};
+
+export type EligibilityPolicyView = {
+  policy_id: string;
+  branch_organization_id: string;
+  version: number;
+  state: "draft" | "published";
+  kyc_required: boolean;
+  activation_fee_required: boolean;
+  grace_period_seconds: number;
+  notice_effective_at: string | null;
+  created_at: string;
+  published_at: string | null;
+  effective_at: string | null;
+};
+
+export type CaseState = "open" | "investigating" | "escalated";
+
+export type ProviderStatementCasePage = {
+  items: Array<ProviderStatementCaseView>;
+  next_before: string | null;
+};
+
+export type ProviderStatementCaseView = {
+  batch_id: string;
+  finding: ProviderStatementFindingView;
+  state: CaseState;
+  owner_id: string | null;
+  is_owned_by_you: boolean;
+  version: number;
+  updated_at: string | null;
+  severity: Severity;
+  recommended_action: RecommendedAction;
+};
+
+export type Severity = "medium" | "high";
+
+export type RecommendedAction = "trace_internal_intent" | "trace_provider_receipt" | "compare_source_amount" | "check_currency" | "check_direction" | "check_duplicate_reference" | "inspect_ledger_link" | "inspect_provider_status";
+
+export type ProviderStatementCaseCommand = {
+  action: CaseAction;
+  expected_version: number;
+};
+
+export type CaseAction = "claim" | "release" | "escalate";
+
+export type ActivationFeeRecoveryPage = {
+  items: Array<ActivationFeeRecoveryView>;
+  next_before: string | null;
+};
+
+export type ActivationFeeRecoveryView = {
+  recovery_id: string;
+  state: "refunded" | "under_review";
+  amount_minor: string;
+  journal_batch_id: string | null;
+  recorded_at: string;
+};
+
+export type LoanGuaranteeOfferPage = {
+  items: Array<LoanGuaranteeOfferView>;
+  next_before: string | null;
+};
+
+export type LoanGuaranteeOfferRequest = {
+  guarantor_identity_id: string;
+  guarantor_membership_id: string;
+  maximum_liability_minor: number;
+};
+
+export type LoanApplicationHistoryResponse = {
+  items: Array<LoanApplicationView>;
+};
+
+export type LoanApplicationView = {
+  application_id: string;
+  cbo_organization_id: string;
+  product_code: string;
+  product_policy_version: number;
+  requested_principal_minor: string;
+  state: "draft" | "security_pending" | "review_pending" | "approved" | "rejected" | "cancelled" | "expired";
+  terms_digest: string;
+  created_at: string;
+};
+
+export type FixedDepositFundingRequest = {
+  principal_minor: number;
+  terms_digest: string;
+  wallet_pin: string;
+};
+
+export type FixedDepositPage = {
+  items: Array<FixedDepositView>;
+  next_before: string | null;
+};
+
+export type FixedDepositPolicyDraft = {
+  expected_version: number;
+  minimum_principal_minor: string;
+  maximum_principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  new_deposits_allowed: boolean;
+  rationale: string;
+};
+
+export type FixedDepositPolicyHistory = {
+  latest_version: number;
+  active_terms: FixedDepositPolicyTermsView;
+  active_policy_id: string | null;
+  items: Array<FixedDepositPolicyView>;
+};
+
+export type FixedDepositPolicyPublication = {
+  expected_version: number;
+  effective_at?: string | null;
+};
+
+export type FixedDepositPolicyTermsView = {
+  version: number;
+  minimum_principal_minor: string;
+  maximum_principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  new_deposits_allowed: boolean;
+};
+
+export type FixedDepositPolicyView = {
+  version: number;
+  minimum_principal_minor: string;
+  maximum_principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  new_deposits_allowed: boolean;
+  policy_id: string;
+  state: "draft" | "published";
+  rationale: string;
+  created_at: string;
+  created_by: string;
+  created_audit_id: string;
+  published_at: string | null;
+  published_by: string | null;
+  published_audit_id: string | null;
+  effective_at: string | null;
+};
+
+export type FixedDepositQuoteRequest = {
+  principal_minor: number;
+};
+
+export type FixedDepositTermsView = {
+  policy_version: number;
+  currency: "KES";
+  principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  interest_minor: string;
+  maturity_amount_minor: string;
+  early_withdrawal_allowed: false;
+  maturity_destination: "source_wallet";
+  terms_digest: string;
+};
+
+export type FixedDepositView = {
+  policy_version: number;
+  currency: "KES";
+  principal_minor: string;
+  term_days: number;
+  annual_rate_basis_points: number;
+  interest_minor: string;
+  maturity_amount_minor: string;
+  early_withdrawal_allowed: false;
+  maturity_destination: "source_wallet";
+  terms_digest: string;
+  deposit_id: string;
+  state: "funded" | "matured";
+  funded_at: string;
+  matures_at: string;
+  matured_at: string | null;
+  funding_journal_id: string;
+  maturity_journal_id: string | null;
+};
+
+export type PersonalSavingsMovementRequest = {
+  amount_minor: number;
+  wallet_pin: string;
+};
+
+export type PersonalSavingsMovementView = {
+  journal_batch_id: string;
+  amount_minor: string;
+  posted_at: string;
+  movement: SavingsMovement;
+  principal_minor: string;
+  currency: "KES";
+};
+
+export type SavingsMovement = "funding" | "withdrawal";
+
+export type PersonalSavingsReceiptView = {
+  journal_batch_id: string;
+  amount_minor: string;
+  posted_at: string;
+  movement: SavingsMovement;
+};
+
+export type SavingsState = "not_opened" | "active" | "frozen" | "closed";
+
+export type PersonalSavingsStatementView = {
+  state: SavingsState;
+  currency: "KES";
+  principal_minor: string;
+  items: Array<PersonalSavingsReceiptView>;
+  next_before: string | null;
+};
+
+export type LoanCollateralPreview = {
+  application_id: string;
+  currency: "KES";
+  share_capital_minor: string;
+  whole_share_units: number;
+  residual_minor: string;
+  share_factor_basis_points: number;
+  share_collateral_estimate_minor: string;
+  savings_principal_estimate_minor: string;
+  fixed_deposit_principal_estimate_minor: string;
+};
+
+export type LoanGuaranteeOfferView = {
+  offer_id: string;
+  application_id: string;
+  status: "offered" | "expired" | "unavailable";
+  maximum_liability_minor: string;
+  currency: "KES";
+  terms_digest: string;
+  disclosure_version: number;
+  disclosure_digest: string;
+  risk_disclosure: string;
+  expires_at: string;
+};
+
+export type LoanGuaranteeDecisionRequest = {
+  decision: "accepted" | "declined";
+  disclosure_digest: string;
+};
+
+export type LoanGuaranteeDecisionResponse = {
+  decision: LoanGuaranteeDecisionView | null;
+  terms: LoanGuaranteeDisclosureTerms;
+};
+
+export type LoanGuaranteeDecisionView = {
+  offer_id: string;
+  decision: "accepted" | "declined";
+  disclosure_digest: string;
+  decided_at: string;
+};
+
+export type LoanGuaranteeDisclosureTerms = {
+  terms_digest: string;
+  loan_principal_minor: string;
+  interest_enabled: boolean;
+  interest_rate_basis_points: number | null;
+  tenor_days: number;
+  repayment_frequency: string;
+};
+
+export type LoanGuaranteeWithdrawalResponse = {
+  can_withdraw: boolean;
+  withdrawal: LoanGuaranteeWithdrawalView | null;
+};
+
+export type LoanGuaranteeWithdrawalView = {
+  offer_id: string;
+  withdrawn_at: string;
+};
+
+export type ShareCapitalPositionView = {
+  branch_organization_id: string;
+  unit_price_minor: string;
+  total_capital_minor: string;
+  owned_share_units: number;
+  residual_minor: string;
+};
+
+export type ShareCapitalPurchaseRequest = {
+  units: number;
+  wallet_pin: string;
+};
+
+export type ShareCapitalPurchaseView = {
+  branch_organization_id: string;
+  unit_price_minor: string;
+  total_capital_minor: string;
+  owned_share_units: number;
+  residual_minor: string;
+  purchase_id: string;
+  purchased_units: number;
+  amount_minor: string;
+  created_at: string;
+};
+
+export type GoalWithdrawalAvailability = {
+  cycle_id: string;
+  balance_minor: string;
+  calendar_year: number;
+  remaining_ordinary_withdrawals: number;
+};
+
+export type GoalWithdrawalRequest = {
+  amount_minor: string;
+  wallet_pin: string;
+};
+
+export type GoalWithdrawalView = {
+  withdrawal_id: string;
+  cycle_id: string;
+  amount_minor: string;
+  calendar_year: number;
+  balance_minor: string;
+  state?: "posted";
+};
+
 export interface OpenApiOperations {
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies": {
+    get: {
+  operationId: "read_cbo_subscription_policy_history_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_get";
+  requestBody: never;
+  responses: {
+    "200": CboSubscriptionPolicyHistoryResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/drafts": {
+    post: {
+  operationId: "create_cbo_subscription_policy_draft_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_drafts_post";
+  requestBody: CboSubscriptionPolicyDraftRequest;
+  responses: {
+    "201": CboSubscriptionPolicyMutationResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_cbo_subscription_policy_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies__policy_id__publish_post";
+  requestBody: CboSubscriptionPolicyPublishRequest;
+  responses: {
+    "200": CboSubscriptionPolicyMutationResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/health/live": {
     get: {
   operationId: "live_health_live_get";
@@ -2175,6 +2847,23 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": InvitationListResponse;
+    "400": ErrorResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/invitations/additional-assignment/accept": {
+    post: {
+  operationId: "accept_additional_admin_assignment_api_v1_admin_invitations_additional_assignment_accept_post";
+  requestBody: AdditionalAdminAssignmentRequest;
+  responses: {
+    "200": AdditionalAdminAssignmentResponse;
     "400": ErrorResponse;
     "401": ErrorResponse;
     "403": ErrorResponse;
@@ -5012,6 +5701,21 @@ export interface OpenApiOperations {
     "503": ErrorResponse;
   };
 };
+    get: {
+  operationId: "get_client_avatar_revision_api_v1_client_profile_avatar_get";
+  requestBody: never;
+  responses: {
+    "200": ProfileAvatarDeleteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
   };
   "/api/v1/client/profile/avatar/{avatar_id}": {
     get: {
@@ -5078,6 +5782,21 @@ export interface OpenApiOperations {
     "503": ErrorResponse;
   };
 };
+    get: {
+  operationId: "get_admin_avatar_revision_api_v1_admin_profile_avatar_get";
+  requestBody: never;
+  responses: {
+    "200": ProfileAvatarDeleteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
   };
   "/api/v1/admin/profile/avatar/{avatar_id}": {
     get: {
@@ -5122,9 +5841,704 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/debit-limit-policies": {
+    get: {
+  operationId: "read_debit_limit_history_api_v1_admin_finance_debit_limit_policies_get";
+  requestBody: never;
+  responses: {
+    "200": DebitLimitPolicyHistory;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/debit-limit-policies/drafts": {
+    post: {
+  operationId: "draft_debit_limit_policy_api_v1_admin_finance_debit_limit_policies_drafts_post";
+  requestBody: DebitLimitPolicyDraft;
+  responses: {
+    "201": DebitLimitPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_debit_limit_policy_api_v1_admin_finance_debit_limit_policies__policy_id__publish_post";
+  requestBody: DebitLimitPolicyPublication;
+  responses: {
+    "200": DebitLimitPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations": {
+    get: {
+  operationId: "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get";
+  requestBody: never;
+  responses: {
+    "200": CboSubscriptionObligationsResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statements": {
+    post: {
+  operationId: "ingest_provider_statement_api_v1_admin_finance_provider_statements_post";
+  requestBody: ProviderStatementImport;
+  responses: {
+    "201": ProviderStatementBatchView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "read_provider_statement_batches_api_v1_admin_finance_provider_statements_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderStatementBatchPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statements/{batch_id}/findings": {
+    get: {
+  operationId: "read_provider_statement_findings_api_v1_admin_finance_provider_statements__batch_id__findings_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderStatementFindingsPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-obligations/{obligation_id}/payments": {
+    post: {
+  operationId: "propose_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_post";
+  requestBody: SubscriptionPaymentRequest;
+  responses: {
+    "201": SubscriptionPaymentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "read_subscription_payments_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_get";
+  requestBody: never;
+  responses: {
+    "200": SubscriptionPaymentPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/decision": {
+    post: {
+  operationId: "review_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__decision_post";
+  requestBody: SubscriptionPaymentDecision;
+  responses: {
+    "200": SubscriptionPaymentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/cancel": {
+    post: {
+  operationId: "withdraw_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__cancel_post";
+  requestBody: never;
+  responses: {
+    "200": SubscriptionPaymentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/cbo-subscription-approvals": {
+    get: {
+  operationId: "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get";
+  requestBody: never;
+  responses: {
+    "200": SubscriptionApprovalPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/fixed-deposit-policies": {
+    get: {
+  operationId: "read_fixed_deposit_policy_history_api_v1_admin_finance_fixed_deposit_policies_get";
+  requestBody: never;
+  responses: {
+    "200": FixedDepositPolicyHistory;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/fixed-deposit-policies/drafts": {
+    post: {
+  operationId: "create_fixed_deposit_policy_draft_api_v1_admin_finance_fixed_deposit_policies_drafts_post";
+  requestBody: FixedDepositPolicyDraft;
+  responses: {
+    "201": FixedDepositPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/fixed-deposit-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_reviewed_fixed_deposit_policy_api_v1_admin_finance_fixed_deposit_policies__policy_id__publish_post";
+  requestBody: FixedDepositPolicyPublication;
+  responses: {
+    "200": FixedDepositPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/group-penalties": {
+    get: {
+  operationId: "read_member_group_penalties_api_v1_client_finance_group_penalties_get";
+  requestBody: never;
+  responses: {
+    "200": GroupPenaltyPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/penalties": {
+    get: {
+  operationId: "read_group_admin_penalties_api_v1_admin_finance_groups__group_id__penalties_get";
+  requestBody: never;
+  responses: {
+    "200": GroupPenaltyPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/group-penalties/{assessment_id}/pay": {
+    post: {
+  operationId: "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post";
+  requestBody: GroupPenaltyPaymentRequest;
+  responses: {
+    "201": GroupPenaltyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/activation-fee": {
+    get: {
+  operationId: "read_activation_fee_status_api_v1_client_finance_activation_fee_get";
+  requestBody: never;
+  responses: {
+    "200": ActivationFeeStatusResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/activation-fee/payments": {
+    post: {
+  operationId: "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post";
+  requestBody: ActivationFeePaymentRequest;
+  responses: {
+    "201": ActivationFeePaymentResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies": {
+    get: {
+  operationId: "read_eligibility_policy_history_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_get";
+  requestBody: never;
+  responses: {
+    "200": EligibilityPolicyHistoryResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/drafts": {
+    post: {
+  operationId: "create_eligibility_policy_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_drafts_post";
+  requestBody: EligibilityPolicyDraftRequest;
+  responses: {
+    "201": EligibilityPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish": {
+    post: {
+  operationId: "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post";
+  requestBody: EligibilityPolicyPublishRequest;
+  responses: {
+    "200": EligibilityPolicyView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statement-cases": {
+    get: {
+  operationId: "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderStatementCasePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions": {
+    post: {
+  operationId: "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post";
+  requestBody: ProviderStatementCaseCommand;
+  responses: {
+    "200": ProviderStatementCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/activation-fee/recoveries": {
+    get: {
+  operationId: "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get";
+  requestBody: never;
+  responses: {
+    "200": ActivationFeeRecoveryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers": {
+    post: {
+  operationId: "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post";
+  requestBody: LoanGuaranteeOfferRequest;
+  responses: {
+    "201": LoanGuaranteeOfferView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/fixed-deposits/quotes": {
+    post: {
+  operationId: "quote_member_fixed_deposit_api_v1_client_finance_fixed_deposits_quotes_post";
+  requestBody: FixedDepositQuoteRequest;
+  responses: {
+    "200": FixedDepositTermsView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/fixed-deposits": {
+    get: {
+  operationId: "read_member_fixed_deposits_api_v1_client_finance_fixed_deposits_get";
+  requestBody: never;
+  responses: {
+    "200": FixedDepositPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/fixed-deposits/funding": {
+    post: {
+  operationId: "fund_member_fixed_deposit_api_v1_client_finance_fixed_deposits_funding_post";
+  requestBody: FixedDepositFundingRequest;
+  responses: {
+    "201": FixedDepositView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/personal-savings": {
+    get: {
+  operationId: "read_member_personal_savings_api_v1_client_finance_personal_savings_get";
+  requestBody: never;
+  responses: {
+    "200": PersonalSavingsStatementView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/personal-savings/funding": {
+    post: {
+  operationId: "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post";
+  requestBody: PersonalSavingsMovementRequest;
+  responses: {
+    "201": PersonalSavingsMovementView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/personal-savings/withdrawals": {
+    post: {
+  operationId: "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post";
+  requestBody: PersonalSavingsMovementRequest;
+  responses: {
+    "201": PersonalSavingsMovementView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/loan-applications": {
+    get: {
+  operationId: "read_own_loan_applications_api_v1_client_finance_loan_applications_get";
+  requestBody: never;
+  responses: {
+    "200": LoanApplicationHistoryResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/loan-applications/{application_id}/collateral-preview": {
+    get: {
+  operationId: "read_own_loan_collateral_preview_api_v1_client_finance_loan_applications__application_id__collateral_preview_get";
+  requestBody: never;
+  responses: {
+    "200": LoanCollateralPreview;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/loan-guarantee-offers": {
+    get: {
+  operationId: "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get";
+  requestBody: never;
+  responses: {
+    "200": LoanGuaranteeOfferPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/decision": {
+    get: {
+  operationId: "read_own_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_get";
+  requestBody: never;
+  responses: {
+    "200": LoanGuaranteeDecisionResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "submit_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_post";
+  requestBody: LoanGuaranteeDecisionRequest;
+  responses: {
+    "201": LoanGuaranteeDecisionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/withdrawal": {
+    get: {
+  operationId: "read_own_loan_guarantee_withdrawal_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_get";
+  requestBody: never;
+  responses: {
+    "200": LoanGuaranteeWithdrawalResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "withdraw_own_loan_guarantee_consent_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_post";
+  requestBody: never;
+  responses: {
+    "201": LoanGuaranteeWithdrawalView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/share-capital": {
+    get: {
+  operationId: "read_client_share_capital_api_v1_client_finance_share_capital_get";
+  requestBody: never;
+  responses: {
+    "200": ShareCapitalPositionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/share-capital/purchases": {
+    post: {
+  operationId: "purchase_client_share_capital_api_v1_client_finance_share_capital_purchases_post";
+  requestBody: ShareCapitalPurchaseRequest;
+  responses: {
+    "201": ShareCapitalPurchaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/withdrawals": {
+    get: {
+  operationId: "read_personal_goal_withdrawal_availability_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_get";
+  requestBody: never;
+  responses: {
+    "200": GoalWithdrawalAvailability;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "withdraw_personal_goal_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_post";
+  requestBody: GoalWithdrawalRequest;
+  responses: {
+    "201": GoalWithdrawalView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies",
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/drafts",
+  "/api/v1/admin/finance/foundations/{foundation_organization_id}/cbo-subscription-policies/{policy_id}/publish",
   "/health/live",
   "/health/ready",
   "/api/v1/platform/domains",
@@ -5140,6 +6554,7 @@ export const openApiPaths = [
   "/api/v1/onboarding/{audience}/email-verification/confirm",
   "/api/v1/auth/logout",
   "/api/v1/admin/invitations",
+  "/api/v1/admin/invitations/additional-assignment/accept",
   "/api/v1/client/invitations",
   "/api/v1/client/invitations/{invitation_id}/respond",
   "/api/v1/admin/invitations/{invitation_id}",
@@ -5322,12 +6737,54 @@ export const openApiPaths = [
   "/api/v1/admin/profile/avatar",
   "/api/v1/admin/profile/avatar/{avatar_id}",
   "/api/v1/admin/profile/avatar/{avatar_id}/source",
-  "/api/v1/integrations/notifications/resend/webhook"
+  "/api/v1/integrations/notifications/resend/webhook",
+  "/api/v1/admin/finance/debit-limit-policies",
+  "/api/v1/admin/finance/debit-limit-policies/drafts",
+  "/api/v1/admin/finance/debit-limit-policies/{policy_id}/publish",
+  "/api/v1/admin/finance/cbos/{cbo_organization_id}/subscription-obligations",
+  "/api/v1/admin/finance/provider-statements",
+  "/api/v1/admin/finance/provider-statements/{batch_id}/findings",
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-obligations/{obligation_id}/payments",
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/decision",
+  "/api/v1/admin/finance/cbos/{cbo_id}/subscription-payments/{payment_id}/cancel",
+  "/api/v1/admin/finance/cbo-subscription-approvals",
+  "/api/v1/admin/finance/fixed-deposit-policies",
+  "/api/v1/admin/finance/fixed-deposit-policies/drafts",
+  "/api/v1/admin/finance/fixed-deposit-policies/{policy_id}/publish",
+  "/api/v1/client/finance/group-penalties",
+  "/api/v1/admin/finance/groups/{group_id}/penalties",
+  "/api/v1/client/finance/group-penalties/{assessment_id}/pay",
+  "/api/v1/client/finance/activation-fee",
+  "/api/v1/client/finance/activation-fee/payments",
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies",
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/drafts",
+  "/api/v1/admin/finance/branches/{branch_organization_id}/eligibility-policies/{policy_id}/publish",
+  "/api/v1/admin/finance/provider-statement-cases",
+  "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
+  "/api/v1/client/finance/activation-fee/recoveries",
+  "/api/v1/client/finance/loan-applications/{application_id}/guarantee-offers",
+  "/api/v1/client/finance/fixed-deposits/quotes",
+  "/api/v1/client/finance/fixed-deposits",
+  "/api/v1/client/finance/fixed-deposits/funding",
+  "/api/v1/client/finance/personal-savings",
+  "/api/v1/client/finance/personal-savings/funding",
+  "/api/v1/client/finance/personal-savings/withdrawals",
+  "/api/v1/client/finance/loan-applications",
+  "/api/v1/client/finance/loan-applications/{application_id}/collateral-preview",
+  "/api/v1/client/finance/loan-guarantee-offers",
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/decision",
+  "/api/v1/client/finance/loan-guarantee-offers/{offer_id}/withdrawal",
+  "/api/v1/client/finance/share-capital",
+  "/api/v1/client/finance/share-capital/purchases",
+  "/api/v1/client/grow/contribution-cycles/{cycle_id}/withdrawals"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
 
 export const openApiOperationIds = [
+  "read_cbo_subscription_policy_history_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_get",
+  "create_cbo_subscription_policy_draft_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies_drafts_post",
+  "publish_cbo_subscription_policy_route_api_v1_admin_finance_foundations__foundation_organization_id__cbo_subscription_policies__policy_id__publish_post",
   "live_health_live_get",
   "ready_health_ready_get",
   "list_domains_api_v1_platform_domains_get",
@@ -5344,6 +6801,7 @@ export const openApiOperationIds = [
   "logout_api_v1_auth_logout_post",
   "create_invitation_api_v1_admin_invitations_post",
   "list_invitations_api_v1_admin_invitations_get",
+  "accept_additional_admin_assignment_api_v1_admin_invitations_additional_assignment_accept_post",
   "list_client_invitations_api_v1_client_invitations_get",
   "respond_client_invitation_api_v1_client_invitations__invitation_id__respond_post",
   "get_invitation_api_v1_admin_invitations__invitation_id__get",
@@ -5529,13 +6987,59 @@ export const openApiOperationIds = [
   "get_onboarding_avatar_source_api_v1_onboarding__audience__profile_avatar__avatar_id__source_get",
   "put_client_avatar_api_v1_client_profile_avatar_put",
   "delete_client_avatar_api_v1_client_profile_avatar_delete",
+  "get_client_avatar_revision_api_v1_client_profile_avatar_get",
   "get_client_avatar_api_v1_client_profile_avatar__avatar_id__get",
   "get_client_avatar_source_api_v1_client_profile_avatar__avatar_id__source_get",
   "put_admin_avatar_api_v1_admin_profile_avatar_put",
   "delete_admin_avatar_api_v1_admin_profile_avatar_delete",
+  "get_admin_avatar_revision_api_v1_admin_profile_avatar_get",
   "get_admin_avatar_api_v1_admin_profile_avatar__avatar_id__get",
   "get_admin_avatar_source_api_v1_admin_profile_avatar__avatar_id__source_get",
-  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
+  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post",
+  "read_debit_limit_history_api_v1_admin_finance_debit_limit_policies_get",
+  "draft_debit_limit_policy_api_v1_admin_finance_debit_limit_policies_drafts_post",
+  "publish_debit_limit_policy_api_v1_admin_finance_debit_limit_policies__policy_id__publish_post",
+  "read_cbo_subscription_obligations_api_v1_admin_finance_cbos__cbo_organization_id__subscription_obligations_get",
+  "ingest_provider_statement_api_v1_admin_finance_provider_statements_post",
+  "read_provider_statement_batches_api_v1_admin_finance_provider_statements_get",
+  "read_provider_statement_findings_api_v1_admin_finance_provider_statements__batch_id__findings_get",
+  "propose_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_post",
+  "read_subscription_payments_api_v1_admin_finance_cbos__cbo_id__subscription_obligations__obligation_id__payments_get",
+  "review_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__decision_post",
+  "withdraw_subscription_payment_api_v1_admin_finance_cbos__cbo_id__subscription_payments__payment_id__cancel_post",
+  "read_subscription_approvals_api_v1_admin_finance_cbo_subscription_approvals_get",
+  "read_fixed_deposit_policy_history_api_v1_admin_finance_fixed_deposit_policies_get",
+  "create_fixed_deposit_policy_draft_api_v1_admin_finance_fixed_deposit_policies_drafts_post",
+  "publish_reviewed_fixed_deposit_policy_api_v1_admin_finance_fixed_deposit_policies__policy_id__publish_post",
+  "read_member_group_penalties_api_v1_client_finance_group_penalties_get",
+  "read_group_admin_penalties_api_v1_admin_finance_groups__group_id__penalties_get",
+  "pay_member_group_penalty_api_v1_client_finance_group_penalties__assessment_id__pay_post",
+  "read_activation_fee_status_api_v1_client_finance_activation_fee_get",
+  "pay_activation_fee_installment_api_v1_client_finance_activation_fee_payments_post",
+  "read_eligibility_policy_history_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_get",
+  "create_eligibility_policy_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies_drafts_post",
+  "publish_eligibility_policy_route_api_v1_admin_finance_branches__branch_organization_id__eligibility_policies__policy_id__publish_post",
+  "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
+  "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
+  "read_own_activation_fee_recoveries_api_v1_client_finance_activation_fee_recoveries_get",
+  "create_loan_guarantee_offer_api_v1_client_finance_loan_applications__application_id__guarantee_offers_post",
+  "quote_member_fixed_deposit_api_v1_client_finance_fixed_deposits_quotes_post",
+  "read_member_fixed_deposits_api_v1_client_finance_fixed_deposits_get",
+  "fund_member_fixed_deposit_api_v1_client_finance_fixed_deposits_funding_post",
+  "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
+  "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
+  "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post",
+  "read_own_loan_applications_api_v1_client_finance_loan_applications_get",
+  "read_own_loan_collateral_preview_api_v1_client_finance_loan_applications__application_id__collateral_preview_get",
+  "read_received_loan_guarantee_offers_api_v1_client_finance_loan_guarantee_offers_get",
+  "read_own_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_get",
+  "submit_loan_guarantee_decision_api_v1_client_finance_loan_guarantee_offers__offer_id__decision_post",
+  "read_own_loan_guarantee_withdrawal_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_get",
+  "withdraw_own_loan_guarantee_consent_api_v1_client_finance_loan_guarantee_offers__offer_id__withdrawal_post",
+  "read_client_share_capital_api_v1_client_finance_share_capital_get",
+  "purchase_client_share_capital_api_v1_client_finance_share_capital_purchases_post",
+  "read_personal_goal_withdrawal_availability_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_get",
+  "withdraw_personal_goal_api_v1_client_grow_contribution_cycles__cycle_id__withdrawals_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

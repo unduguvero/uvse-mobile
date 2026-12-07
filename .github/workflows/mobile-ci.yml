@@ -4,83 +4,121 @@ on:
   pull_request:
   push:
     branches:
+      - develop
+      - staging
       - main
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Run full release-candidate checks and Android debug builds
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  quality:
+  quality-checks:
+    name: mobile quality tasks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      scope: ${{ steps.verify.outputs.scope }}
+      reason: ${{ steps.verify.outputs.reason }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
+      - name: Checkout with history for conservative affected selection
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.21.0
-
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Restore Turbo and Metro caches
+        id: build-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .turbo/cache
+            apps/admin/.metro-cache
+            apps/client/.metro-cache
+          key: uvse-mobile-${{ runner.os }}-node24-pnpm12-${{ hashFiles('pnpm-lock.yaml', '.nvmrc', 'pnpm-workspace.yaml', 'turbo.json', 'apps/admin/metro.config.js', 'apps/client/metro.config.js') }}-${{ github.ref }}-${{ github.sha }}
+          restore-keys: |
+            uvse-mobile-${{ runner.os }}-node24-pnpm12-${{ hashFiles('pnpm-lock.yaml', '.nvmrc', 'pnpm-workspace.yaml', 'turbo.json', 'apps/admin/metro.config.js', 'apps/client/metro.config.js') }}-${{ github.ref }}-
+            uvse-mobile-${{ runner.os }}-node24-pnpm12-${{ hashFiles('pnpm-lock.yaml', '.nvmrc', 'pnpm-workspace.yaml', 'turbo.json', 'apps/admin/metro.config.js', 'apps/client/metro.config.js') }}-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Check generated OpenAPI contracts
-        run: pnpm contracts:check
-
-      - name: Check Expo dependency compatibility
+      - name: Report restored build caches
+        env:
+          CACHE_HIT: ${{ steps.build-cache.outputs.cache-hit }}
         run: |
-          pnpm --filter @undugu/client-mobile exec expo install --check
-          pnpm --filter @undugu/admin-mobile exec expo install --check
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Test
-        run: pnpm test
-
-      - name: Build
-        run: pnpm build
+          echo "Metro/Turbo cache exact hit: ${CACHE_HIT:-false}"
+      - name: Run mode-selected quality verification
+        id: verify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          MOBILE_RELEASE_CANDIDATE: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate }}
+        run: pnpm run ci:verify
+      - name: Upload short-lived Turbo diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uvse-mobile-turbo-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .turbo/runs/
+          if-no-files-found: ignore
+          retention-days: 3
 
   android:
+    name: release-candidate Android debug builds
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - app: "@undugu/client-mobile"
-            directory: apps/client
-          - app: "@undugu/admin-mobile"
-            directory: apps/admin
+    timeout-minutes: 45
+    needs: [quality-checks]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.candidate && needs.quality-checks.result == 'success' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.21.0
-
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-
-      - name: Set up Java
-        uses: actions/setup-java@v5
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Generate Client Android project
+        run: pnpm --filter @undugu/client-mobile exec expo prebuild --platform android --no-install
+      - name: Generate Admin Android project
+        run: pnpm --filter @undugu/admin-mobile exec expo prebuild --platform android --no-install
+      - name: Set up Java and cache Gradle dependencies
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-
+          cache: gradle
+          cache-jdk: false
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            apps/client/android/**/*.gradle*
+            apps/client/android/**/gradle-wrapper.properties
+            apps/admin/android/**/*.gradle*
+            apps/admin/android/**/gradle-wrapper.properties
       - name: Reclaim space unused by APK builds
         shell: bash
         run: |
@@ -96,16 +134,40 @@ jobs:
             sudo docker image prune --all --force
           fi
           df -h /
-
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Android project
-        run: pnpm --filter "${{ matrix.app }}" exec expo prebuild --platform android --no-install
-
-      - name: Assemble debug APK
-        working-directory: ${{ matrix.directory }}/android
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Assemble Client debug APK
+        working-directory: apps/client/android
         run: ./gradlew --no-daemon assembleDebug
+      - name: Assemble Admin debug APK
+        working-directory: apps/admin/android
+        run: ./gradlew --no-daemon assembleDebug
+
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ always() }}
+    needs: [quality-checks, android]
+    steps:
+      - name: Require quality and candidate checks selected for this run
+        env:
+          QUALITY_RESULT: ${{ needs.quality-checks.result }}
+          SCOPE: ${{ needs.quality-checks.outputs.scope }}
+          ANDROID_EXPECTED: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+        run: |
+          failed=0
+          [[ "$QUALITY_RESULT" == "success" ]] || { echo "Mobile quality result: $QUALITY_RESULT"; failed=1; }
+          case "$SCOPE" in
+            docs-only|admin-only|client-only|shared-package|full) ;;
+            *) echo "Invalid or missing mobile verification scope: $SCOPE"; failed=1 ;;
+          esac
+          if [[ "$ANDROID_EXPECTED" != "true" && "$ANDROID_EXPECTED" != "false" ]]; then
+            echo "Invalid candidate selection: $ANDROID_EXPECTED"
+            failed=1
+          elif [[ "$ANDROID_EXPECTED" == "true" && "$ANDROID_RESULT" != "success" ]]; then
+            echo "Candidate Android builds were required but finished as $ANDROID_RESULT"
+            failed=1
+          fi
+          exit "$failed"

@@ -26,13 +26,7 @@ export function getOnboardingStep(
     status.capabilities.complete
   )
     return "summary";
-  if (
-    status.gates.totp_verified ||
-    !status.capabilities.kyc ||
-    (status.kyc_status && status.kyc_status !== "not_submitted")
-  )
-    return "security";
-  return "kyc";
+  return "security";
 }
 
 export function getAllowedOnboardingStep(
@@ -43,7 +37,8 @@ export function getAllowedOnboardingStep(
   if (!current || !status) return null;
   if (!status.gates.profile_complete) return "profile";
   if (requested === "summary" && current !== "summary") return current;
-  if (requested === "kyc" && !status.capabilities?.kyc) return current;
+  // Redirect old identity-setup links to the current onboarding step.
+  if (requested === "kyc") return current;
   if (requested === "security" && !status.capabilities?.totp) return current;
   return requested;
 }
