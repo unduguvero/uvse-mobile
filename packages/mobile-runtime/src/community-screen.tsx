@@ -19,7 +19,11 @@ import { useEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
-import { SelectField, SwitchField, TextField, type Choice } from "@uvse/nativekit/components/inputs";
+import {
+  SelectField,
+  SwitchField,
+  type Choice,
+} from "@uvse/nativekit/components/inputs";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { Tabs } from "@uvse/nativekit/components/navigation";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
@@ -30,6 +34,7 @@ import { ApiError } from "@undugu/api";
 import type { MobileBusinessDestination } from "./business-home";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
+import { SessionTextField as TextField } from "./session-activity";
 
 type CommunityTab =
   | "My Community"

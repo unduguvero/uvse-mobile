@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import type { ComponentType } from "react";
+import * as LocalAuthentication from "expo-local-authentication";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { AppState, Platform } from "react-native";
@@ -65,6 +66,11 @@ const statementBatch = {
   source_sha256: "f".repeat(64),
 };
 
+jest.mock("expo-local-authentication", () => ({
+  hasHardwareAsync: jest.fn(async () => true),
+  isEnrolledAsync: jest.fn(async () => true),
+  authenticateAsync: jest.fn(async () => ({ success: true })),
+}));
 type Routes = Record<
   | "home"
   | "finance"
@@ -6140,6 +6146,180 @@ export function businessNavigation(
     expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy();
   });
 
+  it("locks on background and unlocks the existing business session with biometrics", async () => {
+    const listeners: Array<
+      (state: import("react-native").AppStateStatus) => void
+    > = [];
+    const listener = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((type, callback) => {
+        if (type === "change") listeners.push(callback);
+        return { remove: jest.fn() };
+      });
+    const authenticate = jest.mocked(LocalAuthentication.authenticateAsync);
+    authenticate.mockResolvedValue({ success: true });
+    try {
+      const { screen } = await mount("home");
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Home" })).toBeTruthy(),
+      );
+      await act(async () => {
+        listeners.forEach((onChange) => onChange("background"));
+      });
+      await waitFor(() =>
+        expect(screen.getByText("Session locked")).toBeTruthy(),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Unlock with biometrics" }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByText("Session locked")).toBeNull(),
+      );
+      expect(authenticate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          promptMessage: "Unlock Undugu Vero",
+          disableDeviceFallback: true,
+        }),
+      );
+      expect(screen.getByRole("tab", { name: "Home" })).toBeTruthy();
+    } finally {
+      listener.mockRestore();
+    }
+  });
+
+  it("uses the existing password-and-TOTP sign-in when device biometrics are unavailable", async () => {
+    const listeners: Array<
+      (state: import("react-native").AppStateStatus) => void
+    > = [];
+    const listener = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((type, callback) => {
+        if (type === "change") listeners.push(callback);
+        return { remove: jest.fn() };
+      });
+    jest.mocked(LocalAuthentication.hasHardwareAsync).mockResolvedValue(false);
+    try {
+      const { screen, requests } = await mount("home");
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Home" })).toBeTruthy(),
+      );
+      await act(async () => {
+        listeners.forEach((onChange) => onChange("background"));
+      });
+      await waitFor(() =>
+        expect(
+          screen.getByText(/Biometrics are unavailable/),
+        ).toBeTruthy(),
+      );
+      expect(
+        screen.queryByRole("button", { name: "Unlock with biometrics" }),
+      ).toBeNull();
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Sign in with password and authenticator",
+        }),
+      );
+      await waitFor(() =>
+        expect(requests).toContain("/api/v1/auth/logout"),
+      );
+      await waitFor(() =>
+        expect(screen.queryByText("Session locked")).toBeNull(),
+      );
+    } finally {
+      jest.mocked(LocalAuthentication.hasHardwareAsync).mockResolvedValue(true);
+      listener.mockRestore();
+    }
+  });
+
+  it("locks after five minutes of inactivity and keeps the sign-in fallback after biometric cancellation", async () => {
+    jest.useFakeTimers();
+    const appStateSubscription = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation(() => ({ remove: jest.fn() }));
+    let cleanup: (() => void) | undefined;
+    try {
+      const { screen } = await mount("home");
+      cleanup = screen.unmount;
+      await waitFor(() =>
+        expect(screen.getByRole("tab", { name: "Home" })).toBeTruthy(),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(4 * 60 * 1000);
+      });
+      await fireEvent(screen.getByRole("tab", { name: "Home" }), "touchStart");
+      await act(async () => {
+        jest.advanceTimersByTime(4 * 60 * 1000);
+      });
+      expect(screen.queryByText("Session locked")).toBeNull();
+      await act(async () => {
+        jest.advanceTimersByTime(60 * 1000);
+      });
+      await waitFor(() =>
+        expect(screen.getByText("Session locked")).toBeTruthy(),
+      );
+      jest
+        .mocked(LocalAuthentication.authenticateAsync)
+        .mockResolvedValue({ success: false, error: "user_cancel" });
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Unlock with biometrics" }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByText(/Biometric unlock was canceled/),
+        ).toBeTruthy(),
+      );
+      expect(
+        screen.getByRole("button", {
+          name: "Sign in with password and authenticator",
+        }),
+      ).toBeTruthy();
+    } finally {
+      cleanup?.();
+      appStateSubscription.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("resets the idle timeout while a business text field receives input", async () => {
+    jest.useFakeTimers();
+    const appStateSubscription = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation(() => ({ remove: jest.fn() }));
+    let cleanup: (() => void) | undefined;
+    try {
+      const { screen } = await mount("account");
+      cleanup = screen.unmount;
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Edit personal information" }),
+        ).toBeTruthy(),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Edit personal information" }),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(4 * 60 * 1000);
+      });
+      await fireEvent.changeText(screen.getByLabelText("First name"), "N");
+
+      await act(async () => {
+        jest.advanceTimersByTime(4 * 60 * 1000);
+      });
+      expect(screen.queryByText("Session locked")).toBeNull();
+
+      await act(async () => {
+        jest.advanceTimersByTime(60 * 1000);
+      });
+      await waitFor(() =>
+        expect(screen.getByText("Session locked")).toBeTruthy(),
+      );
+    } finally {
+      cleanup?.();
+      appStateSubscription.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   if (audience === "admin") {
     it("opens workspace switching from settings", async () => {
       const { screen } = await mount("settings");
@@ -6287,15 +6467,18 @@ export function businessNavigation(
     });
 
     it("loads a member case, previews its private document, and confirms a revisioned review", async () => {
-      let onChange:
-        | ((state: import("react-native").AppStateStatus) => void)
-        | undefined;
+      const listeners: Array<
+        (state: import("react-native").AppStateStatus) => void
+      > = [];
       const listener = jest
         .spyOn(AppState, "addEventListener")
         .mockImplementation((type, callback) => {
-          if (type === "change") onChange = callback;
+          if (type === "change") listeners.push(callback);
           return { remove: jest.fn() };
         });
+      jest
+        .mocked(LocalAuthentication.authenticateAsync)
+        .mockResolvedValue({ success: true });
       const { screen, requests } = await mount("kyc-review");
       await waitFor(() =>
         expect(screen.getByRole("button", {
@@ -6325,8 +6508,16 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getByLabelText("Private identity document")).toBeTruthy(),
       );
-      await act(async () => onChange?.("background"));
+      await act(async () => {
+        listeners.forEach((onChange) => onChange("background"));
+      });
       expect(screen.queryByLabelText("Private identity document")).toBeNull();
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Unlock with biometrics" }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByText("Session locked")).toBeNull(),
+      );
       await fireEvent.press(screen.getByRole("button", { name: "Verify documents" }));
       await fireEvent.press(
         screen.getByRole("button", { name: "Confirm review decision" }),

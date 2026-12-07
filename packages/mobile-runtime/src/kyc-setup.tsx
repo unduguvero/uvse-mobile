@@ -17,10 +17,11 @@ import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { AnimatedProgressBar } from "@uvse/nativekit/components/motion";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { pickKycDocument, PrivateDocumentError } from "./private-document";
 import { useMobileSession } from "./session";
 import { OnboardingFeedback, OnboardingNote } from "./onboarding-chrome";
+import { SessionTextInput as TextInput } from "./session-activity";
 
 const statusLabels: Record<KycView["status"], string> = {
   not_submitted: "Identity documents not submitted",

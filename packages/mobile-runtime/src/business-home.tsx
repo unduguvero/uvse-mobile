@@ -20,10 +20,10 @@ import {
   StateCard,
 } from "@uvse/nativekit/components/feedback";
 import {
-  TOTPInput,
-  PasswordField,
-  TextField,
-} from "@uvse/nativekit/components/inputs";
+  SessionPasswordField as PasswordField,
+  SessionTextField as TextField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";

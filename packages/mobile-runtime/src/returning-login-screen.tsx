@@ -12,7 +12,6 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { Icon } from "@uvse/nativekit-icons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import {
-  TOTPInput,
   RadioGroup,
   CheckboxField,
 } from "@uvse/nativekit/components/inputs";
@@ -21,10 +20,14 @@ import { Accordion } from "@uvse/nativekit/components/people";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { ChevronRight, KeyRound, ShieldCheck, UsersRound } from "lucide-react-native";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMobileSession } from "./session";
 import { setFactorRecoveryEmail } from "./factor-recovery-draft";
+import {
+  SessionTextInput as TextInput,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 
 type Stage = "credentials" | "authenticator" | "workspace" | "password_reset";
 
