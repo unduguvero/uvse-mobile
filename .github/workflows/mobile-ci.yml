@@ -82,9 +82,13 @@ jobs:
           retention-days: 3
 
   android:
-    name: release-candidate Android debug builds
+    name: release-candidate Android debug build (${{ matrix.app }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [client, admin]
     needs: [quality-checks]
     if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.candidate && needs.quality-checks.result == 'success' }}
     steps:
@@ -102,10 +106,8 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Generate Client Android project
-        run: pnpm --filter @undugu/client-mobile exec expo prebuild --platform android --no-install
-      - name: Generate Admin Android project
-        run: pnpm --filter @undugu/admin-mobile exec expo prebuild --platform android --no-install
+      - name: Generate Android project
+        run: pnpm --filter "@undugu/${{ matrix.app }}-mobile" exec expo prebuild --platform android --no-install
       - name: Set up Java and cache Gradle dependencies
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -115,10 +117,8 @@ jobs:
           cache-jdk: false
           cache-dependency-path: |
             pnpm-lock.yaml
-            apps/client/android/**/*.gradle*
-            apps/client/android/**/gradle-wrapper.properties
-            apps/admin/android/**/*.gradle*
-            apps/admin/android/**/gradle-wrapper.properties
+            apps/${{ matrix.app }}/android/**/*.gradle*
+            apps/${{ matrix.app }}/android/**/gradle-wrapper.properties
       - name: Reclaim space unused by APK builds
         shell: bash
         run: |
@@ -136,11 +136,8 @@ jobs:
           df -h /
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-      - name: Assemble Client debug APK
-        working-directory: apps/client/android
-        run: ./gradlew --no-daemon assembleDebug
-      - name: Assemble Admin debug APK
-        working-directory: apps/admin/android
+      - name: Assemble ${{ matrix.app }} debug APK
+        working-directory: apps/${{ matrix.app }}/android
         run: ./gradlew --no-daemon assembleDebug
       - name: Record candidate source, toolchain, and artifact evidence
         shell: bash
@@ -148,41 +145,40 @@ jobs:
           set -euo pipefail
           apksigner="$(find "${ANDROID_HOME:?}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$apksigner"
+          app="${{ matrix.app }}"
+          apk="apps/$app/android/app/build/outputs/apk/debug/app-debug.apk"
           {
+            printf 'app=%s\n' "$app"
             printf 'source_sha=%s\n' "$(git rev-parse HEAD)"
             printf 'pnpm_lock_sha256=%s\n' "$(sha256sum pnpm-lock.yaml | awk '{print $1}')"
             printf 'node_version=%s\n' "$(node --version)"
             printf 'pnpm_version=%s\n' "$(pnpm --version)"
             printf 'java_version=%s\n' "$(java -version 2>&1 | sed -n '1p')"
             printf 'signing_mode=debug (Gradle assembleDebug; not production-signed)\n'
-            for app in admin client; do
-              apk="apps/$app/android/app/build/outputs/apk/debug/app-debug.apk"
-              printf '%s.package_manifest_sha256=%s\n' "$app" "$(sha256sum "apps/$app/package.json" | awk '{print $1}')"
-              printf '%s.resolved_dependencies:\n' "$app"
-              pnpm --filter "@undugu/$app-mobile" list --depth 0 --json |
-                node -e '
-                  const packages = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-                  const dependencies = packages[0]?.dependencies ?? {};
-                  for (const name of ["expo", "react-native"]) {
-                    const version = dependencies[name]?.version;
-                    if (!version) throw new Error(`Missing resolved ${name} version`);
-                    console.log(`${name}=${version}`);
-                  }
-                '
-              printf '%s.gradle_distribution=%s\n' "$app" "$(sed -n 's/^distributionUrl=//p' "apps/$app/android/gradle/wrapper/gradle-wrapper.properties")"
-              printf '%s.gradle_wrapper_properties_sha256=%s\n' "$app" "$(sha256sum "apps/$app/android/gradle/wrapper/gradle-wrapper.properties" | awk '{print $1}')"
-              printf '%s.apk_sha256=%s\n' "$app" "$(sha256sum "$apk" | awk '{print $1}')"
-              printf '%s.apk_signature:\n' "$app"
-              "$apksigner" verify --print-certs "$apk"
-            done
+            printf 'package_manifest_sha256=%s\n' "$(sha256sum "apps/$app/package.json" | awk '{print $1}')"
+            printf 'resolved_dependencies:\n'
+            pnpm --filter "@undugu/$app-mobile" list --depth 0 --json |
+              node -e '
+                const packages = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                const dependencies = packages[0]?.dependencies ?? {};
+                for (const name of ["expo", "react-native"]) {
+                  const version = dependencies[name]?.version;
+                  if (!version) throw new Error(`Missing resolved ${name} version`);
+                  console.log(`${name}=${version}`);
+                }
+              '
+            printf 'gradle_distribution=%s\n' "$(sed -n 's/^distributionUrl=//p' "apps/$app/android/gradle/wrapper/gradle-wrapper.properties")"
+            printf 'gradle_wrapper_properties_sha256=%s\n' "$(sha256sum "apps/$app/android/gradle/wrapper/gradle-wrapper.properties" | awk '{print $1}')"
+            printf 'apk_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')"
+            printf 'apk_signature:\n'
+            "$apksigner" verify --print-certs "$apk"
           } | tee candidate-build-evidence.txt
-      - name: Upload debug APKs and build evidence
+      - name: Upload ${{ matrix.app }} debug APK and build evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: uvse-android-debug-candidates-${{ github.sha }}-${{ github.run_id }}
+          name: uvse-android-${{ matrix.app }}-debug-candidate-${{ github.sha }}-${{ github.run_id }}
           path: |
-            apps/admin/android/app/build/outputs/apk/debug/app-debug.apk
-            apps/client/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
             candidate-build-evidence.txt
           if-no-files-found: error
           retention-days: 30
