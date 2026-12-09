@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "UVSE Admin",
+    "name": "Undugu Admin",
     "slug": "undugu-admin",
     "scheme": "undugu-admin",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/app-icon.png",
@@ -17,7 +17,7 @@
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundColor": "#FFFFFF"
       },
-      "versionCode": 7
+      "versionCode": 12
     },
     "plugins": [
       "expo-router",
@@ -107,9 +107,10 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Use Face ID to unlock your UVSE Admin app on this device."
+          "faceIDPermission": "Use Face ID to unlock your Undugu Admin app on this device."
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true
