@@ -368,7 +368,7 @@ test("Client and Admin supply their app-owned logos to NativeKit branding", () =
   }
 });
 
-test("native brand labels follow UVSE names without changing app identifiers", () => {
+test("native brand labels follow Undugu names without changing app identifiers", () => {
   const client = JSON.parse(
     readFileSync(new URL("../../apps/client/app.json", import.meta.url), "utf8"),
   ).expo;
@@ -380,21 +380,25 @@ test("native brand labels follow UVSE names without changing app identifiers", (
       (plugin) => Array.isArray(plugin) && plugin[0] === "expo-local-authentication",
     )[1].faceIDPermission;
 
-  assert.equal(client.name, "UVSE");
+  assert.equal(client.name, "Undugu");
+  assert.equal(client.version, "0.1.1");
+  assert.equal(client.android.versionCode, 11);
   assert.equal(client.slug, "undugu-client");
   assert.equal(client.scheme, "undugu-client");
   assert.equal(client.ios.bundleIdentifier, "com.nanelabs.undugu.member");
   assert.equal(client.android.package, "com.nanelabs.undugu.member");
-  assert.equal(permissionFor(client), "Use Face ID to unlock your UVSE app on this device.");
+  assert.equal(permissionFor(client), "Use Face ID to unlock your Undugu app on this device.");
 
-  assert.equal(admin.name, "UVSE Admin");
+  assert.equal(admin.name, "Undugu Admin");
+  assert.equal(admin.version, "0.1.1");
+  assert.equal(admin.android.versionCode, 12);
   assert.equal(admin.slug, "undugu-admin");
   assert.equal(admin.scheme, "undugu-admin");
   assert.equal(admin.ios.bundleIdentifier, "com.nanelabs.undugu.admin");
   assert.equal(admin.android.package, "com.nanelabs.undugu.admin");
   assert.equal(
     permissionFor(admin),
-    "Use Face ID to unlock your UVSE Admin app on this device.",
+    "Use Face ID to unlock your Undugu Admin app on this device.",
   );
 
   const clientLayout = readFileSync(

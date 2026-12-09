@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "UVSE",
+    "name": "Undugu",
     "slug": "undugu-client",
     "scheme": "undugu-client",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/app-icon.png",
@@ -17,7 +17,7 @@
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundColor": "#F6F7F6"
       },
-      "versionCode": 4
+      "versionCode": 11
     },
     "plugins": [
       "expo-router",
@@ -107,7 +107,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Use Face ID to unlock your UVSE app on this device."
+          "faceIDPermission": "Use Face ID to unlock your Undugu app on this device."
         }
       ],
       [
