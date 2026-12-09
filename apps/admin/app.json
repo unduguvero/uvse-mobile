@@ -109,7 +109,8 @@
         {
           "faceIDPermission": "Use Face ID to unlock your Undugu Admin app on this device."
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true
