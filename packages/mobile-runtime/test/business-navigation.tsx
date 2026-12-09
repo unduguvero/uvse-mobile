@@ -6318,6 +6318,46 @@ export function businessNavigation(
     }
   });
 
+  it("resets the idle timeout while editing account text fields", async () => {
+    jest.useFakeTimers();
+    const appStateSubscription = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation(() => ({ remove: jest.fn() }));
+    let cleanup: (() => void) | undefined;
+    try {
+      const { screen } = await mount("account");
+      cleanup = screen.unmount;
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Edit personal information" }),
+        ).toBeTruthy(),
+      );
+      await fireEvent.press(
+        screen.getByRole("button", { name: "Edit personal information" }),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(4 * 60 * 1000);
+      });
+      await fireEvent.changeText(screen.getByLabelText("First name"), "N");
+
+      await act(async () => {
+        jest.advanceTimersByTime(4 * 60 * 1000);
+      });
+      expect(screen.queryByText("Session locked")).toBeNull();
+
+      await act(async () => {
+        jest.advanceTimersByTime(60 * 1000);
+      });
+      await waitFor(() =>
+        expect(screen.getByText("Session locked")).toBeTruthy(),
+      );
+    } finally {
+      cleanup?.();
+      appStateSubscription.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   if (audience === "admin") {
     it("opens workspace switching from settings", async () => {
       const { screen } = await mount("settings");
