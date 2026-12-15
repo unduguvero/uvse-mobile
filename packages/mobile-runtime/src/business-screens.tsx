@@ -72,6 +72,7 @@ import { MobileInvitationManagement } from "./invitation-management";
 import { ProviderCaseManagement } from "./provider-case-management";
 import { ReleaseAdminCases } from "./release-admin-cases";
 import { ReleaseClientCases } from "./release-client-cases";
+import { AdminEmergencyReviews, ClientEmergencyReview } from "./emergency-review";
 import { AdminOrganizationSavings, ClientOrganizationSavings } from "./release-organization-savings";
 import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
@@ -3871,6 +3872,7 @@ function FinanceContent({
                   <NKText style={{ color: theme.colors.muted, }}>
                     Reference {item.request_id} · created {new Date(item.created_at).toLocaleString()}
                   </NKText>
+                  <ClientEmergencyReview key={item.request_id} payment={item} />
                   {item.operation === "withdrawal" && item.state === "posted" ? (() => {
                     const eligibility = reversalEligibility[item.request_id];
                     if (eligibility?.reversal) {
@@ -4006,6 +4008,7 @@ function FinanceContent({
       <ProviderStatementManagement />
       <ProviderCaseManagement />
       <ReleaseAdminCases />
+      <AdminEmergencyReviews />
       <ReleaseClientCases />
       {audience === "admin" && state.kind === "business" && state.session?.role === "cbo_admin" &&
         state.session.organization_id && state.session.capabilities.includes("finance.contribution.manage") ? (
