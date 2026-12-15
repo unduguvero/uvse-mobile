@@ -117,6 +117,7 @@ export default function ClientRootLayout() {
             <Stack.Screen name="workspace-switcher" />
             <Stack.Screen name="security" />
             <Stack.Screen name="notifications" />
+            <Stack.Screen name="support" />
             <Stack.Screen name="account" />
             <Stack.Screen name="account-deletion/cancel" />
             <Stack.Screen name="wallet-pin" />

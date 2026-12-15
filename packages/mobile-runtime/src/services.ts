@@ -20,6 +20,7 @@ import {
   createGrowMatchingSponsorApi,
   createReleaseOrganizationSavingsApi,
   createReleaseWelfareApi,
+  createSupportApi,
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
 import { createFinanceApi } from "@undugu/api";
@@ -139,6 +140,7 @@ export function createMobileServices(
     matchingSponsor: createGrowMatchingSponsorApi(protectedClient),
     organizationSavings: createReleaseOrganizationSavingsApi(protectedClient),
     welfareDiscovery: createReleaseWelfareApi(protectedClient),
+    support: createSupportApi(protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }
