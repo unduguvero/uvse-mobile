@@ -6,7 +6,7 @@ import { SessionTextInput as TextInput } from "./session-activity";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { formatGrowKes } from "./grow-money";
 
 const activityDate = new Intl.DateTimeFormat("en-GB", {
@@ -102,6 +102,8 @@ export function ClientActivityRow({ title, subtitle, amount, incoming, status, p
   const currency = formatGrowKes(amount);
   const sign = incoming ? "+" : "−";
   const amountTone = incoming ? theme.colors.success : theme.colors.foreground;
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 370 || fontScale >= 1.3;
   return (
     <Pressable
       accessibilityRole="button"
@@ -117,16 +119,18 @@ export function ClientActivityRow({ title, subtitle, amount, incoming, status, p
           color={pending ? theme.colors.warning : amountTone}
         />
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <NKText variant="label" numberOfLines={1} style={{ fontSize: 12 }}>{title}</NKText>
-        <NKText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 11 }}>{subtitle}</NKText>
-      </View>
-      <View style={{ alignItems: "flex-end", flexShrink: 1, gap: 3 }}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 3 }}>
-          <NKText variant="numeric" style={{ color: amountTone, fontSize: 9, marginTop: 2 }}>{`${sign} KES`}</NKText>
-          <NKText variant="numeric" style={{ color: amountTone, fontSize: 12 }}>{currency.slice(4)}</NKText>
+      <View
+        testID="client-activity-row-content"
+        style={[styles.activityContent, compact ? styles.activityContentCompact : styles.activityContentWide]}
+      >
+        <View style={styles.activityDescription}>
+          <NKText variant="label">{title}</NKText>
+          <NKText variant="caption" tone="muted">{subtitle}</NKText>
         </View>
-        <NKText variant="caption" style={{ color: pending ? theme.colors.warning : theme.colors.muted, fontSize: 10 }}>{status}</NKText>
+        <View style={[styles.activityDetail, !compact && styles.activityDetailWide]}>
+          <NKText variant="numeric" style={{ color: amountTone }}>{`${sign} ${currency}`}</NKText>
+          <NKText variant="caption" tone={pending ? "warning" : "muted"}>{status}</NKText>
+        </View>
       </View>
     </Pressable>
   );
@@ -168,14 +172,17 @@ export function ClientLedgerGroups({ items }: { items: readonly FinanceStatement
       ))}
       {detail ? (
         <BottomSheet
-          visible title="Transaction details" size="half" onClose={() => setDetail(null)}
+          visible title="Transaction details" size="auto" onClose={() => setDetail(null)}
           footer={<Button fullWidth onPress={() => setDetail(null)}>Done</Button>}
         >
           <Surface style={{ gap: 8 }}>
             <NKText variant="heading">{operationLabels.get(detail.operation) ?? "Wallet activity"}</NKText>
             <NKText variant="numeric">{`${detail.direction === "credit" ? "+" : "−"} ${formatGrowKes(detail.amount_minor)}`}</NKText>
             <NKText variant="caption" tone="muted">{`Completed · ${activityDate.format(new Date(detail.posted_at))} · ${activityTime.format(new Date(detail.posted_at))}`}</NKText>
-            <NKText selectable>{`Transaction reference: ${detail.entry_id}`}</NKText>
+            <View style={{ gap: 3 }}>
+              <NKText variant="label">Transaction reference</NKText>
+              <NKText selectable variant="numeric">{detail.entry_id}</NKText>
+            </View>
             <NKText variant="caption" tone="muted">{`Activity: ${detail.operation}`}</NKText>
           </Surface>
         </BottomSheet>
@@ -206,11 +213,11 @@ export function ClientWalletSummary({ overview, tab, hidden, onGrow }: {
   return (
     <Surface style={{ gap: 14 }}>
       <View style={styles.between}>
-        <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }}>
           <NKText accessibilityRole="header" variant="label">{tab === "savings" ? "Wallet reservations" : "Cashflow summary"}</NKText>
           <NKText variant="caption" tone="muted">{tab === "savings" ? `Linked to wallet ${wallet.account_number}` : `Past ${metrics.period_days ?? 30} days`}</NKText>
         </View>
-        <NKText variant="numeric" style={{ fontSize: 11 }}>
+        <NKText variant="numeric" style={{ flexShrink: 1 }}>
           {tab === "savings" ? money(wallet.held_minor) : hidden ? "••••••••" : `${net < 0n ? "−" : "+"}${formatGrowKes(String(net < 0n ? -net : net))} net`}
         </NKText>
       </View>
@@ -244,8 +251,14 @@ const styles = StyleSheet.create({
   searchClear: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   filter: { minHeight: 44, borderRadius: 999, justifyContent: "center", paddingHorizontal: 11 },
-  between: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  activityCard: { borderRadius: 19, borderWidth: 1, overflow: "hidden" },
+  between: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  activityCard: { borderRadius: 19, borderWidth: 1 },
   activityRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 11, paddingVertical: 10, minHeight: 69 },
   activityIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  activityContent: { flex: 1, minWidth: 0, gap: 6 },
+  activityContentCompact: { flexDirection: "column" },
+  activityContentWide: { flexDirection: "row", alignItems: "flex-start" },
+  activityDescription: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
+  activityDetail: { flexShrink: 1, minWidth: 0, gap: 3 },
+  activityDetailWide: { alignItems: "flex-end" },
 });

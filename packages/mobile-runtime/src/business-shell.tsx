@@ -18,8 +18,8 @@ import { NavigationBar } from "@uvse/nativekit/components/navigation";
 import { Avatar, BrandLogo } from "@uvse/nativekit/components/people";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
-import { useState, type ReactNode } from "react";
+import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
 
 export type MobileTab = "home" | "finance" | "community" | "grow" | "settings";
 export type MobileBusinessShellDestination =
@@ -88,11 +88,25 @@ export function MobileBusinessShell({
 }) {
   const theme = useNativeKitTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const expanded = width >= 840;
+  const availableWidth = width - insets.left - insets.right;
+  const stackPageAction = availableWidth < 370 || fontScale >= 1.3;
+  const gutter = availableWidth < 360 ? theme.spacing.sm : theme.spacing.md;
+  const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
   const [adminActionOpen, setAdminActionOpen] = useState(false);
-  const roleName = audience === "admin" ? "ADMIN" : "CLIENT";
+  const appName = audience === "admin" ? "Undugu Admin" : "Undugu";
   const selectedWorkspace = workspaceName?.trim() || "Choose workspace";
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   const navigationItems = (audience === "admin" ? adminTabs : clientTabs).map(
     (tab) => ({
       key: tab.key,
@@ -157,15 +171,17 @@ export function MobileBusinessShell({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        paddingHorizontal: 20,
-        paddingTop: insets.top + 6,
-        paddingBottom: 8,
+        gap: theme.spacing.sm,
+        paddingLeft: insets.left + gutter,
+        paddingRight: insets.right + gutter,
+        paddingTop: insets.top + theme.spacing.xs,
+        paddingBottom: theme.spacing.xs,
       }}
     >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open workspace switcher"
+        accessibilityValue={{ text: selectedWorkspace }}
         accessibilityHint="Choose your active organization workspace"
         onPress={() => onNavigate?.("workspace-switcher")}
         style={({ pressed }) => ({
@@ -174,7 +190,7 @@ export function MobileBusinessShell({
           flex: 1,
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
+          gap: theme.spacing.sm,
           opacity: pressed ? 0.76 : 1,
         })}
       >
@@ -183,18 +199,12 @@ export function MobileBusinessShell({
           <NKText
             variant="caption"
             numberOfLines={1}
-            style={{
-              color: theme.colors.muted,
-              fontSize: 9,
-              fontWeight: "700",
-              letterSpacing: 1,
-              textTransform: "uppercase",
-            }}
+            tone="muted"
           >
-            {`UNDUGU VERO ${roleName}`}
+            {appName}
           </NKText>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-            <NKText variant="label" numberOfLines={1}>
+            <NKText variant="label" numberOfLines={2} style={{ flexShrink: 1, minWidth: 0 }}>
               {selectedWorkspace}
             </NKText>
             <Icon component={ChevronDown} size={15} color={theme.colors.muted} />
@@ -234,56 +244,53 @@ export function MobileBusinessShell({
   return (
     <View style={{ flex: 1, position: "relative" }}>
       <AdaptiveShell
-        navigation={navigation}
+        navigation={keyboardVisible ? null : navigation}
         navigationRail={navigationRail}
         header={header}
       >
         <ScrollView
+          testID="business-scroll"
           contentContainerStyle={{
-            gap: audience === "client" ? 16 : 20,
-            paddingHorizontal: audience === "client" ? 16 : 20,
-            paddingTop: 8,
-            paddingBottom: 24 + (expanded ? insets.bottom : 0),
+            gap: theme.spacing.lg,
+            paddingLeft: insets.left + gutter,
+            paddingRight: insets.right + gutter,
+            paddingTop: theme.spacing.sm,
+            paddingBottom: theme.spacing.xl + (expanded || keyboardVisible ? insets.bottom : 0),
             maxWidth: 1120,
             width: "100%",
             alignSelf: "center",
           }}
+          keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           style={{ flex: 1, backgroundColor: theme.colors.canvas }}
         >
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-            <View style={{ gap: 5, flex: 1, minWidth: 0 }}>
-            {eyebrow ? (
-              <NKText
-                variant="caption"
-                tone="muted"
-                style={{
-                  fontSize: 10,
-                  fontWeight: "700",
-                  letterSpacing: 0.8,
-                  textTransform: "uppercase",
-                }}
-              >
-                {eyebrow}
+          <View testID="business-page-header" style={{
+            flexDirection: stackPageAction ? "column" : "row",
+            gap: theme.spacing.sm,
+            alignItems: "flex-start",
+            width: "100%",
+          }}>
+            <View style={{ gap: theme.spacing.xs, flex: stackPageAction ? undefined : 1, minWidth: 0 }}>
+              {eyebrow ? (
+                <NKText variant="caption" tone="muted" style={{ fontWeight: "700" }}>
+                  {eyebrow}
+                </NKText>
+              ) : null}
+              <NKText accessibilityRole="header" variant="heading">
+                {title}
               </NKText>
-            ) : null}
-            <NKText
-              accessibilityRole="header"
-              variant="heading"
-              style={audience === "client" ? { fontSize: activeTab === "home" ? 24 : 22, lineHeight: 28 } : { fontSize: 26, lineHeight: 31 }}
-            >
-              {title}
-            </NKText>
-            <NKText tone="muted" style={audience === "client" ? { fontSize: 12, lineHeight: 17 } : { lineHeight: 20 }}>
-              {subtitle}
-            </NKText>
+              {subtitle ? <NKText tone="muted">{subtitle}</NKText> : null}
             </View>
-            {pageAction}
+            {pageAction ? (
+              <View style={{ maxWidth: "100%", flexShrink: 1 }}>
+                {pageAction}
+              </View>
+            ) : null}
           </View>
           {children}
         </ScrollView>
       </AdaptiveShell>
-      {floatingAction ? (
+      {floatingAction && !keyboardVisible ? (
         <View
           pointerEvents="box-none"
           style={{
@@ -302,11 +309,8 @@ export function MobileBusinessShell({
         visible={adminActionOpen}
         title="Quick actions"
         onClose={() => setAdminActionOpen(false)}
-        size="half"
+        size="auto"
       >
-        <NKText tone="muted">
-          Choose a scoped task. Each destination checks your current role.
-        </NKText>
         {adminActions.map((action) => (
           <Button
             key={action.label}
