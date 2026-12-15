@@ -1403,6 +1403,25 @@ export function MobileGrowScreen({
       setError("Enter a contribution amount in KES (up to two decimal places).");
       return;
     }
+    if (program.program_type === "merry_go_round") {
+      const currentProgram = items.find((item) => item.program_id === program.program_id);
+      const currentRound = clientRounds[program.program_id];
+      const remaining = currentRound?.remaining_minor;
+      if (
+        currentProgram?.cycle_id !== program.cycle_id ||
+        currentProgram.participation_id !== program.participation_id ||
+        !isClientMgrPaymentEligible(currentProgram, currentRound) ||
+        !remaining
+      ) {
+        setError("This rotation changed. Close the payment and review the current round.");
+        return;
+      }
+      if (BigInt(amount) > BigInt(remaining)) {
+        setError(`Enter up to ${formatGrowKes(remaining)} for this round.`);
+        setGrowFormStep(1);
+        return;
+      }
+    }
     setBusyId(program.program_id);
     setError(null);
     setNotice(null);
@@ -3101,7 +3120,7 @@ export function MobileGrowScreen({
                             onPress={() => {
                               setPaymentAmounts((current) => ({
                                 ...current,
-                                [program.program_id]: clientRound.remaining_minor ?? "",
+                                [program.program_id]: minorToGrowInput(clientRound.remaining_minor ?? ""),
                               }));
                               openGrowForm({ kind: "contribution", program });
                             }}
@@ -3230,7 +3249,7 @@ export function MobileGrowScreen({
                 <View style={{ gap: theme.spacing.sm, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.md }}>
                   <NKText variant="label">{merryGoRound ? "Next rotation enrollment" : "Next contribution cycle"}</NKText>
                   <NKText variant="body" tone="muted" style={{ flexShrink: 1 }}>
-                    {`Cycle ${program.cycle_number} starts ${program.cycle_starts_at.slice(0, 10)}. Leave this next enrollment before it starts if you do not wish to continue.`}
+                    {`Cycle ${program.cycle_number} starts ${program.cycle_starts_at.slice(0, 10)}. You can opt out before then.`}
                   </NKText>
                   <Button
                     fullWidth
