@@ -1296,12 +1296,37 @@ export const FinanceRequestViewSchema = z.strictObject({
   created_at: dateTimeSchema,
   expires_at: dateTimeSchema,
   settled_at: dateTimeSchema.nullable(),
+  revision: z.number().int().nullable().optional(),
 }) satisfies z.ZodType<FinanceRequestView>;
 
 export const FinanceRequestPageSchema = z.strictObject({
   items: z.array(FinanceRequestViewSchema),
   next_cursor: uuidSchema.nullable(),
 }) satisfies z.ZodType<FinanceRequestPage>;
+
+export type FinanceAdminRequestView = FinanceRequestView & {
+  emergency_priority: boolean;
+};
+
+export type FinanceAdminRequestPage = Omit<FinanceRequestPage, "items"> & {
+  items: FinanceAdminRequestView[];
+};
+
+export const FinanceAdminRequestCursorSchema = z.union([
+  uuidSchema,
+  z.string().regex(/^[01]\./).refine((cursor) =>
+    uuidSchema.safeParse(cursor.slice(2)).success,
+  ),
+]);
+
+export const FinanceAdminRequestViewSchema = FinanceRequestViewSchema.extend({
+  emergency_priority: z.boolean(),
+}) satisfies z.ZodType<FinanceAdminRequestView>;
+
+export const FinanceAdminRequestPageSchema = z.strictObject({
+  items: z.array(FinanceAdminRequestViewSchema),
+  next_cursor: FinanceAdminRequestCursorSchema.nullable(),
+}) satisfies z.ZodType<FinanceAdminRequestPage>;
 
 export const FinanceDecisionViewSchema = z.strictObject({
   request: FinanceRequestViewSchema,
