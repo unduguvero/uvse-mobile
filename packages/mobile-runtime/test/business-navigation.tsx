@@ -4745,6 +4745,8 @@ export function businessNavigation(
     expect(requests).toContain(
       "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/group-transfers",
     );
+    await fireEvent.press(screen.getByRole("tab", { name: "QA Group" }));
+    expect(screen.queryByText(/Transfer request sent to QA Group for Group Leader review/)).toBeNull();
   });
 
   it("does not offer a CBO Group transfer to a Group Leader", async () => {

@@ -718,6 +718,7 @@ function AdminCommunityContent({
   const [peopleFailure, setPeopleFailure] = useState<string | null>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const peopleRequestGeneration = useRef(0);
+  const activePeopleOrganization = useRef(peopleOrganizationId);
   const [peopleSearch, setPeopleSearch] = useState("");
   const [peopleAppliedSearch, setPeopleAppliedSearch] = useState("");
   const [endingMembership, setEndingMembership] = useState<string | null>(null);
@@ -726,11 +727,15 @@ function AdminCommunityContent({
   const [membershipLifecycleNotice, setMembershipLifecycleNotice] = useState<string | null>(null);
   const [groupTransferDraft, setGroupTransferDraft] = useState<{
     membership: AdminPeopleResponse["memberships"][number];
+    organizationId: string;
     destinationGroupId: string | null;
   } | null>(null);
   const [groupTransferBusy, setGroupTransferBusy] = useState(false);
   const [groupTransferFailure, setGroupTransferFailure] = useState<string | null>(null);
-  const [groupTransferNotice, setGroupTransferNotice] = useState<string | null>(null);
+  const [groupTransferNotice, setGroupTransferNotice] = useState<{
+    organizationId: string;
+    message: string;
+  } | null>(null);
   const [changingExecutive, setChangingExecutive] = useState<string | null>(null);
   const [executiveFailure, setExecutiveFailure] = useState<string | null>(null);
   const [executiveNotice, setExecutiveNotice] = useState<string | null>(null);
@@ -797,9 +802,10 @@ function AdminCommunityContent({
     ...(data.scope ? [data.scope] : []),
     ...data.organizations,
   ].find((item) => item.id === peopleOrganizationId) ?? null;
-  const selectedPerson = peoplePage?.organization_id === peopleOrganizationId
-    ? peoplePage.memberships.find((membership) => membership.membership_id === selectedPersonId) ?? null
-    : null;
+  const scopedPeoplePage = peoplePage?.organization_id === peopleOrganizationId ? peoplePage : null;
+  const selectedPerson = scopedPeoplePage?.memberships.find(
+    (membership) => membership.membership_id === selectedPersonId,
+  ) ?? null;
   const personActionBusy = selectedPerson !== null && (
     endingMembership === selectedPerson.membership_id ||
     changingMembershipLifecycle === selectedPerson.membership_id ||
@@ -930,7 +936,7 @@ function AdminCommunityContent({
 
   async function loadPeople(cursor?: string, search = peopleAppliedSearch) {
     const organizationId = peopleOrganizationId;
-    if (!organizationId) return;
+    if (!organizationId || organizationId !== activePeopleOrganization.current) return;
     const ticket = ++peopleRequestGeneration.current;
     setPeopleBusy(true);
     setPeopleFailure(null);
@@ -1075,7 +1081,10 @@ function AdminCommunityContent({
   }
 
   async function submitGroupTransfer() {
-    if (!groupTransferDraft?.destinationGroupId) return;
+    if (
+      !groupTransferDraft?.destinationGroupId ||
+      groupTransferDraft.organizationId !== activePeopleOrganization.current
+    ) return;
     const destination = data.organizations.find(
       (organization) => organization.id === groupTransferDraft.destinationGroupId,
     );
@@ -1083,7 +1092,7 @@ function AdminCommunityContent({
       setGroupTransferFailure("Choose an active Group in this member's CBO.");
       return;
     }
-    const { membership } = groupTransferDraft;
+    const { membership, organizationId } = groupTransferDraft;
     setGroupTransferBusy(true);
     setGroupTransferFailure(null);
     setGroupTransferNotice(null);
@@ -1096,9 +1105,10 @@ function AdminCommunityContent({
       );
       if (!result) throw new Error("The transfer request could not be confirmed. Retry from People.");
       setGroupTransferDraft(null);
-      setGroupTransferNotice(
-        `Transfer request sent to ${destination.name} for Group Leader review. ${membership.display_name} remains in ${membership.organization_name} until approval.`,
-      );
+      setGroupTransferNotice({
+        organizationId,
+        message: `Transfer request sent to ${destination.name} for Group Leader review. ${membership.display_name} remains in ${membership.organization_name} until approval.`,
+      });
       await loadPeople();
     } catch (error) {
       setGroupTransferFailure(error instanceof Error ? error.message : "The Group transfer request could not be saved.");
@@ -1193,6 +1203,7 @@ function AdminCommunityContent({
   }, [tab, recoveryOrganizationId]);
 
   useEffect(() => {
+    activePeopleOrganization.current = peopleOrganizationId;
     if (tab === "People" || tab === "Members") {
       setPeoplePage(null);
       void loadPeople();
@@ -1620,7 +1631,9 @@ function AdminCommunityContent({
         {peopleFailure ? <CommunityState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
         {membershipLifecycleFailure ? <CommunityState kind="error" title="Membership access could not change" description={membershipLifecycleFailure} /> : null}
         {membershipLifecycleNotice ? <CommunityCard>{label(membershipLifecycleNotice)}</CommunityCard> : null}
-        {groupTransferNotice ? <CommunityCard>{label(groupTransferNotice)}</CommunityCard> : null}
+        {groupTransferNotice?.organizationId === peopleOrganizationId ? (
+          <CommunityCard>{label(groupTransferNotice.message)}</CommunityCard>
+        ) : null}
         {executiveNotice ? <CommunityCard>{label(executiveNotice)}</CommunityCard> : null}
         {executiveFailure ? <CommunityState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
         {data.organizations.length ? (
@@ -1633,6 +1646,8 @@ function AdminCommunityContent({
             variant="capsule"
             size="sm"
             onChange={(organizationId) => {
+              if (organizationId === peopleOrganizationId) return;
+              activePeopleOrganization.current = organizationId;
               peopleRequestGeneration.current++;
               setSelectedPersonId(null);
               setPendingMembershipEnd(null);
@@ -1667,10 +1682,10 @@ function AdminCommunityContent({
             Search
           </Button>
         </View>
-        {peopleBusy && !peoplePage ? <CommunityState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
-        {peoplePage?.memberships.length ? (
+        {peopleBusy && !scopedPeoplePage ? <CommunityState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
+        {scopedPeoplePage?.memberships.length ? (
           <View style={{ gap: 12 }}>
-            {peoplePage.memberships.map((membership) => (
+            {scopedPeoplePage.memberships.map((membership) => (
               <Card
                 key={membership.membership_id}
                 variant="interactive"
@@ -1711,9 +1726,9 @@ function AdminCommunityContent({
                 </View>
               </Card>
             ))}
-            {peoplePage.next_cursor ? <CommunityButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(peoplePage.next_cursor ?? undefined)} /> : null}
+            {scopedPeoplePage.next_cursor ? <CommunityButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(scopedPeoplePage.next_cursor ?? undefined)} /> : null}
           </View>
-        ) : peoplePage ? (
+        ) : scopedPeoplePage ? (
           <CommunityState
             kind="empty"
             title={peopleAppliedSearch ? "No matching people" : "No people in this scope"}
@@ -1860,7 +1875,11 @@ function AdminCommunityContent({
                     onPress={() => {
                       setGroupTransferFailure(null);
                       setSelectedPersonId(null);
-                      setGroupTransferDraft({ membership: selectedPerson, destinationGroupId: null });
+                      setGroupTransferDraft({
+                        membership: selectedPerson,
+                        organizationId: selectedPerson.cbo_id,
+                        destinationGroupId: null,
+                      });
                     }}
                   />
                 ) : null}
