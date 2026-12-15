@@ -2793,7 +2793,7 @@ export function businessNavigation(
   it("shows the compact role, workspace, notifications and profile header", async () => {
     const { screen } = await mount();
     await waitFor(() =>
-      expect(screen.getByText(`UNDUGU VERO ${audience.toUpperCase()}`)).toBeTruthy(),
+      expect(screen.getByText(audience === "admin" ? "Undugu Admin" : "Undugu")).toBeTruthy(),
     );
     expect(screen.getAllByText("Owned organization").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Undugu Vero logo")).toBeTruthy();
@@ -4913,7 +4913,7 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", {
       name: audience === "client" ? /^Internal transfer, \+ KES 23\.00, Completed/ : "Transaction details",
     }));
-    expect(screen.getByText(/Transaction reference:/)).toBeTruthy();
+    expect(screen.getByText(audience === "client" ? "Transaction reference" : /Transaction reference:/)).toBeTruthy();
     expect(screen.getByText("Activity: internal_transfer.settled")).toBeTruthy();
     if (audience === "client") {
       expect(
