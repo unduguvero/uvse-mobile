@@ -89,7 +89,7 @@ export function WalletHero({
   }
 
   return (
-    <LinearGradient testID="finance-wallet-hero" colors={walletColors[mode]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+    <LinearGradient colors={walletColors[mode]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
       <PatternBackdrop pattern="topographic" intensity="ambient" opacity={0.035} colors={[walletColors.muted]} mode="inherit" />
       <View style={styles.rowBetween}>
         <View style={styles.captionRow}>
@@ -106,7 +106,7 @@ export function WalletHero({
           <Ionicons color={walletColors.foreground} name={visible ? "eye-outline" : "eye-off-outline"} size={18} />
         </Pressable>
       </View>
-      {organizationName ? <NKText variant="label" style={styles.organization}>{organizationName}</NKText> : null}
+      {organizationName ? <NKText accessibilityRole="header" variant="label" style={styles.organization}>{organizationName}</NKText> : null}
       <WalletAmount value={wallet.available_minor} hidden={hidden} size={narrow ? 27 : 31} qualifier="available" testID="finance-overview-available-balance" />
 
       <View style={styles.metadata}>
