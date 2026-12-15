@@ -15,6 +15,58 @@ function createApi(fetchImpl: typeof fetch) {
 }
 
 describe("FastAPI release Admin cases transport", () => {
+  it("discovers only assigned dispute cases, records exact scoped review and replays exact compensation terms", async () => {
+    const amount = "2500";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"d".repeat(43)}`);
+      expect(init?.cache).toBe("no-store");
+      if (url.pathname === "/api/v1/admin/finance/transfer-disputes") {
+        expect(init?.method ?? "GET").toBe("GET");
+        expect(url.searchParams.get("cursor")).toBe(caseId);
+        expect(url.searchParams.get("limit")).toBe("12");
+        return Response.json({ items: [], next_cursor: null });
+      }
+      if (url.pathname === `/api/v1/admin/finance/transfer-disputes/${caseId}/review` && (init?.method ?? "GET") === "GET") {
+        return Response.json({ dispute_id: caseId, state: "pending_review", amount_minor: amount, provenance_sha256: digest });
+      }
+      if (url.pathname === `/api/v1/admin/finance/transfer-disputes/${caseId}/review`) {
+        expect(init?.method).toBe("POST");
+        expect(new Headers(init?.headers).get("Idempotency-Key")).toBeNull();
+        expect(JSON.parse(String(init?.body))).toEqual({ decision: "approved", amount_minor: amount, provenance_sha256: digest });
+        return Response.json({ dispute_id: caseId, state: "awaiting_recipient", amount_minor: amount, terms_sha256: digest });
+      }
+      expect(url.pathname).toBe(`/api/v1/admin/finance/transfer-disputes/${caseId}/settlement`);
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ terms_sha256: digest });
+      return Response.json({
+        dispute_id: caseId,
+        terms_sha256: digest,
+        amount_minor: amount,
+        currency: "KES",
+        state: "compensated",
+        journal_batch_id: branchId,
+        posted_at: "2026-12-15T10:00:00Z",
+      });
+    });
+    const api = createApi(fetchImpl);
+    await expect(api.listTransferDisputes(caseId, 12)).resolves.toEqual({ items: [], next_cursor: null });
+    await expect(api.readTransferDisputeReview(caseId)).resolves.toMatchObject({
+      state: "pending_review",
+      provenance_sha256: digest,
+    });
+    await expect(api.reviewTransferDispute(caseId, {
+      decision: "approved",
+      amount_minor: amount,
+      provenance_sha256: digest,
+    })).resolves.toMatchObject({ state: "awaiting_recipient" });
+    await expect(api.compensateTransferDispute(caseId, { terms_sha256: digest })).resolves.toMatchObject({
+      amount_minor: amount,
+      state: "compensated",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
   it("lists, reads, and records an exact membership transfer decision", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));
@@ -117,6 +169,13 @@ describe("FastAPI release Admin cases transport", () => {
       terms_sha256: "bad",
       decision: "approved",
     })).toThrow("Invalid release case terms fingerprint.");
+    expect(() => api.reviewTransferDispute(caseId, {
+      decision: "approved",
+      amount_minor: "0",
+      provenance_sha256: digest,
+    })).toThrow("Invalid transfer dispute compensation amount.");
+    expect(() => api.compensateTransferDispute("bad", { terms_sha256: digest }))
+      .toThrow("Invalid transfer dispute identifier.");
     expect(() => api.reviewMemberExit(branchId, caseId, {
       expected_review_number: 1,
       expected_checklist_sha256: digest,

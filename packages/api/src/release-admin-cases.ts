@@ -13,6 +13,13 @@ type SuccessionHistory = OpenApiOperations["/api/v1/admin/finance/succession/bra
 type SuccessionClaim = OpenApiOperations["/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}"]["get"]["responses"]["200"];
 type BranchEvidenceReview = OpenApiOperations["/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}/branch-verification"]["post"]["requestBody"];
 type FoundationEvidenceReview = OpenApiOperations["/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}/foundation-review"]["post"]["requestBody"];
+type TransferDisputeReview = OpenApiOperations["/api/v1/admin/finance/transfer-disputes/{dispute_id}/review"]["get"]["responses"]["200"];
+type TransferDisputeReviewDecision = OpenApiOperations["/api/v1/admin/finance/transfer-disputes/{dispute_id}/review"]["post"]["requestBody"];
+type DisputeCompensationRequest = OpenApiOperations["/api/v1/admin/finance/transfer-disputes/{dispute_id}/settlement"]["post"]["requestBody"];
+type DisputeCompensationReceipt = OpenApiOperations["/api/v1/admin/finance/transfer-disputes/{dispute_id}/settlement"]["post"]["responses"]["200"];
+
+export type AdminTransferDisputePage = OpenApiOperations["/api/v1/admin/finance/transfer-disputes"]["get"]["responses"]["200"];
+export type AdminTransferDisputeSummary = AdminTransferDisputePage["items"][number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DIGEST = /^[0-9a-f]{64}$/;
@@ -36,9 +43,47 @@ function assertIdempotencyKey(value: string, minimum: number, maximum: number) {
     throw new Error("Invalid release case idempotency key.");
 }
 
+function assertPositiveAmount(value: string) {
+  if (!/^[1-9][0-9]{0,18}$/.test(value))
+    throw new Error("Invalid transfer dispute compensation amount.");
+}
+
 /** Protected Admin transport for reviewable membership, exit, and succession cases. */
 export function createReleaseAdminCasesApi(protectedClient: ApiClient) {
   return {
+    listTransferDisputes(cursor?: string, limit = 20) {
+      assertPage(cursor, limit);
+      return protectedClient.request<AdminTransferDisputePage>(
+        "/api/v1/admin/finance/transfer-disputes",
+        { query: { ...(cursor ? { cursor } : {}), limit }, cache: "no-store" },
+      );
+    },
+    readTransferDisputeReview(disputeId: string) {
+      assertUuid(disputeId, "transfer dispute identifier");
+      return protectedClient.request<TransferDisputeReview>(
+        `/api/v1/admin/finance/transfer-disputes/${disputeId}/review`,
+        { cache: "no-store" },
+      );
+    },
+    reviewTransferDispute(disputeId: string, body: TransferDisputeReviewDecision) {
+      assertUuid(disputeId, "transfer dispute identifier");
+      assertDigest(body.provenance_sha256);
+      assertPositiveAmount(body.amount_minor);
+      if (body.decision !== "approved" && body.decision !== "declined")
+        throw new Error("Invalid transfer dispute review decision.");
+      return protectedClient.request<TransferDisputeReview>(
+        `/api/v1/admin/finance/transfer-disputes/${disputeId}/review`,
+        { method: "POST", body, cache: "no-store" },
+      );
+    },
+    compensateTransferDispute(disputeId: string, body: DisputeCompensationRequest) {
+      assertUuid(disputeId, "transfer dispute identifier");
+      assertDigest(body.terms_sha256);
+      return protectedClient.request<DisputeCompensationReceipt>(
+        `/api/v1/admin/finance/transfer-disputes/${disputeId}/settlement`,
+        { method: "POST", body, cache: "no-store" },
+      );
+    },
     listMembershipTransfers(after?: string, limit = 20) {
       assertPage(after, limit);
       return protectedClient.request<TransferPage>(

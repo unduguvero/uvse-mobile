@@ -5,6 +5,7 @@ import type {
   ExitReceipt,
   ExitStatus,
   SuccessionClaimView,
+  TransferDisputeReviewView,
   TransferView,
 } from "@undugu/contracts";
 import { MobileAppearanceProvider } from "../../../packages/mobile-runtime/src/appearance";
@@ -45,19 +46,63 @@ function sessionFor(
   capabilities = ["memberships.manage"],
   organizationId = branchId,
   community?: AdminCommunityResponse,
+  disputeState: TransferDisputeReviewView["state"] = "pending_review",
 ) {
   const readMembershipTransfer = jest.fn(async () => transfer);
   const listMembershipTransfers = jest.fn(async () => ({ items: [transfer], next_after: null }));
   const reviewMembershipTransfer = jest.fn(async () => ({ ...transfer, state: "approved" as const }));
   const readCommunity = jest.fn(async () => community);
+  const disputeId = "00000000-0000-4000-8000-000000000050";
+  let disputeReview: TransferDisputeReviewView = {
+    dispute_id: disputeId,
+    transfer_id: "00000000-0000-4000-8000-000000000051",
+    original_batch_id: "00000000-0000-4000-8000-000000000052",
+    opened_at: "2026-12-14T10:00:00Z",
+    reason: "incorrect_amount",
+    source_wallet_id: "00000000-0000-4000-8000-000000000053",
+    destination_wallet_id: "00000000-0000-4000-8000-000000000054",
+    amount_minor: "2500",
+    currency: "KES",
+    state: disputeState,
+    provenance_sha256: digest,
+    review_scope_id: organizationId,
+    review_scope_kind: role === "foundation_admin" ? "foundation" : "branch",
+    terms_sha256: digest,
+    expires_at: "2026-12-16T10:00:00Z",
+  };
+  const listTransferDisputes = jest.fn(async () => ({ items: [{
+    dispute_id: disputeId,
+    transfer_id: disputeReview.transfer_id,
+    opened_at: disputeReview.opened_at,
+    amount_minor: disputeReview.amount_minor,
+    currency: "KES" as const,
+  }], next_cursor: null }));
+  const readTransferDisputeReview = jest.fn(async () => disputeReview);
+  const reviewTransferDispute = jest.fn(async (_id: string, body: { decision: "approved" | "declined" }) => {
+    disputeReview = { ...disputeReview, state: body.decision === "approved" ? "awaiting_recipient" : "review_declined" };
+    return disputeReview;
+  });
+  const compensateTransferDispute = jest.fn(async () => ({
+    dispute_id: disputeId,
+    terms_sha256: digest,
+    amount_minor: "2500",
+    currency: "KES" as const,
+    state: "compensated" as const,
+    journal_batch_id: "00000000-0000-4000-8000-000000000055",
+    posted_at: "2026-12-15T10:00:00Z",
+  }));
   const releaseAdminCases = {
+    listTransferDisputes,
+    readTransferDisputeReview,
+    reviewTransferDispute,
+    compensateTransferDispute,
     listMembershipTransfers,
     readMembershipTransfer,
     reviewMembershipTransfer,
-    listBranchExitCases: jest.fn(),
+    listBranchExitCases: jest.fn(async () => ({ items: [], next_after: null })),
     readBranchExitCase: jest.fn(),
     reviewMemberExit: jest.fn(),
-    listSuccessionClaims: jest.fn(),
+    listSuccessionClaims: jest.fn(async () => ({ items: [], next_after: null })),
     readSuccessionClaim: jest.fn(),
     verifySuccessionEvidence: jest.fn(),
     reviewSuccessionEvidence: jest.fn(),
@@ -118,6 +163,51 @@ describe("Release Admin case queues", () => {
       </MobileAppearanceProvider>,
     );
     expect(screen.queryByText("Release case reviews")).toBeNull();
+  });
+
+  it("loads only the assigned dispute queue, requires independent review proof and separates approval from settlement", async () => {
+    const api = sessionFor("branch_admin", ["finance.contribution.manage"]);
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Transfer disputes" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load scoped queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped dispute queue" }));
+    await waitFor(() => expect(api.releaseAdminCases.listTransferDisputes).toHaveBeenCalledWith(undefined, 20));
+    await fireEvent.press(screen.getByRole("button", { name: "Open dispute 00000000…0050" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Approve exact offer for recipient review" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Approve exact offer for recipient review" }));
+    expect(screen.getByText(/Approval only presents the authorized offer to the recipient/)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/I independently reviewed and approve this exact/));
+    await fireEvent.changeText(screen.getByLabelText("Fresh authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm review approval" }));
+    await waitFor(() => expect(api.releaseAdminCases.reviewTransferDispute).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000050",
+      { decision: "approved", amount_minor: "2500", provenance_sha256: digest },
+    ));
+    expect(screen.getByText(/The exact offer awaits recipient authorization or decline/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review exact compensation settlement" })).toBeNull();
+  });
+
+  it("settles only the same currently authorized amount and offer after explicit confirmation and fresh TOTP", async () => {
+    const api = sessionFor("branch_admin", ["finance.contribution.manage"], branchId, undefined, "authorized");
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Transfer disputes" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load scoped queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped dispute queue" }));
+    await waitFor(() => expect(api.releaseAdminCases.listTransferDisputes).toHaveBeenCalledTimes(1));
+    await fireEvent.press(screen.getByRole("button", { name: "Open dispute 00000000…0050" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review exact compensation settlement" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review exact compensation settlement" }));
+    expect(screen.getByText(/This posts the exact authorized compensation from the recipient’s wallet/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Post compensation" }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByLabelText(/I confirm posting exactly/));
+    await fireEvent.changeText(screen.getByLabelText("Fresh authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Post compensation" }));
+    await waitFor(() => expect(api.releaseAdminCases.compensateTransferDispute).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000050",
+      { terms_sha256: digest },
+    ));
+    expect(screen.getByText("Compensation receipt")).toBeTruthy();
+    expect(screen.getByText(/KES 25.00 · posted/)).toBeTruthy();
   });
 
   it("loads a selectable Branch exit case and displays the authoritative preflight before review", async () => {

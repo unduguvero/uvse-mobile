@@ -14,6 +14,16 @@ type TransferDisputeRequest = OpenApiOperations["/api/v1/client/finance/requests
 type TransferDispute = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}"]["get"]["responses"]["200"];
 type TransferDisputeReview = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}/review"]["get"]["responses"]["200"];
 type TransferDisputeCompensation = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}/settlement"]["get"]["responses"]["200"];
+type MemberExitRequest = OpenApiOperations["/api/v1/client/finance/exit-requests"]["post"]["requestBody"];
+type MemberExitReceipt = OpenApiOperations["/api/v1/client/finance/exit-requests"]["post"]["responses"]["201"];
+type RecipientConsentDecision = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}/recipient-consent"]["post"]["requestBody"];
+type RecipientAuthorizationTerms = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}/recipient-consent/revoke"]["post"]["requestBody"];
+
+export type MembershipActionContext = OpenApiOperations["/api/v1/client/community/membership-context"]["get"]["responses"]["200"];
+export type MembershipDestination = MembershipActionContext["destinations"][number];
+export type MembershipTransferRequest = OpenApiOperations["/api/v1/client/community/membership-transfers"]["post"]["requestBody"];
+export type ParticipantTransferDisputePage = OpenApiOperations["/api/v1/client/finance/transfer-disputes"]["get"]["responses"]["200"];
+export type ParticipantTransferDisputeSummary = ParticipantTransferDisputePage["items"][number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DIGEST = /^[0-9a-f]{64}$/;
@@ -38,9 +48,59 @@ function assertIdempotencyKey(value: string) {
     throw new Error("Invalid release case idempotency key.");
 }
 
+function assertPositiveInteger(value: number, label: string) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`Invalid ${label}.`);
+}
+
+function assertRecipientTerms(body: RecipientAuthorizationTerms) {
+  assertDigest(body.terms_sha256);
+  if (!/^[1-9][0-9]{0,18}$/.test(body.amount_minor))
+    throw new Error("Invalid transfer dispute compensation amount.");
+  if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(body.expires_at) || !Number.isFinite(Date.parse(body.expires_at)))
+    throw new Error("Invalid transfer dispute offer expiry.");
+  if (!/^\d{6}$/.test(body.wallet_pin)) throw new Error("Invalid Wallet PIN format.");
+}
+
 /** Protected Client transport for owner-scoped membership, exit, and transfer dispute cases. */
 export function createReleaseClientCasesApi(protectedClient: ApiClient) {
   return {
+    readMembershipContext(destinationName?: string, after?: string, limit = 20) {
+      if (after !== undefined) assertUuid(after, "release case page cursor");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 25)
+        throw new Error("Invalid membership destination page size.");
+      if (destinationName !== undefined) {
+        const trimmed = destinationName.trim();
+        if (!trimmed || trimmed.length > 160) throw new Error("Invalid destination CBO name.");
+        destinationName = trimmed;
+      }
+      return protectedClient.request<MembershipActionContext>(
+        "/api/v1/client/community/membership-context",
+        {
+          query: {
+            ...(destinationName ? { destination_name: destinationName } : {}),
+            ...(after ? { after } : {}),
+            limit,
+          },
+          cache: "no-store",
+        },
+      );
+    },
+    requestMembershipTransfer(body: MembershipTransferRequest, idempotencyKey: string) {
+      assertUuid(body.destination_cbo_id, "membership destination CBO");
+      assertPositiveInteger(body.expected_source_version, "membership source revision");
+      if (body.confirm_existing_ownership !== true)
+        throw new Error("Existing membership ownership must be confirmed.");
+      assertIdempotencyKey(idempotencyKey);
+      return protectedClient.request<TransferView>(
+        "/api/v1/client/community/membership-transfers",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
     listMembershipTransfers(after?: string, limit = 20) {
       assertPage(after, limit);
       return protectedClient.request<TransferPage>(
@@ -60,6 +120,21 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
       return protectedClient.request<ExitInventory>(
         "/api/v1/client/finance/exit-inventory",
         { cache: "no-store" },
+      );
+    },
+    requestMemberExit(body: MemberExitRequest, idempotencyKey: string) {
+      assertPositiveInteger(body.expected_membership_version, "membership revision");
+      if (body.confirm_voluntary_exit !== true)
+        throw new Error("Voluntary exit confirmation is required.");
+      assertIdempotencyKey(idempotencyKey);
+      return protectedClient.request<MemberExitReceipt>(
+        "/api/v1/client/finance/exit-requests",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
       );
     },
     listOwnExitCases(after?: string, limit = 20) {
@@ -127,6 +202,31 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
       return protectedClient.request<TransferDisputeCompensation>(
         `/api/v1/client/finance/transfer-disputes/${disputeId}/settlement`,
         { cache: "no-store" },
+      );
+    },
+    listTransferDisputes(cursor?: string, limit = 20) {
+      assertPage(cursor, limit);
+      return protectedClient.request<ParticipantTransferDisputePage>(
+        "/api/v1/client/finance/transfer-disputes",
+        { query: { ...(cursor ? { cursor } : {}), limit }, cache: "no-store" },
+      );
+    },
+    decideTransferDisputeConsent(disputeId: string, body: RecipientConsentDecision) {
+      assertUuid(disputeId, "transfer dispute identifier");
+      assertRecipientTerms(body);
+      if (body.decision !== "authorized" && body.decision !== "declined")
+        throw new Error("Invalid recipient consent decision.");
+      return protectedClient.request<TransferDisputeReview>(
+        `/api/v1/client/finance/transfer-disputes/${disputeId}/recipient-consent`,
+        { method: "POST", body, cache: "no-store" },
+      );
+    },
+    revokeTransferDisputeConsent(disputeId: string, body: RecipientAuthorizationTerms) {
+      assertUuid(disputeId, "transfer dispute identifier");
+      assertRecipientTerms(body);
+      return protectedClient.request<TransferDisputeReview>(
+        `/api/v1/client/finance/transfer-disputes/${disputeId}/recipient-consent/revoke`,
+        { method: "POST", body, cache: "no-store" },
       );
     },
   };

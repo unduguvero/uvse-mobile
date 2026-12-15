@@ -2,18 +2,23 @@ import type {
   AdminCommunityResponse,
   BranchOutcome,
   CommunityOrganizationView,
+  DisputeCompensationView,
   ExitReceipt,
   ExitStatus,
   FoundationOutcome,
   SuccessionClaimView,
+  TransferDisputeReviewDecision,
+  TransferDisputeReviewView,
   TransferView,
 } from "@undugu/contracts";
+import type { AdminTransferDisputeSummary } from "@undugu/api";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
+import { OnboardingCheckbox } from "./onboarding-chrome";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
 import { useMobileSession } from "./session";
@@ -28,6 +33,9 @@ type SuccessionReview = {
   outcome: BranchOutcome | FoundationOutcome;
   key: string;
 };
+type AdminDisputeAction =
+  | { kind: "review"; item: TransferDisputeReviewView; decision: TransferDisputeReviewDecision["decision"] }
+  | { kind: "settle"; item: TransferDisputeReviewView };
 
 const TRANSFER_STATE: Record<TransferView["state"], string> = {
   pending: "Awaiting review",
@@ -53,6 +61,19 @@ function shortFingerprint(value: string) {
 function caseDate(value: string) {
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleDateString() : "Date unavailable";
+}
+
+function exactTimestamp(value: string) {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : "Time unavailable";
+}
+
+function moneyMinor(value: string) {
+  if (!/^-?\d+$/.test(value)) return "Amount unavailable";
+  const minor = BigInt(value);
+  const negative = minor < 0n;
+  const absolute = negative ? -minor : minor;
+  return `KES ${negative ? "-" : ""}${(absolute / 100n).toLocaleString("en-KE")}.${String(absolute % 100n).padStart(2, "0")}`;
 }
 
 function currentTransferSide(item: TransferView, role: string, organizationId: string | null) {
@@ -95,8 +116,10 @@ export function ReleaseAdminCases() {
       && selected.capabilities.includes("finance.contribution.manage"),
     succession: ["branch_admin", "foundation_admin"].includes(selected.role)
       && selected.capabilities.includes("finance.contribution.manage"),
+    disputes: ["branch_admin", "foundation_admin"].includes(selected.role)
+      && selected.capabilities.includes("finance.contribution.manage"),
   };
-  if (!available.transfers && !available.exits && !available.succession) return null;
+  if (!available.transfers && !available.exits && !available.succession && !available.disputes) return null;
 
   return (
     <ReleaseAdminCaseWorkspace
@@ -118,12 +141,13 @@ function ReleaseAdminCaseWorkspace({
   organizationId: string;
   organizationName: string;
   role: string;
-  available: { transfers: boolean; exits: boolean; succession: boolean };
+  available: { transfers: boolean; exits: boolean; succession: boolean; disputes: boolean };
 }) {
   const tabs = [
     ...(available.transfers ? [{ id: "transfers", label: "Membership transfers" }] : []),
     ...(available.exits ? [{ id: "exits", label: "Member exits" }] : []),
     ...(available.succession ? [{ id: "succession", label: "Succession evidence" }] : []),
+    ...(available.disputes ? [{ id: "disputes", label: "Transfer disputes" }] : []),
   ];
   const [active, setActive] = useState(tabs[0]?.id ?? "");
   const activeTab = tabs.some((tab) => tab.id === active) ? active : tabs[0]?.id;
@@ -141,7 +165,273 @@ function ReleaseAdminCaseWorkspace({
       {activeTab === "transfers" ? <MembershipTransferQueue organizationId={organizationId} role={role} /> : null}
       {activeTab === "exits" ? <BranchExitQueue branchId={organizationId} /> : null}
       {activeTab === "succession" ? <SuccessionQueue organizationId={organizationId} role={role} /> : null}
+      {activeTab === "disputes" ? <AdminTransferDisputeQueue /> : null}
     </Surface>
+  );
+}
+
+function AdminTransferDisputeQueue() {
+  const { services, proveBusinessTotp } = useMobileSession();
+  const [items, setItems] = useState<AdminTransferDisputeSummary[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [listCode, setListCode] = useState("");
+  const [listLoading, setListLoading] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [selected, setSelected] = useState<TransferDisputeReviewView | null>(null);
+  const [action, setAction] = useState<AdminDisputeAction | null>(null);
+  const [code, setCode] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<DisputeCompensationView | null>(null);
+
+  async function loadCases(cursor?: string) {
+    if (listLoading || !/^\d{6}$/.test(listCode)) return;
+    setListLoading(true);
+    setLoadFailed(false);
+    setError(null);
+    let proved = false;
+    try {
+      await proveBusinessTotp(listCode);
+      proved = true;
+      const page = await services.releaseAdminCases.listTransferDisputes(cursor, 20);
+      setItems((current) => cursor && current ? [...current, ...page.items] : page.items);
+      setNextCursor(page.next_cursor);
+      setListCode("");
+    } catch {
+      setLoadFailed(true);
+      setError(proved
+        ? "Scoped transfer disputes could not be loaded. Confirm your current Admin assignment and refresh."
+        : "Authenticator verification could not be completed.");
+    } finally {
+      setListLoading(false);
+    }
+  }
+
+  async function openCase(summary: AdminTransferDisputeSummary) {
+    setLoadingDetail(true);
+    setError(null);
+    setReceipt(null);
+    try {
+      const current = await services.releaseAdminCases.readTransferDisputeReview(summary.dispute_id);
+      if (current.dispute_id !== summary.dispute_id || current.transfer_id !== summary.transfer_id
+        || current.amount_minor !== summary.amount_minor) {
+        setError("The case no longer matches the scoped review receipt. Refresh the queue.");
+        return;
+      }
+      setSelected(current);
+      setStale(false);
+    } catch {
+      setError("This case could not be opened in your current reviewer scope. Load the scoped queue with fresh authenticator proof.");
+    } finally {
+      setLoadingDetail(false);
+    }
+  }
+
+  function beginReview(item: TransferDisputeReviewView, decision: TransferDisputeReviewDecision["decision"]) {
+    if (item.state !== "pending_review" || !item.provenance_sha256 || !item.amount_minor) return;
+    setAction({ kind: "review", item, decision });
+    setCode("");
+    setConfirmed(false);
+    setStale(false);
+    setError(null);
+  }
+
+  function beginSettlement(item: TransferDisputeReviewView) {
+    if (item.state !== "authorized" || !item.terms_sha256 || !item.expires_at || !item.amount_minor) return;
+    setAction({ kind: "settle", item });
+    setCode("");
+    setConfirmed(false);
+    setStale(false);
+    setError(null);
+  }
+
+  async function confirmAction() {
+    if (!action || busy || stale || !confirmed || !/^\d{6}$/.test(code)) return;
+    setBusy(true);
+    setError(null);
+    let proved = false;
+    try {
+      await proveBusinessTotp(code);
+      proved = true;
+      const current = await services.releaseAdminCases.readTransferDisputeReview(action.item.dispute_id);
+      if (current.dispute_id !== action.item.dispute_id || current.transfer_id !== action.item.transfer_id
+        || current.amount_minor !== action.item.amount_minor
+        || current.provenance_sha256 !== action.item.provenance_sha256
+        || current.review_scope_id !== action.item.review_scope_id
+        || current.review_scope_kind !== action.item.review_scope_kind) {
+        setStale(true);
+        setError("The case provenance, amount, or review scope changed. Refresh the scoped queue.");
+        return;
+      }
+
+      if (action.kind === "review") {
+        if (current.state !== "pending_review" || !current.provenance_sha256 || !current.amount_minor) {
+          setStale(true);
+          setError("This case is no longer awaiting the same review. Refresh its status.");
+          return;
+        }
+        const saved = await services.releaseAdminCases.reviewTransferDispute(action.item.dispute_id, {
+          decision: action.decision,
+          amount_minor: current.amount_minor,
+          provenance_sha256: current.provenance_sha256,
+        });
+        setSelected(saved);
+        setNotice(action.decision === "approved"
+          ? "Independent scoped review recorded. The recipient must decide on the exact offer before settlement."
+          : "Scoped review declined. No compensation was posted.");
+      } else {
+        if ((current.state !== "authorized" && current.state !== "settled")
+          || !current.terms_sha256 || !current.expires_at || !current.amount_minor
+          || current.terms_sha256 !== action.item.terms_sha256
+          || current.expires_at !== action.item.expires_at) {
+          setStale(true);
+          setError("Recipient authorization, offer expiry, or exact terms changed. Refresh the case before settlement.");
+          return;
+        }
+        const saved = await services.releaseAdminCases.compensateTransferDispute(action.item.dispute_id, {
+          terms_sha256: current.terms_sha256,
+        });
+        if (saved.dispute_id !== action.item.dispute_id || saved.terms_sha256 !== current.terms_sha256
+          || saved.amount_minor !== current.amount_minor || saved.state !== "compensated") {
+          setStale(true);
+          setError("The settlement receipt did not match the reviewed offer. Refresh the case and verify its status.");
+          return;
+        }
+        setReceipt(saved);
+        setSelected({ ...current, state: "settled" });
+        setNotice("Exact recipient compensation is recorded as posted by the API.");
+      }
+      setAction(null);
+      setConfirmed(false);
+    } catch (failure) {
+      if (!proved) setError("Authenticator verification could not be completed.");
+      else if (requestChanged(failure)) {
+        setStale(true);
+        setError(action.kind === "settle"
+          ? "FastAPI did not authorize settlement under the current reviewer, recipient consent, expiry, membership, or available-funds checks. Refresh the case before retrying."
+          : "The case, reviewer assignment, or provenance changed. Refresh before continuing.");
+      } else setError(action.kind === "settle"
+        ? "Settlement could not be confirmed. Refresh the case; an exact retry uses the same case and offer fingerprint and cannot post twice."
+        : "The review could not be confirmed. Refresh the case and check its current state.");
+    } finally {
+      setCode("");
+      setBusy(false);
+    }
+  }
+
+  function closeAction() {
+    if (busy) return;
+    setAction(null);
+    setCode("");
+    setConfirmed(false);
+    setError(null);
+    if (stale) {
+      setSelected(null);
+      setItems(null);
+      setNextCursor(null);
+    }
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      <NKText variant="label">Scoped transfer dispute reviews</NKText>
+      <NKText variant="caption">The API lists only disputes assigned to your current Branch or Foundation reviewer scope. Independent review is enforced by FastAPI.</NKText>
+      <TOTPInput label="Authenticator code to load scoped queue" value={listCode} onChange={setListCode} length={6} disabled={listLoading} />
+      <Button variant="secondary" loading={listLoading} disabled={listLoading || !/^\d{6}$/.test(listCode)} onPress={() => void loadCases()}>
+        Load scoped dispute queue
+      </Button>
+      {loadFailed ? <InlineAlert tone="danger" message={error ?? "The scoped dispute queue could not be loaded."} /> : null}
+      {items?.length === 0 ? <StateCard state="empty" title="No disputes in this reviewer scope" /> : null}
+      {items?.map((item) => (
+        <Surface key={item.dispute_id} style={{ gap: 5 }}>
+          <NKText variant="label">{`Transfer dispute · ${moneyMinor(item.amount_minor)}`}</NKText>
+          <NKText variant="caption">{`Opened ${caseDate(item.opened_at)} · Transfer ${shortId(item.transfer_id)}`}</NKText>
+          <Button variant="secondary" disabled={loadingDetail || busy} onPress={() => void openCase(item)}>{`Open dispute ${shortId(item.dispute_id)}`}</Button>
+        </Surface>
+      ))}
+      {nextCursor ? (
+        <View style={{ gap: 8 }}>
+          <TOTPInput label="Fresh authenticator code for next page" value={listCode} onChange={setListCode} length={6} disabled={listLoading} />
+          <Button variant="secondary" loading={listLoading} disabled={listLoading || !/^\d{6}$/.test(listCode)} onPress={() => void loadCases(nextCursor)}>
+            Load more scoped disputes
+          </Button>
+        </View>
+      ) : null}
+      {loadingDetail ? <NKText tone="muted">Opening scoped case details…</NKText> : null}
+      {error && !action && !loadFailed ? <InlineAlert tone="danger" message={error} /> : null}
+      {notice ? <InlineAlert tone="success" message={notice} /> : null}
+      {selected ? (
+        <Surface style={{ gap: 7 }}>
+          <NKText variant="label">{`Review status · ${selected.state.replaceAll("_", " ")}`}</NKText>
+          <NKText>{`${moneyMinor(selected.amount_minor)} · ${selected.reason.replaceAll("_", " ")}`}</NKText>
+          <NKText variant="caption">{`Original transfer ${shortId(selected.transfer_id)} · Review scope ${selected.review_scope_kind ?? "not routed"}`}</NKText>
+          {selected.provenance_sha256 ? <NKText variant="caption">{`Provenance fingerprint · ${selected.provenance_sha256}`}</NKText> : null}
+          {selected.terms_sha256 ? <NKText variant="caption">{`Exact offer fingerprint · ${selected.terms_sha256}`}</NKText> : null}
+          {selected.expires_at ? <NKText variant="caption">{`Offer expires ${exactTimestamp(selected.expires_at)}`}</NKText> : null}
+          {selected.state === "pending_unrouted" ? <InlineAlert tone="warning" message="No current authorized review scope is available for this case." /> : null}
+          {selected.state === "pending_review" && selected.provenance_sha256 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <Button disabled={busy} onPress={() => beginReview(selected, "approved")}>Approve exact offer for recipient review</Button>
+              <Button variant="secondary" disabled={busy} onPress={() => beginReview(selected, "declined")}>Decline scoped review</Button>
+            </View>
+          ) : null}
+          {selected.state === "awaiting_recipient" ? <InlineAlert tone="info" message="The exact offer awaits recipient authorization or decline. No settlement action is available yet." /> : null}
+          {selected.state === "authorized" ? <Button disabled={busy} onPress={() => beginSettlement(selected)}>Review exact compensation settlement</Button> : null}
+          {selected.state === "settled" ? <InlineAlert tone="success" message="The API reports this compensation as settled." /> : null}
+          {selected.state === "revoked" || selected.state === "expired" || selected.state === "recipient_declined"
+            ? <InlineAlert tone="warning" message="The recipient authorization is unavailable, declined, revoked, or expired. No settlement action is offered." /> : null}
+          <Button variant="secondary" disabled={loadingDetail} onPress={() => {
+            const summary = items?.find((item) => item.dispute_id === selected.dispute_id);
+            if (summary) void openCase(summary);
+          }}>Refresh scoped case</Button>
+        </Surface>
+      ) : null}
+      {receipt ? (
+        <Surface style={{ gap: 5 }}>
+          <NKText variant="label">Compensation receipt</NKText>
+          <NKText>{`${moneyMinor(receipt.amount_minor)} · posted ${caseDate(receipt.posted_at)}`}</NKText>
+          <NKText variant="caption">{`Exact terms fingerprint · ${receipt.terms_sha256}`}</NKText>
+          <NKText variant="caption">The API records a single compensation for this dispute. Do not submit a new case to retry it.</NKText>
+        </Surface>
+      ) : null}
+      {action ? (
+        <BottomSheet visible title={action.kind === "settle" ? "Confirm exact compensation" : action.decision === "approved" ? "Approve exact offer" : "Decline scoped review"}
+          size="large" dismissible={!busy} onClose={closeAction}
+          footer={<Button loading={busy} disabled={busy || stale || !confirmed || !/^\d{6}$/.test(code)} onPress={() => void confirmAction()}>
+            {action.kind === "settle" ? "Post compensation" : action.decision === "approved" ? "Confirm review approval" : "Confirm review decline"}
+          </Button>}>
+          <View style={{ gap: 12 }}>
+            <NKText variant="label">{moneyMinor(action.item.amount_minor)}</NKText>
+            <NKText>{`Dispute ${shortId(action.item.dispute_id)} · ${action.item.review_scope_kind ?? "unrouted"} review`}</NKText>
+            {action.kind === "settle" ? (
+              <>
+                <NKText variant="caption">This posts the exact authorized compensation from the recipient’s wallet to the original sender. FastAPI rechecks recipient consent, offer expiry, current membership, your original reviewer assignment, debit limits and available funds.</NKText>
+                <NKText variant="caption">Settlement is a ledger action. The API allows one compensation per dispute and returns the same receipt for an exact retry.</NKText>
+                <NKText variant="caption">{`Full offer fingerprint · ${action.item.terms_sha256}`}</NKText>
+                <NKText variant="caption">{`Offer expires ${exactTimestamp(action.item.expires_at ?? "")}`}</NKText>
+              </>
+            ) : (
+              <>
+                <NKText variant="caption">Review the original transfer provenance and this exact amount. Approval only presents the authorized offer to the recipient; it does not settle compensation.</NKText>
+                <NKText variant="caption">{`Full provenance fingerprint · ${action.item.provenance_sha256}`}</NKText>
+              </>
+            )}
+            <OnboardingCheckbox checked={confirmed} disabled={busy || stale} onChange={setConfirmed}
+              label={action.kind === "settle"
+                ? `I confirm posting exactly ${moneyMinor(action.item.amount_minor)} under this offer fingerprint.`
+                : action.decision === "approved" ? `I independently reviewed and approve this exact ${moneyMinor(action.item.amount_minor)} offer for recipient consent.`
+                  : "I confirm declining this scoped dispute review."} />
+            <TOTPInput label="Fresh authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {stale ? <Button variant="secondary" onPress={closeAction}>Refresh case and start again</Button> : null}
+          </View>
+        </BottomSheet>
+      ) : null}
+    </View>
   );
 }
 

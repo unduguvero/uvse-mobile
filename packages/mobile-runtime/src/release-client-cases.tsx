@@ -10,6 +10,7 @@ import type {
   TransferDisputeView,
   TransferView,
 } from "@undugu/contracts";
+import type { MembershipActionContext, MembershipDestination, ParticipantTransferDisputeSummary } from "@undugu/api";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -17,7 +18,12 @@ import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
-import { SessionTOTPInput as TOTPInput } from "./session-activity";
+import { OnboardingCheckbox } from "./onboarding-chrome";
+import {
+  SessionPasswordField as PasswordField,
+  SessionTextField as TextField,
+  SessionTOTPInput as TOTPInput,
+} from "./session-activity";
 import { useMobileSession } from "./session";
 
 type TransferCancellation = { item: TransferView };
@@ -31,6 +37,17 @@ type DisputeIntake = {
   request: FinanceRequestView;
   leg: TransferLeg;
   reason: DisputeReason;
+};
+type RecipientDisputeAction = {
+  kind: "authorize" | "decline" | "revoke";
+  summary: ParticipantTransferDisputeSummary;
+  review: TransferDisputeReviewView;
+};
+type ClientDisputeCase = {
+  summary: ParticipantTransferDisputeSummary;
+  dispute: TransferDisputeView;
+  review: TransferDisputeReviewView | null;
+  compensated: boolean;
 };
 
 const TRANSFER_STATE: Record<TransferView["state"], string> = {
@@ -73,6 +90,11 @@ function shortId(value: string) {
 function caseDate(value: string) {
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : "Date unavailable";
+}
+
+function exactTimestamp(value: string) {
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : "Time unavailable";
 }
 
 function moneyMinor(value: string) {
@@ -119,8 +141,228 @@ function ClientCaseWorkspace() {
       <NKText variant="label">Your cases</NKText>
       <MembershipTransferHistory />
       <ClientExitPreflight />
+      <ClientTransferDisputeQueue />
       <TransferDisputeIntake />
     </Surface>
+  );
+}
+
+function sameMembershipRevision(left: MembershipActionContext, right: MembershipActionContext) {
+  return left.membership_id === right.membership_id
+    && left.membership_version === right.membership_version
+    && left.source_cbo_id === right.source_cbo_id;
+}
+
+function MembershipMoveRequest({ onRequested }: { onRequested(): void }) {
+  const { services, proveBusinessTotp, state } = useMobileSession();
+  const session = state.kind === "business" ? state.session : null;
+  const [context, setContext] = useState<MembershipActionContext | null>(null);
+  const [contextLoading, setContextLoading] = useState(true);
+  const [contextFailed, setContextFailed] = useState(false);
+  const [searchName, setSearchName] = useState("");
+  const [searchedName, setSearchedName] = useState("");
+  const [results, setResults] = useState<MembershipDestination[]>([]);
+  const [nextDestinationAfter, setNextDestinationAfter] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [selected, setSelected] = useState<MembershipDestination | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [key, setKey] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setContextLoading(true);
+    setContextFailed(false);
+    void services.releaseClientCases.readMembershipContext().then((current) => {
+      if (!active) return;
+      if (current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
+        setContextFailed(true);
+        return;
+      }
+      setContext(current);
+    }).catch(() => {
+      if (active) setContextFailed(true);
+    }).finally(() => {
+      if (active) setContextLoading(false);
+    });
+    return () => { active = false; };
+  }, [services, session?.membership_id, session?.organization_id]);
+
+  async function refreshContext() {
+    setContextLoading(true);
+    setContextFailed(false);
+    setResults([]);
+    setNextDestinationAfter(null);
+    setSelected(null);
+    setConfirmed(false);
+    setError(null);
+    try {
+      const current = await services.releaseClientCases.readMembershipContext();
+      if (current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
+        setContextFailed(true);
+        setError("Your active membership scope changed. Reopen the Client session before starting a move.");
+        return;
+      }
+      setContext(current);
+      setStale(false);
+    } catch {
+      setContextFailed(true);
+    } finally {
+      setContextLoading(false);
+    }
+  }
+
+  async function searchDestinations(after?: string) {
+    const exactName = searchName.trim();
+    if (!exactName || searching || contextLoading) return;
+    setSearching(true);
+    setError(null);
+    try {
+      const found = await services.releaseClientCases.readMembershipContext(exactName, after, 20);
+      if (!context || !sameMembershipRevision(found, context)
+        || found.membership_id !== session?.membership_id || found.source_cbo_id !== session?.organization_id) {
+        setContext(found);
+        setResults([]);
+        setSelected(null);
+        setConfirmed(false);
+        setStale(true);
+        setError("Your membership revision changed. Refresh and search again before continuing.");
+        return;
+      }
+      setResults((current) => after
+        ? [...current, ...found.destinations.filter((destination) => !current.some((item) => item.cbo_id === destination.cbo_id))]
+        : found.destinations);
+      setSearchedName(exactName);
+      setNextDestinationAfter(found.next_destination_after);
+      setSelected(null);
+      setConfirmed(false);
+    } catch {
+      setError("Eligible CBO destinations could not be discovered. Check the exact CBO name and retry.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function startReview(destination: MembershipDestination) {
+    setSelected(destination);
+    setConfirmed(false);
+    setKey(createMobileIdempotencyKey());
+    setCode("");
+    setError(null);
+    setStale(false);
+    setReviewOpen(true);
+  }
+
+  async function submitMove() {
+    if (!context || !selected || !confirmed || !key || busy || stale || !/^\d{6}$/.test(code)) return;
+    setBusy(true);
+    setError(null);
+    let proved = false;
+    try {
+      const current = await services.releaseClientCases.readMembershipContext();
+      const destinationCheck = await services.releaseClientCases.readMembershipContext(selected.cbo_name);
+      const stillAvailable = destinationCheck.destinations.some((item) => item.cbo_id === selected.cbo_id
+        && item.cbo_name === selected.cbo_name && item.branch_name === selected.branch_name);
+      if (!sameMembershipRevision(current, context) || !sameMembershipRevision(destinationCheck, context) || !stillAvailable) {
+        setStale(true);
+        setContext(current);
+        setError("The membership revision or destination changed. Refresh and review the move again.");
+        return;
+      }
+      await proveBusinessTotp(code);
+      proved = true;
+      const result = await services.releaseClientCases.requestMembershipTransfer({
+        destination_cbo_id: selected.cbo_id,
+        expected_source_version: context.membership_version,
+        confirm_existing_ownership: true,
+      }, key);
+      setNotice(`Move request sent to ${selected.cbo_name} in ${selected.branch_name}. Both source and destination authorities must independently approve it. Full terms fingerprint · ${result.terms_sha256}`);
+      setReviewOpen(false);
+      setSelected(null);
+      setKey(null);
+      setCode("");
+      setConfirmed(false);
+      onRequested();
+    } catch (failure) {
+      if (!proved) setError("Authenticator verification could not be completed.");
+      else if (isCurrentRevisionConflict(failure)) {
+        setStale(true);
+        setError("The source membership or destination changed. Refresh and review the move again.");
+      } else setError("The request could not be confirmed. Retry this exact destination and membership revision, or refresh transfer history to check its state.");
+    } finally {
+      setCode("");
+      setBusy(false);
+    }
+  }
+
+  function closeReview() {
+    if (busy) return;
+    setReviewOpen(false);
+    setCode("");
+    setError(null);
+    setConfirmed(false);
+    if (stale) void refreshContext();
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <NKText variant="label">Request a membership move</NKText>
+      <NKText variant="caption">Search by the destination CBO’s exact name. The API returns only active destinations in your current Foundation. Both source and destination authorities must review; approval may replace the current membership. Existing ownership is confirmed for the server-recorded terms.</NKText>
+      {contextLoading ? <NKText tone="muted">Loading your current membership revision…</NKText> : null}
+      {contextFailed ? <InlineAlert tone="danger" message="Your active membership revision could not be verified." /> : null}
+      {context ? <NKText variant="caption">{`Current membership revision ${context.membership_version} · Source CBO ${session?.organization_name ?? shortId(context.source_cbo_id)}`}</NKText> : null}
+      <TextField label="Destination CBO name" accessibilityLabel="Destination CBO name" value={searchName}
+        onChangeText={(value) => {
+          setSearchName(value);
+          setSearchedName("");
+          setResults([]);
+          setNextDestinationAfter(null);
+          setSelected(null);
+          setConfirmed(false);
+          setError(null);
+        }} maxLength={160} autoCapitalize="words" editable={!contextLoading && !searching} />
+      <Button variant="secondary" loading={searching} disabled={searching || contextLoading || !searchName.trim() || !context}
+        onPress={() => void searchDestinations()}>Find active destination CBOs</Button>
+      {results.map((destination) => (
+        <Surface key={destination.cbo_id} style={{ gap: 4 }}>
+          <NKText variant="label">{destination.cbo_name}</NKText>
+          <NKText variant="caption">{destination.branch_name} · Active in your Foundation</NKText>
+          <Button variant="secondary" disabled={busy || stale} onPress={() => startReview(destination)}>
+            {`Review move to ${destination.cbo_name} · ${destination.branch_name}`}
+          </Button>
+        </Surface>
+      ))}
+      {searchedName && results.length === 0 && !searching
+        ? <StateCard state="empty" title={`No active CBOs named “${searchedName}” in your Foundation`} /> : null}
+      {nextDestinationAfter && !searching ? <Button variant="secondary" onPress={() => void searchDestinations(nextDestinationAfter)}>More matching CBOs</Button> : null}
+      {notice ? <InlineAlert tone="success" message={notice} /> : null}
+      {error && !reviewOpen ? <InlineAlert tone="danger" message={error} /> : null}
+      <Button variant="secondary" disabled={contextLoading || busy} onPress={() => void refreshContext()}>Refresh membership revision</Button>
+      {reviewOpen && selected && context ? (
+        <BottomSheet visible title="Review membership move" size="large" dismissible={!busy} onClose={closeReview}
+          footer={<Button loading={busy} disabled={busy || stale || !confirmed || !/^\d{6}$/.test(code)} onPress={() => void submitMove()}>
+            Submit move request
+          </Button>}>
+          <View style={{ gap: 12 }}>
+            <NKText variant="label">{`${session?.organization_name ?? "Current CBO"} → ${selected.cbo_name}`}</NKText>
+            <NKText>{`Destination Branch · ${selected.branch_name}`}</NKText>
+            <NKText>{`Membership revision ${context.membership_version}`}</NKText>
+            <NKText variant="caption">The request uses your current membership revision. Source and destination reviewers decide independently. If both approve, the source membership is revoked and a new destination membership is created; the API checks current membership and collective commitments before completing the move.</NKText>
+            <NKText variant="caption">The server records the exact terms fingerprint in the move receipt and in each reviewer decision.</NKText>
+            <OnboardingCheckbox checked={confirmed} disabled={busy || stale}
+              onChange={setConfirmed} label={`I confirm existing membership ownership and request a move to ${selected.cbo_name} in ${selected.branch_name}.`} />
+            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {stale ? <Button variant="secondary" onPress={closeReview}>Refresh and review again</Button> : null}
+          </View>
+        </BottomSheet>
+      ) : null}
+    </View>
   );
 }
 
@@ -200,7 +442,7 @@ function MembershipTransferHistory() {
   return (
     <View style={{ gap: 10 }}>
       <NKText variant="label">Membership transfers</NKText>
-      <NKText variant="caption">New transfer destinations and your current membership revision are not available to this Client contract, so you cannot submit a new move here yet.</NKText>
+      <MembershipMoveRequest onRequested={reload} />
       <Button variant="secondary" disabled={loading} onPress={reload}>Refresh transfer requests</Button>
       {loading ? <NKText tone="muted">Loading transfer requests…</NKText> : null}
       {loadFailed ? <InlineAlert tone="danger" message="Your membership transfer history could not be loaded." /> : null}
@@ -233,6 +475,134 @@ function MembershipTransferHistory() {
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
             {error ? <InlineAlert tone="danger" message={error} /> : null}
             {stale ? <Button variant="secondary" onPress={closeCancel}>Refresh transfer history</Button> : null}
+          </View>
+        </BottomSheet>
+      ) : null}
+    </View>
+  );
+}
+
+function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
+  const { services, proveBusinessTotp, state } = useMobileSession();
+  const session = state.kind === "business" ? state.session : null;
+  const [context, setContext] = useState<MembershipActionContext | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadFailed(false);
+    void services.releaseClientCases.readMembershipContext().then((current) => {
+      if (!active) return;
+      if (current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
+        setLoadFailed(true);
+        return;
+      }
+      setContext(current);
+    }).catch(() => {
+      if (active) setLoadFailed(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [services, session?.membership_id, session?.organization_id]);
+
+  function beginRequest() {
+    setKey(createMobileIdempotencyKey());
+    setConfirmed(false);
+    setCode("");
+    setError(null);
+    setStale(false);
+    setOpen(true);
+  }
+
+  async function submitRequest() {
+    if (!context || !key || !confirmed || busy || stale || !/^\d{6}$/.test(code)) return;
+    setBusy(true);
+    setError(null);
+    let proved = false;
+    try {
+      const current = await services.releaseClientCases.readMembershipContext();
+      if (!sameMembershipRevision(current, context)
+        || current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
+        setContext(current);
+        setStale(true);
+        setError("Your membership revision changed. Refresh your exit preflight and review the request again.");
+        return;
+      }
+      await proveBusinessTotp(code);
+      proved = true;
+      const receipt = await services.releaseClientCases.requestMemberExit({
+        expected_membership_version: context.membership_version,
+        confirm_voluntary_exit: true,
+      }, key);
+      setNotice(`Exit request ${shortId(receipt.case_id)} sent for Branch preflight. This starts review; it does not settle or pay out funds.`);
+      setOpen(false);
+      setKey(null);
+      setConfirmed(false);
+      setCode("");
+      onRequested();
+    } catch (failure) {
+      if (!proved) setError("Authenticator verification could not be completed.");
+      else if (isCurrentRevisionConflict(failure)) {
+        setStale(true);
+        setError("The membership revision or exit scope changed. Refresh and review the request again.");
+      } else setError("The request could not be confirmed. Retry this exact membership revision, or refresh exit history to check its status.");
+    } finally {
+      setCode("");
+      setBusy(false);
+    }
+  }
+
+  function close() {
+    if (busy) return;
+    setOpen(false);
+    setCode("");
+    setConfirmed(false);
+    setError(null);
+    if (stale) {
+      setContext(null);
+      setLoading(true);
+      setLoadFailed(false);
+      void services.releaseClientCases.readMembershipContext().then((current) => {
+        if (current.membership_id === session?.membership_id && current.source_cbo_id === session?.organization_id) setContext(current);
+        else setLoadFailed(true);
+      }).catch(() => setLoadFailed(true)).finally(() => setLoading(false));
+    }
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <NKText variant="label">Start voluntary exit preflight</NKText>
+      {context ? <NKText variant="caption">{`Current membership revision ${context.membership_version} · ${session?.organization_name ?? shortId(context.source_cbo_id)}`}</NKText> : null}
+      {loading ? <NKText tone="muted">Checking your active membership…</NKText> : null}
+      {loadFailed ? <InlineAlert tone="danger" message="A fresh active membership revision could not be verified." /> : null}
+      {notice ? <InlineAlert tone="success" message={notice} /> : null}
+      {error && !open ? <InlineAlert tone="danger" message={error} /> : null}
+      <Button variant="secondary" disabled={!context || loading || busy} onPress={beginRequest}>Request voluntary exit</Button>
+      {open && context ? (
+        <BottomSheet visible title="Request voluntary exit" size="large" dismissible={!busy} onClose={close}
+          footer={<Button loading={busy} disabled={busy || stale || !confirmed || !/^\d{6}$/.test(code)} onPress={() => void submitRequest()}>
+            Submit exit request
+          </Button>}>
+          <View style={{ gap: 12 }}>
+            <NKText variant="label">{session?.organization_name ?? "Your current membership"}</NKText>
+            <NKText>{`Membership revision ${context.membership_version}`}</NKText>
+            <NKText variant="caption">This request starts a Branch preflight and does not terminate membership, calculate a final payout, or settle funds. The current inventory may be incomplete; the Branch reviews current obligations separately.</NKText>
+            <OnboardingCheckbox checked={confirmed} disabled={busy || stale}
+              onChange={setConfirmed} label={`I confirm that I am requesting voluntary exit from ${session?.organization_name ?? "my current membership"} at revision ${context.membership_version}.`} />
+            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {stale ? <Button variant="secondary" onPress={close}>Refresh and review again</Button> : null}
           </View>
         </BottomSheet>
       ) : null}
@@ -361,6 +731,7 @@ function ClientExitPreflight() {
       {loading ? <NKText tone="muted">Loading your exit inventory…</NKText> : null}
       {loadFailed ? <InlineAlert tone="danger" message="Your current exit inventory and request history could not be loaded." /> : null}
       {inventory ? <ExitInventorySummary inventory={inventory} /> : null}
+      <MemberExitRequestAction onRequested={reload} />
       <NKText variant="label">Your exit requests</NKText>
       {notice ? <InlineAlert tone="success" message={notice} /> : null}
       {error && !withdraw ? <InlineAlert tone="danger" message={error} /> : null}
@@ -372,7 +743,6 @@ function ClientExitPreflight() {
           <Button variant="secondary" disabled={loading || busy} onPress={() => void openCase(item)}>Read current exit preflight</Button>
         </Surface>
       ))}
-      <InlineAlert tone="info" message="A new exit request needs a fresh membership revision from FastAPI. This Client contract does not expose it, so only current inventory and existing request status are available here." />
       {selected ? <ExitCaseDetails status={selected} onWithdraw={() => void beginWithdraw()} disabled={busy} /> : null}
       {withdraw ? (
         <BottomSheet visible title="Withdraw voluntary exit" size="large" dismissible={!busy} onClose={closeWithdraw}
@@ -444,6 +814,227 @@ function financeTransferLegs(request: FinanceRequestView): TransferLeg[] {
 
 function accountLabel(value: string) {
   return value.length <= 4 ? value : `•••• ${value.slice(-4)}`;
+}
+
+function ClientTransferDisputeQueue() {
+  const { services, proveBusinessTotp } = useMobileSession();
+  const [items, setItems] = useState<ParticipantTransferDisputeSummary[] | null>(null);
+  const [cursor, setCursor] = useState<string>();
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [selected, setSelected] = useState<ClientDisputeCase | null>(null);
+  const [caseLoading, setCaseLoading] = useState(false);
+  const [action, setAction] = useState<RecipientDisputeAction | null>(null);
+  const [walletPin, setWalletPin] = useState("");
+  const [totp, setTotp] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadFailed(false);
+    void services.releaseClientCases.listTransferDisputes(cursor).then((page) => {
+      if (!active) return;
+      setItems((current) => cursor && current ? [...current, ...page.items] : page.items);
+      setNextCursor(page.next_cursor);
+    }).catch(() => {
+      if (active) setLoadFailed(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [cursor, refresh, services]);
+
+  function reload() {
+    setItems(null);
+    setCursor(undefined);
+    setNextCursor(null);
+    setRefresh((value) => value + 1);
+    setSelected(null);
+    setAction(null);
+    setError(null);
+    setStale(false);
+  }
+
+  async function openCase(summary: ParticipantTransferDisputeSummary) {
+    setCaseLoading(true);
+    setError(null);
+    try {
+      const dispute = await services.releaseClientCases.readTransferDispute(summary.dispute_id);
+      if (dispute.dispute_id !== summary.dispute_id || dispute.transfer_id !== summary.transfer_id
+        || dispute.amount_minor !== summary.amount_minor) {
+        setError("The dispute does not match the participant receipt. Refresh your dispute list.");
+        reload();
+        return;
+      }
+      const [review, compensation] = await Promise.all([
+        services.releaseClientCases.readTransferDisputeReview(summary.dispute_id).catch(() => null),
+        services.releaseClientCases.readTransferDisputeCompensation(summary.dispute_id).catch(() => null),
+      ]);
+      if (review && (review.dispute_id !== summary.dispute_id || review.amount_minor !== summary.amount_minor)) {
+        setError("The private review does not match the amount in your participant receipt. Refresh the list.");
+        reload();
+        return;
+      }
+      setSelected({ summary, dispute, review, compensated: compensation?.state === "compensated" });
+    } catch {
+      setError("This participant dispute could not be opened. Refresh the scoped list and retry.");
+    } finally {
+      setCaseLoading(false);
+    }
+  }
+
+  function beginRecipientAction(kind: RecipientDisputeAction["kind"], summary: ParticipantTransferDisputeSummary, review: TransferDisputeReviewView) {
+    setAction({ kind, summary, review });
+    setWalletPin("");
+    setTotp("");
+    setConfirmed(false);
+    setError(null);
+    setStale(false);
+  }
+
+  async function confirmRecipientAction() {
+    if (!action || busy || stale || !confirmed || !/^\d{6}$/.test(walletPin) || !/^\d{6}$/.test(totp)) return;
+    const expected = action.review;
+    if (!expected.terms_sha256 || !expected.expires_at || !expected.amount_minor) {
+      setError("The current dispute offer is missing exact terms. Refresh the case before continuing.");
+      setStale(true);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    let proved = false;
+    try {
+      const current = await services.releaseClientCases.readTransferDisputeReview(action.summary.dispute_id);
+      const expectedState = action.kind === "revoke" ? "authorized" : "awaiting_recipient";
+      if (current.dispute_id !== expected.dispute_id || current.state !== expectedState
+        || current.terms_sha256 !== expected.terms_sha256 || current.amount_minor !== expected.amount_minor
+        || current.expires_at !== expected.expires_at || current.amount_minor !== action.summary.amount_minor) {
+        setStale(true);
+        setError("The recipient offer, amount, expiry, or dispute state changed. Refresh the case before deciding.");
+        return;
+      }
+      await proveBusinessTotp(totp);
+      proved = true;
+      const terms = {
+        terms_sha256: expected.terms_sha256,
+        amount_minor: expected.amount_minor,
+        expires_at: expected.expires_at,
+        wallet_pin: walletPin,
+      };
+      const saved = action.kind === "revoke"
+        ? await services.releaseClientCases.revokeTransferDisputeConsent(action.summary.dispute_id, terms)
+        : await services.releaseClientCases.decideTransferDisputeConsent(action.summary.dispute_id, {
+          ...terms,
+          decision: action.kind === "authorize" ? "authorized" : "declined",
+        });
+      const dispute = await services.releaseClientCases.readTransferDispute(action.summary.dispute_id);
+      setSelected({ ...selected!, dispute, review: saved, summary: action.summary, compensated: false });
+      setNotice(action.kind === "revoke" ? "Recipient consent revoked." : action.kind === "authorize"
+        ? "Exact compensation offer authorized. The scoped Admin must complete a separate review and settlement action."
+        : "Exact compensation offer declined.");
+      setAction(null);
+      setConfirmed(false);
+      reload();
+    } catch (failure) {
+      if (!proved) setError("Authenticator verification could not be completed.");
+      else if (isCurrentRevisionConflict(failure)) {
+        setStale(true);
+        setError("The offer or recipient membership changed. Refresh the participant case before continuing.");
+      } else setError("The exact decision could not be confirmed. Refresh the case before retrying with fresh authenticator proof.");
+    } finally {
+      setWalletPin("");
+      setTotp("");
+      setBusy(false);
+    }
+  }
+
+  function closeAction() {
+    if (busy) return;
+    setAction(null);
+    setWalletPin("");
+    setTotp("");
+    setConfirmed(false);
+    setError(null);
+    if (stale) reload();
+  }
+
+  return (
+    <View style={{ gap: 10 }}>
+      <NKText variant="label">Your transfer disputes</NKText>
+      <NKText variant="caption">This list contains only cases where the API identifies you as the original sender or authorized recipient.</NKText>
+      <Button variant="secondary" disabled={loading || caseLoading || busy} onPress={reload}>Refresh participant dispute list</Button>
+      {loading ? <NKText tone="muted">Loading your dispute list…</NKText> : null}
+      {loadFailed ? <InlineAlert tone="danger" message="Your participant-scoped dispute list could not be loaded." /> : null}
+      {notice ? <InlineAlert tone="success" message={notice} /> : null}
+      {error && !action ? <InlineAlert tone="danger" message={error} /> : null}
+      {items?.length === 0 ? <StateCard state="empty" title="No transfer disputes" /> : null}
+      {items?.map((item) => (
+        <Surface key={item.dispute_id} style={{ gap: 5 }}>
+          <NKText variant="label">{`${item.participant_role === "recipient" ? "Recipient" : "Sender"} dispute · ${moneyMinor(item.amount_minor)}`}</NKText>
+          <NKText variant="caption">{`Opened ${caseDate(item.opened_at)} · Transfer ${shortId(item.transfer_id)}`}</NKText>
+          <Button variant="secondary" disabled={caseLoading || busy} onPress={() => void openCase(item)}>{`Open dispute ${shortId(item.dispute_id)}`}</Button>
+        </Surface>
+      ))}
+      {nextCursor && !loadFailed ? <Button variant="secondary" disabled={loading} onPress={() => setCursor(nextCursor)}>Load more disputes</Button> : null}
+      {caseLoading ? <NKText tone="muted">Opening the scoped dispute…</NKText> : null}
+      {selected ? (
+        <Surface style={{ gap: 7 }}>
+          <NKText variant="label">{`Dispute status · ${friendlyState(selected.review?.state ?? selected.dispute.state ?? "submitted")}`}</NKText>
+          <NKText>{`${moneyMinor(selected.dispute.amount_minor)} · ${friendlyState(selected.dispute.reason)}`}</NKText>
+          <NKText variant="caption">{`Opened ${caseDate(selected.dispute.opened_at)} · Participant role ${selected.summary.participant_role}`}</NKText>
+          {selected.review?.terms_sha256 && selected.review.amount_minor && selected.review.expires_at ? (
+            <View style={{ gap: 4 }}>
+              <NKText variant="caption">{`Exact offer · ${moneyMinor(selected.review.amount_minor)} · Expires ${exactTimestamp(selected.review.expires_at)}`}</NKText>
+              <NKText variant="caption">{`Full terms fingerprint · ${selected.review.terms_sha256}`}</NKText>
+            </View>
+          ) : null}
+          {selected.compensated || selected.review?.state === "settled"
+            ? <InlineAlert tone="success" message="The API reports this compensation as settled." /> : null}
+          {selected.summary.participant_role === "recipient" && selected.review?.state === "awaiting_recipient"
+            && selected.review.terms_sha256 && selected.review.expires_at && selected.review.amount_minor ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <Button disabled={busy} onPress={() => beginRecipientAction("authorize", selected.summary, selected.review!)}>Authorize exact offer</Button>
+                <Button variant="secondary" disabled={busy} onPress={() => beginRecipientAction("decline", selected.summary, selected.review!)}>Decline exact offer</Button>
+              </View>
+            ) : null}
+          {selected.summary.participant_role === "recipient" && selected.review?.state === "authorized"
+            && selected.review.terms_sha256 && selected.review.expires_at && selected.review.amount_minor
+            ? <Button variant="secondary" disabled={busy} onPress={() => beginRecipientAction("revoke", selected.summary, selected.review!)}>Revoke recipient consent</Button> : null}
+          <Button variant="secondary" disabled={caseLoading || busy} onPress={() => void openCase(selected.summary)}>Refresh dispute status</Button>
+        </Surface>
+      ) : null}
+      {action ? (
+        <BottomSheet visible title={action.kind === "revoke" ? "Revoke recipient consent" : action.kind === "authorize" ? "Authorize exact offer" : "Decline exact offer"}
+          size="large" dismissible={!busy} onClose={closeAction}
+          footer={<Button loading={busy} disabled={busy || stale || !confirmed || !/^\d{6}$/.test(walletPin) || !/^\d{6}$/.test(totp)} onPress={() => void confirmRecipientAction()}>
+            {action.kind === "revoke" ? "Confirm revocation" : action.kind === "authorize" ? "Confirm authorization" : "Confirm decline"}
+          </Button>}>
+          <View style={{ gap: 12 }}>
+            <NKText variant="label">{moneyMinor(action.review.amount_minor ?? action.summary.amount_minor)}</NKText>
+            <NKText>{`Offer expires ${exactTimestamp(action.review.expires_at ?? "")}`}</NKText>
+            <NKText variant="caption">{`Exact terms fingerprint · ${action.review.terms_sha256}`}</NKText>
+            <NKText variant="caption">The decision is bound to this amount, fingerprint, expiry and current recipient membership. The API requires a fresh authenticator proof and Wallet PIN for authorization, decline, and revocation.</NKText>
+            <OnboardingCheckbox checked={confirmed} disabled={busy || stale} onChange={setConfirmed}
+              label={action.kind === "authorize"
+                ? `I authorize this exact compensation of ${moneyMinor(action.review.amount_minor ?? "0")}.`
+                : action.kind === "decline" ? "I decline this exact compensation offer." : "I revoke my authorization for this exact offer."} />
+            <PasswordField label="Wallet PIN" accessibilityLabel="Wallet PIN" value={walletPin} onChangeText={(value) => setWalletPin(value.replace(/[^0-9]/g, "").slice(0, 6))}
+              keyboardType="number-pad" maxLength={6} autoComplete="off" editable={!busy && !stale} />
+            <TOTPInput label="Authenticator code" value={totp} onChange={setTotp} length={6} disabled={busy || stale} />
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {stale ? <Button variant="secondary" onPress={closeAction}>Refresh participant case</Button> : null}
+          </View>
+        </BottomSheet>
+      ) : null}
+    </View>
+  );
 }
 
 function TransferDisputeIntake() {
@@ -548,7 +1139,6 @@ function TransferDisputeIntake() {
     <View style={{ gap: 10 }}>
       <NKText variant="label">Posted transfer issues</NKText>
       <NKText variant="caption">Choose a posted transfer and its server-listed recipient. Submitting a dispute opens review; it does not reverse or settle the transfer.</NKText>
-      <InlineAlert tone="info" message="Dispute status is shown after you submit it. The Client API does not provide a dispute history list, so older disputes cannot be rediscovered here after this screen closes." />
       <Button variant="secondary" disabled={loading} onPress={reload}>Refresh posted transfers</Button>
       {loading ? <NKText tone="muted">Loading your Finance requests…</NKText> : null}
       {loadFailed ? <InlineAlert tone="danger" message="Posted transfers could not be loaded." /> : null}
