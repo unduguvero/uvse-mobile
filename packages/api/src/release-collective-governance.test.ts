@@ -133,3 +133,51 @@ it("rejects malformed scopes and evidence-bound proposal bodies before sending",
   }, key)).toThrow("complete collective goal proposal");
   expect(fetchImpl).not.toHaveBeenCalled();
 });
+
+it("posts raw plan evidence and reads the immutable image through scoped authenticated routes", async () => {
+  const body = new Uint8Array([137, 80, 78, 71]).buffer;
+  const response = { reference_id: evidenceId, sha256: digest, media_type: "image/png", byte_size: body.byteLength };
+  const fetchImpl = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(response))
+    .mockResolvedValueOnce(new Response(body, { headers: { "Content-Type": "image/png" } }));
+  const service = api(fetchImpl);
+
+  await expect(service.uploadPlanEvidence(goalId, { body, contentType: "image/png" })).resolves.toEqual(response);
+  await expect(service.readPlanEvidence("admin", goalId, planId, evidenceId)).resolves.toEqual({ data: body, mediaType: "image/png" });
+  const calls = fetchImpl.mock.calls;
+  expect(calls[0]?.[0]).toBe(`https://api.example/api/v1/client/grow/collective-goals/${goalId}/business-plans/evidence`);
+  expect(calls[0]?.[1]).toMatchObject({ method: "POST", body, cache: "no-store" });
+  expect(new Headers(calls[0]?.[1]?.headers).get("Content-Type")).toBe("image/png");
+  expect(calls[1]?.[0]).toBe(`https://api.example/api/v1/admin/grow/collective-goals/${goalId}/business-plans/${planId}/evidence/${evidenceId}`);
+  expect(calls[1]?.[1]).toMatchObject({ method: "GET", cache: "no-store", redirect: "error" });
+});
+
+it("binds the installment evidence and approved plan revision to the same retriable request", async () => {
+  const binary = new Uint8Array([255, 216, 255]).buffer;
+  const uploaded = { reference_id: evidenceId, sha256: digest, media_type: "image/jpeg", byte_size: 3 };
+  const body = {
+    expected_plan_revision: 1, plan_terms_digest: digest,
+    installment_reference_id: "00000000-0000-4000-8000-000000000005",
+    evidence_reference_id: evidenceId, evidence_sha256: digest, amount_minor: "12000", purpose: "First work phase",
+  };
+  const receipt = {
+    installment_id: body.installment_reference_id, goal_id: goalId, plan_id: planId, plan_revision: 1,
+    reservation_version: 1, amount_minor: "12000", state: "pending_financial_review", terms_digest: digest,
+  };
+  const fetchImpl = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(uploaded))
+    .mockRejectedValueOnce(new TypeError())
+    .mockResolvedValueOnce(Response.json(receipt));
+  const service = api(fetchImpl);
+  const path = `https://api.example/api/v1/client/grow/collective-goals/${goalId}/business-plans/${planId}/installments`;
+
+  await expect(service.uploadInstallmentEvidence(goalId, planId, { body: binary, contentType: "image/jpeg" })).resolves.toEqual(uploaded);
+  await expect(service.requestInstallment(goalId, planId, body, key)).rejects.toThrow();
+  await expect(service.requestInstallment(goalId, planId, body, key)).resolves.toEqual(receipt);
+  expect(fetchImpl.mock.calls[0]?.[0]).toBe(`${path}/evidence`);
+  for (const [url, init] of fetchImpl.mock.calls.slice(1)) {
+    expect(url).toBe(path);
+    expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(key);
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+  }
+});

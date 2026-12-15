@@ -4,6 +4,7 @@ import type {
   CollectiveGoalPlanDetails,
   CollectiveGoalVoteReceipt,
   ExecutiveOffice,
+  InstallmentReceipt,
   ProgramView,
 } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
@@ -14,6 +15,8 @@ import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
+import { PrivateFinanceEvidence } from "./private-finance-evidence";
+import { CollectivePlanProposal } from "./release-collective-plan-proposal";
 import { useMobileSession } from "./session";
 
 type Formatter = (minor: string) => string;
@@ -55,7 +58,7 @@ export function ClientCollectiveGoalGovernance({ format }: { format: Formatter }
   const { audience, state } = useMobileSession();
   const selected = state.kind === "business" ? state.session : null;
   if (audience !== "client" || !selected?.membership_id) return null;
-  return <CollectiveGoalGovernance key={selected.session_id} format={format} />;
+  return <CollectiveGoalGovernance key={`${selected.session_id}:${selected.membership_id}`} format={format} />;
 }
 
 function CollectiveGoalGovernance({ format }: { format: Formatter }) {
@@ -69,6 +72,10 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
   const [plan, setPlan] = useState<CollectiveGoalPlanDetails>();
   const [planLoading, setPlanLoading] = useState(false);
   const [planUnavailable, setPlanUnavailable] = useState(false);
+  const [planMissing, setPlanMissing] = useState(false);
+  const [form, setForm] = useState<"proposal" | "installment">();
+  const [submittedRevision, setSubmittedRevision] = useState<number>();
+  const [installmentReceipt, setInstallmentReceipt] = useState<InstallmentReceipt>();
   const [planReload, setPlanReload] = useState(0);
   const [review, setReview] = useState<VoteReview>();
   const [receipt, setReceipt] = useState<CollectiveGoalVoteReceipt>();
@@ -126,17 +133,21 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
       setPlan(undefined);
       setPlanLoading(false);
       setPlanUnavailable(false);
+      setPlanMissing(false);
       return;
     }
     let current = true;
     setPlan(undefined);
     setPlanLoading(true);
     setPlanUnavailable(false);
+    setPlanMissing(false);
     void services.collectiveGovernance.readClientPlan(selectedGoalId).then((result) => {
       if (!current) return;
       setPlan(result);
-    }).catch(() => {
-      if (current) setPlanUnavailable(true);
+    }).catch((failure: unknown) => {
+      if (!current) return;
+      if (failure instanceof ApiError && failure.code === "finance_collective_goal_plan_unavailable") setPlanMissing(true);
+      else setPlanUnavailable(true);
     }).finally(() => {
       if (current) setPlanLoading(false);
     });
@@ -148,6 +159,8 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
     setSelectedGoalId(undefined);
     setReview(undefined);
     setReceipt(undefined);
+    setSubmittedRevision(undefined);
+    setInstallmentReceipt(undefined);
     setCode("");
     setVoteFailure(undefined);
     setUncertain(false);
@@ -221,6 +234,11 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
   const displayPlan = plan && selectedGoal && plan.goal_id === selectedGoal.program_id
     && plan.organization_id === selectedGoal.scope_organization_id ? plan : undefined;
   const organizationName = displayPlan ? organizationNames.get(displayPlan.organization_id) ?? "Organization" : "Organization";
+  const canPropose = !!selectedGoal && !!community && (displayPlan || planMissing)
+    && ["approved", "active", "paused"].includes(selectedGoal.state)
+    && (community.group?.id === selectedGoal.scope_organization_id
+      ? !!community.group_executive_office
+      : community.cbo.id === selectedGoal.scope_organization_id && !!community.cbo_executive_office);
 
   return (
     <Surface style={{ gap: 12 }}>
@@ -254,14 +272,27 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
 
       {selectedGoal ? (
         <BottomSheet visible size="large"
-          title={review ? "Review executive vote" : `Plan · ${selectedGoal.title}`}
-          dismissible={!busy && !uncertain} onClose={() => review ? backToPlan() : closePlan()}
-          footer={review ? (
+          title={form === "installment" ? `Installment · ${selectedGoal.title}`
+            : form === "proposal" ? `Proposal · ${selectedGoal.title}` : review ? "Review executive vote" : `Plan · ${selectedGoal.title}`}
+          dismissible={!busy && !uncertain && !form} onClose={() => { if (!form) { if (review) backToPlan(); else closePlan(); } }}
+          footer={form ? undefined : review ? (
             <Button loading={busy} disabled={busy || !/^\d{6}$/.test(code)} onPress={() => void castVote()}>
               {uncertain ? "Retry same vote" : `Confirm ${review.decision === "approve" ? "approval" : "decline"}`}
             </Button>
           ) : <Button variant="secondary" onPress={closePlan}>Close plan</Button>}>
-          {review ? (
+          {form ? (
+            <CollectivePlanProposal goal={selectedGoal}
+              request={form === "installment" && displayPlan ? { type: "installment", plan: displayPlan }
+                : { type: "proposal", currentRevision: displayPlan?.revision ?? 0 }}
+              onClose={() => setForm(undefined)}
+              onSubmitted={(result) => {
+                setForm(undefined);
+                if (result.type === "proposal") {
+                  setSubmittedRevision(result.revision);
+                  setPlanReload((value) => value + 1);
+                } else setInstallmentReceipt(result.receipt);
+              }} />
+          ) : review ? (
             <View style={{ gap: 12 }}>
               <NKText variant="label">{review.office} · {review.decision === "approve" ? "Approve" : "Decline"}</NKText>
               <NKText>{review.decision === "approve"
@@ -276,12 +307,18 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
           ) : (
             <View style={{ gap: 12 }}>
               {planLoading ? <NKText tone="muted">Loading the current plan…</NKText> : null}
-              {planUnavailable ? (
+              {submittedRevision ? <InlineAlert tone="success" message={`Plan revision ${submittedRevision} was submitted for executive review.`} /> : null}
+              {installmentReceipt ? <InlineAlert tone="success"
+                message={`Installment ${format(installmentReceipt.amount_minor)} · ${installmentReceipt.state.replaceAll("_", " ")}.`} /> : null}
+              {planUnavailable || planMissing ? (
                 <View style={{ gap: 8 }}>
                   <StateCard state="empty" title="No viewable current plan" message="This membership cannot read a current business plan for this goal." />
                   <Button variant="secondary" disabled={planLoading} onPress={() => setPlanReload((value) => value + 1)}>Retry current plan</Button>
                 </View>
               ) : null}
+              {canPropose ? <Button variant="secondary" onPress={() => setForm("proposal")}>
+                {displayPlan ? "Propose a new revision" : "Propose business plan"}
+              </Button> : null}
               {displayPlan ? (
                 <>
                   <StateCard state={displayPlan.governance_state === "business_approved" ? "success"
@@ -302,8 +339,17 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
                     <NKText>Approved plan budget · {format(displayPlan.budget_minor)}</NKText>
                     <NKText>Period · {dateLabel(displayPlan.starts_on)} – {dateLabel(displayPlan.ends_on)}</NKText>
                     <NKText>Beneficiary · {displayPlan.beneficiary_identity_id ? "Named member" : "Organization"}</NKText>
-                    <NKText variant="caption">Supporting evidence references · {displayPlan.evidence_refs.length}</NKText>
+                    {displayPlan.evidence_refs.map((reference, index) => (
+                      <PrivateFinanceEvidence key={`${displayPlan.plan_id}:${reference.reference_id}`}
+                        label={`supporting image ${index + 1}`}
+                        load={(signal) => services.collectiveGovernance.readPlanEvidence(
+                          "client", displayPlan.goal_id, displayPlan.plan_id, reference.reference_id, signal,
+                        )} />
+                    ))}
                   </Surface>
+                  {displayPlan.governance_state === "business_approved" && organizationGoalOffice ? (
+                    <Button onPress={() => setForm("installment")}>Request an installment</Button>
+                  ) : null}
                   <Surface style={{ gap: 6 }}>
                     <NKText variant="label">Executive seats</NKText>
                     {offices.map((item) => (

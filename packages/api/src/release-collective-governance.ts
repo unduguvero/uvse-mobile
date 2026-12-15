@@ -4,9 +4,12 @@ import type {
   CollectiveGoalPlanReceipt,
   CollectiveGoalProposal,
   CollectiveGoalVoteReceipt,
+  InstallmentReceipt,
+  InstallmentRequest,
 } from "@undugu/contracts";
 import { z } from "zod";
 import type { createApiClient } from "./client";
+import type { PrivateImage } from "./onboarding";
 
 type ApiClient = ReturnType<typeof createApiClient>;
 
@@ -19,6 +22,29 @@ const office = z.enum(["chairperson", "secretary", "treasurer"]);
 const decision = z.enum(["approve", "decline"]);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const evidenceReferenceSchema = z.strictObject({ reference_id: uuid, sha256: digest });
+const evidenceUploadSchema = evidenceReferenceSchema.extend({
+  media_type: z.enum(["image/jpeg", "image/png"]),
+  byte_size: z.number().int().positive().max(4 * 1024 * 1024),
+});
+const installmentRequestSchema = z.strictObject({
+  expected_plan_revision: z.number().int().min(1).max(2_147_483_647),
+  plan_terms_digest: digest,
+  installment_reference_id: uuid,
+  evidence_reference_id: uuid,
+  evidence_sha256: digest,
+  amount_minor: minor,
+  purpose: z.string().trim().min(1).max(300),
+}) satisfies z.ZodType<InstallmentRequest>;
+const installmentReceiptSchema = z.strictObject({
+  installment_id: uuid,
+  goal_id: uuid,
+  plan_id: uuid,
+  plan_revision: z.number().int().positive(),
+  reservation_version: z.union([z.literal(1), z.literal(2)]),
+  amount_minor: minor,
+  state: z.enum(["pending_financial_review", "financially_approved", "declined", "superseded"]),
+  terms_digest: digest,
+}) satisfies z.ZodType<InstallmentReceipt>;
 
 const planReceiptSchema = z.strictObject({
   goal_id: uuid,
@@ -84,7 +110,49 @@ function validateIdempotencyKey(key: string) {
 }
 
 export function createReleaseCollectiveGovernanceApi(protectedClient: ApiClient) {
+  function uploadEvidence(path: string, image: PrivateImage) {
+    return protectedClient.requestValidated(path, evidenceUploadSchema, {
+      method: "POST", cache: "no-store", headers: { "Content-Type": image.contentType }, rawBody: image.body,
+    });
+  }
+
+  function installmentPath(goalId: string, planId: string) {
+    validateGoalId(goalId);
+    validatePlanId(planId);
+    return `/api/v1/client/grow/collective-goals/${goalId}/business-plans/${planId}/installments`;
+  }
+
   return {
+    uploadPlanEvidence(goalId: string, image: PrivateImage) {
+      validateGoalId(goalId);
+      return uploadEvidence(`/api/v1/client/grow/collective-goals/${goalId}/business-plans/evidence`, image);
+    },
+
+    uploadInstallmentEvidence(goalId: string, planId: string, image: PrivateImage) {
+      return uploadEvidence(`${installmentPath(goalId, planId)}/evidence`, image);
+    },
+
+    requestInstallment(goalId: string, planId: string, body: InstallmentRequest, key: string) {
+      const valid = installmentRequestSchema.parse(body);
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated(
+        installmentPath(goalId, planId),
+        installmentReceiptSchema.refine((receipt) => receipt.goal_id === goalId && receipt.plan_id === planId
+          && receipt.plan_revision === valid.expected_plan_revision && receipt.amount_minor === valid.amount_minor),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key }, body: valid },
+      );
+    },
+
+    readPlanEvidence(audience: "client" | "admin", goalId: string, planId: string, referenceId: string, signal?: AbortSignal) {
+      validateGoalId(goalId);
+      validatePlanId(planId);
+      if (!uuid.safeParse(referenceId).success) throw new Error("Invalid collective goal evidence.");
+      return protectedClient.getBinary(
+        `/api/v1/${audience}/grow/collective-goals/${goalId}/business-plans/${planId}/evidence/${referenceId}`,
+        { signal },
+      );
+    },
+
     readClientPlan(goalId: string) {
       validateGoalId(goalId);
       return protectedClient.requestValidated<CollectiveGoalPlanDetails>(
