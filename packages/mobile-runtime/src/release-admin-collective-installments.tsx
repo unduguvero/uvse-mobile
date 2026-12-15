@@ -114,6 +114,7 @@ function AdminCollectiveInstallmentAccess({
   format: Formatter;
 }) {
   const { services } = useMobileSession();
+  const [expanded, setExpanded] = useState(false);
   const [scope, setScope] = useState<AdminCommunityResponse["scope"]>();
   const [programs, setPrograms] = useState<GoalProgram[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,6 +125,7 @@ function AdminCollectiveInstallmentAccess({
   const expectedKind = selected.role === "cbo_admin" ? "cbo" : "group";
 
   useEffect(() => {
+    if (!expanded) return;
     const requestGeneration = ++generation.current;
     let current = true;
     setLoading(true);
@@ -155,15 +157,18 @@ function AdminCollectiveInstallmentAccess({
         if (current && requestGeneration === generation.current) setLoading(false);
       });
     return () => { current = false; };
-  }, [reload, selected.organization_id, selected.role, services]);
+  }, [expanded, reload, selected.organization_id, selected.role, services]);
 
   const selectedProgram = programs.find((program) => program.program_id === selectedGoalId);
 
   return (
     <Surface style={{ gap: 8 }}>
       <NKText variant="subtitle">Collective goal installments</NKText>
+      {!expanded ? (
+        <Button variant="secondary" onPress={() => setExpanded(true)}>Open installment review queue</Button>
+      ) : null}
       {scope ? <NKText variant="caption">{scope.name} · {scope.kind === "cbo" ? "CBO Admin" : "Group Leader"} review scope</NKText> : null}
-      {loading ? <StateCard state="loading" title="Loading scoped collective goals" /> : null}
+      {expanded && loading ? <StateCard state="loading" title="Loading scoped collective goals" /> : null}
       {loadError ? <InlineAlert tone="danger" message={loadError} /> : null}
       {loadError ? <Button variant="secondary" disabled={loading} onPress={() => setReload((value) => value + 1)}>Retry scoped Grow catalogue</Button> : null}
       {!loading && !loadError && programs.length === 0 ? (

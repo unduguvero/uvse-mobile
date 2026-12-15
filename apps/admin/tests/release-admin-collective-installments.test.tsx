@@ -271,12 +271,14 @@ function queue(item: InstallmentDetails): InstallmentQueue {
   };
 }
 
-async function openScreen() {
-  return render(
+async function openScreen(openQueue = true) {
+  const screen = await render(
     <MobileAppearanceProvider>
       <ReleaseAdminCollectiveInstallments format={(minor) => `KES ${(Number(minor) / 100).toFixed(2)}`} />
     </MobileAppearanceProvider>,
   );
+  if (openQueue) await fireEvent.press(screen.getByRole("button", { name: "Open installment review queue" }));
+  return screen;
 }
 
 type TestScreen = Awaited<ReturnType<typeof render>>;
@@ -296,7 +298,9 @@ async function viewAllEvidence(screen: TestScreen) {
 describe("Admin collective goal installment review", () => {
   it("loads only the authorized Group goal and holds the decision until both private images are opened", async () => {
     const api = setup();
-    const screen = await openScreen();
+    const screen = await openScreen(false);
+    expect(api.readAdminCommunity).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Open installment review queue" }));
     await waitFor(() => expect(api.readAdminCommunity).toHaveBeenCalledWith(undefined, 100, undefined, "group"));
 
     expect(screen.getByText("Mwangaza Group · Group Leader review scope")).toBeTruthy();
@@ -359,11 +363,11 @@ describe("Admin collective goal installment review", () => {
 
   it("hides the integration from Client audience or Admins without the finance capability", async () => {
     setup({ audience: "client" });
-    const clientScreen = await openScreen();
+    const clientScreen = await openScreen(false);
     expect(clientScreen.queryByText("Collective goal installments")).toBeNull();
 
     setup({ capabilities: [] });
-    const unauthorizedScreen = await openScreen();
+    const unauthorizedScreen = await openScreen(false);
     expect(unauthorizedScreen.queryByText("Collective goal installments")).toBeNull();
   });
 
