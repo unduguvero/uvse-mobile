@@ -2831,16 +2831,12 @@ export function businessNavigation(
     }
   });
 
-  it("uses the reference feature color for the audience's featured tab", async () => {
+  it("uses the same treatment for secondary navigation tabs", async () => {
     const { screen } = await mount();
-    const featured = screen.getByTestId(
-      `navigation-feature-${audience === "client" ? "accent" : "primary"}`,
-    );
-    expect(
-      within(featured).getByTestId(
-        `nativekit-icon-${audience === "client" ? "0d3f33" : "ffffff"}`,
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByTestId(/navigation-feature-/)).toBeNull();
+    for (const label of ["Finance", "Settings", audience === "client" ? "Grow" : "Action"]) {
+      expect(within(screen.getByRole("tab", { name: label })).getByTestId("nativekit-icon-666666")).toBeTruthy();
+    }
   });
 
   if (audience === "client") {
