@@ -13,7 +13,7 @@ import { SessionPasswordField as PasswordField, SessionTOTPInput as TOTPInput } 
 const guaranteeStatus: Record<GuaranteeView["state"], string> = {
   pending_votes: "Waiting for independent CBO executive approvals",
   declined: "Declined by the CBO",
-  awaiting_member: "Waiting for your written agreement",
+  awaiting_member: "Waiting for your acceptance",
   member_declined: "Declined by you",
   ready_for_admin: "Waiting for independent CBO Admin review",
   held_for_review: "Held for review",
@@ -104,6 +104,17 @@ export function MgrGuaranteeRepayment({ obligationId }: { obligationId: string }
       {loadError ? <InlineAlert tone="warning" message={loadError} /> : null}
       {open && !review ? <Button variant="secondary" disabled={loading} onPress={() => setReload((value) => value + 1)}>Refresh guarantee</Button> : null}
       {!loadError && guarantee ? <NKText>{guaranteeStatus[guarantee.state]}</NKText> : null}
+      {!loadError && guarantee?.state === "awaiting_member" ? (
+        <Surface style={{ gap: 6 }}>
+          <NKText variant="label">Proposed repayment schedule</NKText>
+          <NKText>Principal · {formatGrowKes(guarantee.principal_minor)}</NKText>
+          {guarantee.installments.map((installment) => (
+            <NKText key={installment.due_date}>{installment.due_date} · {formatGrowKes(installment.amount_minor)}</NKText>
+          ))}
+          <NKText>Interest · {formatGrowKes(String(guarantee.interest_minor))} · Fees · {formatGrowKes(String(guarantee.fees_minor))}</NKText>
+          <NKText tone="muted">Installment payments use your manual authorization. Read the approved written agreement before accepting.</NKText>
+        </Surface>
+      ) : null}
       {receipt ? <InlineAlert tone="success" message={`Installment paid · ${formatGrowKes(receipt.amount_minor)}`} /> : null}
       {!loadError && plan ? (
         <>
