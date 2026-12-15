@@ -10,10 +10,12 @@ import {
   createMgrMemberNoticesApi,
   createOnboardingApi,
   createReleaseAdminCasesApi,
+  createReleaseAdminCapitalApi,
   createReleaseClientCasesApi,
   createReleaseClientGoalsApi,
   createReleaseCollectiveGovernanceApi,
   createReleaseOrganizationSavingsApi,
+  createReleaseWelfareApi,
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
 import { createFinanceApi } from "@undugu/api";
@@ -123,10 +125,12 @@ export function createMobileServices(
     mgrGuarantee: createMgrGuaranteeApi(protectedClient),
     mgrMemberNotices: createMgrMemberNoticesApi(protectedClient),
     releaseAdminCases: createReleaseAdminCasesApi(protectedClient),
+    releaseAdminCapital: createReleaseAdminCapitalApi(protectedClient),
     releaseClientCases: createReleaseClientCasesApi(protectedClient),
     releaseClientGoals: createReleaseClientGoalsApi(protectedClient),
     collectiveGovernance: createReleaseCollectiveGovernanceApi(protectedClient),
     organizationSavings: createReleaseOrganizationSavingsApi(protectedClient),
+    welfareDiscovery: createReleaseWelfareApi(protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }
