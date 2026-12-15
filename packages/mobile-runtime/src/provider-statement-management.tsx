@@ -15,6 +15,7 @@ import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { pickProviderStatementFile } from "./provider-statement-file";
 import { ProviderPayoutCosts } from "./provider-payout-costs";
+import { ProviderCorrections } from "./provider-corrections";
 import { useMobileSession } from "./session";
 
 const JOB_STATE: Record<ProviderStatementBatchView["job_status"], string> = {
@@ -57,10 +58,11 @@ export function ProviderStatementManagement() {
   const session = useMobileSession();
   const selected = session.state.kind === "business" ? session.state.session : null;
   if (session.audience !== "admin" || !selected?.capabilities.includes("finance.provider_statement.manage")) return null;
-  return <StatementPanel key={selected.session_id} />;
+  return <StatementPanel key={selected.session_id}
+    correctionReviewerId={selected.role === "platform_admin" ? selected.user_id : undefined} />;
 }
 
-function StatementPanel() {
+function StatementPanel({ correctionReviewerId }: { correctionReviewerId?: string }) {
   const { services, proveBusinessTotp } = useMobileSession();
   const [history, setHistory] = useState<ProviderStatementBatchPage | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
@@ -139,6 +141,7 @@ function StatementPanel() {
   return (
     <Surface style={{ gap: 12 }}>
       <NKText variant="label">Provider statement reconciliation</NKText>
+      {correctionReviewerId ? <ProviderCorrections userId={correctionReviewerId} /> : null}
       <Button onPress={() => void choose()} loading={choosing} disabled={choosing || busy}>
         Import normalized JSON
       </Button>
