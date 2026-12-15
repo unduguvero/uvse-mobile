@@ -845,6 +845,10 @@ function FinanceContent({
   const [depositStatusCheck, setDepositStatusCheck] = useState(0);
   const [depositStatusPaused, setDepositStatusPaused] = useState(false);
   const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
+  const [approvalInboxError, setApprovalInboxError] = useState<{
+    scopeKey: string;
+    message: string;
+  } | null>(null);
   const [approvalInboxReturn, setApprovalInboxReturn] = useState(false);
   const [approvalDialogRequestId, setApprovalDialogRequestId] = useState<string | null>(null);
   const [approvalStep, setApprovalStep] = useState(1);
@@ -1152,6 +1156,11 @@ function FinanceContent({
     financeRequestsSnapshot?.scopeKey === financeScopeKey
       ? financeRequestsSnapshot.value
       : EMPTY_FINANCE_REQUESTS;
+  const approvalLoadError =
+    approvalInboxError?.scopeKey === financeScopeKey
+      ? approvalInboxError.message
+      : null;
+  const approvalInboxLoaded = financeRequestsSnapshot?.scopeKey === financeScopeKey;
   const financeReconciliations =
     financeReconciliationsSnapshot?.scopeKey === financeScopeKey
       ? financeReconciliationsSnapshot.value
@@ -1422,6 +1431,7 @@ function FinanceContent({
       organizationChoiceId &&
       (role === "group_leader" || role === "cbo_admin")
     ) {
+      setApprovalInboxError(null);
       void Promise.all([
         session.services.finance.readAdminFinanceRequests(organizationChoiceId),
         session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
@@ -1433,12 +1443,14 @@ function FinanceContent({
           }
         })
         .catch((failure: unknown) => {
-          if (active)
-            setFinanceActionError(
-              failure instanceof ApiError
+          if (active) {
+            setApprovalInboxError({
+              scopeKey: financeScopeKey,
+              message: failure instanceof ApiError
                 ? failure.message
                 : "Finance approvals could not be loaded.",
-            );
+            });
+          }
         });
     } else {
       setTransferDestinations(null);
@@ -3684,6 +3696,7 @@ function FinanceContent({
         >
           <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "65%" }} contentContainerStyle={{ gap: 12, paddingBottom: 8 }}>
             {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+            {approvalLoadError ? <InlineAlert tone="danger" message={approvalLoadError} /> : null}
             {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
             <BusinessSectionTitle title="Source wallet approvals" />
             {financeRequests.length ? financeRequests.map((item) => (
@@ -3715,9 +3728,9 @@ function FinanceContent({
                   }}
                 >Review request</Button>
               </Surface>
-            )) : (
+            )) : approvalInboxLoaded && !approvalLoadError ? (
               <StateCard state="offline" title="No pending finance requests" message="Requests from this source wallet will appear here." />
-            )}
+            ) : !approvalLoadError ? <StateCard state="loading" title="Loading finance approvals" /> : null}
             <BusinessSectionTitle title="Payout reconciliation" />
             {financeReconciliations.length ? financeReconciliations.map((item) => (
               <Surface key={item.request.request_id} style={{ gap: 8 }}>
@@ -3755,6 +3768,7 @@ function FinanceContent({
                 if (!organizationChoiceId) return;
                 setFinanceActionBusy(true);
                 setFinanceActionError(null);
+                setApprovalInboxError(null);
                 void Promise.all([
                   session.services.finance.readAdminFinanceRequests(organizationChoiceId),
                   session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
@@ -3763,7 +3777,10 @@ function FinanceContent({
                     setFinanceRequests(requests.items);
                     setFinanceReconciliations(reconciliations.items);
                   })
-                  .catch((failure: unknown) => setFinanceActionError(failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed."))
+                  .catch((failure: unknown) => setApprovalInboxError({
+                    scopeKey: financeScopeKey,
+                    message: failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed.",
+                  }))
                   .finally(() => setFinanceActionBusy(false));
               }}
             >Refresh approvals</Button>
