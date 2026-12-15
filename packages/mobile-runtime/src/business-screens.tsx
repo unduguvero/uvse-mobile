@@ -442,6 +442,8 @@ function SettingsContent({
     <>
       <Card
         variant="outlined"
+        accessibilityLabel={`Open profile for ${profileName}`}
+        accessibilityHint="View your personal information and profile photo"
         onPress={() => onNavigate("account")}
         style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
       >
@@ -5456,7 +5458,7 @@ function MobileNotificationInbox() {
           const kind = session.audience === "client" ? mgrMemberNoticeKind(item.notice_kind) : undefined;
           return (
           <Surface key={item.id} style={{ gap: 12 }}>
-            <NKText variant="heading">
+            <NKText variant="heading" accessibilityRole="header">
               {item.title}
             </NKText>
             <NKText variant="caption">
@@ -5469,12 +5471,14 @@ function MobileNotificationInbox() {
             {kind ? <Button variant="secondary" onPress={() => setMgrNotice({ id: item.id, kind })}>Review notice</Button> : null}
             {!item.read_at ? (
               <Button
+                accessibilityLabel={`Mark ${item.title} as read`}
                 disabled={busyId !== null}
                 loading={busyId === item.id}
                 variant="secondary"
                 onPress={() => void markOneRead(item.id)}>{"Mark as read"}</Button>
             ) : null}
             <Button
+              accessibilityLabel={`Archive ${item.title}`}
               disabled={busyId !== null}
               loading={busyId === item.id}
               variant="secondary"

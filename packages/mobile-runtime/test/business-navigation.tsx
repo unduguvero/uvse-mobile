@@ -6052,6 +6052,9 @@ export function businessNavigation(
       expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
     );
     await waitFor(() => expect(screen.getByText("Grace Kamau")).toBeTruthy());
+    expect(
+      screen.getByRole("button", { name: "Open profile for Grace Kamau" }),
+    ).toBeTruthy();
     expect(screen.getByText("Workspace")).toBeTruthy();
     expect(screen.getByText("Account & security")).toBeTruthy();
     expect(screen.getByText("Appearance")).toBeTruthy();
@@ -6405,8 +6408,17 @@ export function businessNavigation(
         expect(screen.getByText("3 unread notifications")).toBeTruthy(),
       );
       expect(screen.getByText("Your authenticator was enabled.")).toBeTruthy();
+      expect(
+        screen.getByRole("header", {
+          name: "Authenticator enabled",
+        }),
+      ).toBeTruthy();
       expect(requests).toContain(`/api/v1/${audience}/notifications`);
-      await fireEvent.press(screen.getAllByRole("button", { name: "Mark as read" })[0]!);
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Mark Authenticator enabled as read",
+        }),
+      );
       await waitFor(() =>
         expect(screen.getByText("2 unread notifications")).toBeTruthy(),
       );
@@ -6414,9 +6426,17 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getByText("0 unread notifications")).toBeTruthy(),
       );
-      expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "Mark Authenticator enabled as read",
+        }),
+      ).toBeNull();
       expect(requests).toContain(`/api/v1/${audience}/notifications/read-all`);
-      await fireEvent.press(screen.getAllByRole("button", { name: "Archive" })[0]!);
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Archive Authenticator enabled",
+        }),
+      );
       await waitFor(() =>
         expect(screen.queryByText("Your authenticator was enabled.")).toBeNull(),
       );
