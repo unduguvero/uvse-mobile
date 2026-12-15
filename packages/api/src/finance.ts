@@ -1921,7 +1921,7 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { method: "GET", query, cache: "no-store" },
       );
     },
-    createClientFinanceDeposit(body: DepositCreate, idempotencyKey: string) {
+    createClientFinanceDeposit(body: DepositCreate, idempotencyKey: string, signal?: AbortSignal) {
       if (!/^[1-9][0-9]{0,8}$/.test(body.amount_minor))
         throw new Error("Invalid finance amount.");
       if (!/^\+254[17][0-9]{8}$/.test(body.payer_phone))
@@ -1933,13 +1933,14 @@ export function createFinanceApi(protectedClient: ApiClient) {
         headers: { "Idempotency-Key": idempotencyKey },
         body,
         cache: "no-store",
+        signal,
       });
     },
-    readClientFinanceDeposit(depositId: string) {
+    readClientFinanceDeposit(depositId: string, signal?: AbortSignal) {
       if (!isUuid(depositId)) throw new Error("Invalid finance deposit.");
       return protectedClient.request<DepositView>(
         `/api/v1/client/finance/deposits/${depositId}`,
-        { cache: "no-store" },
+        { cache: "no-store", signal },
       );
     },
     readAdminFinance(

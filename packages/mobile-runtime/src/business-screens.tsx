@@ -87,6 +87,7 @@ import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
 import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
+import { createDepositRetryState } from "./finance-deposit-retry";
 import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { OnboardingCheckbox } from "./onboarding-chrome";
 
@@ -98,7 +99,6 @@ const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
   ["finance_debit_limit_policy_unavailable", "Wallet debit limits are unavailable. Contact Finance support before trying again."],
 ]);
 type FinanceMutationKind =
-  | "client_deposit"
   | "client_transfer"
   | "client_withdrawal"
   | "branch_transfer";
@@ -829,6 +829,10 @@ function FinanceContent({
   const [depositPhone, setDepositPhone] = useState("");
   const [depositPhoneConfirmation, setDepositPhoneConfirmation] = useState("");
   const [depositIntent, setDepositIntent] = useState<DepositView | null>(null);
+  const [depositRetry] = useState(() => createDepositRetryState(createMobileIdempotencyKey));
+  const [depositNeedsRetry, setDepositNeedsRetry] = useState(false);
+  const [depositStatusCheck, setDepositStatusCheck] = useState(0);
+  const [depositStatusPaused, setDepositStatusPaused] = useState(false);
   const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
   const [approvalInboxReturn, setApprovalInboxReturn] = useState(false);
   const [approvalDialogRequestId, setApprovalDialogRequestId] = useState<string | null>(null);
@@ -982,7 +986,7 @@ function FinanceContent({
     setWithdrawalTotp("");
   }
   function closeDeposit() {
-    if (financeActionBusy || financeRetryLocked) return;
+    if (financeActionBusy) return;
     setDepositOpen(false);
   }
   function closeApprovalDialog() {
@@ -2194,6 +2198,7 @@ function FinanceContent({
   }
 
   async function submitClientDeposit() {
+    if (financeActionBusy) return;
     const amountMinor = parseFinanceMinorUnits(depositAmount);
     const normalizePhone = (value: string) => {
       const compact = value.replace(/[\s()-]/g, "");
@@ -2203,8 +2208,8 @@ function FinanceContent({
       return compact;
     };
     const phone = normalizePhone(depositPhone);
-    if (!amountMinor || amountMinor < 100) {
-      setFinanceActionError("Enter a deposit amount of at least KES 1.00.");
+    if (!amountMinor || amountMinor < 100 || amountMinor % 100 !== 0) {
+      setFinanceActionError("Enter a whole-shilling deposit of at least KES 1.");
       return;
     }
     if (!/^\+254[17][0-9]{8}$/.test(phone)) {
@@ -2217,80 +2222,98 @@ function FinanceContent({
     }
     setFinanceActionBusy(true);
     setFinanceActionError(null);
+    setFinanceActionNotice(null);
     setDepositIntent(null);
-    let requestKey: string | null = null;
-    let requestAccepted = false;
+    setDepositStatusPaused(false);
+    const operation = depositRetry.begin({ amount_minor: String(amountMinor), payer_phone: phone });
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 20_000);
     try {
-      requestKey = financeMutationKey("client_deposit");
       const result = await session.services.finance.createClientFinanceDeposit(
-        { amount_minor: String(amountMinor), payer_phone: phone },
-        requestKey,
+        operation.body,
+        operation.key,
+        controller.signal,
       );
-      requestAccepted = true;
-      clearFinanceMutation("client_deposit");
+      depositRetry.accepted(operation.key);
+      setDepositNeedsRetry(false);
       setDepositIntent(result);
-      setFinanceActionNotice(
-        result.state === "settled"
-          ? "Deposit received and added to your wallet."
-          : "M-Pesa prompt sent. Approve it on your phone to finish the deposit.",
-      );
-      if (result.state === "settled") await loadFinanceOverview();
       if (result.state === "settled") {
-        setDepositOpen(false);
+        setFinanceActionNotice("Deposit received and added to your wallet.");
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("The deposit settled. The wallet summary could not refresh.");
+        });
+      } else if (result.state === "failed") {
         setDepositReview(false);
+        setFinanceActionError("M-Pesa did not complete the deposit. No funds were added.");
       }
     } catch (failure) {
-      if (requestAccepted)
-        setFinanceActionError("The deposit request was accepted, but its status could not refresh. Keep this request open and review its status before creating another deposit.");
-      else if (requestKey) {
-        const retryLocked = failFinanceMutation("client_deposit", failure, "deposit request");
-        if (!retryLocked) setDepositReview(false);
-      } else {
-        setFinanceActionError(
-          failure instanceof ApiError ? failure.message : "The M-Pesa deposit prompt could not be sent.",
-        );
-      }
+      const needsRetry = depositRetry.failed(operation.key, failure);
+      setDepositNeedsRetry(needsRetry);
+      if (!needsRetry) setDepositReview(false);
+      setFinanceActionError(needsRetry
+        ? "We could not confirm this deposit. Retry this request to check the same deposit."
+        : failure instanceof ApiError && failure.code === "provider_unavailable"
+          ? "M-Pesa deposits are currently unavailable. Try again later."
+          : failure instanceof ApiError
+            ? failure.message
+            : "The M-Pesa deposit could not be submitted.");
     } finally {
+      clearTimeout(deadline);
       setFinanceActionBusy(false);
     }
   }
 
   useEffect(() => {
-    if (!depositIntent || !["ready", "dispatching", "processing"].includes(depositIntent.state))
+    if (!depositOpen || !depositIntent || !["ready", "dispatching", "processing"].includes(depositIntent.state))
       return;
     let active = true;
+    let attempts = 0;
     let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | undefined;
+    function schedule(delay: number) {
+      if (attempts >= 12) {
+        setDepositStatusPaused(true);
+        return;
+      }
+      timer = setTimeout(() => void poll(), delay);
+    }
     const poll = async () => {
+      attempts += 1;
+      controller = new AbortController();
+      const requestController = controller;
+      const deadline = setTimeout(() => requestController.abort(), 10_000);
       try {
         const latest = await session.services.finance.readClientFinanceDeposit(
           depositIntent.deposit_id,
+          requestController.signal,
         );
         if (!active) return;
         setDepositIntent(latest);
         if (["ready", "dispatching", "processing"].includes(latest.state)) {
-          timer = setTimeout(() => void poll(), 3_000);
+          schedule(3_000);
         } else if (latest.state === "settled") {
           setFinanceActionNotice("Deposit received and added to your wallet.");
-          setDepositOpen(false);
-          setDepositReview(false);
-          await loadFinanceOverview();
+          void loadFinanceOverview().catch(() => {
+            if (active) setFinanceActionError("The deposit settled. The wallet summary could not refresh.");
+          });
         } else if (latest.state === "failed") {
+          setDepositReview(false);
           setFinanceActionError("M-Pesa did not complete the deposit. No funds were added.");
-        } else if (latest.state === "needs_reconciliation") {
-          setFinanceActionNotice(
-            "We are checking the M-Pesa result. Do not retry this deposit until its status is resolved.",
-          );
         }
       } catch {
-        if (active) timer = setTimeout(() => void poll(), 5_000);
+        if (active) schedule(5_000);
+      } finally {
+        clearTimeout(deadline);
       }
     };
-    timer = setTimeout(() => void poll(), 2_000);
+    setDepositStatusPaused(false);
+    schedule(2_000);
     return () => {
       active = false;
       clearTimeout(timer);
+      controller?.abort();
     };
-  }, [depositIntent?.deposit_id, session.services.finance]);
+  }, [depositOpen, depositIntent?.deposit_id, depositStatusCheck, session.services.finance]);
 
   const actions = [
     ...(branchWallet && branchTransferDestinations
@@ -2321,7 +2344,7 @@ function FinanceContent({
       setTransferOpen(true);
     }
     if (label === "Deposit") {
-      setDepositReview(false);
+      setDepositReview(depositRetry.current() !== null);
       setDepositOpen(true);
     }
     if (label === "Withdraw") {
@@ -2842,7 +2865,16 @@ function FinanceContent({
                 }}>Start another deposit</Button></View>
               </View>
             ) : (
-              <Button fullWidth variant="secondary" disabled={financeActionBusy || financeRetryLocked} onPress={closeDeposit}>Close</Button>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Button fullWidth variant="secondary" disabled={financeActionBusy} onPress={closeDeposit}>Close</Button>
+                </View>
+                {depositStatusPaused ? (
+                  <View style={{ flex: 2 }}>
+                    <Button fullWidth onPress={() => setDepositStatusCheck((check) => check + 1)}>Check status</Button>
+                  </View>
+                ) : null}
+              </View>
             )
           ) : (
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -2850,27 +2882,25 @@ function FinanceContent({
                 <Button
                   fullWidth
                   variant="secondary"
-                  disabled={financeActionBusy || financeRetryLocked}
+                  disabled={financeActionBusy}
                   leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
                   onPress={() => {
-                    if (depositReview) setDepositReview(false);
-                    else setDepositOpen(false);
+                    if (depositReview && !depositNeedsRetry) setDepositReview(false);
+                    else closeDeposit();
                   }}
-                >Back</Button>
+                >{depositNeedsRetry ? "Close" : "Back"}</Button>
               </View>
               <View style={{ flex: 2 }}>
                 <Button
                   fullWidth
                   loading={financeActionBusy}
-                  disabled={financeActionBusy || (!financeRetryLocked && (depositReview
-                    ? !depositAmount.trim() || !depositPhone || depositPhone !== depositPhoneConfirmation
-                    : !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation))}
+                  disabled={financeActionBusy || (!depositNeedsRetry && (!depositAmount.trim() || !depositPhone || !depositPhoneConfirmation))}
                   trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
                   onPress={() => {
                     if (depositReview) void submitClientDeposit();
                     else setDepositReview(true);
                   }}
-                >{financeRetryLocked ? "Retry M-Pesa prompt" : depositReview ? "Request M-Pesa prompt" : "Review deposit"}</Button>
+                >{depositNeedsRetry ? "Retry this deposit" : depositReview ? "Request M-Pesa prompt" : "Review deposit"}</Button>
               </View>
             </View>
           )}
@@ -2905,7 +2935,7 @@ function FinanceContent({
                         onChangeText={setDepositAmount}
                         keyboardType="decimal-pad"
                         placeholder="0.00"
-                        editable={!financeActionBusy && !financeRetryLocked}
+                        editable={!financeActionBusy && !depositNeedsRetry}
                       />
                       <TextField
                         label="M-Pesa number"
@@ -2916,7 +2946,7 @@ function FinanceContent({
                         }}
                         keyboardType="phone-pad"
                         placeholder="+254712345678"
-                        editable={!financeActionBusy && !financeRetryLocked}
+                        editable={!financeActionBusy && !depositNeedsRetry}
                       />
                       <TextField
                         label="Confirm M-Pesa number"
@@ -2924,7 +2954,7 @@ function FinanceContent({
                         onChangeText={setDepositPhoneConfirmation}
                         keyboardType="phone-pad"
                         placeholder="Re-enter your number"
-                        editable={!financeActionBusy && !financeRetryLocked}
+                        editable={!financeActionBusy && !depositNeedsRetry}
                       />
                     </>
                   )
@@ -2935,17 +2965,20 @@ function FinanceContent({
                         ? `Deposit received · ${formatMinorKes(depositIntent.amount_minor)}`
                         : depositIntent.state === "needs_reconciliation"
                           ? "M-Pesa is checking this payment."
-                          : `Waiting for M-Pesa approval · ${formatMinorKes(depositIntent.amount_minor)}`}
+                          : `Waiting for M-Pesa · ${formatMinorKes(depositIntent.amount_minor)}`}
                     </NKText>
                     {depositIntent.state === "processing" || depositIntent.state === "ready" || depositIntent.state === "dispatching" ? (
                       <NKText tone="muted">
-                        Approve the prompt on your phone. Keep this request open while we confirm the result.
+                        Approve the prompt if it appears on your phone. You can close this sheet and open Deposit again to check the same request.
                       </NKText>
                     ) : null}
                     {depositIntent.state === "needs_reconciliation" ? (
                       <NKText tone="muted">
                         Do not submit another deposit until this one has a final result.
                       </NKText>
+                    ) : null}
+                    {depositStatusPaused ? (
+                      <NKText tone="muted">Automatic status checks paused. Check status to see whether this deposit has settled.</NKText>
                     ) : null}
                   </View>
                 )}
@@ -5775,7 +5808,7 @@ function BusinessPage({
         <SettingsContent onNavigate={onNavigate} workspace={workspace} />
       ) : null}
       {screen === "grow" ? (
-        <MobileGrowScreen initialCategory={initialGrowCategory} onFloatingActionChange={setGrowActionMenu} openFinance={() => onNavigate("finance")} />
+        <MobileGrowScreen initialCategory={initialGrowCategory} onFloatingActionChange={setGrowActionMenu} />
       ) : null}
       {screen === "community" ? (
         <MobileCommunityScreen onNavigate={onNavigate} />

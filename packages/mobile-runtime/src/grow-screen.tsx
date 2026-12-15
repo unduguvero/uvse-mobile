@@ -60,6 +60,7 @@ import {
 import { useMobileSession } from "./session";
 import { useOptionalMobileAppearance } from "./appearance";
 import { PersonalGoalWithdrawal } from "./personal-goal-withdrawal";
+import { InvestmentCatalogue } from "./investment-catalogue";
 
 function deadlineForDate(value: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -186,11 +187,9 @@ function ContributionPayoutStatus({
 export function MobileGrowScreen({
   initialCategory,
   onFloatingActionChange,
-  openFinance,
 }: {
   initialCategory?: "goals" | "contributions";
   onFloatingActionChange?: (action: ReactNode | null) => void;
-  openFinance?: () => void;
 }) {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
@@ -2191,35 +2190,7 @@ export function MobileGrowScreen({
               ) : null}
             </>
           ) : null}
-          {selectedTab === "investments" ? (
-            <>
-              <GradientBackground
-                colors={["#23614F", "#123A34"]}
-                radius={22}
-                style={{ gap: theme.spacing.md, overflow: "hidden", padding: theme.spacing.lg }}
-              >
-                <PatternBackdrop
-                  pattern="topographic"
-                  intensity="ambient"
-                  opacity={0.035}
-                  colors={["#7FAF9D"]}
-                  mode="inherit"
-                  style={{ borderRadius: 22 }}
-                />
-                <View style={{ gap: theme.spacing.md }}>
-                  <NKText variant="label" style={{ color: "#D5E9DD", letterSpacing: 1.1 }}>INVESTMENTS</NKText>
-                  <NKText variant="heading" style={{ color: "#FFFFFF", fontSize: 22, lineHeight: 28 }}>Build toward what matters.</NKText>
-                  <NKText variant="body" style={{ color: "#D5E9DD" }}>Investment features are not available yet. No offers or transactions are available here.</NKText>
-                  <Ionicons color="#F6C453" name="trending-up-outline" size={40} />
-                </View>
-              </GradientBackground>
-              <Surface style={{ gap: theme.spacing.sm, backgroundColor: theme.colors.secondary }}>
-                <NKText variant="subtitle">Review before participating</NKText>
-                <NKText variant="body" tone="muted">Investment products require eligibility, disclosures, and provider integration.</NKText>
-                {openFinance ? <Button variant="secondary" onPress={openFinance}>View financial products in Finance</Button> : null}
-              </Surface>
-            </>
-          ) : null}
+          {selectedTab === "investments" ? <InvestmentCatalogue /> : null}
           {selectedTab === "contributions" ? (
             <>
               <GrowSectionTitle title="Community contributions" action={`${displayedObligations.length} available`} />

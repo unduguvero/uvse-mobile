@@ -1,6 +1,7 @@
 import {
   createApiClient,
   createAuthenticationApi,
+  createInvestmentApi,
   createOnboardingApi,
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
@@ -103,6 +104,7 @@ export function createMobileServices(
     authentication: createAuthenticationApi(publicClient, protectedClient),
     community: createCommunityApi(protectedClient),
     finance: createFinanceApi(protectedClient),
+    investment: createInvestmentApi(protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }
