@@ -99,15 +99,24 @@ export function ReleaseClientCases() {
   const { audience, state } = useMobileSession();
   const selected = state.kind === "business" ? state.session : null;
   if (audience !== "client" || selected?.role !== "member" || !selected.membership_id) return null;
+  return <ClientCaseAccess key={`${selected.session_id}:${selected.membership_id}`} />;
+}
+
+function ClientCaseAccess() {
+  const [open, setOpen] = useState(false);
+  if (open) return <ClientCaseWorkspace />;
   return (
-    <ClientCaseWorkspace key={selected.session_id} />
+    <Surface style={{ gap: 8 }}>
+      <NKText variant="label">Your cases</NKText>
+      <Button variant="secondary" onPress={() => setOpen(true)}>View your cases</Button>
+    </Surface>
   );
 }
 
 function ClientCaseWorkspace() {
   return (
     <Surface style={{ gap: 14 }}>
-      <NKText variant="label">Your release cases</NKText>
+      <NKText variant="label">Your cases</NKText>
       <MembershipTransferHistory />
       <ClientExitPreflight />
       <TransferDisputeIntake />

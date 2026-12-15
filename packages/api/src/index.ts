@@ -6,6 +6,7 @@ export * from "./authentication";
 export * from "./community";
 export * from "./capital-settlement";
 export * from "./finance";
+export * from "./grow-programs";
 export * from "./identity-links";
 export * from "./investment";
 export * from "./mgr-member-notices";

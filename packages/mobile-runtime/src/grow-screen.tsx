@@ -64,6 +64,7 @@ import { InvestmentGovernance } from "./investment-governance";
 import { ReleaseClientGoals } from "./release-client-goals";
 import { ClientCollectiveGoalGovernance } from "./release-collective-governance";
 import { MgrDisciplineQueue, MgrRotationTerms } from "./mgr-governance";
+import { ClientGrowCatalogue } from "./grow-program-catalogue";
 
 function deadlineForDate(value: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -2205,6 +2206,7 @@ export function MobileGrowScreen({
           ) : null}
           {selectedTab === "investments" ? <InvestmentCatalogue /> : null}
           {selectedTab === "programs" ? <ClientCollectiveGoalGovernance format={formatGrowKes} /> : null}
+          {selectedTab === "programs" ? <ClientGrowCatalogue /> : null}
           {selectedTab === "rotations" && workspaceKind === "group" && scopeId ? (
             <MgrDisciplineQueue key={scopeId} audience="client" organizationId={scopeId} />
           ) : null}

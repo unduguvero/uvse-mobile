@@ -2243,6 +2243,8 @@ function FinanceContent({
       setDepositIntent(result);
       if (result.state === "settled") {
         setFinanceActionNotice("Deposit received and added to your wallet.");
+        setDepositOpen(false);
+        setDepositReview(false);
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("The deposit settled. The wallet summary could not refresh.");
         });
@@ -2297,6 +2299,8 @@ function FinanceContent({
           schedule(3_000);
         } else if (latest.state === "settled") {
           setFinanceActionNotice("Deposit received and added to your wallet.");
+          setDepositOpen(false);
+          setDepositReview(false);
           void loadFinanceOverview().catch(() => {
             if (active) setFinanceActionError("The deposit settled. The wallet summary could not refresh.");
           });

@@ -148,6 +148,7 @@ describe("Release Client case workflows", () => {
         <ReleaseClientCases />
       </MobileAppearanceProvider>,
     );
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
 
     await waitFor(() => expect(api.listMembershipTransfers).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/New transfer destinations and your current membership revision/)).toBeTruthy();
@@ -165,6 +166,7 @@ describe("Release Client case workflows", () => {
         <ReleaseClientCases />
       </MobileAppearanceProvider>,
     );
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
 
     await waitFor(() => expect(screen.getByText("Inventory snapshot")).toBeTruthy());
     expect(screen.getByText("Review each source separately.")).toBeTruthy();
@@ -180,6 +182,7 @@ describe("Release Client case workflows", () => {
         <ReleaseClientCases />
       </MobileAppearanceProvider>,
     );
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
 
     await waitFor(() => expect(screen.getByText(/Recipient •••• 0099/)).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Report: Wrong recipient" }));

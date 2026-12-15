@@ -1924,6 +1924,10 @@ export function businessNavigation(
             ...returnedPersonalSavings, principal_minor: "15000", currency: "KES",
           }, { status: 201 });
         }
+        if (path === "/api/v1/client/grow/investment-opportunities") {
+          expect(providerAudience).toBe("client");
+          return Response.json({ items: [], next_after: null, member_financial_blockers: [], investment_actions_enabled: false });
+        }
         if (path === "/api/v1/client/finance/loan-applications") {
           expect(providerAudience).toBe("client");
           return Response.json({ items: seedBorrowerApplications ? [{
@@ -2932,7 +2936,7 @@ export function businessNavigation(
       expect(grow.screen.queryByText("Step 1 of 3")).toBeNull();
     });
 
-    it("matches the five Client Grow tabs and explains unavailable investments", async () => {
+    it("matches the five Client Grow tabs and opens the read-only investment catalogue", async () => {
       const { screen } = await mount("grow");
       await waitFor(() => expect(screen.getByText("Your personal goals")).toBeTruthy());
 
@@ -2945,7 +2949,9 @@ export function businessNavigation(
 
       await fireEvent.press(screen.getByRole("button", { name: "Open Grow actions" }));
       await fireEvent.press(screen.getByRole("button", { name: "Browse Investments" }));
-      expect(screen.getByText(/Investment features are not available yet/)).toBeTruthy();
+      expect(screen.getByText("Investment catalogue")).toBeTruthy();
+      expect(screen.getByText(/investment transactions are unavailable/i)).toBeTruthy();
+      expect(await screen.findByText("No published opportunities")).toBeTruthy();
       expect(screen.getByRole("tab", { name: "Investments" }).props.accessibilityState.selected).toBe(true);
 
       await fireEvent.press(screen.getByRole("tab", { name: "Programs" }));
@@ -4127,54 +4133,23 @@ export function businessNavigation(
     expect(screen.getByText("KES 100.00 · Returned to your wallet")).toBeTruthy();
   });
 
-  it("opens the borrower's own draft and shows its scoped collateral estimate", async () => {
+  it("keeps lending applications out of the first Client release", async () => {
     if (audience !== "client") return;
     seedBorrowerApplications = true;
     const { screen, requests } = await mount("finance", "client");
     const applicationsRoute = "/api/v1/client/finance/loan-applications";
+    await waitFor(() => expect(screen.getByText("My wallet")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "View loan applications" })).toBeNull();
     expect(requests).not.toContain(applicationsRoute);
-    await fireEvent.press(await screen.findByRole("button", { name: "View loan applications" }));
-    await waitFor(() => expect(screen.getByText("KES 900.00 · Draft")).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Preview share collateral" }));
-    expect(await screen.findByText("Estimated share collateral · KES 500.00")).toBeTruthy();
-    expect(screen.getByText("Branch share capital · KES 1,025.00")).toBeTruthy();
-    expect(screen.getByText("Capital toward the next share · KES 25.00")).toBeTruthy();
-    expect(screen.getByText("Personal savings estimate · KES 200.00")).toBeTruthy();
-    expect(screen.getByText("Fixed deposit principal estimate · KES 1,000.00")).toBeTruthy();
-    expect(screen.getByText("This estimate reserves no funds or shares.")).toBeTruthy();
-    expect(requests).toContain(applicationsRoute + "/00000000-0000-4000-8000-000000000729/collateral-preview");
-    await fireEvent.press(screen.getByRole("button", { name: "Back to applications" }));
-    expect(screen.getByText("KES 900.00 · Draft")).toBeTruthy();
   });
 
-  it("shows a received guarantee offer and its capped disclosure in the selected Client workspace", async () => {
+  it("keeps loan guarantee invitations out of the first Client release", async () => {
     if (audience !== "client") return;
     seedLoanGuaranteeOffers = true;
     const { screen, requests } = await mount("finance", "client");
-    await waitFor(() => expect(screen.getByText("KES 200.00 · Guarantee offer")).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
-    expect(screen.getByText("The offer expires after seven days and reserves no assets.")).toBeTruthy();
-    expect(screen.getByText("Maximum guarantee · KES 200.00")).toBeTruthy();
-    expect(requests).toContain("/api/v1/client/finance/loan-guarantee-offers");
-    await waitFor(() => expect(screen.getByText("Interest · 3%")).toBeTruthy());
-    expect(screen.getByText("Term · 90 days")).toBeTruthy();
-    const accept = await screen.findByRole("button", { name: "Review consent" });
-    await fireEvent.press(accept);
-    expect(screen.getByRole("button", { name: "Confirm guarantee response" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
-    await fireEvent.press(screen.getByRole("button", { name: "Confirm guarantee response" }));
-    await waitFor(() => expect(screen.getByText("Consent recorded")).toBeTruthy());
-    expect(requests).toContain("/api/v1/security/client/totp/prove");
-    await fireEvent.press(screen.getByRole("button", { name: "Close offer" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
-    await waitFor(() => expect(screen.getByText("Consent recorded")).toBeTruthy());
-    expect(screen.queryByRole("button", { name: "Review consent" })).toBeNull();
-    await fireEvent.press(await screen.findByRole("button", { name: "Review withdrawal" }));
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "765432");
-    await fireEvent.press(screen.getByRole("button", { name: "Confirm guarantee response" }));
-    await waitFor(() => expect(screen.getByText("Consent withdrawn")).toBeTruthy());
-    expect(requests.filter((path) => path === "/api/v1/security/client/totp/prove")).toHaveLength(2);
-
+    await waitFor(() => expect(screen.getByText("My wallet")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Review guarantee offer" })).toBeNull();
+    expect(requests).not.toContain("/api/v1/client/finance/loan-guarantee-offers");
   });
 
   it("shows prior activation refunds when the current Branch fee is off and keeps earlier reviews", async () => {
@@ -5091,7 +5066,7 @@ export function businessNavigation(
 
     await fireEvent.press(screen.getByRole("button", { name: "Request M-Pesa prompt" }));
     await waitFor(() =>
-      expect(screen.getByText("M-Pesa prompt sent. Approve it on your phone to finish the deposit.")).toBeTruthy(),
+      expect(screen.getByText(/Approve the prompt if it appears on your phone/)).toBeTruthy(),
     );
     expect(requests).toContain("/api/v1/client/finance/deposits");
     expect(screen.getByText("Step 3 of 3 · M-Pesa confirmation")).toBeTruthy();
@@ -5139,13 +5114,13 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Request M-Pesa prompt" }));
     await waitFor(() =>
       expect(
-        screen.getByText(/couldn't confirm whether the deposit request was accepted/i),
+        screen.getByText(/we could not confirm this deposit/i),
       ).toBeTruthy(),
     );
 
-    await fireEvent.press(screen.getByRole("button", { name: "Retry M-Pesa prompt" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry this deposit" }));
     await waitFor(() =>
-      expect(screen.getByText("M-Pesa prompt sent. Approve it on your phone to finish the deposit.")).toBeTruthy(),
+      expect(screen.getByText(/Approve the prompt if it appears on your phone/)).toBeTruthy(),
     );
     expect(depositRequestKeys).toHaveLength(2);
     expect(depositRequestKeys[1]).toBe(depositRequestKeys[0]);
