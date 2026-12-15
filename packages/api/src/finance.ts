@@ -156,6 +156,7 @@ import {
   DebitLimitPolicyHistorySchema,
   DebitLimitPolicyViewSchema,
   FinanceDecisionViewSchema,
+  FinanceDepositSchema,
   FinanceOverviewResponseSchema,
   FinanceQuoteResponseSchema,
   FinanceQuoteValidationSchema,
@@ -1934,13 +1935,14 @@ export function createFinanceApi(protectedClient: ApiClient) {
         body,
         cache: "no-store",
         signal,
-      });
+      }, FinanceDepositSchema);
     },
     readClientFinanceDeposit(depositId: string, signal?: AbortSignal) {
       if (!isUuid(depositId)) throw new Error("Invalid finance deposit.");
       return protectedClient.request<DepositView>(
         `/api/v1/client/finance/deposits/${depositId}`,
         { cache: "no-store", signal },
+        FinanceDepositSchema,
       );
     },
     readAdminFinance(

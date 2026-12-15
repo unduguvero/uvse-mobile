@@ -1,5 +1,6 @@
 import type {
   AdditionalAdminAssignmentResponse,
+  DepositView,
   FixedDepositPage,
   FixedDepositTermsView,
   FixedDepositView,
@@ -647,6 +648,17 @@ export const FactorRecoverySubmissionResponseSchema = z.strictObject({
 }) satisfies z.ZodType<FactorRecoverySubmissionResponse>;
 
 const positiveMinorAmountSchema = z.string().regex(/^[1-9][0-9]{0,18}$/);
+
+export const FinanceDepositSchema = z.strictObject({
+  deposit_id: uuidSchema,
+  wallet_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  currency: z.literal("KES").optional(),
+  state: z.enum(["ready", "dispatching", "processing", "needs_reconciliation", "settled", "failed"]),
+  provider_receipt_id: z.string().nullable(),
+  created_at: dateTimeSchema,
+  settled_at: dateTimeSchema.nullable(),
+}) satisfies z.ZodType<DepositView>;
 const debitCeilingsSchema = z.strictObject({
   transaction_minor: positiveMinorAmountSchema,
   daily_minor: positiveMinorAmountSchema,

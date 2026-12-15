@@ -1,8 +1,13 @@
 import {
   createApiClient,
   createAuthenticationApi,
+  createCapitalSettlementApi,
   createInvestmentApi,
+  createMgrMemberNoticesApi,
   createOnboardingApi,
+  createReleaseAdminCasesApi,
+  createReleaseClientGoalsApi,
+  createReleaseOrganizationSavingsApi,
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
 import { createFinanceApi } from "@undugu/api";
@@ -104,7 +109,12 @@ export function createMobileServices(
     authentication: createAuthenticationApi(publicClient, protectedClient),
     community: createCommunityApi(protectedClient),
     finance: createFinanceApi(protectedClient),
+    capitalSettlement: createCapitalSettlementApi(protectedClient),
     investment: createInvestmentApi(protectedClient),
+    mgrMemberNotices: createMgrMemberNoticesApi(protectedClient),
+    releaseAdminCases: createReleaseAdminCasesApi(protectedClient),
+    releaseClientGoals: createReleaseClientGoalsApi(protectedClient),
+    organizationSavings: createReleaseOrganizationSavingsApi(protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }

@@ -59,8 +59,9 @@ import {
 } from "./grow-money";
 import { useMobileSession } from "./session";
 import { useOptionalMobileAppearance } from "./appearance";
-import { PersonalGoalWithdrawal } from "./personal-goal-withdrawal";
 import { InvestmentCatalogue } from "./investment-catalogue";
+import { InvestmentGovernance } from "./investment-governance";
+import { ReleaseClientGoals } from "./release-client-goals";
 
 function deadlineForDate(value: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -340,6 +341,11 @@ export function MobileGrowScreen({
     session.audience === "admin" &&
     session.state.kind === "business" &&
     session.state.session?.capabilities.includes("finance.contribution.manage") === true;
+  const adminScope = session.audience === "admin" && session.state.kind === "business"
+    ? session.state.session : null;
+  const canManageInvestments = Boolean(adminScope?.organization_id &&
+    ["foundation_admin", "branch_admin"].includes(adminScope.role) &&
+    adminScope.capabilities.includes("finance.grow.program_catalogue.manage"));
 
   async function load() {
     const generation = ++loadGeneration.current;
@@ -1977,6 +1983,9 @@ export function MobileGrowScreen({
         message="Sign in to the correct Client or Admin app to continue."
       />
     );
+  if (canManageInvestments && (adminScope?.role === "foundation_admin" || !adminCanManage)) {
+    return <InvestmentGovernance />;
+  }
   if (loading) return <StateCard state="loading" title="Loading Grow programs" />;
   if (initialLoadFailed && items.length === 0)
     return (
@@ -2013,6 +2022,7 @@ export function MobileGrowScreen({
         { id: "participation", label: "Participation", count: invitations.length },
         ...(workspaceKind === "branch" ? [] : [{ id: "contributions", label: "Contributions", count: contributionObligations.length }]),
         { id: "escrow", label: "Escrow", count: releaseQueue?.items.length ?? 0 },
+        ...(canManageInvestments ? [{ id: "investments", label: "Investments", count: 0 }] : []),
       ];
   const selectedTab = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
@@ -2148,6 +2158,7 @@ export function MobileGrowScreen({
           onChange={setActiveTab}
         />
       )}
+      {session.audience === "admin" && selectedTab === "investments" ? <InvestmentGovernance /> : null}
       {session.audience === "client" ? (
         <>
           <BottomSheet visible={growActionsOpen} title="Grow actions" onClose={() => setGrowActionsOpen(false)} size="large">
@@ -3022,10 +3033,8 @@ export function MobileGrowScreen({
               {session.audience === "client" && program.extension_request_id ? (
                 <InlineAlert message="Your deadline extension request is waiting for Admin review. Contributions are paused until it is decided." />
               ) : null}
-              {session.audience === "client" && program.program_type === "personal_goal" &&
-                program.can_request_end && program.cycle_id && program.cycle_state === "active" &&
-                BigInt(program.collected_minor) > 0n && BigInt(program.collected_minor) < BigInt(program.target_minor) ? (
-                  <PersonalGoalWithdrawal key={program.cycle_id} cycleId={program.cycle_id} onPosted={() => { void load(); }} />
+              {session.audience === "client" && program.program_type === "personal_goal" ? (
+                <ReleaseClientGoals program={program} onChanged={() => { void load(); }} />
                 ) : null}
               {session.audience === "client" &&
               program.closeout_request_id &&

@@ -56,4 +56,48 @@ describe("investment catalogue", () => {
     }));
     await expect(api.readCatalogue()).rejects.toMatchObject({ code: "response_invalid" });
   });
+
+  it("submits the sponsor, version and exact authorization review for publication", async () => {
+    const sponsorId = "00000000-0000-4000-8000-000000000024";
+    const draftId = "00000000-0000-4000-8000-000000000025";
+    const review = {
+      expected_version: 2,
+      review_sha256: "d".repeat(64),
+      confirm_provider_authorization: true,
+    };
+    const result = {
+      draft_id: draftId,
+      opportunity_id: "00000000-0000-4000-8000-000000000026",
+      sponsor_id: sponsorId,
+      sponsor_name: "Example Branch",
+      scope_kind: "branch",
+      drafter_id: "00000000-0000-4000-8000-000000000027",
+      title: "Synthetic opportunity",
+      provider_name: "Example Provider",
+      provider_reference: "synthetic-provider",
+      provider_authorization_reference: "synthetic-authorization",
+      provider_authorization_sha256: "a".repeat(64),
+      disclosure_reference: "synthetic-disclosure",
+      terms: "Synthetic terms",
+      terms_sha256: "b".repeat(64),
+      risk_disclosure: "Synthetic disclosure",
+      risk_sha256: "c".repeat(64),
+      review_sha256: review.review_sha256,
+      version: 2,
+      effective_at: null,
+      expires_at: "2026-12-31T00:00:00Z",
+      created_at: "2026-12-01T00:00:00Z",
+      published_effective_at: "2026-12-02T00:00:00Z",
+      state: "published",
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(String(input)).toBe(`https://api.example/api/v1/admin/grow/investment-sponsors/${sponsorId}/investment-drafts/${draftId}/approve`);
+      expect(init?.method).toBe("POST");
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("review-key-fixture");
+      expect(JSON.parse(String(init?.body))).toEqual(review);
+      return Response.json(result);
+    });
+    const api = createInvestmentApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+    await expect(api.publishDraft(sponsorId, draftId, review, "review-key-fixture")).resolves.toEqual(result);
+  });
 });

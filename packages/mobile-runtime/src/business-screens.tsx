@@ -70,6 +70,8 @@ import {
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
 import { ProviderCaseManagement } from "./provider-case-management";
+import { ReleaseAdminCases } from "./release-admin-cases";
+import { AdminOrganizationSavings, ClientOrganizationSavings } from "./release-organization-savings";
 import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
 import { CboSubscriptionSchedule } from "./cbo-subscription-schedule";
@@ -80,8 +82,7 @@ import { GroupPenaltyManagement } from "./group-penalty-management";
 import { FixedDeposits } from "./fixed-deposits";
 import { PersonalSavings } from "./personal-savings";
 import { ShareCapital } from "./share-capital";
-import { LoanApplications } from "./loan-applications";
-import { LoanGuaranteeOffers } from "./loan-guarantee-offers";
+import { ClientCapitalSettlement } from "./capital-settlement";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
@@ -90,6 +91,7 @@ import { createMobileIdempotencyKey } from "./idempotency";
 import { createDepositRetryState } from "./finance-deposit-retry";
 import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { OnboardingCheckbox } from "./onboarding-chrome";
+import { MgrMemberNotice, mgrMemberNoticeKind } from "./mgr-member-notice";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
 const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
@@ -3997,6 +3999,7 @@ function FinanceContent({
       <DebitLimitPolicyManagement format={formatMinorKes} />
       <ProviderStatementManagement />
       <ProviderCaseManagement />
+      <ReleaseAdminCases />
       <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionApprovals format={formatMinorKes} />
       <ActivationFeeManagement format={formatMinorKes} parse={parseFinanceMinorUnits} onPaid={() => {
@@ -4009,6 +4012,12 @@ function FinanceContent({
           setFinanceActionError("Savings funding posted. Refresh Finance to update your wallet balance.");
         });
       }} />
+      <ClientOrganizationSavings format={formatMinorKes} parse={parseFinanceMinorUnits} onContributed={() => {
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("The contribution posted. Refresh Finance to update your wallet balance.");
+        });
+      }} />
+      <AdminOrganizationSavings format={formatMinorKes} />
       <ShareCapital format={formatMinorKes}
         availableMinor={overview?.wallet.owner_kind === "personal" ? overview.wallet.available_minor : undefined}
         onPosted={() => {
@@ -4016,13 +4025,12 @@ function FinanceContent({
             setFinanceActionError("Share purchase posted. Refresh Finance to update your wallet balance.");
           });
         }} />
+      <ClientCapitalSettlement format={formatMinorKes} />
       <FixedDeposits format={formatMinorKes} parse={parseFinanceMinorUnits} onPosted={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Fixed deposit funded. Refresh Finance to update your wallet balance.");
         });
       }} />
-      <LoanApplications format={formatMinorKes} />
-      <LoanGuaranteeOffers format={formatMinorKes} />
       <GroupPenaltyManagement format={formatMinorKes} onPaid={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Payment posted. Refresh Finance to update your wallet balance.");
@@ -5151,6 +5159,7 @@ function MobileAuditTrail() {
 function MobileNotificationInbox() {
   const session = useMobileSession();
   const [inbox, setInbox] = useState<NotificationInboxResponse | null>(null);
+  const [mgrNotice, setMgrNotice] = useState<{ id: string; kind: NonNullable<ReturnType<typeof mgrMemberNoticeKind>> }>();
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -5313,7 +5322,9 @@ function MobileNotificationInbox() {
           message="Account updates and security notices will appear here."
         />
       ) : (
-        inbox?.items.map((item) => (
+        inbox?.items.map((item) => {
+          const kind = session.audience === "client" ? mgrMemberNoticeKind(item.notice_kind) : undefined;
+          return (
           <Surface key={item.id} style={{ gap: 12 }}>
             <NKText variant="heading">
               {item.title}
@@ -5325,6 +5336,7 @@ function MobileNotificationInbox() {
             <NKText variant="caption">
               {`${new Date(item.created_at).toLocaleString()} · ${item.read_at ? "Read" : "Unread"}`}
             </NKText>
+            {kind ? <Button variant="secondary" onPress={() => setMgrNotice({ id: item.id, kind })}>Review notice</Button> : null}
             {!item.read_at ? (
               <Button
                 disabled={busyId !== null}
@@ -5338,9 +5350,11 @@ function MobileNotificationInbox() {
               variant="secondary"
               onPress={() => void archiveOne(item.id)}>{"Archive"}</Button>
           </Surface>
-        ))
+          );
+        })
       )}
       {error && inbox ? <InlineAlert message={error} tone="danger" /> : null}
+      {mgrNotice ? <MgrMemberNotice key={mgrNotice.id} {...mgrNotice} close={() => setMgrNotice(undefined)} /> : null}
     </View>
   );
 }
