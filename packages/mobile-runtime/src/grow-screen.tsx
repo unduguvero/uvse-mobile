@@ -27,7 +27,7 @@ import type {
 } from "@undugu/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AppState, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, Target, TrendingUp, WalletCards } from "lucide-react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
@@ -291,9 +291,6 @@ export function MobileGrowScreen({
   const [proposalType, setProposalType] = useState<"personal_goal" | "organization_goal" | "merry_go_round">("personal_goal");
   const [fundingMode, setFundingMode] = useState<"fixed_total" | "matched_per_participant">("fixed_total");
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
-  const [goalPaymentPin, setGoalPaymentPin] = useState("");
-  const [goalPaymentTotp, setGoalPaymentTotp] = useState("");
-  const [goalPaymentRetryLocked, setGoalPaymentRetryLocked] = useState(false);
   const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
   const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
   const [extensionReasons, setExtensionReasons] = useState<Record<string, string>>({});
@@ -315,28 +312,12 @@ export function MobileGrowScreen({
   const cycleScheduleIntents = useRef<Record<string, string>>({});
   const cycleOptOutIntents = useRef<Record<string, string>>({});
   const organizationInviteIntents = useRef<Record<string, string>>({});
-  const goalPaymentForeground = useRef(
-    AppState.currentState !== "background" && AppState.currentState !== "inactive",
-  );
   const obligationCreateIntent = useRef<{ body: string; key: string } | null>(null);
   const obligationPaymentIntent = useRef<{ body: string; key: string } | null>(null);
   const obligationJoinIntents = useRef<Record<string, string>>({});
   const obligationInvitationIntents = useRef<Record<string, { accept: boolean; key: string }>>({});
   const obligationInviteIntents = useRef<Record<string, string>>({});
   const obligationDecisionIntents = useRef<Record<string, { body: string; key: string }>>({});
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      const foreground = nextState === "active";
-      goalPaymentForeground.current = foreground;
-      if (!foreground) {
-        setGoalPaymentPin("");
-        setGoalPaymentTotp("");
-      }
-    });
-    return () => subscription.remove();
-  }, []);
-
   const growActionMenu = useMemo(() => session.audience === "client" ? (
     <Pressable
       accessibilityRole="button"
@@ -1417,19 +1398,9 @@ export function MobileGrowScreen({
 
   async function payProgram(program: ProgramView) {
     if (!program.cycle_id || !program.participation_id) return;
-    const requiresGoalStepUp =
-      program.program_type === "personal_goal" || program.program_type === "organization_goal";
     const amount = parseGrowKesMinor(paymentAmounts[program.program_id] ?? "");
     if (!amount) {
       setError("Enter a contribution amount in KES (up to two decimal places).");
-      return;
-    }
-    if (requiresGoalStepUp && !/^[0-9]{6}$/.test(goalPaymentPin)) {
-      setError("Enter your six-digit Wallet PIN.");
-      return;
-    }
-    if (requiresGoalStepUp && !/^[0-9]{6}$/.test(goalPaymentTotp)) {
-      setError("Enter the current six-digit authenticator code.");
       return;
     }
     if (program.program_type === "merry_go_round") {
@@ -1463,35 +1434,13 @@ export function MobileGrowScreen({
     const intentKey =
       priorIntent?.body === bodyKey ? priorIntent.key : createMobileIdempotencyKey();
     paymentIntents.current[program.program_id] = { body: bodyKey, key: intentKey };
-    const walletPin = requiresGoalStepUp ? goalPaymentPin : null;
-    const totpCode = requiresGoalStepUp ? goalPaymentTotp : null;
-    if (requiresGoalStepUp) {
-      setGoalPaymentPin("");
-      setGoalPaymentTotp("");
-    }
-    let requestAttempted = false;
-    let paymentPosted = false;
     try {
-      if (requiresGoalStepUp) {
-        const proof = await session.proveBusinessTotp(totpCode!);
-        if (proof?.verified !== true) {
-          throw new Error("Authenticator code could not be verified. Enter a fresh code and try again.");
-        }
-        if (!goalPaymentForeground.current) {
-          throw new Error("Payment paused because the app moved to the background. Review and retry when you return.");
-        }
-      }
-      requestAttempted = true;
       await session.services.finance.payClientGrowCycle(
         program.cycle_id,
-        requiresGoalStepUp ? { ...body, wallet_pin: walletPin! } : body,
+        body,
         intentKey,
       );
-      paymentPosted = true;
       delete paymentIntents.current[program.program_id];
-      setGoalPaymentRetryLocked(false);
-      setGoalPaymentPin("");
-      setGoalPaymentTotp("");
       setGrowFormAction(null);
       setGrowFormStep(1);
       setPaymentAmounts((current) => {
@@ -1502,25 +1451,12 @@ export function MobileGrowScreen({
       setNotice("Your contribution payment was posted.");
       await load();
     } catch (failure) {
-      if (requiresGoalStepUp && requestAttempted && !paymentPosted && !isDefiniteApiRejection(failure)) {
-        setGoalPaymentRetryLocked(true);
-        setError("We could not confirm whether this payment was accepted. Retry the same amount with a fresh Wallet PIN and authenticator code.");
-      } else {
-        if (requiresGoalStepUp && requestAttempted && !paymentPosted && isDefiniteApiRejection(failure)) {
-          delete paymentIntents.current[program.program_id];
-          setGoalPaymentRetryLocked(false);
-        }
-        setError(
-          failure instanceof ApiError
-            ? failure.message
-            : failure instanceof Error
-              ? failure.message
-              : "The payment could not be posted. Check your wallet and retry.",
-        );
-      }
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "The payment could not be posted. Check your wallet and retry.",
+      );
     } finally {
-      setGoalPaymentPin("");
-      setGoalPaymentTotp("");
       setBusyId(null);
     }
   }
@@ -2012,32 +1948,20 @@ export function MobileGrowScreen({
   function openGrowForm(action: GrowFormAction) {
     setGrowFormAction(action);
     setGrowFormStep(1);
-    setGoalPaymentPin("");
-    setGoalPaymentTotp("");
-    setGoalPaymentRetryLocked(false);
     setError(null);
     setNotice(null);
   }
 
   function closeGrowForm() {
-    if (busyId !== null || goalPaymentRetryLocked) return;
+    if (busyId !== null) return;
     setGrowFormAction(null);
     setGrowFormStep(1);
-    setGoalPaymentPin("");
-    setGoalPaymentTotp("");
     setError(null);
   }
 
   function growFormReady() {
     if (!growFormAction) return false;
     if (growFormStep === 2) {
-      if (
-        growFormAction.kind === "contribution" &&
-        (growFormAction.program.program_type === "personal_goal" ||
-          growFormAction.program.program_type === "organization_goal")
-      ) {
-        return /^[0-9]{6}$/.test(goalPaymentPin) && /^[0-9]{6}$/.test(goalPaymentTotp);
-      }
       if (
         growFormAction.kind === "participant_approval" &&
         growFormAction.program.funding_mode === "matched_per_participant"
@@ -3721,7 +3645,7 @@ export function MobileGrowScreen({
                   ? growFormAction.decision === "approve" ? "Approve closeout request" : "Decline closeout request"
               : "Request more time"}
         onClose={closeGrowForm}
-        dismissible={busyId === null && !goalPaymentRetryLocked}
+        dismissible={busyId === null}
         size="large"
         footer={growFormAction ? (
           <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
@@ -3729,14 +3653,10 @@ export function MobileGrowScreen({
               <Button
                 fullWidth
                 variant="secondary"
-                disabled={busyId !== null || goalPaymentRetryLocked}
+                disabled={busyId !== null}
                 leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
                 onPress={() => {
-                  if (growFormStep > 1) {
-                    setGoalPaymentPin("");
-                    setGoalPaymentTotp("");
-                    setGrowFormStep(1);
-                  }
+                  if (growFormStep > 1) setGrowFormStep(1);
                   else closeGrowForm();
                 }}
               >{growFormStep > 1 ? "Back" : "Close"}</Button>
@@ -3755,7 +3675,7 @@ export function MobileGrowScreen({
                   : growFormAction.kind === "participant_approval"
                     ? "Approve amount"
                     : growFormAction.kind === "contribution"
-                      ? goalPaymentRetryLocked ? "Retry same payment" : "Pay from my wallet"
+                      ? "Pay from my wallet"
                       : growFormAction.kind === "extension"
                         ? "Send extension request"
                         : growFormAction.kind === "closeout"
@@ -3863,16 +3783,7 @@ export function MobileGrowScreen({
                   </>
                 ) : null}
                 {growFormAction.kind === "contribution" ? (
-                  <>
-                    <NKText variant="body">{`Pay ${formatGrowKes(parseGrowKesMinor(paymentAmounts[growFormAction.program.program_id] ?? "") ?? "0")} from your wallet toward ${growFormAction.program.title}?`}</NKText>
-                    {growFormAction.program.program_type === "personal_goal" || growFormAction.program.program_type === "organization_goal" ? (
-                      <>
-                        <PasswordField label="Wallet PIN" value={goalPaymentPin} onChangeText={(value) => setGoalPaymentPin(value.replace(/[^0-9]/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} autoComplete="off" editable={busyId === null} />
-                        <TOTPInput label="Authenticator code" value={goalPaymentTotp} onChange={(value) => setGoalPaymentTotp(value.replace(/[^0-9]/g, "").slice(0, 6))} length={6} disabled={busyId !== null} />
-                        {goalPaymentRetryLocked ? <InlineAlert tone="warning" message="The payment result is unknown. The amount and request key are locked; enter fresh credentials to retry safely." /> : null}
-                      </>
-                    ) : null}
-                  </>
+                  <NKText variant="body">{`Pay ${formatGrowKes(parseGrowKesMinor(paymentAmounts[growFormAction.program.program_id] ?? "") ?? "0")} from your wallet toward ${growFormAction.program.title}?`}</NKText>
                 ) : null}
                 {growFormAction.kind === "extension" && growFormAction.program.cycle_id ? (
                   <>
