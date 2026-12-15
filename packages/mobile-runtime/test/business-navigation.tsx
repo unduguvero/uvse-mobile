@@ -3905,14 +3905,15 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getAllByText("KES 200.00")).toHaveLength(1),
       );
+      expect(await screen.findByText("1 request needs your review.")).toBeTruthy();
       expect(
-        screen.getByRole("button", { name: /Finance approvals/ }),
+        screen.getByRole("button", { name: "Review 1 pending finance request" }),
       ).toBeEnabled();
       expect(queryStrings).toContain(
         "?organization_id=00000000-0000-4000-8000-000000000003&limit=3",
       );
       await fireEvent.press(
-        screen.getByRole("button", { name: /Finance approvals/ }),
+        screen.getByRole("button", { name: "Review 1 pending finance request" }),
       );
       expect(replace).toHaveBeenLastCalledWith({
         pathname: "/finance",
@@ -3930,10 +3931,15 @@ export function businessNavigation(
       );
       await waitFor(() =>
         expect(
-          screen.getByText(/Withdrawal · KES 250.00 · pending approval/),
+          screen.getByText("Requests needing review"),
         ).toBeTruthy(),
       );
-      expect(screen.getByText("Source wallet approvals")).toBeTruthy();
+      expect(screen.getByText("Withdrawal")).toBeTruthy();
+      expect(screen.getByText("KES 250.00")).toBeTruthy();
+      expect(screen.getByText("pending approval")).toBeTruthy();
+      expect(screen.getByText("Source wallet")).toBeTruthy();
+      expect(screen.getByText("Total source debit")).toBeTruthy();
+      expect(screen.getByText("KES 255.00")).toBeTruthy();
       expect(requests).toContain("/api/v1/admin/finance/requests");
       expect(queryStrings).toContain(
         "?organization_id=00000000-0000-4000-8000-000000000003&limit=50",
@@ -3969,7 +3975,7 @@ export function businessNavigation(
         screen.queryByRole("button", { name: /Finance approvals/ }),
       ).toBeNull();
       expect(screen.getByText("You're making an impact, Grace.")).toBeTruthy();
-      expect(screen.getByText("Community overview")).toBeTruthy();
+      expect(screen.getByText("Workspace overview")).toBeTruthy();
       expect(screen.getByText("2")).toBeTruthy();
       expect(screen.getByText("organizations")).toBeTruthy();
       expect(screen.getByText("in your authorized scope")).toBeTruthy();
@@ -5549,12 +5555,18 @@ export function businessNavigation(
       expect(screen.getAllByText("Funds across your scope").length).toBeGreaterThan(0),
     );
     await fireEvent.press(screen.getByRole("button", { name: /Approvals\./ }));
-    await waitFor(() => expect(screen.getByText(/Withdrawal · KES 250.00 · pending approval/)).toBeTruthy());
-    expect(screen.getAllByText(/Fee KES 5.00 · total KES 255.00/)).toHaveLength(2);
+    await waitFor(() => expect(screen.getByText("Requests needing review")).toBeTruthy());
+    expect(screen.getByText("Withdrawal")).toBeTruthy();
+    expect(screen.getByText("KES 250.00")).toBeTruthy();
+    expect(screen.getByText("pending approval")).toBeTruthy();
+    expect(screen.getByText("Service fee")).toBeTruthy();
+    expect(screen.getByText("KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Total source debit")).toBeTruthy();
+    expect(screen.getByText("KES 255.00")).toBeTruthy();
     expect(screen.queryByText(/254712345612/)).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Review request" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal for KES 250.00" }));
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Approve this finance request" }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("button", { name: "Approve request" })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
@@ -6018,10 +6030,11 @@ export function businessNavigation(
     );
     await fireEvent.press(screen.getByRole("button", { name: /Approvals\./ }));
     await waitFor(() =>
-      expect(screen.getByText(/Withdrawal · KES 250.00 · needs reconciliation/)).toBeTruthy(),
+      expect(screen.getByText("Provider status · needs reconciliation")).toBeTruthy(),
     );
+    expect(screen.getByText("Withdrawal · KES 250.00")).toBeTruthy();
     expect(screen.queryByText(/254712345612/)).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status for withdrawal KES 250.00" }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.changeText(screen.getByLabelText("Authenticator code for status query"), "123456");
     await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status" }));

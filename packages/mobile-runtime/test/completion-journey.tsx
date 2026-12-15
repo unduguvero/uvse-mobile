@@ -324,7 +324,7 @@ export function completionJourney(audience: "client" | "admin") {
           screen.getByText(
             audience === "client"
               ? "Welcome back"
-              : "Community overview",
+              : "Workspace overview",
           ),
         ).toBeTruthy(),
       );
@@ -351,7 +351,7 @@ export function completionJourney(audience: "client" | "admin") {
           screen.getByText(
             audience === "client"
               ? "Welcome back"
-              : "Community overview",
+              : "Workspace overview",
           ),
         ).toBeTruthy(),
       );
@@ -452,7 +452,7 @@ export function completionJourney(audience: "client" | "admin") {
           restored.getByText(
             audience === "client"
               ? "Welcome back"
-              : "Community overview",
+              : "Workspace overview",
           ),
         ).toBeTruthy(),
       );
