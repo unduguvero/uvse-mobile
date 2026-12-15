@@ -90,6 +90,7 @@ import { ClientCapitalSettlement } from "./capital-settlement";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
+import { GrowMatchingSponsor } from "./grow-matching-sponsor";
 import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { createDepositRetryState } from "./finance-deposit-retry";
@@ -97,6 +98,7 @@ import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { OnboardingCheckbox } from "./onboarding-chrome";
 import { MgrMemberNotice, mgrMemberNoticeKind } from "./mgr-member-notice";
 import { MgrDisciplineQueue } from "./mgr-governance";
+import { MgrCboGuaranteeWork } from "./mgr-cbo-guarantee-work";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
 const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
@@ -2341,6 +2343,11 @@ function FinanceContent({
   ];
   const financeActionSheetOpen =
     branchTransferOpen || depositOpen || transferOpen || withdrawalOpen;
+  function refreshWelfareContribution() {
+    void loadFinanceOverview().catch(() => {
+      setFinanceActionError("Welfare contribution posted. Refresh Finance to update your wallet balance.");
+    });
+  }
   const visibleClientRequests = appliedSearch
     ? financeRequests.filter((item) => [item.operation, item.state, item.request_id, item.destination_account_number]
         .some((value) => value?.replaceAll("_", " ").toLowerCase().includes(appliedSearch.toLowerCase())))
@@ -2561,6 +2568,9 @@ function FinanceContent({
             })}
           </View>
         </View>
+      ) : null}
+      {audience === "client" ? (
+        <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} />
       ) : null}
       {audience === "client" ? (
         <View style={{ gap: 10 }}>
@@ -4011,16 +4021,15 @@ function FinanceContent({
       <ProviderCaseManagement />
       <ReleaseAdminCases />
       <ReleaseAdminCapital format={formatMinorKes} />
-      <ReleaseWelfare format={formatMinorKes} onContributed={() => {
-        void loadFinanceOverview().catch(() => {
-          setFinanceActionError("Welfare contribution posted. Refresh Finance to update your wallet balance.");
-        });
-      }} />
+      {audience === "admin" ? <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} /> : null}
       <AdminEmergencyReviews />
       <ReleaseClientCases />
       {audience === "admin" && state.kind === "business" && state.session?.role === "cbo_admin" &&
         state.session.organization_id && state.session.capabilities.includes("finance.contribution.manage") ? (
-          <MgrDisciplineQueue key={state.session.organization_id} audience="admin" organizationId={state.session.organization_id} />
+          <>
+            <MgrDisciplineQueue key={state.session.organization_id} audience="admin" organizationId={state.session.organization_id} />
+            <MgrCboGuaranteeWork />
+          </>
         ) : null}
       <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionApprovals format={formatMinorKes} />
@@ -5844,7 +5853,10 @@ function BusinessPage({
         <SettingsContent onNavigate={onNavigate} workspace={workspace} />
       ) : null}
       {screen === "grow" ? (
-        <MobileGrowScreen initialCategory={initialGrowCategory} onFloatingActionChange={setGrowActionMenu} />
+        <>
+          <GrowMatchingSponsor />
+          <MobileGrowScreen initialCategory={initialGrowCategory} onFloatingActionChange={setGrowActionMenu} />
+        </>
       ) : null}
       {screen === "community" ? (
         <MobileCommunityScreen onNavigate={onNavigate} />

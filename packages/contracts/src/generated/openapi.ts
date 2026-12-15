@@ -389,6 +389,20 @@ export type CaseAction = "claim" | "release" | "escalate";
 
 export type CaseState = "open" | "investigating" | "escalated";
 
+export type CboGuaranteeQueueItem = {
+  commitment_id: string;
+  obligation_id: string;
+  principal_minor: string;
+  terms_sha256: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest;
+  state: "pending_votes" | "ready_for_admin";
+  office: ExecutiveOffice | null;
+};
+
+export type CboGuaranteeQueuePage = {
+  items: Array<CboGuaranteeQueueItem>;
+  next_after: string | null;
+};
+
 export type CboSubscriptionObligationView = {
   obligation_id: string;
   period_number: number;
@@ -2096,6 +2110,7 @@ export type GroupPenaltyProposalView = {
   terms_digest: string;
   state: "pending" | "published" | "superseded";
   approved_offices: Array<ExecutiveOffice>;
+  available_offices?: Array<ExecutiveOffice>;
   proposed_at: string;
   published_at: string | null;
 };
@@ -2111,6 +2126,24 @@ export type GroupPenaltyView = {
   journal_batch_id: string | null;
   paid_at: string | null;
   waived_at?: string | null;
+};
+
+export type GroupPenaltyWaiverListItem = {
+  case_id: string;
+  group_id: string;
+  assessment_id: string;
+  amount_minor: string;
+  terms_digest: string;
+  approved_offices: Array<ExecutiveOffice>;
+  state: "pending" | "waived" | "paid" | "superseded";
+  proposed_at: string;
+  waived_at: string | null;
+  available_offices: Array<ExecutiveOffice>;
+};
+
+export type GroupPenaltyWaiverPage = {
+  items: Array<GroupPenaltyWaiverListItem>;
+  next_before: string | null;
 };
 
 export type GroupPenaltyWaiverProposal = {
@@ -3123,6 +3156,23 @@ export type MandateRequest = {
 export type MatchingBudgetFundingDecisionRequest = {
   request_sha256: uvse_api__api__journeys__finance_grow_matching__Digest;
   decision: "approved" | "declined";
+};
+
+export type MatchingBudgetFundingQueueItem = {
+  intent_id: string;
+  request_sha256: uvse_api__api__journeys__finance_grow_matching__Digest;
+  amount_minor: string;
+  state: "pending" | "funded" | "declined" | "expired";
+  approvals_required: number;
+  approvals_recorded: number;
+  expires_at: string;
+  journal_batch_id?: string | null;
+  can_decide: boolean;
+};
+
+export type MatchingBudgetFundingQueuePage = {
+  items: Array<MatchingBudgetFundingQueueItem>;
+  next_after: string | null;
 };
 
 export type MatchingBudgetFundingRequest = {
@@ -4407,6 +4457,45 @@ export type ShareCapitalPurchaseView = {
   purchased_units: number;
   amount_minor: string;
   created_at: string;
+};
+
+export type SponsorMatchingClaimItem = {
+  program_id: string;
+  claim_id: string;
+  claim_sha256: uvse_api__api__journeys__finance_grow_matching__Digest;
+  version_id: string;
+  milestone_id: string;
+  verification_audit_id: string;
+  eligible_minor: string;
+  maximum_match_minor: string;
+  budget_state: "not_configured" | "unfunded" | "funded";
+  available_budget_minor: string | null;
+  grant_state: "ready" | "approved" | "expired";
+  approved_amount_minor: string | null;
+  approval_expires_at: string | null;
+  can_settle_with_selected_assignment: boolean;
+  settlement_ready: boolean;
+  approval_sha256: uvse_api__api__journeys__finance_grow_matching__Digest | null;
+};
+
+export type SponsorMatchingClaimPage = {
+  items: Array<SponsorMatchingClaimItem>;
+  next_after: string | null;
+};
+
+export type SponsorMatchingProgramItem = {
+  program_id: string;
+  title: string;
+  published_version_id: string;
+  published_version: number;
+  currency?: "KES";
+  budget_state: "not_configured" | "unfunded" | "funded";
+  available_budget_minor: string | null;
+};
+
+export type SponsorMatchingProgramPage = {
+  items: Array<SponsorMatchingProgramItem>;
+  next_after: string | null;
 };
 
 export type StaffRevokeRequest = {
@@ -8266,6 +8355,20 @@ export interface OpenApiOperations {
 };
   };
   "/api/v1/client/finance/groups/{group_id}/penalty-waivers": {
+    get: {
+  operationId: "read_group_penalty_waivers_api_v1_client_finance_groups__group_id__penalty_waivers_get";
+  requestBody: never;
+  responses: {
+    "200": GroupPenaltyWaiverPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
     post: {
   operationId: "propose_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers_post";
   requestBody: GroupPenaltyWaiverProposal;
@@ -9377,6 +9480,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/grow/matching-grant-programs": {
+    get: {
+  operationId: "list_sponsor_matching_programs_api_v1_admin_grow_matching_grant_programs_get";
+  requestBody: never;
+  responses: {
+    "200": SponsorMatchingProgramPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/programs/{program_id}/matching-grant-claims": {
+    get: {
+  operationId: "list_sponsor_verified_matching_claims_api_v1_admin_grow_programs__program_id__matching_grant_claims_get";
+  requestBody: never;
+  responses: {
+    "200": SponsorMatchingClaimPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/grow/programs/{program_id}/versions/{version_id}/matching-budget": {
     put: {
   operationId: "open_matching_budget_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_put";
@@ -9413,6 +9548,20 @@ export interface OpenApiOperations {
   requestBody: MatchingBudgetFundingRequest;
   responses: {
     "201": MatchingBudgetIntentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "read_matching_budget_funding_queue_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_funding_get";
+  requestBody: never;
+  responses: {
+    "200": MatchingBudgetFundingQueuePage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -10928,6 +11077,38 @@ export interface OpenApiOperations {
   requestBody: RecoveryRevocationRequest;
   responses: {
     "200": RecoveryMandateView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/merry-go-round/cbo-guarantee-queue": {
+    get: {
+  operationId: "list_executive_cbo_guarantees_api_v1_client_grow_merry_go_round_cbo_guarantee_queue_get";
+  requestBody: never;
+  responses: {
+    "200": CboGuaranteeQueuePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/merry-go-round/cbo-guarantee-queue": {
+    get: {
+  operationId: "list_admin_cbo_guarantees_api_v1_admin_grow_merry_go_round_cbo_guarantee_queue_get";
+  requestBody: never;
+  responses: {
+    "200": CboGuaranteeQueuePage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -12779,6 +12960,8 @@ export const openApiPaths = [
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-approval",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-settlement",
   "/api/v1/client/grow/programs/{program_id}/matching-claims/{claim_id}/grant",
+  "/api/v1/admin/grow/matching-grant-programs",
+  "/api/v1/admin/grow/programs/{program_id}/matching-grant-claims",
   "/api/v1/admin/grow/programs/{program_id}/versions/{version_id}/matching-budget",
   "/api/v1/admin/grow/programs/{program_id}/versions/{version_id}/matching-budget/funding",
   "/api/v1/admin/grow/programs/{program_id}/versions/{version_id}/matching-budget/funding/{intent_id}/decision",
@@ -12868,6 +13051,8 @@ export const openApiPaths = [
   "/api/v1/client/grow/merry-go-round/obligations/{obligation_id}/recovery/quote",
   "/api/v1/client/grow/merry-go-round/obligations/{obligation_id}/recovery/mandate",
   "/api/v1/client/grow/merry-go-round/obligations/{obligation_id}/recovery/mandates/{mandate_id}/revoke",
+  "/api/v1/client/grow/merry-go-round/cbo-guarantee-queue",
+  "/api/v1/admin/grow/merry-go-round/cbo-guarantee-queue",
   "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/repayments",
   "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/repayments/{ordinal}",
   "/api/v1/admin/grow/merry-go-round/cbo-guarantees/{commitment_id}/use",
@@ -13172,6 +13357,7 @@ export const openApiOperationIds = [
   "read_group_penalty_proposal_api_v1_client_finance_groups__group_id__penalty_policy_proposals__proposal_id__get",
   "propose_group_penalty_policy_api_v1_client_finance_groups__group_id__penalty_policy_proposals_post",
   "approve_group_penalty_policy_api_v1_client_finance_groups__group_id__penalty_policy_proposals__proposal_id__approve_post",
+  "read_group_penalty_waivers_api_v1_client_finance_groups__group_id__penalty_waivers_get",
   "propose_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers_post",
   "read_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers__case_id__get",
   "approve_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers__case_id__approve_post",
@@ -13242,9 +13428,12 @@ export const openApiOperationIds = [
   "approve_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_approval_put",
   "settle_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_settlement_post",
   "read_own_matching_grant_api_v1_client_grow_programs__program_id__matching_claims__claim_id__grant_get",
+  "list_sponsor_matching_programs_api_v1_admin_grow_matching_grant_programs_get",
+  "list_sponsor_verified_matching_claims_api_v1_admin_grow_programs__program_id__matching_grant_claims_get",
   "open_matching_budget_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_put",
   "read_matching_budget_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_get",
   "request_matching_budget_funding_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_funding_post",
+  "read_matching_budget_funding_queue_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_funding_get",
   "decide_matching_budget_funding_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_funding__intent_id__decision_put",
   "read_matching_budget_funding_api_v1_admin_grow_programs__program_id__versions__version_id__matching_budget_funding__intent_id__get",
   "authorize_grow_contribution_mandate_api_v1_client_grow_program_catalogue__program_id__contribution_mandates_post",
@@ -13344,6 +13533,8 @@ export const openApiOperationIds = [
   "quote_mgr_recovery_api_v1_client_grow_merry_go_round_obligations__obligation_id__recovery_quote_post",
   "authorize_mgr_recovery_api_v1_client_grow_merry_go_round_obligations__obligation_id__recovery_mandate_post",
   "revoke_mgr_recovery_api_v1_client_grow_merry_go_round_obligations__obligation_id__recovery_mandates__mandate_id__revoke_post",
+  "list_executive_cbo_guarantees_api_v1_client_grow_merry_go_round_cbo_guarantee_queue_get",
+  "list_admin_cbo_guarantees_api_v1_admin_grow_merry_go_round_cbo_guarantee_queue_get",
   "read_cbo_guarantee_repayment_plan_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__repayments_get",
   "repay_cbo_guarantee_installment_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__repayments__ordinal__post",
   "approve_and_use_mgr_cbo_guarantee_api_v1_admin_grow_merry_go_round_cbo_guarantees__commitment_id__use_post",

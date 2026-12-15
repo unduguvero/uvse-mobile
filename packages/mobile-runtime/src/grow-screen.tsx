@@ -67,6 +67,9 @@ import { ReleaseAdminCollectiveInstallments } from "./release-admin-collective-i
 import { ClientGrowMatching } from "./release-grow-matching";
 import { GrowMatchingCboReview } from "./grow-matching-cbo-review";
 import { MgrDisciplineQueue, MgrRotationTerms } from "./mgr-governance";
+import { MgrCboGuaranteeWork } from "./mgr-cbo-guarantee-work";
+import { MgrPenaltyPolicy } from "./mgr-penalty-policy";
+import { MgrPenaltyWaivers } from "./mgr-penalty-waivers";
 import { ClientGrowCatalogue } from "./grow-program-catalogue";
 
 function deadlineForDate(value: string): string | null {
@@ -2214,7 +2217,16 @@ export function MobileGrowScreen({
           {selectedTab === "programs" ? <ClientGrowMatching /> : null}
           {selectedTab === "programs" ? <ClientGrowCatalogue /> : null}
           {selectedTab === "rotations" && workspaceKind === "group" && scopeId ? (
-            <MgrDisciplineQueue key={scopeId} audience="client" organizationId={scopeId} />
+            <>
+              <MgrDisciplineQueue key={scopeId} audience="client" organizationId={scopeId} />
+              <MgrPenaltyPolicy key={`penalties:${scopeId}`} groupId={scopeId}
+                office={clientExecutiveOffice.group_executive_office} />
+              <MgrPenaltyWaivers key={`waivers:${scopeId}`} groupId={scopeId}
+                executiveOffice={clientExecutiveOffice.group_executive_office} />
+            </>
+          ) : null}
+          {selectedTab === "rotations" && workspaceKind === "cbo" ? (
+            <MgrCboGuaranteeWork office={clientExecutiveOffice.cbo_executive_office} />
           ) : null}
           {selectedTab === "contributions" ? (
             <>

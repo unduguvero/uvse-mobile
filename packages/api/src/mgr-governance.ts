@@ -1,9 +1,18 @@
 import type {
+  ApproveGroupPenaltyPolicy,
   DisciplineDecisionRequest,
   DisciplineQueuePage,
   DisciplineReviewReceipt,
   DisciplineVoteRequest,
   EnrollmentPreview,
+  GroupPenaltyPolicyView,
+  GroupPenaltyProposalView,
+  GroupPenaltyWaiverPage,
+  GroupPenaltyWaiverProposal,
+  GroupPenaltyWaiverReceipt,
+  GroupPenaltyWaiverReview,
+  GroupPenaltyWaiverVoteRequest,
+  ProposeGroupPenaltyPolicy,
   ProposeRotationTerms,
   VoteRotationTerms,
 } from "@undugu/contracts";
@@ -15,6 +24,33 @@ const uuid = z.string().uuid();
 const dateTime = z.iso.datetime({ offset: true });
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const minor = z.string().regex(/^(0|[1-9][0-9]*)$/);
+const office = z.enum(["chairperson", "secretary", "treasurer"]);
+const policy = z.object({
+  group_id: uuid, version: z.number().int().positive(), currency: z.literal("KES"),
+  amount_minor: minor, pending_proposals: z.array(uuid).max(30),
+}) satisfies z.ZodType<GroupPenaltyPolicyView>;
+const penaltyProposal = z.object({
+  proposal_id: uuid, group_id: uuid, expected_version: z.number().int().positive(), currency: z.literal("KES"),
+  amount_minor: minor, terms_digest: digest, state: z.enum(["pending", "published", "superseded"]),
+  approved_offices: z.array(office).max(3), available_offices: z.array(office).max(3).default([]),
+  proposed_at: dateTime, published_at: dateTime.nullable(),
+}) satisfies z.ZodType<GroupPenaltyProposalView>;
+const waiverReceipt = z.object({
+  case_id: uuid, group_id: uuid, assessment_id: uuid, amount_minor: minor, terms_digest: digest,
+  approved_offices: z.array(office).max(3), state: z.enum(["pending", "waived", "paid", "superseded"]),
+  proposed_at: dateTime, waived_at: dateTime.nullable(),
+}) satisfies z.ZodType<GroupPenaltyWaiverReceipt>;
+const waiverItem = waiverReceipt.extend({ available_offices: z.array(office).max(3) });
+const waiverReview = waiverItem.extend({ reason: z.string().min(1).max(300) }) satisfies z.ZodType<GroupPenaltyWaiverReview>;
+const waiverPage = z.object({
+  items: z.array(waiverItem).max(20), next_before: uuid.nullable(),
+}) satisfies z.ZodType<GroupPenaltyWaiverPage>;
+const waiverAssessments = z.object({
+  items: z.array(z.object({ assessment_id: uuid, amount_minor: minor, assessed_at: dateTime })).max(20),
+  next_before: uuid.nullable(),
+});
+export type MgrPenaltyWaiverPage = z.infer<typeof waiverPage>;
+export type MgrPenaltyWaiverAssessments = z.infer<typeof waiverAssessments>;
 const enrollment = z.object({
   enrollment_id: uuid, program_id: uuid, membership_id: uuid, rotation_number: z.number().int().positive(),
   state: z.string(), revision: z.number().int().positive(), assigned_minor: minor, recurrence: z.string(),
@@ -43,7 +79,55 @@ export function createMgrGovernanceApi(client: ReturnType<typeof createApiClient
   function send<Result>(path: string, body: unknown, key: string, schema: z.ZodType<Result>) {
     return client.request(path, { method: "POST", body, headers: { "Idempotency-Key": key }, cache: "no-store" }, schema);
   }
+  function penaltyPath(groupId: string) {
+    return `/api/v1/client/finance/groups/${uuid.parse(groupId)}/penalty-policy`;
+  }
+  function waiverPath(groupId: string) {
+    return `/api/v1/client/finance/groups/${uuid.parse(groupId)}/penalty-waivers`;
+  }
   return {
+    readPenaltyPolicy(groupId: string, signal: AbortSignal) {
+      return client.request(penaltyPath(groupId), { cache: "no-store", signal },
+        policy.refine((value) => value.group_id === groupId));
+    },
+    readPenaltyPolicyProposal(groupId: string, proposalId: string, signal: AbortSignal) {
+      return client.request(`${penaltyPath(groupId)}/proposals/${uuid.parse(proposalId)}`, { cache: "no-store", signal },
+        penaltyProposal.refine((value) => value.group_id === groupId && value.proposal_id === proposalId));
+    },
+    proposePenaltyPolicy(groupId: string, body: ProposeGroupPenaltyPolicy, key: string) {
+      return send(`${penaltyPath(groupId)}/proposals`, body, key,
+        penaltyProposal.refine((value) => value.group_id === groupId &&
+          value.expected_version === body.expected_version && value.amount_minor === String(body.amount_minor)));
+    },
+    approvePenaltyPolicy(groupId: string, proposalId: string, body: ApproveGroupPenaltyPolicy, key: string) {
+      return send(`${penaltyPath(groupId)}/proposals/${uuid.parse(proposalId)}/approve`, body, key,
+        penaltyProposal.refine((value) => value.group_id === groupId && value.proposal_id === proposalId &&
+          value.terms_digest === body.terms_digest && value.approved_offices.includes(body.office)));
+    },
+    readPenaltyWaivers(groupId: string, before: string | undefined, signal: AbortSignal) {
+      return client.request(waiverPath(groupId), {
+        cache: "no-store", signal, query: { limit: 20, ...(before ? { before: uuid.parse(before) } : {}) },
+      }, waiverPage.refine((value) => value.items.every((item) => item.group_id === groupId)));
+    },
+    readPenaltyWaiver(groupId: string, caseId: string, signal: AbortSignal) {
+      return client.request(`${waiverPath(groupId)}/${uuid.parse(caseId)}`, { cache: "no-store", signal },
+        waiverReview.refine((value) => value.group_id === groupId && value.case_id === caseId));
+    },
+    readPenaltyWaiverAssessments(groupId: string, before: string | undefined, signal: AbortSignal) {
+      return client.request(`${waiverPath(groupId)}/assessments`, {
+        cache: "no-store", signal, query: { limit: 20, ...(before ? { before: uuid.parse(before) } : {}) },
+      }, waiverAssessments);
+    },
+    proposePenaltyWaiver(groupId: string, body: GroupPenaltyWaiverProposal, key: string) {
+      return send(waiverPath(groupId), body, key,
+        waiverReceipt.refine((value) => value.group_id === groupId && value.assessment_id === body.assessment_id
+          && value.amount_minor === String(body.expected_amount_minor)));
+    },
+    approvePenaltyWaiver(groupId: string, caseId: string, body: GroupPenaltyWaiverVoteRequest, key: string) {
+      return send(`${waiverPath(groupId)}/${uuid.parse(caseId)}/approve`, body, key,
+        waiverReceipt.refine((value) => value.group_id === groupId && value.case_id === caseId &&
+          value.terms_digest === body.terms_digest && value.approved_offices.includes(body.office)));
+    },
     readRotationPreview(programId: string, signal?: AbortSignal) {
       return client.request(`${rotations}/${uuid.parse(programId)}/next-rotation-enrollment`, { cache: "no-store", signal }, enrollmentPreview);
     },

@@ -235,7 +235,8 @@ export function MgrMemberNotice({ id, kind, close }: { id: string; kind: NoticeK
             {wallet.outstanding_minor ? <NKText>Outstanding · {formatGrowKes(wallet.outstanding_minor)}</NKText> : null}
             {wallet.eligible_at ? <NKText>Earliest recovery · {dateAndTime(wallet.eligible_at)} EAT</NKText> : null}
             {wallet.attempt ? <NKText>A recovery attempt is recorded for this obligation.</NKText> : null}
-            {wallet.attempt ? <MgrGuaranteeRepayment key={wallet.obligation_id} obligationId={wallet.obligation_id} /> : null}
+            {wallet.attempt ? <MgrGuaranteeRepayment key={wallet.obligation_id}
+              obligationId={wallet.obligation_id} outstanding={wallet.outstanding_minor ?? null} /> : null}
             {activeWalletMandate ? (
               <Button variant="secondary" onPress={() => start({ kind: "wallet_revoke", obligationId: wallet.obligation_id,
                 mandateId: mandate.mandate_id, terms: mandate.terms_digest })}>Review revocation</Button>

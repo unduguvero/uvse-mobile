@@ -16,6 +16,7 @@ import {
   createReleaseClientGoalsApi,
   createReleaseCollectiveGovernanceApi,
   createReleaseGrowMatchingApi,
+  createGrowMatchingSponsorApi,
   createReleaseOrganizationSavingsApi,
   createReleaseWelfareApi,
 } from "@undugu/api";
@@ -133,6 +134,7 @@ export function createMobileServices(
     releaseClientGoals: createReleaseClientGoalsApi(protectedClient),
     collectiveGovernance: createReleaseCollectiveGovernanceApi(protectedClient),
     growMatching: createReleaseGrowMatchingApi(protectedClient),
+    matchingSponsor: createGrowMatchingSponsorApi(protectedClient),
     organizationSavings: createReleaseOrganizationSavingsApi(protectedClient),
     welfareDiscovery: createReleaseWelfareApi(protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),

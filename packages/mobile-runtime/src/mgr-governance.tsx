@@ -13,9 +13,9 @@ import { SessionTextField as TextField, SessionTOTPInput as TOTPInput } from "./
 
 const officeLabel: Record<ExecutiveOffice, string> = { chairperson: "Chairperson", secretary: "Secretary", treasurer: "Treasurer" };
 const offices: ExecutiveOffice[] = ["chairperson", "secretary", "treasurer"];
-type Review = { title: string; description: string; submit: (key: string) => Promise<unknown> };
+export type GovernanceReview = { title: string; description: string; submit: (key: string) => Promise<unknown> };
 
-function ConfirmGovernance({ review, close, saved }: { review: Review; close: () => void; saved: () => void }) {
+export function ConfirmGovernance({ review, close, saved }: { review: GovernanceReview; close: () => void; saved: () => void }) {
   const { proveBusinessTotp } = useMobileSession();
   const [key] = useState(createMobileIdempotencyKey);
   const [code, setCode] = useState("");
@@ -29,7 +29,7 @@ function ConfirmGovernance({ review, close, saved }: { review: Review; close: ()
     setError(undefined);
     let requested = false;
     try {
-      if (!await proveBusinessTotp(code)) {
+      if ((await proveBusinessTotp(code))?.verified !== true) {
         setError("Authenticator verification could not be completed.");
         return;
       }
@@ -72,7 +72,7 @@ export function MgrRotationTerms({ programId, executiveOffice }: { programId: st
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<EnrollmentPreview>();
   const [terms, setTerms] = useState<RotationTermsView>();
-  const [review, setReview] = useState<Review>();
+  const [review, setReview] = useState<GovernanceReview>();
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -171,7 +171,7 @@ export function MgrDisciplineQueue({ organizationId, audience }: { organizationI
   const [page, setPage] = useState<DisciplineQueuePage>();
   const [cursor, setCursor] = useState<string>();
   const [caseDetail, setCaseDetail] = useState<DisciplineView>();
-  const [review, setReview] = useState<Review>();
+  const [review, setReview] = useState<GovernanceReview>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);

@@ -8,6 +8,7 @@ import { View } from "react-native";
 import { formatGrowKes } from "./grow-money";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { MgrGuaranteeAgreement } from "./mgr-guarantee-agreement";
+import { MgrGuaranteeProposal } from "./mgr-guarantee-proposal";
 import { useMobileSession } from "./session";
 import { SessionPasswordField as PasswordField, SessionTOTPInput as TOTPInput } from "./session-activity";
 
@@ -22,7 +23,7 @@ const guaranteeStatus: Record<GuaranteeView["state"], string> = {
   used: "The CBO funded this contribution",
 };
 
-export function MgrGuaranteeRepayment({ obligationId }: { obligationId: string }) {
+export function MgrGuaranteeRepayment({ obligationId, outstanding }: { obligationId: string; outstanding: string | null }) {
   const { services, proveBusinessTotp } = useMobileSession();
   const api = services.mgrGuarantee;
   const [open, setOpen] = useState(false);
@@ -31,6 +32,7 @@ export function MgrGuaranteeRepayment({ obligationId }: { obligationId: string }
   const [guarantee, setGuarantee] = useState<GuaranteeView>();
   const [plan, setPlan] = useState<RepaymentPlan>();
   const [loadError, setLoadError] = useState<string>();
+  const [missing, setMissing] = useState(false);
   const [review, setReview] = useState<{ plan: RepaymentPlan; installment: RepaymentInstallment; key: string }>();
   const [receipt, setReceipt] = useState<RepaymentReceipt>();
   const [pin, setPin] = useState("");
@@ -44,6 +46,7 @@ export function MgrGuaranteeRepayment({ obligationId }: { obligationId: string }
     const controller = new AbortController();
     setLoading(true);
     setLoadError(undefined);
+    setMissing(false);
     void api.readForObligation(obligationId, controller.signal).then(async (item) => {
       if (controller.signal.aborted) return;
       setGuarantee(item);
@@ -54,7 +57,9 @@ export function MgrGuaranteeRepayment({ obligationId }: { obligationId: string }
       }
     }).catch((failure: unknown) => {
       if (controller.signal.aborted) return;
-      setLoadError(failure instanceof ApiError && failure.status === 404
+      const notFound = failure instanceof ApiError && failure.status === 404;
+      setMissing(notFound);
+      setLoadError(notFound
         ? "There is no guarantee available for this obligation."
         : "The guarantee status could not be loaded.");
     }).finally(() => {
@@ -105,6 +110,12 @@ export function MgrGuaranteeRepayment({ obligationId }: { obligationId: string }
       {loadError ? <InlineAlert tone="warning" message={loadError} /> : null}
       {open && !review ? <Button variant="secondary" disabled={loading} onPress={() => setReload((value) => value + 1)}>Refresh guarantee</Button> : null}
       {!loadError && guarantee ? <NKText>{guaranteeStatus[guarantee.state]}</NKText> : null}
+      {!loading && open && outstanding && BigInt(outstanding) > 0n &&
+        (missing || guarantee?.state === "declined" || guarantee?.state === "member_declined") ? (
+          <MgrGuaranteeProposal key={`${obligationId}:${missing ? 0 : guarantee?.revision ?? 0}`}
+            obligationId={obligationId} revision={missing ? 0 : guarantee?.revision ?? 0} outstanding={outstanding}
+            onSubmitted={(item) => { setGuarantee(item); setMissing(false); setLoadError(undefined); }} />
+        ) : null}
       {!loading && !loadError && guarantee?.state === "awaiting_member" ? (
         <Surface style={{ gap: 6 }}>
           <NKText variant="label">Proposed repayment schedule</NKText>
