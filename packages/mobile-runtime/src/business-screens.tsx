@@ -2678,7 +2678,15 @@ function FinanceContent({
       ) : null}
       {audience === "admin" ? (
         <>
-          <TextField label="Search transactions" value={search} onChangeText={setSearch} returnKeyType="search" maxLength={64} autoComplete="off" />
+          <TextField
+            label="Search transactions"
+            aria-label="Search transactions"
+            value={search}
+            onChangeText={setSearch}
+            returnKeyType="search"
+            maxLength={64}
+            autoComplete="off"
+          />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Button variant={direction === undefined ? "primary" : "secondary"} onPress={() => setDirection(undefined)}>All</Button>
             <Button variant={direction === "credit" ? "primary" : "secondary"} onPress={() => setDirection("credit")}>Money in</Button>
