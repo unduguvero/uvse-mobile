@@ -172,6 +172,7 @@ export function businessNavigation(
     adminCommunityOrganizationsSeed: WorkspaceView["organizations"] | null = null,
     paginateAdminCommunity = false,
     clientFinanceRequestsLoading = false,
+    clientGrowRoundOverdue = true,
   ) {
     const platformAdmin =
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
@@ -1030,8 +1031,11 @@ export function businessNavigation(
           }
           return Response.json({ items: growPrograms });
         }
-        if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
-          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000", due_at: "2026-11-20T00:00:00Z", is_overdue: true });
+        if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path)) {
+          const programId = path.split("/").at(-1);
+          const program = growPrograms.find((item) => item.program_id === programId);
+          return Response.json({ program_id: programId, title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000", due_at: program?.due_at ?? "2026-11-20T00:00:00Z", is_overdue: clientGrowRoundOverdue });
+        }
         if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+\/cycles$/.test(path)) {
           const pageNumber = new URL(String(input)).searchParams.has("before_cycle_number") ? 1 : 2;
           return Response.json({
@@ -3566,7 +3570,7 @@ export function businessNavigation(
       expect(app.growPaymentRequests[0]?.key).not.toBe(acceptedKey);
     });
 
-    it("reviews an overdue rotation contribution in shillings and preserves the exact amount", async () => {
+    it("keeps overdue rotation status and history visible without offering payment", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000281",
         scope_organization_id: "00000000-0000-4000-8000-000000000003",
@@ -3601,6 +3605,40 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
       await waitFor(() => expect(screen.getByText("Your rotation contribution is past due.")).toBeTruthy());
       expect(screen.getByText(/remaining KES 40.00/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Pay current rotation contribution" })).toBeNull();
+      expect(screen.queryByLabelText("Wallet PIN")).toBeNull();
+      expect(screen.getByRole("button", { name: "View cycle history" })).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "View cycle history" }));
+      await waitFor(() => expect(screen.getByText("Cycle 2 · completed")).toBeTruthy());
+      expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
+    });
+
+    it("reviews the exact in-window MGR balance and rejects an excessive amount before review", async () => {
+      const cycleDueAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "6000",
+        due_at: cycleDueAt,
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_number: 1,
+        cycle_state: "active",
+        cycle_participation_state: "enrolled",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+      };
+      const { screen, requests } = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program], [], false, null, false, false, false,
+      );
+      await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Pay current rotation contribution" })).toBeTruthy());
       await fireEvent.press(screen.getByRole("button", { name: "Pay current rotation contribution" }));
       expect(screen.getByLabelText("Contribution amount (KES)")).toHaveProp("value", "40.00");
       await fireEvent.press(screen.getByRole("button", { name: "Review" }));
@@ -3608,8 +3646,9 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Back" }));
       await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "4000.00");
       await fireEvent.press(screen.getByRole("button", { name: "Review" }));
-      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
       expect(screen.getByText("Enter up to KES 40.00 for this round.")).toBeTruthy();
+      expect(screen.queryByText("Pay KES 4,000.00 from your wallet toward Group rotation?")).toBeNull();
+      expect(screen.getByLabelText("Contribution amount (KES)").props.value).toBe("4000.00");
       expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
     });
 

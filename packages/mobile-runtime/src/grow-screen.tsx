@@ -1778,6 +1778,7 @@ export function MobileGrowScreen({
       if (
         currentProgram?.cycle_id !== program.cycle_id ||
         currentProgram.participation_id !== program.participation_id ||
+        currentRound?.is_overdue === true ||
         !isClientMgrPaymentEligible(currentProgram, currentRound) ||
         !remaining
       ) {
@@ -2699,6 +2700,32 @@ export function MobileGrowScreen({
             : "Enter a valid amount in KES.");
         return;
       }
+      if (
+        growFormAction.kind === "contribution" &&
+        growFormAction.program.program_type === "merry_go_round"
+      ) {
+        const program = growFormAction.program;
+        const currentProgram = items.find((item) => item.program_id === program.program_id);
+        const currentRound = clientRounds[program.program_id];
+        const remaining = currentRound?.remaining_minor;
+        const amount = parseGrowKesMinor(paymentAmounts[program.program_id] ?? "");
+        if (
+          !currentProgram ||
+          currentProgram.cycle_id !== program.cycle_id ||
+          currentProgram.participation_id !== program.participation_id ||
+          currentRound?.is_overdue === true ||
+          !isClientMgrPaymentEligible(currentProgram, currentRound) ||
+          !remaining ||
+          !amount
+        ) {
+          setError("This rotation changed. Close the payment and review the current round.");
+          return;
+        }
+        if (BigInt(amount) > BigInt(remaining)) {
+          setError(`Enter up to ${formatGrowKes(remaining)} for this round.`);
+          return;
+        }
+      }
       setError(null);
       setGrowFormStep(2);
       return;
@@ -3315,6 +3342,7 @@ export function MobileGrowScreen({
               pendingGoalPaymentIntent !== null
             );
             const canPayCurrentRound = session.audience === "client" &&
+              clientRound?.is_overdue !== true &&
               isClientMgrPaymentEligible(program, clientRound);
             const matchesClientCurrentRound = session.audience === "client" &&
               isClientMgrCurrentCycle(program, clientRound);
