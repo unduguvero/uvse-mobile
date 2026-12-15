@@ -1773,8 +1773,12 @@ export function businessNavigation(
             created_at: "2026-11-02T00:00:00Z",
             expires_at: "2026-11-02T01:00:00Z",
             settled_at: null,
+            revision: 1,
           };
-          return Response.json({ items: adminFinanceRequest ? [adminFinanceRequest] : [], next_cursor: null });
+          return Response.json({
+            items: adminFinanceRequest ? [{ ...adminFinanceRequest, emergency_priority: false }] : [],
+            next_cursor: null,
+          });
         }
         if (path === "/api/v1/admin/finance/reconciliation" && (!init?.method || init.method === "GET"))
           return Response.json({ items: [adminReconciliation] });
