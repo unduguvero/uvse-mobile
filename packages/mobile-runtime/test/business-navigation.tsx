@@ -5921,9 +5921,7 @@ export function businessNavigation(
     const action = "Transfer. Transfer funds within your assigned Branch scope.";
     await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());
     await fireEvent.press(screen.getAllByRole("button", { name: "View wallet" })[0]!);
-    await waitFor(() => expect(
-      within(screen.getByTestId("finance-wallet-hero")).getByText("Descendant Group"),
-    ).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("header", { name: "Descendant Group" })).toBeTruthy());
     expect(screen.queryByRole("button", { name: action })).toBeNull();
     await fireEvent.press(screen.getAllByRole("button", { name: "View wallet" })[0]!);
     await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());
