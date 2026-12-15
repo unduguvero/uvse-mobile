@@ -6,7 +6,9 @@ import {
   createMgrMemberNoticesApi,
   createOnboardingApi,
   createReleaseAdminCasesApi,
+  createReleaseClientCasesApi,
   createReleaseClientGoalsApi,
+  createReleaseCollectiveGovernanceApi,
   createReleaseOrganizationSavingsApi,
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
@@ -113,7 +115,9 @@ export function createMobileServices(
     investment: createInvestmentApi(protectedClient),
     mgrMemberNotices: createMgrMemberNoticesApi(protectedClient),
     releaseAdminCases: createReleaseAdminCasesApi(protectedClient),
+    releaseClientCases: createReleaseClientCasesApi(protectedClient),
     releaseClientGoals: createReleaseClientGoalsApi(protectedClient),
+    collectiveGovernance: createReleaseCollectiveGovernanceApi(protectedClient),
     organizationSavings: createReleaseOrganizationSavingsApi(protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),
   };

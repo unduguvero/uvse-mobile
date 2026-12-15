@@ -71,6 +71,7 @@ import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
 import { ProviderCaseManagement } from "./provider-case-management";
 import { ReleaseAdminCases } from "./release-admin-cases";
+import { ReleaseClientCases } from "./release-client-cases";
 import { AdminOrganizationSavings, ClientOrganizationSavings } from "./release-organization-savings";
 import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
@@ -4000,6 +4001,7 @@ function FinanceContent({
       <ProviderStatementManagement />
       <ProviderCaseManagement />
       <ReleaseAdminCases />
+      <ReleaseClientCases />
       <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionApprovals format={formatMinorKes} />
       <ActivationFeeManagement format={formatMinorKes} parse={parseFinanceMinorUnits} onPaid={() => {

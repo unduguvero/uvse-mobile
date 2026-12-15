@@ -10,5 +10,7 @@ export * from "./identity-links";
 export * from "./investment";
 export * from "./mgr-member-notices";
 export * from "./release-admin-cases";
+export * from "./release-client-cases";
 export * from "./release-client-goals";
+export * from "./release-collective-governance";
 export * from "./release-organization-savings";

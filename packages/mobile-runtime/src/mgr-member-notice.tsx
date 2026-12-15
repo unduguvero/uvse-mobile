@@ -132,12 +132,16 @@ export function MgrMemberNotice({ id, kind, close }: { id: string; kind: NoticeK
     if (!pending || busy || !consent) return;
     const { action, key } = pending;
     const protectWallet = requiresWalletProof(action);
-    if (protectWallet && (!/^\d{6}$/.test(pin) || !/^\d{6}$/.test(code))) return;
+    const authenticate = action.kind !== "respond";
+    if ((protectWallet && !/^\d{6}$/.test(pin)) || (authenticate && !/^\d{6}$/.test(code))) return;
     setBusy(true);
     setError(undefined);
     let requested = false;
     try {
-      if (protectWallet) await proveBusinessTotp(code);
+      if (authenticate && !await proveBusinessTotp(code)) {
+        setError("Authenticator verification could not be completed.");
+        return;
+      }
       requested = true;
       switch (action.kind) {
         case "wallet_authorize":
@@ -195,12 +199,13 @@ export function MgrMemberNotice({ id, kind, close }: { id: string; kind: NoticeK
   const activeWalletMandate = mandate && !mandate.revoked_at && !mandate.consumed_at && new Date(mandate.expires_at).getTime() > Date.now();
   const activeSavingsMandate = savings?.mandate_id && !savings.revoked_at && !savings.applied && new Date(savings.expires_at).getTime() > Date.now();
   const needsWalletProof = pending ? requiresWalletProof(pending.action) : false;
+  const needsTotp = pending !== undefined && pending.action.kind !== "respond";
 
   return (
     <BottomSheet visible size="large" title={noticeTitle[kind]} onClose={goBack} dismissible={!busy && !uncertain}
       footer={(
         <View style={{ gap: 8 }}>
-          {pending ? <Button loading={busy} disabled={busy || !consent || (needsWalletProof && (pin.length !== 6 || code.length !== 6))}
+          {pending ? <Button loading={busy} disabled={busy || !consent || (needsWalletProof && pin.length !== 6) || (needsTotp && code.length !== 6)}
             onPress={() => void submit()}>{uncertain ? "Retry this request" : "Confirm"}</Button> : null}
           <Button variant="secondary" onPress={goBack} disabled={busy || uncertain}>{pending ? "Back" : "Close"}</Button>
         </View>
@@ -219,12 +224,10 @@ export function MgrMemberNotice({ id, kind, close }: { id: string; kind: NoticeK
             <OnboardingCheckbox checked={consent} onChange={setConsent} disabled={busy || uncertain}
               label={pending.action.kind === "respond" ? "Submit this exact response" : "I confirm this action"} />
             {needsWalletProof ? (
-              <>
-                <PasswordField label="Wallet PIN" value={pin} keyboardType="number-pad" autoComplete="off" maxLength={6} editable={!busy}
-                  onChangeText={(value) => setPin(value.replace(/\D/g, "").slice(0, 6))} />
-                <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />
-              </>
+              <PasswordField label="Wallet PIN" value={pin} keyboardType="number-pad" autoComplete="off" maxLength={6} editable={!busy}
+                onChangeText={(value) => setPin(value.replace(/\D/g, "").slice(0, 6))} />
             ) : null}
+            {needsTotp ? <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} /> : null}
           </>
         ) : wallet ? (
           <>

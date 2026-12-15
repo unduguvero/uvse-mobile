@@ -62,6 +62,7 @@ import { useOptionalMobileAppearance } from "./appearance";
 import { InvestmentCatalogue } from "./investment-catalogue";
 import { InvestmentGovernance } from "./investment-governance";
 import { ReleaseClientGoals } from "./release-client-goals";
+import { ClientCollectiveGoalGovernance } from "./release-collective-governance";
 
 function deadlineForDate(value: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -2202,6 +2203,7 @@ export function MobileGrowScreen({
             </>
           ) : null}
           {selectedTab === "investments" ? <InvestmentCatalogue /> : null}
+          {selectedTab === "programs" ? <ClientCollectiveGoalGovernance format={formatGrowKes} /> : null}
           {selectedTab === "contributions" ? (
             <>
               <GrowSectionTitle title="Community contributions" action={`${displayedObligations.length} available`} />
