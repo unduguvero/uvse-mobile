@@ -14,7 +14,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 const workspace = "Cony Day Care Center Kawangware";
 
 describe("presentation layouts", () => {
-  it.each([
+  it.each<[number, number, "column" | "row"]>([
     [320, 1, "column"],
     [360, 1, "column"],
     [393, 1, "row"],
