@@ -4681,9 +4681,15 @@ export function businessNavigation(
         "?organization_id=00000000-0000-4000-8000-000000000003&limit=50&search=Nia",
       ),
     );
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
+    expect(screen.getByText("Membership ID")).toBeTruthy();
+    expect(screen.getByText("00000000-0000-4000-8000-000000000070")).toBeTruthy();
+    expect(screen.getByText("Available updates")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "End membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm end membership" }));
-    await waitFor(() => expect(screen.getByText("revoked · Owned organization")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("revoked")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Close bottom sheet" }));
+    expect(screen.queryByText("Membership ID")).toBeNull();
   });
 
   it("suspends and reactivates a member while preserving access guidance", async () => {
@@ -4699,19 +4705,20 @@ export function businessNavigation(
     await fireEvent.press(peopleTab!);
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
 
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Suspend membership" }));
     expect(
       screen.getByText(/Financial obligations and schedules stay in place/),
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Confirm suspension" }));
-    await waitFor(() => expect(screen.getByText("suspended · Owned organization")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("suspended")).toBeTruthy());
     expect(requests).toContain(
       "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/suspend",
     );
 
     await fireEvent.press(screen.getByRole("button", { name: "Reactivate membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm reactivation" }));
-    await waitFor(() => expect(screen.getByText("active · Owned organization")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("active")).toBeTruthy());
     expect(screen.getByText(/must sign in again to regain access/)).toBeTruthy();
     expect(requests).toContain(
       "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/reactivate",
@@ -4724,6 +4731,7 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByRole("tab", { name: "Members" })).toBeTruthy());
     await fireEvent.press(screen.getByRole("tab", { name: "Members" }));
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Transfer to another Group" }));
     const destination = screen.getByRole("button", {
       name: "Destination Group: Select a Group in this CBO",
@@ -4838,10 +4846,11 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByRole("tab", { name: "Members" })).toBeTruthy());
     await fireEvent.press(screen.getByRole("tab", { name: "Members" }));
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Appoint Chairperson" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm appointment" }));
     await waitFor(() => expect(screen.getByText("Chairperson appointment saved.")).toBeTruthy());
-    expect(screen.getByText("Executive · Chairperson")).toBeTruthy();
+    expect(screen.getAllByText("Executive · Chairperson").length).toBeGreaterThan(0);
     await fireEvent.press(screen.getByRole("button", { name: "Demote to ordinary member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm demotion" }));
     await waitFor(() => expect(screen.getByText("Executive office removed. The member remains an ordinary member.")).toBeTruthy());
@@ -4883,6 +4892,7 @@ export function businessNavigation(
     );
     expect(screen.queryByRole("tab", { name: "Branches" })).toBeNull();
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     expect(screen.queryByRole("button", { name: "End membership" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Suspend membership" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reactivate membership" })).toBeNull();
