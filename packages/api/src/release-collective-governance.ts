@@ -1,4 +1,5 @@
 import type {
+  AdminResidualDiscoveryPage,
   CollectiveGoalBallot,
   CollectiveGoalPlanDetails,
   CollectiveGoalPlanReceipt,
@@ -6,6 +7,8 @@ import type {
   CollectiveGoalVoteReceipt,
   InstallmentReceipt,
   InstallmentRequest,
+  ResidualDiscoveryPage,
+  ResidualView,
 } from "@undugu/contracts";
 import { z } from "zod";
 import type { createApiClient } from "./client";
@@ -96,6 +99,35 @@ const voteReceiptSchema = z.strictObject({
   decision,
 }) satisfies z.ZodType<CollectiveGoalVoteReceipt>;
 
+const residualSchema = z.object({
+  closeout_id: uuid, goal_id: uuid, cycle_id: uuid, cycle_version: z.number().int().positive(),
+  terms_digest: digest.nullable(), amount_minor: z.union([z.literal("0"), minor]),
+  payer_count: z.number().int().nonnegative(), refund_count: z.number().int().nonnegative(),
+  approved_offices: z.array(office).max(3), available_offices: z.array(office).max(3),
+  can_propose: z.boolean(), can_settle: z.boolean(),
+  state: z.enum(["awaiting_proposal", "pending_office_approval", "ready_for_settlement", "posted"]),
+  posted_at: z.iso.datetime({ offset: true }).nullable(),
+}) satisfies z.ZodType<ResidualView>;
+export type CollectiveResidualView = z.infer<typeof residualSchema>;
+const residualQueue = z.object({
+  items: z.array(residualSchema.pick({
+    goal_id: true, closeout_id: true, amount_minor: true, state: true,
+    terms_digest: true, can_propose: true, available_offices: true,
+  })).max(20),
+  next_after: uuid.nullable(),
+}).refine(
+  (page) => page.next_after === null || page.items.at(-1)?.closeout_id === page.next_after,
+) satisfies z.ZodType<ResidualDiscoveryPage>;
+const adminResidualQueue = z.object({
+  items: z.array(residualSchema.pick({
+    goal_id: true, closeout_id: true, amount_minor: true, can_settle: true,
+  }).extend({ state: z.enum(["awaiting_proposal", "pending_office_approval", "ready_for_settlement"]) })).max(20),
+  next_after: uuid.nullable(),
+}).refine(
+  (page) => page.next_after === null || page.items.at(-1)?.closeout_id === page.next_after,
+) satisfies z.ZodType<AdminResidualDiscoveryPage>;
+export type CollectiveResidualQueue = z.infer<typeof residualQueue>;
+
 function validateGoalId(goalId: string) {
   if (!uuid.safeParse(goalId).success) throw new Error("Invalid collective goal scope.");
 }
@@ -110,6 +142,22 @@ function validateIdempotencyKey(key: string) {
 }
 
 export function createReleaseCollectiveGovernanceApi(protectedClient: ApiClient) {
+  function residualPath(audience: "client" | "admin", goalId: string, closeoutId: string) {
+    return `/api/v1/${audience}/grow/collective-goals/${uuid.parse(goalId)}/residual-refunds/${uuid.parse(closeoutId)}`;
+  }
+
+  function caseSchema(goalId: string, closeoutId: string) {
+    return residualSchema.refine((value) => value.goal_id === goalId && value.closeout_id === closeoutId);
+  }
+
+  function postResidual(audience: "client" | "admin", goalId: string, closeoutId: string, suffix: string,
+    body: object, key: string, matches: (value: CollectiveResidualView) => boolean) {
+    validateIdempotencyKey(key);
+    return protectedClient.requestValidated(residualPath(audience, goalId, closeoutId) + suffix,
+      caseSchema(goalId, closeoutId).refine(matches),
+      { method: "POST", body, headers: { "Idempotency-Key": key }, cache: "no-store" });
+  }
+
   function uploadEvidence(path: string, image: PrivateImage) {
     return protectedClient.requestValidated(path, evidenceUploadSchema, {
       method: "POST", cache: "no-store", headers: { "Content-Type": image.contentType }, rawBody: image.body,
@@ -123,6 +171,38 @@ export function createReleaseCollectiveGovernanceApi(protectedClient: ApiClient)
   }
 
   return {
+    readResidualQueue(audience: "client" | "admin", after: string | undefined, signal: AbortSignal) {
+      const query = { limit: 20, ...(after ? { after: uuid.parse(after) } : {}) };
+      if (audience === "admin")
+        return protectedClient.requestValidated("/api/v1/admin/grow/collective-goal-residual-refunds", adminResidualQueue,
+          { signal, cache: "no-store", query });
+      return protectedClient.requestValidated("/api/v1/client/grow/collective-goal-residual-refunds", residualQueue,
+        { signal, cache: "no-store", query });
+    },
+
+    readResidual(audience: "client" | "admin", goalId: string, closeoutId: string, signal: AbortSignal) {
+      return protectedClient.requestValidated(residualPath(audience, goalId, closeoutId),
+        caseSchema(goalId, closeoutId), { signal, cache: "no-store" });
+    },
+
+    proposeResidual(goalId: string, closeoutId: string, reviewed: CollectiveResidualView, key: string) {
+      return postResidual("client", goalId, closeoutId, "", { expected_cycle_version: reviewed.cycle_version }, key,
+        (value) => value.cycle_id === reviewed.cycle_id && value.terms_digest !== null);
+    },
+
+    voteResidual(goalId: string, closeoutId: string, terms: string, selectedOffice: z.infer<typeof office>, key: string) {
+      return postResidual("client", goalId, closeoutId, "/votes",
+        { terms_digest: digest.parse(terms), office: office.parse(selectedOffice) }, key,
+        (value) => value.terms_digest === terms && value.approved_offices.includes(selectedOffice));
+    },
+
+    settleResidual(goalId: string, closeoutId: string, reviewed: CollectiveResidualView, key: string) {
+      return postResidual("admin", goalId, closeoutId, "/settlement", { terms_digest: digest.parse(reviewed.terms_digest) }, key,
+        (value) => value.terms_digest === reviewed.terms_digest && value.cycle_id === reviewed.cycle_id &&
+          value.amount_minor === reviewed.amount_minor && value.state === "posted" &&
+          value.posted_at !== null && value.refund_count > 0);
+    },
+
     uploadPlanEvidence(goalId: string, image: PrivateImage) {
       validateGoalId(goalId);
       return uploadEvidence(`/api/v1/client/grow/collective-goals/${goalId}/business-plans/evidence`, image);

@@ -153,6 +153,9 @@ import {
   ProviderStatementBatchSchema,
   ProviderStatementFindingsSchema,
   ProviderStatementImportSchema,
+  ProviderPayoutCostSchema,
+  ProviderPayoutCostsSchema,
+  type ProviderPayoutCost,
   DebitLimitPolicyHistorySchema,
   DebitLimitPolicyViewSchema,
   FinanceDecisionViewSchema,
@@ -1566,6 +1569,24 @@ export function createFinanceApi(protectedClient: ApiClient) {
         `${PROVIDER_STATEMENTS}/${batchId}/findings`,
         ProviderStatementFindingsSchema.refine((page) => page.batch.batch_id.toLowerCase() === batchId.toLowerCase()),
         { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
+      );
+    },
+    readProviderPayoutCosts(batchId: string, signal: AbortSignal) {
+      if (!isUuid(batchId)) throw new Error("Invalid provider statement.");
+      return protectedClient.requestValidated(`${PROVIDER_STATEMENTS}/${batchId}/payout-costs`,
+        ProviderPayoutCostsSchema, { signal, cache: "no-store" });
+    },
+    postProviderPayoutCost(batchId: string, cost: ProviderPayoutCost, key: string) {
+      if (!isUuid(batchId)) throw new Error("Invalid provider statement.");
+      const exact = ProviderPayoutCostSchema.parse(cost);
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated(
+        `${PROVIDER_STATEMENTS}/${batchId}/payout-costs/${exact.statement_line_id}/post`,
+        ProviderPayoutCostSchema.refine((value) =>
+          value.statement_line_id === exact.statement_line_id && value.evidence_sha256 === exact.evidence_sha256 &&
+          value.amount_minor === exact.amount_minor && value.state === "posted" && value.journal_batch_id !== null),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key },
+          body: { evidence_sha256: exact.evidence_sha256 } },
       );
     },
     readAdminDebitLimitPolicies() {

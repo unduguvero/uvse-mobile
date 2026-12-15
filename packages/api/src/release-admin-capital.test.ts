@@ -7,6 +7,10 @@ const quoteId = "00000000-0000-4000-8000-000000000011";
 const purchaseId = "00000000-0000-4000-8000-000000000012";
 const quoteDigest = "a".repeat(64);
 const requestDigest = "b".repeat(64);
+const fundingEvidence = {
+  funding_evidence_id: "00000000-0000-4000-8000-000000000017",
+  funding_evidence_sha256: "c".repeat(64),
+};
 
 function quote(state: "branch_review" | "foundation_review" | "funding_pending" | "settled" = "branch_review") {
   return {
@@ -90,7 +94,7 @@ describe("Admin share capital review transport", () => {
         );
         expect(new Headers(init.headers).get("Idempotency-Key")).toBe("synthetic-capital-settle-key");
         expect(JSON.parse(String(init.body))).toEqual({ request_sha256: requestDigest });
-        return Response.json(funding("settled"));
+        return Response.json({ ...funding("settled"), ...fundingEvidence });
       }
       expect(url).toBe(
         `https://api.example/api/v1/admin/finance/share-capital/issuers/${branchId}/redemptions/${quoteId}/funding`,
@@ -98,10 +102,12 @@ describe("Admin share capital review transport", () => {
       return Response.json(funding());
     });
     const api = createReleaseAdminCapitalApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
-    const approved = await api.readFunding(branchId, quoteId);
+    const approved = await api.readFunding(branchId, quoteId, "50000");
     expect(approved.state).toBe("approved");
-    await expect(api.settleFunding(branchId, quoteId, { request_sha256: approved.request_sha256 }, "synthetic-capital-settle-key"))
-      .resolves.toMatchObject({ state: "settled", settlement_batch_id: "00000000-0000-4000-8000-000000000016" });
+    await expect(api.settleFunding(branchId, quoteId, "50000", { request_sha256: approved.request_sha256 }, "synthetic-capital-settle-key"))
+      .resolves.toMatchObject({
+        state: "settled", settlement_batch_id: "00000000-0000-4000-8000-000000000016", ...fundingEvidence,
+      });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
@@ -110,6 +116,34 @@ describe("Admin share capital review transport", () => {
       baseUrl: "https://api.example",
       fetchImpl: vi.fn<typeof fetch>(async () => Response.json({ ...funding(), quote_id: branchId })),
     }));
-    await expect(api.readFunding(branchId, quoteId)).rejects.toMatchObject({ code: "response_invalid" });
+    await expect(api.readFunding(branchId, quoteId, "50000")).rejects.toMatchObject({ code: "response_invalid" });
   });
+
+  it("rejects protected evidence references on the ordinary funding summary", async () => {
+    const api = createReleaseAdminCapitalApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl: vi.fn<typeof fetch>(async () => Response.json({ ...funding(), ...fundingEvidence })),
+    }));
+    await expect(api.readFunding(branchId, quoteId, "50000")).rejects.toMatchObject({ code: "response_invalid" });
+  });
+
+  it("rejects a funding summary with a different amount than the selected quote", async () => {
+    const api = createReleaseAdminCapitalApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl: vi.fn<typeof fetch>(async () => Response.json({ ...funding(), amount_minor: "55000" })),
+    }));
+    await expect(api.readFunding(branchId, quoteId, "50000")).rejects.toMatchObject({ code: "response_invalid" });
+  });
+
+  it.each([{ request_sha256: "d".repeat(64) }, { amount_minor: "55000" }])(
+    "rejects a settlement receipt that differs from the exact confirmed request",
+    async (changed) => {
+      const api = createReleaseAdminCapitalApi(createApiClient({
+        baseUrl: "https://api.example",
+        fetchImpl: vi.fn<typeof fetch>(async () => Response.json({ ...funding("settled"), ...fundingEvidence, ...changed })),
+      }));
+      await expect(api.settleFunding(branchId, quoteId, "50000", { request_sha256: requestDigest }, "synthetic-capital-settle-key"))
+        .rejects.toMatchObject({ code: "response_invalid" });
+    },
+  );
 });

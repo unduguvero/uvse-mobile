@@ -38,7 +38,8 @@ export function ConfirmGovernance({ review, close, saved }: { review: Governance
       saved();
     } catch (failure) {
       if (!requested) setError("Authenticator verification could not be completed.");
-      else if (uncertain || !(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408) {
+      else if (uncertain || !(failure instanceof ApiError) || failure.code === "response_invalid" ||
+        failure.status >= 500 || failure.status === 408) {
         setUncertain(true);
         setError("The outcome could not be confirmed. Retry this exact decision.");
       } else setError("This action is unavailable for the current case, terms or role.");

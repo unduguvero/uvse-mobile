@@ -190,6 +190,19 @@ export type AdminPeopleResponse = {
   next_cursor: string | null;
 };
 
+export type AdminResidualDiscoveryItem = {
+  goal_id: string;
+  closeout_id: string;
+  amount_minor: string;
+  state: "awaiting_proposal" | "pending_office_approval" | "ready_for_settlement";
+  can_settle: boolean;
+};
+
+export type AdminResidualDiscoveryPage = {
+  items: Array<AdminResidualDiscoveryItem>;
+  next_after: string | null;
+};
+
 export type AdminStaffResponse = {
   organization_id: string;
   assignments: Array<AdminStaffView>;
@@ -385,6 +398,26 @@ export type BusinessSessionView = {
 
 export type Cadence = "weekly" | "monthly";
 
+export type CapitalEvidenceMedia = "application/pdf" | "image/jpeg" | "image/png";
+
+export type CapitalEvidencePage = {
+  items: Array<CapitalEvidenceView>;
+  next_after: string | null;
+};
+
+export type CapitalEvidencePurpose = "redemption_funding" | "dividend_accounts" | "dividend_resolution" | "dividend_withholding";
+
+export type CapitalEvidenceView = {
+  evidence_id: string;
+  evidence_sha256: string;
+  issuer_terms_id: string;
+  purpose: CapitalEvidencePurpose;
+  media_type: CapitalEvidenceMedia;
+  byte_size: number;
+  page_count: number | null;
+  uploaded_at: string;
+};
+
 export type CaseAction = "claim" | "release" | "escalate";
 
 export type CaseState = "open" | "investigating" | "escalated";
@@ -554,7 +587,7 @@ export type CloseoutView = {
   cycle_state: string;
   cycle_version: number;
   reason: string;
-  resolution_type?: "payout" | "refund" | "cancelled" | null;
+  resolution_type?: "payout" | "refund" | "cancelled" | "residual_review" | null;
   resolution_id?: string | null;
   reviewed_at?: string | null;
 };
@@ -1030,6 +1063,38 @@ export type DisputeCompensationView = {
 
 export type DisputeReason = "incorrect_recipient" | "incorrect_amount" | "duplicate_transfer" | "other";
 
+export type DividendDeclarationOption = {
+  issuer_terms_id: string;
+  issuer_id: string;
+  class_code: string;
+  effective_at: string;
+  source_wallet_id: string;
+};
+
+export type DividendDeclarationOptionsPage = {
+  items: Array<DividendDeclarationOption>;
+  next_after: string | null;
+};
+
+export type DividendDeclarationPage = {
+  items: Array<DividendDeclarationSummary>;
+  next_after: string | null;
+};
+
+export type DividendDeclarationSummary = {
+  declaration_id: string;
+  declaration_sha256: string;
+  issuer_terms_id: string;
+  gross_budget_minor: string;
+  total_withholding_minor: string;
+  entitled_members: number;
+  record_at: string;
+  payment_expires_at: string;
+  funding_state: "awaiting_funding" | "funded";
+  can_fund: boolean;
+  can_pay: boolean;
+};
+
 export type DividendDraftRequest = {
   declaration_id: string;
   issuer_terms_id: string;
@@ -1087,6 +1152,7 @@ export type DividendEntitlementReviewItem = {
   gross_minor: string;
   withholding_minor: string;
   net_minor: string;
+  paid_at: string | null;
 };
 
 export type DividendFundingView = {
@@ -1964,6 +2030,18 @@ export type FundingSettlementRequest = {
 };
 
 export type FundingState = "pending" | "posted" | "declined" | "cancelled" | "expired";
+
+export type FundingSummary = {
+  quote_id: string;
+  request_sha256: string;
+  currency?: "KES";
+  amount_minor: string;
+  reserve_floor_minor: string;
+  expires_at: string;
+  state: "awaiting_branch" | "awaiting_foundation" | "approved" | "settled" | "rejected" | "expired";
+  funding_batch_id?: string | null;
+  settlement_batch_id?: string | null;
+};
 
 export type GoalContinuationReceipt = {
   continuation_id: string;
@@ -3917,6 +3995,7 @@ export type ProgramView = {
   closeout_request_type?: "completion" | "end" | null;
   closeout_state?: "pending" | "approved" | "declined" | null;
   closeout_reason?: string | null;
+  residual_closeout_id?: string | null;
   can_request_completion?: boolean;
   can_request_end?: boolean;
 };
@@ -3934,6 +4013,22 @@ export type ProposeRotationTerms = {
   rotation_number: number;
   amount_minor: number;
   recurrence: Cadence;
+};
+
+export type ProviderPayoutCostPost = {
+  evidence_sha256: string;
+};
+
+export type ProviderPayoutCostView = {
+  statement_line_id: string;
+  line_number: number;
+  receipt_suffix: string;
+  evidence_sha256: string;
+  amount_minor: string;
+  currency?: "KES";
+  state: "unreconciled" | "pending_review" | "posted";
+  can_post: boolean;
+  journal_batch_id: string | null;
 };
 
 export type ProviderStatementBatchPage = {
@@ -4006,14 +4101,21 @@ export type ProviderStatementImport = {
   records: Array<ProviderStatementRecord>;
 };
 
+export type ProviderStatementPayoutCharge = {
+  amount_minor: StatementMinor;
+  currency: "KES";
+  debited_from: "b2c_clearing";
+};
+
 export type ProviderStatementRecord = {
   line_number: number;
   record_kind: "deposit" | "payout" | "payout_reversal";
   provider_reference: string;
   direction: "debit" | "credit";
-  amount_minor: string;
+  amount_minor: StatementMinor;
   currency: string;
   occurred_at: string;
+  provider_charge?: ProviderStatementPayoutCharge | null;
 };
 
 export type ProviderStatementRedriveRequest = {
@@ -4292,6 +4394,51 @@ export type RequestOperation = "internal_transfer" | "withdrawal";
 
 export type RequestState = "pending_approval" | "approved" | "processing" | "needs_reconciliation" | "posted" | "failed" | "rejected" | "cancelled" | "expired";
 
+export type ResidualApproval = {
+  terms_digest: string;
+};
+
+export type ResidualDiscoveryItem = {
+  goal_id: string;
+  closeout_id: string;
+  amount_minor: string;
+  state: "awaiting_proposal" | "pending_office_approval" | "ready_for_settlement" | "posted";
+  terms_digest: string | null;
+  can_propose: boolean;
+  available_offices: Array<ExecutiveOffice>;
+};
+
+export type ResidualDiscoveryPage = {
+  items: Array<ResidualDiscoveryItem>;
+  next_after: string | null;
+};
+
+export type ResidualProposal = {
+  expected_cycle_version: number;
+};
+
+export type ResidualView = {
+  closeout_id: string;
+  goal_id: string;
+  cycle_id: string;
+  cycle_version: number;
+  terms_digest: string | null;
+  amount_minor: string;
+  payer_count: number;
+  refund_count: number;
+  approved_offices: Array<ExecutiveOffice>;
+  available_offices: Array<ExecutiveOffice>;
+  can_propose: boolean;
+  can_settle: boolean;
+  state: "awaiting_proposal" | "pending_office_approval" | "ready_for_settlement" | "posted";
+  posted_at: string | null;
+};
+
+export type ResidualVote = {
+  terms_digest: string;
+  office: ExecutiveOffice;
+};
+
 export type ResolveInvitationRequest = {
   proof: string;
   audience: Audience;
@@ -4520,6 +4667,8 @@ export type StaffRoleChangeRequest = {
 };
 
 export type StateVersion = number;
+
+export type StatementMinor = string;
 
 export type SubscriptionApprovalItem = {
   payment: SubscriptionPaymentView;
@@ -5104,6 +5253,8 @@ export type uvse_api__api__journeys__finance_share_capital_redemption_funding__F
   state: "awaiting_branch" | "awaiting_foundation" | "approved" | "settled" | "rejected" | "expired";
   funding_batch_id?: string | null;
   settlement_batch_id?: string | null;
+  funding_evidence_id: string;
+  funding_evidence_sha256: string;
 };
 
 export type uvse_api__api__journeys__finance_succession__Digest = string;
@@ -6735,6 +6886,116 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/collective-goal-residual-refunds": {
+    get: {
+  operationId: "list_client_collective_residuals_api_v1_client_grow_collective_goal_residual_refunds_get";
+  requestBody: never;
+  responses: {
+    "200": ResidualDiscoveryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/collective-goal-residual-refunds": {
+    get: {
+  operationId: "list_admin_collective_residuals_api_v1_admin_grow_collective_goal_residual_refunds_get";
+  requestBody: never;
+  responses: {
+    "200": AdminResidualDiscoveryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}": {
+    get: {
+  operationId: "read_client_collective_residual_api_v1_client_grow_collective_goals__goal_id__residual_refunds__closeout_id__get";
+  requestBody: never;
+  responses: {
+    "200": ResidualView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "propose_collective_residual_api_v1_client_grow_collective_goals__goal_id__residual_refunds__closeout_id__post";
+  requestBody: ResidualProposal;
+  responses: {
+    "200": ResidualView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}": {
+    get: {
+  operationId: "read_admin_collective_residual_api_v1_admin_grow_collective_goals__goal_id__residual_refunds__closeout_id__get";
+  requestBody: never;
+  responses: {
+    "200": ResidualView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}/votes": {
+    post: {
+  operationId: "approve_collective_residual_vote_api_v1_client_grow_collective_goals__goal_id__residual_refunds__closeout_id__votes_post";
+  requestBody: ResidualVote;
+  responses: {
+    "200": ResidualView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}/settlement": {
+    post: {
+  operationId: "settle_collective_residual_api_v1_admin_grow_collective_goals__goal_id__residual_refunds__closeout_id__settlement_post";
+  requestBody: ResidualApproval;
+  responses: {
+    "200": ResidualView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments": {
     post: {
   operationId: "reserve_collective_goal_installment_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments_post";
@@ -7343,6 +7604,38 @@ export interface OpenApiOperations {
     "404": ErrorResponse;
     "409": ErrorResponse;
     "413": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statements/{batch_id}/payout-costs": {
+    get: {
+  operationId: "read_provider_payout_costs_api_v1_admin_finance_provider_statements__batch_id__payout_costs_get";
+  requestBody: never;
+  responses: {
+    "200": Array<ProviderPayoutCostView>;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-statements/{batch_id}/payout-costs/{line_id}/post": {
+    post: {
+  operationId: "post_provider_payout_cost_api_v1_admin_finance_provider_statements__batch_id__payout_costs__line_id__post_post";
+  requestBody: ProviderPayoutCostPost;
+  responses: {
+    "200": ProviderPayoutCostView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
     "422": ErrorResponse;
     "429": ErrorResponse;
     "503": ErrorResponse;
@@ -8551,12 +8844,81 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/evidence/{purpose}/{case_id}": {
+    post: {
+  operationId: "upload_capital_case_evidence_api_v1_admin_finance_share_capital_issuers__branch_id__evidence__purpose___case_id__post";
+  requestBody: never;
+  responses: {
+    "201": CapitalEvidenceView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_capital_case_evidence_api_v1_admin_finance_share_capital_issuers__branch_id__evidence__purpose___case_id__get";
+  requestBody: never;
+  responses: {
+    "200": CapitalEvidencePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/evidence/{purpose}/{case_id}/{evidence_id}": {
+    get: {
+  operationId: "download_capital_case_evidence_api_v1_admin_finance_share_capital_issuers__branch_id__evidence__purpose___case_id___evidence_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/declarations": {
     post: {
   operationId: "draft_dividend_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_declarations_post";
   requestBody: DividendDraftRequest;
   responses: {
     "201": DividendDraftView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_dividend_declarations_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_declarations_get";
+  requestBody: never;
+  responses: {
+    "200": DividendDeclarationPage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -8637,6 +8999,22 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": DividendPaymentView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/options": {
+    get: {
+  operationId: "list_dividend_declaration_options_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_options_get";
+  requestBody: never;
+  responses: {
+    "200": DividendDeclarationOptionsPage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -8858,7 +9236,7 @@ export interface OpenApiOperations {
   operationId: "read_redemption_funding_api_v1_admin_finance_share_capital_issuers__branch_id__redemptions__quote_id__funding_get";
   requestBody: never;
   responses: {
-    "200": uvse_api__api__journeys__finance_share_capital_redemption_funding__FundingView;
+    "200": FundingSummary;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -12827,6 +13205,12 @@ export const openApiPaths = [
   "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/evidence/{reference_id}",
   "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/evidence/{reference_id}",
   "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/evidence/{reference_id}",
+  "/api/v1/client/grow/collective-goal-residual-refunds",
+  "/api/v1/admin/grow/collective-goal-residual-refunds",
+  "/api/v1/client/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}",
+  "/api/v1/admin/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}",
+  "/api/v1/client/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}/votes",
+  "/api/v1/admin/grow/collective-goals/{goal_id}/residual-refunds/{closeout_id}/settlement",
   "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments",
   "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/decision",
   "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments",
@@ -12861,6 +13245,8 @@ export const openApiPaths = [
   "/api/v1/admin/finance/provider-statements/{batch_id}/redrive",
   "/api/v1/admin/finance/provider-statements",
   "/api/v1/admin/finance/provider-statements/{batch_id}/findings",
+  "/api/v1/admin/finance/provider-statements/{batch_id}/payout-costs",
+  "/api/v1/admin/finance/provider-statements/{batch_id}/payout-costs/{line_id}/post",
   "/api/v1/admin/finance/provider-statement-cases",
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
   "/api/v1/client/finance/personal-savings",
@@ -12931,12 +13317,15 @@ export const openApiPaths = [
   "/api/v1/client/finance/share-capital/history",
   "/api/v1/admin/finance/share-capital",
   "/api/v1/client/finance/share-capital/purchases",
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/evidence/{purpose}/{case_id}",
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/evidence/{purpose}/{case_id}/{evidence_id}",
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/declarations",
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/declarations/{declaration_id}",
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/declarations/{declaration_id}/approve-funding",
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/declarations/{declaration_id}/entitlements/{entitlement_id}/pay",
   "/api/v1/client/finance/share-capital/dividends/receipts",
   "/api/v1/client/finance/share-capital/dividends/{entitlement_id}/receipt",
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/options",
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/dividends/preview",
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/issuances/{purchase_id}",
   "/api/v1/admin/finance/share-capital/issuers/{branch_id}/issuances/{purchase_id}/confirm",
@@ -13282,6 +13671,13 @@ export const openApiOperationIds = [
   "download_admin_collective_plan_evidence_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__evidence__reference_id__get",
   "download_client_collective_installment_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__evidence__reference_id__get",
   "download_admin_collective_installment_evidence_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__evidence__reference_id__get",
+  "list_client_collective_residuals_api_v1_client_grow_collective_goal_residual_refunds_get",
+  "list_admin_collective_residuals_api_v1_admin_grow_collective_goal_residual_refunds_get",
+  "read_client_collective_residual_api_v1_client_grow_collective_goals__goal_id__residual_refunds__closeout_id__get",
+  "propose_collective_residual_api_v1_client_grow_collective_goals__goal_id__residual_refunds__closeout_id__post",
+  "read_admin_collective_residual_api_v1_admin_grow_collective_goals__goal_id__residual_refunds__closeout_id__get",
+  "approve_collective_residual_vote_api_v1_client_grow_collective_goals__goal_id__residual_refunds__closeout_id__votes_post",
+  "settle_collective_residual_api_v1_admin_grow_collective_goals__goal_id__residual_refunds__closeout_id__settlement_post",
   "reserve_collective_goal_installment_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments_post",
   "decide_collective_goal_installment_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__decision_post",
   "list_collective_goal_installments_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__installments_get",
@@ -13321,6 +13717,8 @@ export const openApiOperationIds = [
   "ingest_provider_statement_api_v1_admin_finance_provider_statements_post",
   "read_provider_statement_batches_api_v1_admin_finance_provider_statements_get",
   "read_provider_statement_findings_api_v1_admin_finance_provider_statements__batch_id__findings_get",
+  "read_provider_payout_costs_api_v1_admin_finance_provider_statements__batch_id__payout_costs_get",
+  "post_provider_payout_cost_api_v1_admin_finance_provider_statements__batch_id__payout_costs__line_id__post_post",
   "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
   "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
@@ -13397,12 +13795,17 @@ export const openApiOperationIds = [
   "read_client_share_capital_history_api_v1_client_finance_share_capital_history_get",
   "read_admin_share_capital_aggregate_api_v1_admin_finance_share_capital_get",
   "purchase_client_share_capital_api_v1_client_finance_share_capital_purchases_post",
+  "upload_capital_case_evidence_api_v1_admin_finance_share_capital_issuers__branch_id__evidence__purpose___case_id__post",
+  "list_capital_case_evidence_api_v1_admin_finance_share_capital_issuers__branch_id__evidence__purpose___case_id__get",
+  "download_capital_case_evidence_api_v1_admin_finance_share_capital_issuers__branch_id__evidence__purpose___case_id___evidence_id__get",
   "draft_dividend_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_declarations_post",
+  "list_dividend_declarations_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_declarations_get",
   "read_dividend_draft_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_declarations__declaration_id__get",
   "approve_dividend_funding_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_declarations__declaration_id__approve_funding_post",
   "pay_dividend_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_declarations__declaration_id__entitlements__entitlement_id__pay_post",
   "list_own_dividend_payments_api_v1_client_finance_share_capital_dividends_receipts_get",
   "read_own_dividend_payment_api_v1_client_finance_share_capital_dividends__entitlement_id__receipt_get",
+  "list_dividend_declaration_options_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_options_get",
   "preview_dividend_api_v1_admin_finance_share_capital_issuers__branch_id__dividends_preview_post",
   "propose_share_issuance_api_v1_admin_finance_share_capital_issuers__branch_id__issuances__purchase_id__post",
   "read_share_issuance_api_v1_admin_finance_share_capital_issuers__branch_id__issuances__purchase_id__get",

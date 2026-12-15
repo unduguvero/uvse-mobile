@@ -23,6 +23,7 @@ import type {
   ActivationFeeRecoveryPage,
   ActivationFeeRecoveryView,
   ProviderStatementCasePage,
+  ProviderPayoutCostView,
   ProviderStatementCaseView,
   ProviderStatementFindingView,
   EligibilityPolicyHistoryResponse,
@@ -1032,6 +1033,11 @@ export const ProviderStatementImportSchema = z.strictObject({
     amount_minor: minorStatementAmount,
     currency: providerStatementCurrency,
     occurred_at: dateTimeSchema,
+    provider_charge: z.strictObject({
+      amount_minor: minorStatementAmount,
+      currency: z.literal("KES"),
+      debited_from: z.literal("b2c_clearing"),
+    }).nullable().optional(),
   })).max(128),
 }).refine(({ provider_key, window_start, window_end, records }) => {
   const start = Date.parse(window_start);
@@ -1041,9 +1047,26 @@ export const ProviderStatementImportSchema = z.strictObject({
     records.every((row) => {
       const date = Date.parse(row.occurred_at);
       return date >= start && date < end &&
-        (row.record_kind === "deposit") === (provider_key === "mpesa_daraja_stk");
+        (row.record_kind === "deposit") === (provider_key === "mpesa_daraja_stk") &&
+        (!row.provider_charge || (provider_key === "mpesa_daraja_b2c" && row.record_kind === "payout"
+          && row.direction === "debit" && row.currency === "KES"));
     });
 }) satisfies z.ZodType<ProviderStatementImport>;
+
+export const ProviderPayoutCostSchema = z.object({
+  statement_line_id: uuidSchema,
+  line_number: z.number().int().positive(),
+  receipt_suffix: z.string().min(1).max(40),
+  evidence_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  amount_minor: minorStatementAmount,
+  currency: z.literal("KES"),
+  state: z.enum(["unreconciled", "pending_review", "posted"]),
+  can_post: z.boolean(),
+  journal_batch_id: uuidSchema.nullable(),
+}).refine((entry) => (entry.state === "posted") === (entry.journal_batch_id !== null)
+  && (!entry.can_post || entry.state === "pending_review")) satisfies z.ZodType<ProviderPayoutCostView>;
+export const ProviderPayoutCostsSchema = z.array(ProviderPayoutCostSchema).max(128);
+export type ProviderPayoutCost = z.infer<typeof ProviderPayoutCostSchema>;
 
 export const ProviderStatementBatchSchema = z.strictObject({
   batch_id: uuidSchema,

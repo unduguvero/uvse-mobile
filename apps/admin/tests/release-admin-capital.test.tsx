@@ -3,8 +3,8 @@ import type {
   AdminCommunityResponse,
   CommunityOrganizationView,
   RedemptionQuoteView,
-  uvse_api__api__journeys__finance_share_capital_redemption_funding__FundingView as FundingView,
 } from "@undugu/contracts";
+import type { CapitalRedemptionFunding } from "../../../packages/api/src/release-admin-capital";
 import { MobileAppearanceProvider } from "../../../packages/mobile-runtime/src/appearance";
 import { ReleaseAdminCapital } from "../../../packages/mobile-runtime/src/release-admin-capital";
 
@@ -22,6 +22,8 @@ const quoteId = "00000000-0000-4000-8000-000000000003";
 const purchaseId = "00000000-0000-4000-8000-000000000004";
 const quoteDigest = "a".repeat(64);
 const fundingDigest = "b".repeat(64);
+const evidenceId = "00000000-0000-4000-8000-000000000006";
+const evidenceDigest = "c".repeat(64);
 
 const branch: CommunityOrganizationView = {
   id: branchId,
@@ -63,7 +65,7 @@ const quote = (state: RedemptionQuoteView["state"] = "branch_review"): Redemptio
   lots: [{ purchase_id: purchaseId, units: 1 }],
 });
 
-const funding = (state: FundingView["state"] = "approved"): FundingView => ({
+const funding = (state: CapitalRedemptionFunding["state"] = "approved"): CapitalRedemptionFunding => ({
   quote_id: quoteId,
   request_sha256: fundingDigest,
   currency: "KES",
@@ -92,22 +94,39 @@ function sessionFor({
   fundingStatus,
   reviewResult = quote("foundation_review"),
   settlementResult = funding("settled"),
+  evidenceAvailable = false,
 }: {
   role?: "branch_admin" | "foundation_admin";
   audience?: "admin" | "client";
   community?: AdminCommunityResponse;
   page?: { items: RedemptionQuoteView[]; next_after: string | null };
-  fundingStatus?: FundingView;
+  fundingStatus?: CapitalRedemptionFunding;
   reviewResult?: RedemptionQuoteView;
-  settlementResult?: FundingView;
+  settlementResult?: CapitalRedemptionFunding;
+  evidenceAvailable?: boolean;
 } = {}) {
   const readAdminCommunity = jest.fn(async () => community);
   const listRedemptions = jest.fn(async () => page);
   const readFunding = jest.fn(async () => fundingStatus ?? funding());
   const reviewRedemption = jest.fn(async () => reviewResult);
   const settleFunding = jest.fn(async () => settlementResult);
-  const proveBusinessTotp = jest.fn(async () => undefined);
-  const releaseAdminCapital = { listRedemptions, readFunding, reviewRedemption, settleFunding };
+  const reviewRedemptionFunding = jest.fn(async () => funding());
+  const proveBusinessTotp = jest.fn(async (): Promise<{ verified: boolean } | undefined> => ({ verified: true }));
+  const listEvidence = jest.fn(async () => ({
+    items: evidenceAvailable ? [{
+      evidence_id: evidenceId,
+      evidence_sha256: evidenceDigest,
+      issuer_terms_id: quote().issuer_terms_id,
+      purpose: "redemption_funding",
+      media_type: "image/png",
+      byte_size: 1,
+      uploaded_at: "2026-12-15T08:00:00Z",
+      page_count: null,
+    }] : [],
+    next_after: null,
+  }));
+  const openEvidence = jest.fn(async () => ({ mediaType: "image/png", data: Uint8Array.of(88).buffer }));
+  const releaseAdminCapital = { listRedemptions, readFunding, reviewRedemption, settleFunding, reviewRedemptionFunding };
   mockSession.current = {
     audience,
     state: {
@@ -131,10 +150,12 @@ function sessionFor({
     services: {
       community: { readAdminCommunity },
       releaseAdminCapital,
+      capitalEvidence: { list: listEvidence, open: openEvidence },
     },
     proveBusinessTotp,
   };
-  return { readAdminCommunity, listRedemptions, readFunding, reviewRedemption, settleFunding, proveBusinessTotp };
+  return { readAdminCommunity, listRedemptions, readFunding, reviewRedemption, settleFunding,
+    reviewRedemptionFunding, proveBusinessTotp, listEvidence, openEvidence };
 }
 
 async function openQueue() {
@@ -185,16 +206,22 @@ describe("Admin share capital review", () => {
     await fireEvent.press(screen.getByRole("button", { name: "North Branch" }));
     await waitFor(() => expect(api.listRedemptions).toHaveBeenCalledWith(branchId, undefined, 25, expect.any(AbortSignal)));
     await fireEvent.press(screen.getByRole("button", { name: "Review exact quote" }));
-    await waitFor(() => expect(api.readFunding).toHaveBeenCalledWith(branchId, quoteId, expect.any(AbortSignal)));
+    await waitFor(() => expect(api.readFunding).toHaveBeenCalledWith(branchId, quoteId, "50000", expect.any(AbortSignal)));
     expect(screen.getByText("Approved for Foundation settlement")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Settle approved funding" }));
     await fireEvent.press(screen.getByLabelText("Confirm settlement of the already approved exact funding request"));
+    api.proveBusinessTotp.mockResolvedValueOnce(undefined);
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm exact action" }));
+    await waitFor(() => expect(screen.getByText("Enter a current authenticator code, then retry the same review.")).toBeTruthy());
+    expect(api.settleFunding).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
     await fireEvent.press(screen.getByRole("button", { name: "Confirm exact action" }));
 
     await waitFor(() => expect(api.settleFunding).toHaveBeenCalledWith(
       branchId,
       quoteId,
+      "50000",
       { request_sha256: fundingDigest },
       expect.any(String),
     ));
@@ -202,7 +229,7 @@ describe("Admin share capital review", () => {
     expect(screen.getByText("Settled")).toBeTruthy();
   });
 
-  it("shows awaiting funding review without exposing unsupported evidence fields", async () => {
+  it("holds approval if the protected catalogue has no exact evidence", async () => {
     const api = sessionFor({
       role: "foundation_admin",
       community: communityFor("foundation_admin"),
@@ -214,9 +241,50 @@ describe("Admin share capital review", () => {
     await waitFor(() => expect(api.listRedemptions).toHaveBeenCalled());
     await fireEvent.press(screen.getByRole("button", { name: "Review exact quote" }));
     await waitFor(() => expect(api.readFunding).toHaveBeenCalled());
-    expect(screen.getByText(/status omits the referenced funding evidence identity and digest/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review funding approval" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "View issuer funding evidence" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code for issuer funding evidence"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Open protected evidence" }));
+    await waitFor(() => expect(screen.getByText("The bound evidence could not be opened in this session.")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Review funding approval" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review funding rejection" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Settle approved funding" })).toBeNull();
+    expect(api.openEvidence).not.toHaveBeenCalled();
+    expect(api.reviewRedemptionFunding).not.toHaveBeenCalled();
     expect(api.settleFunding).not.toHaveBeenCalled();
+  });
+
+  it("enables the exact reserve decision after the protected evidence renders", async () => {
+    const api = sessionFor({
+      role: "foundation_admin",
+      community: communityFor("foundation_admin"),
+      page: { items: [quote("funding_pending")], next_after: null },
+      fundingStatus: funding("awaiting_foundation"),
+      evidenceAvailable: true,
+    });
+    const screen = await openQueue();
+    await fireEvent.press(screen.getByRole("button", { name: "North Branch" }));
+    await waitFor(() => expect(api.listRedemptions).toHaveBeenCalled());
+    await fireEvent.press(screen.getByRole("button", { name: "Review exact quote" }));
+    await waitFor(() => expect(api.readFunding).toHaveBeenCalled());
+    await fireEvent.press(screen.getByRole("button", { name: "View issuer funding evidence" }));
+    expect(api.listEvidence).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code for issuer funding evidence"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Open protected evidence" }));
+    await waitFor(() => expect(api.openEvidence).toHaveBeenCalledWith(expect.objectContaining({
+      branchId, caseId: quoteId, purpose: "redemption_funding",
+    }), evidenceId, expect.any(AbortSignal)));
+    const preview = await screen.findByLabelText("issuer funding evidence");
+    expect(screen.getByRole("button", { name: "Review funding approval" })).toBeDisabled();
+    await fireEvent(preview, "load");
+    await fireEvent.press(screen.getByRole("button", { name: "Review funding approval" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm decision" }));
+    await waitFor(() => expect(api.reviewRedemptionFunding).toHaveBeenCalledWith(
+      branchId, quoteId, "foundation", "50000", {
+        request_sha256: fundingDigest, decision: "approved", confirm_reserves_and_obligations: true,
+      }, expect.any(String),
+    ));
   });
 
   it("hides the Admin capital queue from the Client audience", async () => {
@@ -226,7 +294,7 @@ describe("Admin share capital review", () => {
         <ReleaseAdminCapital format={(minor) => minor} />
       </MobileAppearanceProvider>,
     );
-    expect(screen.queryByText("Share redemption reviews")).toBeNull();
+    expect(screen.queryByText("Share capital reviews")).toBeNull();
     expect(api.readAdminCommunity).not.toHaveBeenCalled();
   });
 });

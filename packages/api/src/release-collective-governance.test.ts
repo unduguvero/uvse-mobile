@@ -66,6 +66,24 @@ it("reads Client and Admin plans through their audience-scoped current routes", 
   ]);
 });
 
+it("uses the protected Admin refund endpoint and rejects a cursor outside its returned page", async () => {
+  const item = {
+    goal_id: goalId, closeout_id: planId, amount_minor: "125", state: "ready_for_settlement", can_settle: true,
+  };
+  const signal = new AbortController().signal;
+  const service = api(async (input, init) => {
+    const url = new URL(String(input));
+    expect(url.pathname).toBe("/api/v1/admin/grow/collective-goal-residual-refunds");
+    expect(init?.cache).toBe("no-store");
+    expect(init?.signal).toBe(signal);
+    expect(url.searchParams.get("limit")).toBe("20");
+    return Response.json({ items: [item], next_after: url.searchParams.has("after") ? evidenceId : planId });
+  });
+
+  await expect(service.readResidualQueue("admin", undefined, signal)).resolves.toEqual({ items: [item], next_after: planId });
+  await expect(service.readResidualQueue("admin", planId, signal)).rejects.toMatchObject({ code: "response_invalid" });
+});
+
 it("posts a versioned proposal and records an exact terms-bound office vote", async () => {
   const requests: Array<{ url: URL; init?: RequestInit }> = [];
   const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {

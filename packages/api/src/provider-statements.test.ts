@@ -2,6 +2,7 @@ import type { ProviderStatementImport } from "@undugu/contracts";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "./client";
 import { createFinanceApi } from "./finance";
+import { ProviderStatementImportSchema } from "./runtime-schemas";
 
 const route = "/api/v1/admin/finance/provider-statements";
 const batchId = "00000000-0000-4000-8000-000000000011";
@@ -77,4 +78,21 @@ it("discards findings returned for a different batch", async () => {
     }),
   }));
   await expect(finance.readProviderStatementFindings(batchId)).rejects.toMatchObject({ code: "response_invalid" });
+});
+
+it("accepts an exact provider-clearing charge only on a normalized KES payout debit", () => {
+  const charge = { amount_minor: "333", currency: "KES", debited_from: "b2c_clearing" } as const;
+  const payout: ProviderStatementImport = {
+    ...statement,
+    provider_key: "mpesa_daraja_b2c",
+    records: [{
+      ...statement.records[0]!, record_kind: "payout", direction: "debit", provider_charge: charge,
+    }],
+  };
+  expect(ProviderStatementImportSchema.parse(payout)).toEqual(payout);
+  const reversal: ProviderStatementImport = {
+    ...payout,
+    records: [{ ...payout.records[0]!, record_kind: "payout_reversal", direction: "credit" }],
+  };
+  expect(ProviderStatementImportSchema.safeParse(reversal).success).toBe(false);
 });

@@ -15,6 +15,7 @@ export * from "./mgr-governance";
 export * from "./mgr-guarantee";
 export * from "./release-admin-cases";
 export * from "./release-admin-capital";
+export * from "./capital-private-evidence";
 export * from "./release-client-cases";
 export * from "./release-client-goals";
 export * from "./release-collective-governance";

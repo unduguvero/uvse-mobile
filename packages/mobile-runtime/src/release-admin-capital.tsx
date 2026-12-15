@@ -1,10 +1,9 @@
-import { ApiError } from "@undugu/api";
+import { ApiError, type CapitalRedemptionFunding } from "@undugu/api";
 import type {
   AdminCommunityResponse,
   BusinessSessionView,
   OpenApiOperations,
   RedemptionQuoteView,
-  uvse_api__api__journeys__finance_share_capital_redemption_funding__FundingView as FundingView,
 } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
@@ -15,6 +14,9 @@ import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { OnboardingCheckbox } from "./onboarding-chrome";
 import { useMobileSession } from "./session";
+import { AdminDividendQueue } from "./admin-dividend-queue";
+import { CapitalRedemptionFundingRequest, CapitalRedemptionFundingReview } from "./capital-redemption-funding-actions";
+import type { CapitalPdfRenderer } from "./private-capital-evidence";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
 
 type Format = (minor: string) => string;
@@ -30,6 +32,7 @@ type Action = {
 } | {
   kind: "settlement";
   quoteId: string;
+  amountMinor: string;
   body: { request_sha256: string };
   key: string;
 };
@@ -44,7 +47,7 @@ const quoteStatus: Record<RedemptionQuoteView["state"], string> = {
   settled: "Settled",
 };
 
-const fundingStatus: Record<FundingView["state"], string> = {
+const fundingStatus: Record<CapitalRedemptionFunding["state"], string> = {
   awaiting_branch: "Awaiting Branch funding review",
   awaiting_foundation: "Awaiting Foundation funding review",
   approved: "Approved for Foundation settlement",
@@ -57,7 +60,7 @@ function isFundingMissing(error: unknown) {
   return error instanceof ApiError && error.code === "capital_redemption_funding_unavailable";
 }
 
-export function ReleaseAdminCapital({ format }: { format: Format }) {
+export function ReleaseAdminCapital({ format, renderPdfPage }: { format: Format; renderPdfPage?: CapitalPdfRenderer }) {
   const { audience, state } = useMobileSession();
   const session = state.kind === "business" ? state.session : null;
   if (
@@ -68,15 +71,18 @@ export function ReleaseAdminCapital({ format }: { format: Format }) {
     key={`${session.session_id}:${session.organization_id}`}
     selected={session}
     format={format}
+    renderPdfPage={renderPdfPage}
   />;
 }
 
 function AdminCapitalReview({
   selected,
   format,
+  renderPdfPage,
 }: {
   selected: BusinessSessionView;
   format: Format;
+  renderPdfPage?: CapitalPdfRenderer;
 }) {
   const { services, proveBusinessTotp } = useMobileSession();
   const [open, setOpen] = useState(false);
@@ -85,6 +91,7 @@ function AdminCapitalReview({
   const [branchAfter, setBranchAfter] = useState<string>();
   const [branchNext, setBranchNext] = useState<string>();
   const [branchId, setBranchId] = useState<string>();
+  const [dividendBranch, setDividendBranch] = useState<string>();
   const [communityLoading, setCommunityLoading] = useState(false);
   const [communityError, setCommunityError] = useState<string>();
   const [queue, setQueue] = useState<OpenApiOperations["/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions"]["get"]["responses"]["200"]>();
@@ -94,7 +101,7 @@ function AdminCapitalReview({
   const [communityReload, setCommunityReload] = useState(0);
   const [queueReload, setQueueReload] = useState(0);
   const [selectedQuote, setSelectedQuote] = useState<RedemptionQuoteView>();
-  const [funding, setFunding] = useState<FundingView>();
+  const [funding, setFunding] = useState<CapitalRedemptionFunding>();
   const [fundingMissing, setFundingMissing] = useState(false);
   const [fundingLoading, setFundingLoading] = useState(false);
   const [fundingError, setFundingError] = useState<string>();
@@ -183,7 +190,9 @@ function AdminCapitalReview({
     const controller = new AbortController();
     setFundingLoading(true);
     setFundingError(undefined);
-    void services.releaseAdminCapital.readFunding(branchId, selectedQuote.quote_id, controller.signal)
+    setFunding(undefined);
+    setFundingMissing(false);
+    void services.releaseAdminCapital.readFunding(branchId, selectedQuote.quote_id, selectedQuote.net_minor, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         setFunding(result);
@@ -238,11 +247,12 @@ function AdminCapitalReview({
     setActionError(undefined);
   }
 
-  function prepareSettlement(view: FundingView) {
+  function prepareSettlement(view: CapitalRedemptionFunding) {
     if (busy || retryOnly || view.state !== "approved") return;
     setAction({
       kind: "settlement",
       quoteId: view.quote_id,
+      amountMinor: view.amount_minor,
       body: { request_sha256: view.request_sha256 },
       key: createMobileIdempotencyKey(),
     });
@@ -258,7 +268,10 @@ function AdminCapitalReview({
     setActionError(undefined);
     let sent = false;
     try {
-      await proveBusinessTotp(code);
+      if ((await proveBusinessTotp(code))?.verified !== true) {
+        setActionError("Enter a current authenticator code, then retry the same review.");
+        return;
+      }
       if (request.kind === "quote") {
         sent = true;
         const result = await services.releaseAdminCapital.reviewRedemption(
@@ -268,7 +281,7 @@ function AdminCapitalReview({
       } else {
         sent = true;
         const result = await services.releaseAdminCapital.settleFunding(
-          branchId, request.quoteId, request.body, request.key,
+          branchId, request.quoteId, request.amountMinor, request.body, request.key,
         );
         setFunding(result);
       }
@@ -280,7 +293,7 @@ function AdminCapitalReview({
       setQueueReload((value) => value + 1);
     } catch (error) {
       if (!sent) setActionError("Enter a current authenticator code, then retry the same review.");
-      else if (!(error instanceof ApiError) || error.status >= 500 || error.status === 408) {
+      else if (!(error instanceof ApiError) || error.code === "response_invalid" || error.status >= 500 || error.status === 408) {
         setRetryOnly(true);
         setActionError("The action result is uncertain. Retry the exact same request or check its status before leaving.");
       } else {
@@ -297,12 +310,14 @@ function AdminCapitalReview({
 
   const canReviewQuote = selectedQuote?.state === (side === "branch" ? "branch_review" : "foundation_review");
   const canSettle = role === "foundation_admin" && funding?.state === "approved";
+  const canRequestFunding = selectedQuote?.state === "funding_pending" && selectedQuote.issuer_id === selected.organization_id;
+  const canReviewFunding = funding?.state === (side === "branch" ? "awaiting_branch" : "awaiting_foundation");
   const pageItems = queue?.items ?? [];
 
   return (
     <Surface style={{ gap: 8 }}>
-      <NKText variant="subtitle">Share redemption reviews</NKText>
-      <Button variant="secondary" onPress={() => {
+      <NKText variant="subtitle">Share capital reviews</NKText>
+      {!dividendBranch ? <Button variant="secondary" onPress={() => {
         setOpen(true);
         setCommunity(undefined);
         setBranches([]);
@@ -313,7 +328,9 @@ function AdminCapitalReview({
         setQueueCursor(undefined);
         setSelectedQuote(undefined);
         setFunding(undefined);
-      }}>Open scoped review queue</Button>
+      }}>Open scoped review queue</Button> : null}
+      {dividendBranch ? <AdminDividendQueue key={dividendBranch} branchId={dividendBranch} format={format}
+        renderPdfPage={renderPdfPage} close={() => { setDividendBranch(undefined); setOpen(true); }} /> : null}
       {open ? (
         <BottomSheet visible size="large" title="Share redemption review"
           onClose={close} dismissible={!busy && !retryOnly}
@@ -344,6 +361,10 @@ function AdminCapitalReview({
             {!selectedQuote && branchId ? (
               <>
                 <NKText variant="label">{branchChoices.find((item) => item.id === branchId)?.name ?? "Authorized Branch"}</NKText>
+                <Button variant="secondary" onPress={() => {
+                  setDividendBranch(branchId);
+                  setOpen(false);
+                }}>Open dividend declarations</Button>
                 {queueError ? <InlineAlert tone="danger" message={queueError} /> : null}
                 {queueLoading && !queue ? <StateCard state="loading" title="Loading redemption queue" /> : null}
                 {queueError ? <Button variant="secondary" disabled={queueLoading} onPress={() => setQueueReload((value) => value + 1)}>Retry queue</Button> : null}
@@ -401,7 +422,10 @@ function AdminCapitalReview({
                   <>
                     {fundingLoading ? <StateCard state="loading" title="Checking issuer funding status" /> : null}
                     {fundingError ? <InlineAlert tone="danger" message={fundingError} /> : null}
-                    {fundingMissing ? <InlineAlert tone="warning" message="No funding request is prepared for this quote. The API does not provide discoverable funding evidence for this screen to submit." /> : null}
+                    {fundingMissing && canRequestFunding && branchId ? (
+                      <CapitalRedemptionFundingRequest key={selectedQuote.quote_id} branchId={branchId} quote={selectedQuote}
+                        format={format} onChanged={(value) => { setFunding(value); setFundingMissing(false); }} />
+                    ) : fundingMissing ? <InlineAlert tone="warning" message="The issuer has not prepared a reserve request for this quote." /> : null}
                     {funding ? (
                       <Surface style={{ gap: 5 }}>
                         <NKText variant="label">{fundingStatus[funding.state]}</NKText>
@@ -411,8 +435,9 @@ function AdminCapitalReview({
                         <NKText>Expires · {new Date(funding.expires_at).toLocaleString()}</NKText>
                         {funding.funding_batch_id ? <NKText>Funding batch · {funding.funding_batch_id}</NKText> : null}
                         {funding.settlement_batch_id ? <NKText>Settlement batch · {funding.settlement_batch_id}</NKText> : null}
-                        {funding.state === "awaiting_branch" || funding.state === "awaiting_foundation" ? (
-                          <InlineAlert tone="warning" message="The API status omits the referenced funding evidence identity and digest. Review remains unavailable until that evidence is discoverable." />
+                        {canReviewFunding && !action && branchId ? (
+                          <CapitalRedemptionFundingReview key={funding.request_sha256} branchId={branchId} quote={selectedQuote}
+                            funding={funding} format={format} side={side} renderPdfPage={renderPdfPage} onChanged={setFunding} />
                         ) : null}
                         {canSettle && !action ? (
                           <>

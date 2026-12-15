@@ -773,9 +773,11 @@ function IdentityLinksSettings() {
 function FinanceContent({
   initialAction,
   onNavigate,
+  renderEvidencePdfPage,
 }: {
   initialAction?: MobileFinanceAction;
   onNavigate: MobileBusinessNavigation;
+  renderEvidencePdfPage?: PrivateKycPdfRenderer;
 }) {
   const { audience, state } = useMobileSession();
   const session = useMobileSession();
@@ -4020,7 +4022,7 @@ function FinanceContent({
       <ProviderStatementManagement />
       <ProviderCaseManagement />
       <ReleaseAdminCases />
-      <ReleaseAdminCapital format={formatMinorKes} />
+      <ReleaseAdminCapital format={formatMinorKes} renderPdfPage={renderEvidencePdfPage} />
       {audience === "admin" ? <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} /> : null}
       <AdminEmergencyReviews />
       <ReleaseClientCases />
@@ -5847,6 +5849,7 @@ function BusinessPage({
         <FinanceContent
           initialAction={initialFinanceAction}
           onNavigate={onNavigate}
+          renderEvidencePdfPage={renderKycPdfPage}
         />
       ) : null}
       {screen === "settings" ? (

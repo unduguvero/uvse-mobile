@@ -17,6 +17,8 @@ import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { PrivateFinanceEvidence } from "./private-finance-evidence";
 import { CollectivePlanProposal } from "./release-collective-plan-proposal";
+import { CollectiveResidualRefund } from "./collective-residual-refund";
+import { CollectiveRefundQueue } from "./collective-refund-queue";
 import { useMobileSession } from "./session";
 
 type Formatter = (minor: string) => string;
@@ -243,6 +245,7 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
   return (
     <Surface style={{ gap: 12 }}>
       <NKText variant="label">Collective goal plans</NKText>
+      <CollectiveRefundQueue audience="client" format={format} />
       <NKText tone="muted">Review the exact business terms and executive-seat decisions for goals in your current membership.</NKText>
       <Button variant="secondary" disabled={loading} onPress={() => setReload((value) => value + 1)}>
         {loading ? "Loading collective goals…" : "Refresh collective goals"}
@@ -267,6 +270,7 @@ function CollectiveGoalGovernance({ format }: { format: Formatter }) {
             setReview(undefined);
             setVoteFailure(undefined);
           }}>Review business plan</Button>
+          <CollectiveResidualRefund goal={item} audience="client" format={format} />
         </Surface>
       ))}
 

@@ -20,6 +20,8 @@ import { createMobileIdempotencyKey } from "./idempotency";
 import { OnboardingCheckbox } from "./onboarding-chrome";
 import { PrivateFinanceEvidence } from "./private-finance-evidence";
 import { useMobileSession } from "./session";
+import { CollectiveResidualRefund } from "./collective-residual-refund";
+import { CollectiveRefundQueue } from "./collective-refund-queue";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
 
 type Formatter = (minor: string) => string;
@@ -167,6 +169,7 @@ function AdminCollectiveInstallmentAccess({
       {!expanded ? (
         <Button variant="secondary" onPress={() => setExpanded(true)}>Open installment review queue</Button>
       ) : null}
+      <CollectiveRefundQueue audience="admin" format={format} />
       {scope ? <NKText variant="caption">{scope.name} · {scope.kind === "cbo" ? "CBO Admin" : "Group Leader"} review scope</NKText> : null}
       {expanded && loading ? <StateCard state="loading" title="Loading scoped collective goals" /> : null}
       {loadError ? <InlineAlert tone="danger" message={loadError} /> : null}
@@ -179,6 +182,7 @@ function AdminCollectiveInstallmentAccess({
           <NKText variant="label">{program.title}</NKText>
           <NKText variant="caption">{format(program.target_minor)} target · {program.state}</NKText>
           <Button variant="secondary" onPress={() => setSelectedGoalId(program.program_id)}>Review installments</Button>
+          <CollectiveResidualRefund goal={program} audience="admin" format={format} />
         </Surface>
       ))}
       {selectedProgram ? (

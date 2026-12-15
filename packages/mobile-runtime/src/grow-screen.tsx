@@ -1516,7 +1516,7 @@ export function MobileGrowScreen({
     try {
       const key = closeoutDecisionIntents.current[intentId] ?? createMobileIdempotencyKey();
       closeoutDecisionIntents.current[intentId] = key;
-      await session.services.finance.decideAdminGrowCloseout(
+      const result = await session.services.finance.decideAdminGrowCloseout(
         closeoutId,
         { decision, expected_cycle_version: cycleVersion },
         key,
@@ -1524,11 +1524,13 @@ export function MobileGrowScreen({
       delete closeoutDecisionIntents.current[intentId];
       setGrowFormAction(null);
       setGrowFormStep(1);
-      setNotice(
-        decision === "approve"
+      if (result.resolution_type === "residual_review") {
+        setNotice("The goal was closed. Open the collective goal’s remaining-funds case to review the proportional refunds.");
+      } else {
+        setNotice(decision === "approve"
           ? "The closeout was approved. Any payout or refunds continue through their separate approval workflow."
-          : "The closeout request was declined.",
-      );
+          : "The closeout request was declined.");
+      }
       await load();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "The closeout decision could not be saved.");
@@ -3084,7 +3086,8 @@ export function MobileGrowScreen({
                       variant="secondary"
                       disabled={busyId !== null}
                       onPress={() => openGrowForm({ kind: "closeout", program, requestType: "completion" })}>Request completion</Button>
-                  ) : program.can_request_end ? (
+                  ) : null}
+                  {program.can_request_end ? (
                     <Button
                       variant="secondary"
                       disabled={busyId !== null}
