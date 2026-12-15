@@ -925,6 +925,16 @@ export type ContributionSubscriptionView = {
   member_remaining_minor: string | null;
 };
 
+export type CorrectionJournalLine = {
+  account_id: string;
+  direction: "debit" | "credit";
+  amount_minor: string;
+};
+
+export type CorrectionKind = "payout_reversal" | "terminal_failure_hold_release";
+
+export type CorrectionState = "ready" | "proposed" | "applied" | "rejected";
+
 export type CreateInvitationRequest = {
   recipient_email: string;
   target_role: "member" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
@@ -4015,6 +4025,44 @@ export type ProposeRotationTerms = {
   recurrence: Cadence;
 };
 
+export type ProviderCorrectionCommand = {
+  action: "propose" | "approve" | "reject";
+  expected_version: number;
+  terms_sha256: string;
+};
+
+export type ProviderCorrectionEvidenceUnavailable = {
+  kind: "duplicate_internal_posting" | "provider_charge_correction";
+  reason: "duplicate_posting_proof_unavailable" | "provider_charge_reversal_proof_unavailable";
+};
+
+export type ProviderCorrectionPage = {
+  items: Array<ProviderCorrectionView>;
+  next_before: string | null;
+  evidence_unavailable?: Array<ProviderCorrectionEvidenceUnavailable>;
+};
+
+export type ProviderCorrectionView = {
+  correction_id: string;
+  kind: CorrectionKind;
+  state: CorrectionState;
+  version: number;
+  request_id: string;
+  evidence_id: string;
+  evidence_sha256: string;
+  terms_sha256: string;
+  amount_minor: string;
+  platform_fee_minor: string;
+  currency?: "KES";
+  journal_lines: Array<CorrectionJournalLine>;
+  hold_id: string | null;
+  wallet_account_id: string;
+  proposed_by_id: string | null;
+  decided_by_id: string | null;
+  journal_batch_id: string | null;
+  created_at: string;
+};
+
 export type ProviderPayoutCostPost = {
   evidence_sha256: string;
 };
@@ -4747,6 +4795,66 @@ export type SuccessionIntake = {
 };
 
 export type SuccessionOutcome = "verified" | "unable_to_verify" | "evidence_reviewed" | "insufficient_evidence" | "needs_legal_review";
+
+export type SupportCaseCreate = {
+  subject: string;
+  body: string;
+};
+
+export type SupportCaseList = {
+  items: Array<SupportCaseListItem>;
+  next_cursor: string | null;
+};
+
+export type SupportCaseListItem = {
+  case_id: string;
+  subject: string;
+  state: "open" | "closed";
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SupportCaseQueue = {
+  items: Array<SupportCaseQueueItem>;
+  next_cursor: string | null;
+};
+
+export type SupportCaseQueueItem = {
+  case_id: string;
+  state: "open" | "closed";
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SupportCaseStatusChange = {
+  state: "open" | "closed";
+  expected_version: number;
+};
+
+export type SupportCaseView = {
+  case_id: string;
+  subject: string;
+  state: "open" | "closed";
+  version: number;
+  created_at: string;
+  updated_at: string;
+  messages: Array<SupportMessageView>;
+  messages_next_cursor: string | null;
+};
+
+export type SupportMessageCreate = {
+  body: string;
+  expected_version: number;
+};
+
+export type SupportMessageView = {
+  message_id: string;
+  sender: "member" | "support";
+  body: string;
+  created_at: string;
+};
 
 export type TermsApprovalRequest = {
   terms_sha256: string;
@@ -7664,6 +7772,38 @@ export interface OpenApiOperations {
   requestBody: ProviderStatementCaseCommand;
   responses: {
     "200": ProviderStatementCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-corrections": {
+    get: {
+  operationId: "read_provider_corrections_api_v1_admin_finance_provider_corrections_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderCorrectionPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-corrections/{correction_id}/actions": {
+    post: {
+  operationId: "change_provider_correction_api_v1_admin_finance_provider_corrections__correction_id__actions_post";
+  requestBody: ProviderCorrectionCommand;
+  responses: {
+    "200": ProviderCorrectionView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -12210,6 +12350,132 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/support/cases": {
+    post: {
+  operationId: "create_client_case_api_v1_client_support_cases_post";
+  requestBody: SupportCaseCreate;
+  responses: {
+    "201": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_client_cases_api_v1_client_support_cases_get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseList;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/support/cases/{case_id}": {
+    get: {
+  operationId: "read_client_case_api_v1_client_support_cases__case_id__get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/support/cases/{case_id}/messages": {
+    post: {
+  operationId: "add_client_message_api_v1_client_support_cases__case_id__messages_post";
+  requestBody: SupportMessageCreate;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases": {
+    get: {
+  operationId: "list_admin_cases_api_v1_admin_support_cases_get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseQueue;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases/{case_id}": {
+    get: {
+  operationId: "read_admin_case_api_v1_admin_support_cases__case_id__get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases/{case_id}/messages": {
+    post: {
+  operationId: "add_admin_message_api_v1_admin_support_cases__case_id__messages_post";
+  requestBody: SupportMessageCreate;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases/{case_id}/status": {
+    post: {
+  operationId: "change_admin_case_status_api_v1_admin_support_cases__case_id__status_post";
+  requestBody: SupportCaseStatusChange;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/organizations/{organization_id}/restore": {
     post: {
   operationId: "restore_org_api_v1_admin_organizations__organization_id__restore_post";
@@ -13249,6 +13515,8 @@ export const openApiPaths = [
   "/api/v1/admin/finance/provider-statements/{batch_id}/payout-costs/{line_id}/post",
   "/api/v1/admin/finance/provider-statement-cases",
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
+  "/api/v1/admin/finance/provider-corrections",
+  "/api/v1/admin/finance/provider-corrections/{correction_id}/actions",
   "/api/v1/client/finance/personal-savings",
   "/api/v1/client/finance/personal-savings/funding",
   "/api/v1/client/finance/personal-savings/withdrawals",
@@ -13511,6 +13779,13 @@ export const openApiPaths = [
   "/api/v1/auth/sessions",
   "/api/v1/auth/sessions/logout-all",
   "/api/v1/auth/sessions/{session_id}/revoke",
+  "/api/v1/client/support/cases",
+  "/api/v1/client/support/cases/{case_id}",
+  "/api/v1/client/support/cases/{case_id}/messages",
+  "/api/v1/admin/support/cases",
+  "/api/v1/admin/support/cases/{case_id}",
+  "/api/v1/admin/support/cases/{case_id}/messages",
+  "/api/v1/admin/support/cases/{case_id}/status",
   "/api/v1/admin/organizations/{organization_id}/restore",
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
@@ -13721,6 +13996,8 @@ export const openApiOperationIds = [
   "post_provider_payout_cost_api_v1_admin_finance_provider_statements__batch_id__payout_costs__line_id__post_post",
   "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
+  "read_provider_corrections_api_v1_admin_finance_provider_corrections_get",
+  "change_provider_correction_api_v1_admin_finance_provider_corrections__correction_id__actions_post",
   "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
   "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
   "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post",
@@ -14011,6 +14288,14 @@ export const openApiOperationIds = [
   "own_sessions_api_v1_auth_sessions_get",
   "logout_all_api_v1_auth_sessions_logout_all_post",
   "revoke_session_api_v1_auth_sessions__session_id__revoke_post",
+  "create_client_case_api_v1_client_support_cases_post",
+  "list_client_cases_api_v1_client_support_cases_get",
+  "read_client_case_api_v1_client_support_cases__case_id__get",
+  "add_client_message_api_v1_client_support_cases__case_id__messages_post",
+  "list_admin_cases_api_v1_admin_support_cases_get",
+  "read_admin_case_api_v1_admin_support_cases__case_id__get",
+  "add_admin_message_api_v1_admin_support_cases__case_id__messages_post",
+  "change_admin_case_status_api_v1_admin_support_cases__case_id__status_post",
   "restore_org_api_v1_admin_organizations__organization_id__restore_post",
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
