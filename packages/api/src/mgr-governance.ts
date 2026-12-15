@@ -7,6 +7,7 @@ import type {
   EnrollmentPreview,
   GroupPenaltyPolicyView,
   GroupPenaltyProposalView,
+  GroupPenaltyWaiverAssessmentPage,
   GroupPenaltyWaiverPage,
   GroupPenaltyWaiverProposal,
   GroupPenaltyWaiverReceipt,
@@ -48,7 +49,7 @@ const waiverPage = z.object({
 const waiverAssessments = z.object({
   items: z.array(z.object({ assessment_id: uuid, amount_minor: minor, assessed_at: dateTime })).max(20),
   next_before: uuid.nullable(),
-});
+}) satisfies z.ZodType<GroupPenaltyWaiverAssessmentPage>;
 export type MgrPenaltyWaiverPage = z.infer<typeof waiverPage>;
 export type MgrPenaltyWaiverAssessments = z.infer<typeof waiverAssessments>;
 const enrollment = z.object({

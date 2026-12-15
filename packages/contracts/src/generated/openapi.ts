@@ -2128,6 +2128,17 @@ export type GroupPenaltyView = {
   waived_at?: string | null;
 };
 
+export type GroupPenaltyWaiverAssessment = {
+  assessment_id: string;
+  amount_minor: string;
+  assessed_at: string;
+};
+
+export type GroupPenaltyWaiverAssessmentPage = {
+  items: Array<GroupPenaltyWaiverAssessment>;
+  next_before: string | null;
+};
+
 export type GroupPenaltyWaiverListItem = {
   case_id: string;
   group_id: string;
@@ -8384,6 +8395,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/groups/{group_id}/penalty-waivers/assessments": {
+    get: {
+  operationId: "read_group_penalty_waiver_assessments_api_v1_client_finance_groups__group_id__penalty_waivers_assessments_get";
+  requestBody: never;
+  responses: {
+    "200": GroupPenaltyWaiverAssessmentPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/finance/groups/{group_id}/penalty-waivers/{case_id}": {
     get: {
   operationId: "read_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers__case_id__get";
@@ -12895,6 +12922,7 @@ export const openApiPaths = [
   "/api/v1/client/finance/groups/{group_id}/penalty-policy/proposals",
   "/api/v1/client/finance/groups/{group_id}/penalty-policy/proposals/{proposal_id}/approve",
   "/api/v1/client/finance/groups/{group_id}/penalty-waivers",
+  "/api/v1/client/finance/groups/{group_id}/penalty-waivers/assessments",
   "/api/v1/client/finance/groups/{group_id}/penalty-waivers/{case_id}",
   "/api/v1/client/finance/groups/{group_id}/penalty-waivers/{case_id}/approve",
   "/api/v1/client/finance/eligibility",
@@ -13359,6 +13387,7 @@ export const openApiOperationIds = [
   "approve_group_penalty_policy_api_v1_client_finance_groups__group_id__penalty_policy_proposals__proposal_id__approve_post",
   "read_group_penalty_waivers_api_v1_client_finance_groups__group_id__penalty_waivers_get",
   "propose_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers_post",
+  "read_group_penalty_waiver_assessments_api_v1_client_finance_groups__group_id__penalty_waivers_assessments_get",
   "read_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers__case_id__get",
   "approve_group_penalty_waiver_api_v1_client_finance_groups__group_id__penalty_waivers__case_id__approve_post",
   "read_client_finance_eligibility_api_v1_client_finance_eligibility_get",
