@@ -1,4 +1,4 @@
-import type { MatchingMilestoneView } from "@undugu/contracts";
+import type { MatchingClaimPage, MatchingMilestoneView } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -19,7 +19,6 @@ function title(value: string) {
   return value.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-/** Published Client matching milestone terms. Claim and grant status are not discoverable in this API. */
 export function ClientGrowMatching() {
   const { audience, state } = useMobileSession();
   const session = state.kind === "business" ? state.session : null;
@@ -112,7 +111,6 @@ function ClientGrowMatchingAccess() {
             {selectedProgramId ? "Back to programmes" : "Close"}
           </Button>}>
           <View style={{ gap: 10 }}>
-            <NKText>A published milestone is not an approved grant. This API does not list your expenditure claims or grant payouts, so this view cannot confirm a claim or matching payment.</NKText>
             {error ? <InlineAlert tone="danger" message={error} /> : null}
             {selectedProgram ? (
               <>
@@ -126,6 +124,8 @@ function ClientGrowMatchingAccess() {
                     <NKText>Maximum award: {formatGrowKes(String(item.maximum_award_minor))}</NKText>
                   </Surface>
                 ))}
+                <OwnMatchingClaims key={selectedProgram.program_id}
+                  programId={selectedProgram.program_id} milestones={milestones ?? []} />
               </>
             ) : (
               <>
@@ -144,6 +144,72 @@ function ClientGrowMatchingAccess() {
             )}
           </View>
         </BottomSheet>
+      ) : null}
+    </Surface>
+  );
+}
+
+const claimStatus = {
+  submitted: "Awaiting CBO verification",
+  verified: "Eligible expenses verified",
+  declined: "Declined",
+} as const;
+
+function OwnMatchingClaims({ programId, milestones }: { programId: string; milestones: MatchingMilestoneView[] }) {
+  const { services } = useMobileSession();
+  const api = services.growMatching;
+  const [opened, setOpened] = useState(false);
+  const [cursor, setCursor] = useState<string>();
+  const [page, setPage] = useState<MatchingClaimPage>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!opened) return;
+    const controller = new AbortController();
+    setBusy(true);
+    setFailed(false);
+    setPage(undefined);
+    void api.readClientClaims(programId, cursor, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setPage(result);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    }).finally(() => {
+      if (!controller.signal.aborted) setBusy(false);
+    });
+    return () => controller.abort();
+  }, [api, attempt, cursor, opened, programId]);
+
+  return (
+    <Surface style={{ gap: 8 }}>
+      <NKText variant="subtitle">Your matching claims</NKText>
+      {opened ? null : <Button variant="secondary" onPress={() => setOpened(true)}>View your claims</Button>}
+      {busy ? <StateCard state="loading" title="Loading your claims" /> : null}
+      {failed ? (
+        <>
+          <InlineAlert tone="warning" message="Matching claim history could not be loaded in this membership." />
+          <Button variant="secondary" onPress={() => setAttempt((value) => value + 1)}>Retry claims</Button>
+        </>
+      ) : null}
+      {page?.items.length === 0 ? <StateCard state="empty" title="No matching claims on this page" /> : null}
+      {page?.items.map((item) => {
+        const milestone = milestones.find((candidate) => candidate.milestone_id === item.milestone_id);
+        return (
+          <Surface key={item.claim_id} style={{ gap: 6 }}>
+            <NKText variant="label">{milestone ? title(milestone.code) : "Matching claim"}</NKText>
+            <NKText>{claimStatus[item.state]}</NKText>
+            <NKText>Submitted {localDate(item.submitted_at)} · {formatGrowKes(item.expense_minor)} in expenses</NKText>
+            {item.eligible_minor === null ? null : <NKText>Verified expenses · {formatGrowKes(item.eligible_minor)}</NKText>}
+            {item.maximum_match_minor === null ? null : <NKText>Potential match · {formatGrowKes(item.maximum_match_minor)}</NKText>}
+          </Surface>
+        );
+      })}
+      {page?.next_after && page.next_after !== cursor ? (
+        <Button variant="secondary" disabled={busy} onPress={() => setCursor(page.next_after ?? undefined)}>Next claims page</Button>
+      ) : null}
+      {cursor ? (
+        <Button variant="secondary" disabled={busy} onPress={() => setCursor(undefined)}>First claims page</Button>
       ) : null}
     </Surface>
   );

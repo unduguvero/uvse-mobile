@@ -3144,11 +3144,26 @@ export type MatchingBudgetView = {
   reserved_funding_minor: string;
 };
 
+export type MatchingClaimPage = {
+  items: Array<MatchingClaimView>;
+  next_after: string | null;
+};
+
 export type MatchingClaimRequest = {
   terms_sha256: uvse_api__api__journeys__finance_grow_matching__Digest;
   expense_minor: PositiveMoney;
   evidence_id: string;
   evidence_sha256: uvse_api__api__journeys__finance_grow_matching__Digest;
+};
+
+export type MatchingClaimReviewItem = {
+  member_id: string;
+  claim: MatchingClaimView;
+};
+
+export type MatchingClaimReviewPage = {
+  items: Array<MatchingClaimReviewItem>;
+  next_after: string | null;
 };
 
 export type MatchingClaimView = {
@@ -9071,6 +9086,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/programs/{program_id}/matching-claims": {
+    get: {
+  operationId: "list_own_matching_claims_api_v1_client_grow_programs__program_id__matching_claims_get";
+  requestBody: never;
+  responses: {
+    "200": MatchingClaimPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/programs/{program_id}/matching-claims": {
+    get: {
+  operationId: "list_matching_claims_for_cbo_verification_api_v1_admin_grow_programs__program_id__matching_claims_get";
+  requestBody: never;
+  responses: {
+    "200": MatchingClaimReviewPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}": {
     get: {
   operationId: "read_matching_claim_for_cbo_verification_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__get";
@@ -12554,6 +12601,8 @@ export const openApiPaths = [
   "/api/v1/client/grow/programs/{program_id}/matching-milestones",
   "/api/v1/client/grow/programs/{program_id}/matching-milestones/{milestone_id}/claims",
   "/api/v1/client/grow/programs/{program_id}/matching-claims/{claim_id}",
+  "/api/v1/client/grow/programs/{program_id}/matching-claims",
+  "/api/v1/admin/grow/programs/{program_id}/matching-claims",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/verification",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-offer",
@@ -13008,6 +13057,8 @@ export const openApiOperationIds = [
   "read_member_matching_milestones_api_v1_client_grow_programs__program_id__matching_milestones_get",
   "submit_matching_claim_api_v1_client_grow_programs__program_id__matching_milestones__milestone_id__claims_post",
   "read_own_matching_claim_api_v1_client_grow_programs__program_id__matching_claims__claim_id__get",
+  "list_own_matching_claims_api_v1_client_grow_programs__program_id__matching_claims_get",
+  "list_matching_claims_for_cbo_verification_api_v1_admin_grow_programs__program_id__matching_claims_get",
   "read_matching_claim_for_cbo_verification_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__get",
   "verify_matching_claim_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__verification_put",
   "read_matching_grant_offer_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_offer_get",

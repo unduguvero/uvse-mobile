@@ -1,4 +1,4 @@
-import type { MatchingMilestoneView } from "@undugu/contracts";
+import type { MatchingClaimPage, MatchingMilestoneView } from "@undugu/contracts";
 import { z } from "zod";
 import type { createApiClient } from "./client";
 
@@ -9,6 +9,7 @@ const uuid = z.string().regex(
 );
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const positiveMinor = z.number().int().positive().refine(Number.isSafeInteger);
+const minor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
 const milestoneSchema: z.ZodType<MatchingMilestoneView> = z.strictObject({
   code: z.string().regex(/^[a-z][a-z0-9_-]{1,39}$/),
   opens_at: z.string().datetime({ offset: true }),
@@ -20,8 +21,22 @@ const milestoneSchema: z.ZodType<MatchingMilestoneView> = z.strictObject({
   version_id: uuid,
   terms_sha256: digest,
 });
-
-/** Protected, read-only transport for published Client Grow matching milestones. */
+const claim = z.strictObject({
+  claim_id: uuid,
+  milestone_id: uuid,
+  expense_minor: minor,
+  evidence_id: uuid,
+  evidence_sha256: digest,
+  claim_sha256: digest,
+  state: z.enum(["submitted", "verified", "declined"]),
+  eligible_minor: minor.nullable(),
+  maximum_match_minor: minor.nullable(),
+  submitted_at: z.string().datetime({ offset: true }),
+});
+const claimPage: z.ZodType<MatchingClaimPage> = z.strictObject({
+  items: z.array(claim).max(20),
+  next_after: uuid.nullable(),
+});
 export function createReleaseGrowMatchingApi(protectedClient: ApiClient) {
   return {
     readClientMilestones(programId: string, signal?: AbortSignal) {
@@ -34,6 +49,15 @@ export function createReleaseGrowMatchingApi(protectedClient: ApiClient) {
         `/api/v1/client/grow/programs/${programId}/matching-milestones`,
         schema,
         { cache: "no-store", signal },
+      );
+    },
+    readClientClaims(programId: string, after?: string, signal?: AbortSignal) {
+      const query: Record<string, string | number> = { limit: 20 };
+      if (after !== undefined) query.after = uuid.parse(after);
+      return protectedClient.requestValidated<MatchingClaimPage>(
+        `/api/v1/client/grow/programs/${uuid.parse(programId)}/matching-claims`,
+        claimPage,
+        { cache: "no-store", query, signal },
       );
     },
   };

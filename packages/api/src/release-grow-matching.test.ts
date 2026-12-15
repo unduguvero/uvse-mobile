@@ -31,7 +31,6 @@ describe("Grow matching milestone transport", () => {
     const api = createReleaseGrowMatchingApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
 
     await expect(api.readClientMilestones(programId)).resolves.toEqual([milestone()]);
-    expect(Object.keys(api)).toEqual(["readClientMilestones"]);
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
@@ -51,6 +50,24 @@ describe("Grow matching milestone transport", () => {
 
     expect(() => api.readClientMilestones("not-a-program-id")).toThrow("Invalid enrolled Grow programme.");
     await expect(api.readClientMilestones(programId)).rejects.toMatchObject({ code: "response_invalid" });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("forwards the opaque Client claim cursor with no-store and rejects an invalid reference", async () => {
+    const cursor = "00000000-0000-4000-8000-000000000207";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const target = new URL(String(input));
+      expect(target.pathname).toBe(`/api/v1/client/grow/programs/${programId}/matching-claims`);
+      expect(target.searchParams.get("after")).toBe(cursor);
+      expect(target.searchParams.get("limit")).toBe("20");
+      expect(init?.method ?? "GET").toBe("GET");
+      expect(init?.cache).toBe("no-store");
+      return Response.json({ items: [], next_after: null });
+    });
+    const api = createReleaseGrowMatchingApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+
+    expect(() => api.readClientClaims(programId, "unknown-cursor")).toThrow();
+    await expect(api.readClientClaims(programId, cursor)).resolves.toEqual({ items: [], next_after: null });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 });
