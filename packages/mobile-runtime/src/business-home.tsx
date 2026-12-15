@@ -312,6 +312,10 @@ function BusinessHomeContent({
   const [financeLoading, setFinanceLoading] = useState(false);
   const [financeUnavailable, setFinanceUnavailable] = useState(false);
   const [financeRetry, setFinanceRetry] = useState(0);
+  const [pendingFinanceApprovals, setPendingFinanceApprovals] = useState<number | null>(null);
+  const [financeApprovalsHaveMore, setFinanceApprovalsHaveMore] = useState(false);
+  const [financeApprovalsUnavailable, setFinanceApprovalsUnavailable] = useState(false);
+  const [financeApprovalsRetry, setFinanceApprovalsRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showSecurity, setShowSecurity] = useState(false);
@@ -416,6 +420,7 @@ function BusinessHomeContent({
     (financeRole === "cbo_admin" || financeRole === "group_leader")
       ? workspace?.session.organization_id ?? undefined
       : undefined;
+  const canReviewFinance = Boolean(financeOrganizationId);
   const canReadHomeFinance =
     session.audience === "client" || Boolean(financeOrganizationId);
   useEffect(() => {
@@ -464,6 +469,36 @@ function BusinessHomeContent({
     sessionId,
     workspace,
   ]);
+  useEffect(() => {
+    if (!financeOrganizationId || !sessionId) {
+      setPendingFinanceApprovals(null);
+      setFinanceApprovalsHaveMore(false);
+      setFinanceApprovalsUnavailable(false);
+      return;
+    }
+    let active = true;
+    setPendingFinanceApprovals(null);
+    setFinanceApprovalsUnavailable(false);
+    void session.services.finance.readAdminFinanceRequests(financeOrganizationId)
+      .then((page) => {
+        if (active) {
+          setPendingFinanceApprovals(
+            page.items.filter((item) => item.state === "pending_approval").length,
+          );
+          setFinanceApprovalsHaveMore(page.next_cursor !== null);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setPendingFinanceApprovals(null);
+          setFinanceApprovalsHaveMore(false);
+          setFinanceApprovalsUnavailable(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [financeApprovalsRetry, financeOrganizationId, session.services.finance, sessionId]);
   const parentKind: Record<OrganizationKind, OrganizationKind | null> = {
     foundation: null,
     branch: "foundation",
@@ -563,7 +598,7 @@ function BusinessHomeContent({
     { label: "Send money", description: "Choose a recipient for a wallet transfer", destination: "finance", financeAction: "transfer", icon: "arrow-forward-outline" },
     { label: "My goals", description: "View your savings goals", destination: "grow", icon: "radio-button-on-outline" },
     { label: "Contribute", description: "View your authorized contributions", destination: "grow", growCategory: "contributions", icon: "people-outline" },
-  ] : homeActions.filter((action) => action.financeAction === undefined || action.financeAction === "approvals");
+  ] : homeActions.filter((action) => action.financeAction === undefined);
   const clientFinanceActions = homeActions.flatMap((action): ClientWalletAction[] => {
     const financeAction = action.financeAction;
     if (!financeAction || financeAction === "approvals") return [];
@@ -584,6 +619,39 @@ function BusinessHomeContent({
   ]
     .filter((name): name is string => Boolean(name?.trim()))
     .join(" ");
+  const financeApprovalsStatusMessage = financeApprovalsUnavailable
+    ? "The approval queue could not be checked."
+    : pendingFinanceApprovals === null
+      ? "Checking your assigned approval queue…"
+      : financeApprovalsHaveMore && pendingFinanceApprovals === 0
+        ? "More finance requests are available in your approval queue."
+        : financeApprovalsHaveMore
+          ? `${pendingFinanceApprovals}+ pending requests are listed. Open the queue to review them.`
+          : pendingFinanceApprovals === 0
+            ? "No finance requests are waiting in this workspace."
+            : `${pendingFinanceApprovals} ${pendingFinanceApprovals === 1 ? "request needs" : "requests need"} your review.`;
+  const financeApprovalsCountText = pendingFinanceApprovals === null
+    ? "—"
+    : financeApprovalsHaveMore && pendingFinanceApprovals === 0
+      ? "+"
+      : `${pendingFinanceApprovals}${financeApprovalsHaveMore ? "+" : ""}`;
+  const financeApprovalsCountAccessibilityLabel = pendingFinanceApprovals === null
+    ? "Approval count loading"
+    : financeApprovalsHaveMore && pendingFinanceApprovals === 0
+      ? "More finance requests are available"
+      : financeApprovalsHaveMore
+        ? `${pendingFinanceApprovals} or more finance requests listed`
+        : `${pendingFinanceApprovals} pending finance approvals`;
+  const financeApprovalsButtonLabel = pendingFinanceApprovals && !financeApprovalsHaveMore
+    ? `Review ${pendingFinanceApprovals} pending finance ${pendingFinanceApprovals === 1 ? "request" : "requests"}`
+    : financeApprovalsHaveMore
+      ? "Review finance approval queue"
+      : "Open finance approvals";
+  const financeApprovalsButtonText = pendingFinanceApprovals && !financeApprovalsHaveMore
+    ? `Review ${pendingFinanceApprovals} ${pendingFinanceApprovals === 1 ? "request" : "requests"}`
+    : financeApprovalsHaveMore
+      ? "Review finance approvals"
+      : "Open finance approvals";
   async function create() {
     if (
       !mounted.current ||
@@ -688,24 +756,36 @@ function BusinessHomeContent({
                 mode="inherit"
                 style={{ borderRadius: 24 }}
               />
-              <View style={{ gap: 6 }}>
+              <View style={{ gap: 12 }}>
                 <NKText
                   variant="label"
                   style={{ color: "#D5E9DD", letterSpacing: 1, textTransform: "uppercase" }}
                 >
-                  Community overview
+                  Workspace overview
                 </NKText>
-                <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-                  <NKText variant="title" style={{ color: "#FFFFFF", fontSize: 34, lineHeight: 40 }}>
-                    {workspace.organizations.length}
-                  </NKText>
-                  <NKText variant="label" style={{ color: "#E5F2EB" }}>
-                    {workspace.organizations.length === 1 ? "organization" : "organizations"}
-                  </NKText>
+                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+                  <View style={{ flexGrow: 1, flexBasis: 150, minWidth: 0, gap: 2 }}>
+                    <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
+                      <NKText variant="title" style={{ color: "#FFFFFF", fontSize: 34, lineHeight: 40 }}>
+                        {workspace.organizations.length}
+                      </NKText>
+                      <NKText variant="label" style={{ color: "#E5F2EB" }}>
+                        {workspace.organizations.length === 1 ? "organization" : "organizations"}
+                      </NKText>
+                    </View>
+                    <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                      in your authorized scope
+                    </NKText>
+                  </View>
+                  <View style={{ flexGrow: 1, flexBasis: 140, minWidth: 0, gap: 4 }}>
+                    <NKText variant="caption" style={{ color: "#D5E9DD" }}>
+                      Your role
+                    </NKText>
+                    <NKText variant="label" style={{ color: "#FFFFFF" }}>
+                      {workspace.session.role.replaceAll("_", " ")}
+                    </NKText>
+                  </View>
                 </View>
-                <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                  in your authorized scope
-                </NKText>
               </View>
             </GradientBackground>
           )}
@@ -722,11 +802,11 @@ function BusinessHomeContent({
                       label="Available balance"
                       value={formatHomeKes(financeOverview.wallet.available_minor)}
                     />
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                      <View style={{ flex: 1, minWidth: 132 }}>
                         <MetricCard label="Money in" value={`+ ${formatHomeKes(financeOverview.metrics.inflow_minor)}`} helper="Received" />
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 132 }}>
                         <MetricCard label="Money out" value={`− ${formatHomeKes(financeOverview.metrics.outflow_minor)}`} helper="Spent" />
                       </View>
                     </View>
@@ -756,6 +836,49 @@ function BusinessHomeContent({
             </View>
           ) : null}
 
+          {session.audience === "admin" && canReviewFinance ? (
+            <View style={{ gap: 12 }}>
+              <HomeSectionTitle title="Pending work" />
+              <Surface padding="md" style={{ gap: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+                  <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.inset }}>
+                    <Ionicons name="checkmark-circle-outline" size={22} color={theme.colors.primary} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <NKText variant="label">Finance approvals</NKText>
+                    <NKText tone="muted">{financeApprovalsStatusMessage}</NKText>
+                  </View>
+                  <View
+                    accessible
+                    accessibilityRole="text"
+                    accessibilityLabel={financeApprovalsCountAccessibilityLabel}
+                    style={{ minWidth: 42, minHeight: 42, paddingHorizontal: 8, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.inset }}
+                  >
+                    <NKText variant="label">{financeApprovalsCountText}</NKText>
+                  </View>
+                </View>
+                {financeApprovalsUnavailable ? (
+                  <InlineAlert tone="danger" message="Refresh the queue to check current requests before making a decision." />
+                ) : null}
+                <Button
+                  fullWidth
+                  accessibilityHint="Open the finance request queue for your active organization."
+                  accessibilityLabel={financeApprovalsButtonLabel}
+                  onPress={() => onNavigate?.("finance", { financeAction: "approvals" })}
+                >
+                  {financeApprovalsButtonText}
+                </Button>
+                {financeApprovalsUnavailable ? (
+                  <Button
+                    fullWidth
+                    variant="outline"
+                    onPress={() => setFinanceApprovalsRetry((current) => current + 1)}
+                  >Retry approval queue</Button>
+                ) : null}
+              </Surface>
+            </View>
+          ) : null}
+
           <View accessibilityLabel={session.audience === "client" ? "Quick access" : undefined} style={{ gap: 12 }}>
             {session.audience === "admin" ? <HomeSectionTitle title="Quick actions" /> : null}
             <HomeActionGrid actions={quickAccessActions} onNavigate={onNavigate} compact={session.audience === "client"} />
@@ -780,8 +903,15 @@ function BusinessHomeContent({
                   <HomeSectionTitle title="Recent activity" />
                   {financeOverview.items.slice(0, 3).map((item) => (
                     <Card key={item.entry_id} variant="flat" padding="md">
-                      <NKText variant="label">{item.operation.replaceAll(/[._]/g, " ")}</NKText>
-                      <NKText variant="caption" tone="muted">{`${item.direction === "credit" ? "+" : "−"}${formatHomeKes(item.amount_minor)}`}</NKText>
+                      <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+                        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                          <NKText variant="label">{item.operation.replaceAll(/[._]/g, " ")}</NKText>
+                          <NKText variant="caption" tone="muted">{new Date(item.posted_at).toLocaleDateString()}</NKText>
+                        </View>
+                        <NKText variant="label" style={{ flexShrink: 1, textAlign: "right" }}>
+                          {`${item.direction === "credit" ? "+" : "−"}${formatHomeKes(item.amount_minor)}`}
+                        </NKText>
+                      </View>
                     </Card>
                   ))}
                   <Button variant="secondary" onPress={() => onNavigate?.("finance")}>View all finance activity</Button>
@@ -790,12 +920,17 @@ function BusinessHomeContent({
               <View style={{ gap: 12 }}>
                 <HomeSectionTitle title="Organizations in your scope" />
                 <Surface padding="md">
-                  {workspace.organizations.length ? workspace.organizations.map((org) => (
+                  {workspace.organizations.length ? workspace.organizations.slice(0, 4).map((org) => (
                     <View key={org.id} style={{ paddingVertical: 6 }}>
                       <NKText variant="label">{org.name}</NKText>
                       <NKText variant="caption" tone="muted">{org.kind}</NKText>
                     </View>
                   )) : <NKText tone="muted">No organizations are available in this workspace.</NKText>}
+                  {workspace.organizations.length > 4 ? (
+                    <NKText variant="caption" tone="muted">
+                      {`Showing 4 of ${workspace.organizations.length}. Open People and groups to browse your full scope.`}
+                    </NKText>
+                  ) : null}
                 </Surface>
               </View>
               <View style={{ gap: 12 }}>

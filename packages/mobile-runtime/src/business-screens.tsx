@@ -225,6 +225,56 @@ function FinanceActionStepper({
   );
 }
 
+function AdminFinanceApprovalSummary({
+  request,
+  sourceName,
+}: {
+  request: FinanceRequestView;
+  sourceName: string;
+}) {
+  const requestType = request.operation === "withdrawal" ? "Withdrawal" : "Internal transfer";
+  const detail = (label: string, value: string) => (
+    <View key={label} style={{ gap: 2 }}>
+      <NKText variant="caption" tone="muted">{label}</NKText>
+      <NKText>{value}</NKText>
+    </View>
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 3 }}>
+        <NKText variant="caption" tone="muted">{requestType}</NKText>
+        <NKText accessibilityRole="header" variant="title" numberOfLines={2} adjustsFontSizeToFit>
+          {formatMinorKes(request.amount_minor)}
+        </NKText>
+        <NKText variant="label">{request.state.replaceAll("_", " ")}</NKText>
+      </View>
+      <View style={{ gap: 8 }}>
+        {detail("Source wallet", sourceName)}
+        {request.destination_account_number
+          ? detail("Destination account", request.destination_account_number)
+          : null}
+        {request.allocations?.map((allocation, index) => (
+          <View key={`${allocation.destination_wallet_id}:${index}`} style={{ gap: 2 }}>
+            <NKText variant="caption" tone="muted">{`Destination ${index + 1}`}</NKText>
+            <NKText>{`${allocation.account_number} · ${formatMinorKes(allocation.amount_minor)}`}</NKText>
+          </View>
+        ))}
+        {detail("Service fee", formatMinorKes(request.platform_fee_minor))}
+        {detail("Total source debit", formatMinorKes(request.total_debit_minor))}
+        {detail("Approval progress", `${request.completed_approvals} of ${request.required_approvals}`)}
+        {detail("Expires", new Date(request.expires_at).toLocaleString())}
+        {detail("Request reference", request.request_id)}
+      </View>
+      {request.justification ? (
+        <View style={{ gap: 3 }}>
+          <NKText variant="caption" tone="muted">Reason provided</NKText>
+          <NKText>{request.justification}</NKText>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function SettingsNavigationItem({
   description,
   disabled = false,
@@ -3692,29 +3742,28 @@ function FinanceContent({
           title="Finance approvals"
           onClose={() => setApprovalInboxOpen(false)}
           size="large"
-          footer={<Button fullWidth variant="secondary" onPress={() => setApprovalInboxOpen(false)}>Close approvals</Button>}
+          footer={<Button fullWidth variant="secondary" accessibilityLabel="Close finance approvals" onPress={() => setApprovalInboxOpen(false)}>Close approvals</Button>}
         >
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "65%" }} contentContainerStyle={{ gap: 12, paddingBottom: 8 }}>
+          <View style={{ gap: 16, paddingBottom: 8 }}>
             {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
             {approvalLoadError ? <InlineAlert tone="danger" message={approvalLoadError} /> : null}
             {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
-            <BusinessSectionTitle title="Source wallet approvals" />
+            <View style={{ gap: 4 }}>
+              <BusinessSectionTitle title="Requests needing review" />
+              <NKText tone="muted">Confirm the amount, source wallet, fees and reason before recording a decision.</NKText>
+            </View>
             {financeRequests.length ? financeRequests.map((item) => (
-              <Surface key={item.request_id} style={{ gap: 8 }}>
-                <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-                  {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
-                </NKText>
-                <NKText tone="muted">
-                  Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · Fee {formatMinorKes(item.platform_fee_minor)} · total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
-                </NKText>
-                {item.allocations?.map((leg, index) => (
-                  <NKText key={`${leg.destination_wallet_id}:${index}`} tone="muted">
-                    Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
-                  </NKText>
-                ))}
-                {item.justification ? <NKText>{item.justification}</NKText> : null}
+              <Surface key={item.request_id} padding="md" style={{ gap: 12 }}>
+                <AdminFinanceApprovalSummary
+                  request={item}
+                  sourceName={item.source_organization_id === organizationChoiceId
+                    ? state.kind === "business" ? state.session?.organization_name ?? "Assigned organization" : "Assigned organization"
+                    : "Assigned organization"}
+                />
                 <Button
                   fullWidth
+                  accessibilityHint="Open the request details and choose whether to approve or reject it."
+                  accessibilityLabel={`Review ${item.operation === "withdrawal" ? "withdrawal" : "internal transfer"} for ${formatMinorKes(item.amount_minor)}`}
                   disabled={financeActionBusy}
                   onPress={() => {
                     setApprovalInboxReturn(true);
@@ -3726,23 +3775,32 @@ function FinanceContent({
                     setDecisionTotp("");
                     setFinanceActionError(null);
                   }}
-                >Review request</Button>
+                >Review this request</Button>
               </Surface>
             )) : approvalInboxLoaded && !approvalLoadError ? (
               <StateCard state="offline" title="No pending finance requests" message="Requests from this source wallet will appear here." />
             ) : !approvalLoadError ? <StateCard state="loading" title="Loading finance approvals" /> : null}
-            <BusinessSectionTitle title="Payout reconciliation" />
+            <View style={{ gap: 4 }}>
+              <BusinessSectionTitle title="Payout reconciliation" />
+              <NKText tone="muted">Check a timed out or unclear withdrawal against M-Pesa.</NKText>
+            </View>
             {financeReconciliations.length ? financeReconciliations.map((item) => (
-              <Surface key={item.request.request_id} style={{ gap: 8 }}>
-                <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-                  Withdrawal · {formatMinorKes(item.request.amount_minor)} · {item.provider_state.replaceAll("_", " ")}
+              <Surface key={item.request.request_id} padding="md" style={{ gap: 12 }}>
+                <NKText accessibilityRole="header" variant="label">
+                  Withdrawal · {formatMinorKes(item.request.amount_minor)}
                 </NKText>
                 <NKText tone="muted">
-                  Fee {formatMinorKes(item.request.platform_fee_minor)} · total {formatMinorKes(item.request.total_debit_minor)} · latest query {item.latest_query_state?.replaceAll("_", " ") ?? "not queried"}
+                  {`Provider status · ${item.provider_state.replaceAll("_", " ")}`}
+                </NKText>
+                <NKText tone="muted">
+                  {`Fee ${formatMinorKes(item.request.platform_fee_minor)} · total debit ${formatMinorKes(item.request.total_debit_minor)} · latest query ${item.latest_query_state?.replaceAll("_", " ") ?? "not queried"}`}
                 </NKText>
                 {item.latest_query_at ? <NKText tone="muted">Checked {new Date(item.latest_query_at).toLocaleString()}</NKText> : null}
                 <Button
                   fullWidth
+                  accessibilityLabel={item.query_pending
+                    ? `Status query in progress for withdrawal ${formatMinorKes(item.request.amount_minor)}`
+                    : `Query M-Pesa status for withdrawal ${formatMinorKes(item.request.amount_minor)}`}
                   variant="secondary"
                   loading={financeActionBusy}
                   disabled={financeActionBusy || item.query_pending}
@@ -3784,7 +3842,7 @@ function FinanceContent({
                   .finally(() => setFinanceActionBusy(false));
               }}
             >Refresh approvals</Button>
-          </ScrollView>
+          </View>
         </BottomSheet>
       ) : null}
       {approvalDialogRequestId ? (() => {
@@ -3825,17 +3883,29 @@ function FinanceContent({
               {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
               {approvalStep === 1 ? (
                 <>
-                  <NKText variant="label">{`${item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · ${formatMinorKes(item.amount_minor)}`}</NKText>
-                  <NKText tone="muted">{`Source ${state.kind === "business" ? state.session?.organization_name ?? "assigned organization" : "assigned organization"} · Fee ${formatMinorKes(item.platform_fee_minor)} · Total debit ${formatMinorKes(item.total_debit_minor)}`}</NKText>
-                  {item.allocations?.map((leg, index) => <NKText key={`${leg.destination_wallet_id}:${index}`} tone="muted">{`Destination ${index + 1} · ${formatMinorKes(leg.amount_minor)}`}</NKText>)}
-                  {item.justification ? <NKText>{item.justification}</NKText> : null}
+                  <AdminFinanceApprovalSummary
+                    request={item}
+                    sourceName={item.source_organization_id === organizationChoiceId
+                      ? state.kind === "business" ? state.session?.organization_name ?? "Assigned organization" : "Assigned organization"
+                      : "Assigned organization"}
+                  />
                   <View style={{ flexDirection: "row", gap: 8 }}>
-                    <View style={{ flex: 1 }}><Button fullWidth variant={approvalDecision === true ? "primary" : "secondary"} onPress={() => setApprovalDecision(true)}>Approve</Button></View>
-                    <View style={{ flex: 1 }}><Button fullWidth variant={approvalDecision === false ? "primary" : "secondary"} onPress={() => setApprovalDecision(false)}>Reject</Button></View>
+                    <View style={{ flex: 1, minWidth: 128 }}><Button fullWidth accessibilityLabel="Approve this finance request" variant={approvalDecision === true ? "primary" : "secondary"} onPress={() => setApprovalDecision(true)}>Approve</Button></View>
+                    <View style={{ flex: 1, minWidth: 128 }}><Button fullWidth accessibilityLabel="Reject this finance request" variant={approvalDecision === false ? "primary" : "secondary"} onPress={() => setApprovalDecision(false)}>Reject</Button></View>
                   </View>
                 </>
               ) : (
                 <>
+                  <Surface padding="md" style={{ gap: 8 }}>
+                    <NKText variant="label">
+                      {`${approvalDecision ? "Approve" : "Reject"} ${item.operation === "withdrawal" ? "withdrawal" : "internal transfer"}`}
+                    </NKText>
+                    <NKText accessibilityRole="header" variant="title" numberOfLines={2} adjustsFontSizeToFit>
+                      {formatMinorKes(item.amount_minor)}
+                    </NKText>
+                    <NKText tone="muted">{`Total source debit · ${formatMinorKes(item.total_debit_minor)}`}</NKText>
+                    {item.justification ? <NKText tone="muted">{`Reason · ${item.justification}`}</NKText> : null}
+                  </Surface>
                   {approvalDecision === false ? <TextField label="Reason for rejection" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} /> : null}
                   <TOTPInput label="Authenticator code" value={decisionTotp} onChange={setDecisionTotp} length={6} disabled={financeActionBusy} />
                 </>
