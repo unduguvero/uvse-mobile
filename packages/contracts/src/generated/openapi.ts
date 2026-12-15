@@ -551,6 +551,13 @@ export type CollectiveGoalBallot = {
   terms_digest: string;
 };
 
+export type CollectiveGoalEvidenceView = {
+  reference_id: string;
+  sha256: string;
+  media_type: EvidenceMediaType;
+  byte_size: number;
+};
+
 export type CollectiveGoalPlanDetails = {
   goal_id: string;
   plan_id: string;
@@ -1252,6 +1259,8 @@ export type ErrorDetail = {
 export type ErrorResponse = {
   error: ErrorDetail;
 };
+
+export type EvidenceMediaType = "image/jpeg" | "image/png";
 
 export type EvidenceReference = {
   reference_id: string;
@@ -3230,9 +3239,23 @@ export type MemberSavingsContributionRequest = {
   accepts_organization_ownership: true;
 };
 
+export type MembershipActionContext = {
+  membership_id: string;
+  membership_version: number;
+  source_cbo_id: string;
+  destinations: Array<MembershipDestination>;
+  next_destination_after: string | null;
+};
+
 export type MembershipDecisionRequest = {
   decision: "approve" | "reject";
   expected_version: number;
+};
+
+export type MembershipDestination = {
+  cbo_id: string;
+  cbo_name: string;
+  branch_name: string;
 };
 
 export type MembershipEndRequest = {
@@ -3569,6 +3592,20 @@ export type OwnerExitStatus = {
   checklist_sha256: uvse_api__api__journeys__finance_member_exit__Digest | null;
   current_blockers: Array<ExitBlocker>;
   latest_review_blockers: Array<ExitBlocker>;
+};
+
+export type ParticipantTransferDisputePage = {
+  items: Array<ParticipantTransferDisputeSummary>;
+  next_cursor: string | null;
+};
+
+export type ParticipantTransferDisputeSummary = {
+  dispute_id: string;
+  transfer_id: string;
+  opened_at: string;
+  amount_minor: string;
+  currency: "KES";
+  participant_role: "sender" | "recipient";
 };
 
 export type ParticipationAssignment = {
@@ -4425,6 +4462,11 @@ export type TotpRequest = {
   code: string;
 };
 
+export type TransferDisputePage = {
+  items: Array<TransferDisputeSummary>;
+  next_cursor: string | null;
+};
+
 export type TransferDisputeRequest = {
   destination_wallet_id: string;
   reason: DisputeReason;
@@ -4454,6 +4496,14 @@ export type TransferDisputeReviewView = {
   review_scope_kind?: ScopeKind | null;
   terms_sha256?: uvse_api__api__journeys__finance_transfer_dispute_review__Digest | null;
   expires_at?: string | null;
+};
+
+export type TransferDisputeSummary = {
+  dispute_id: string;
+  transfer_id: string;
+  opened_at: string;
+  amount_minor: string;
+  currency: "KES";
 };
 
 export type TransferDisputeView = {
@@ -4497,6 +4547,8 @@ export type TransferView = {
 };
 
 export type UseKind = "payout" | "residual_beneficiary";
+
+export type UseSide = "cbo" | "branch";
 
 export type UseStatus = "pending" | "approved" | "declined" | "expired" | "posted";
 
@@ -4586,8 +4638,33 @@ export type WalletMandateView = {
 
 export type WalletState = "active" | "frozen" | "closed";
 
+export type WelfareClientFundDiscoveryItem = {
+  fund_id: string;
+  purpose: WelfarePurpose;
+  currency?: "KES";
+  target_minor: string;
+  recognized_funding_minor: string;
+  target_met: boolean;
+  restricted_balance_minor: string;
+  closes_at: string;
+  state: "open" | "closed";
+  allow_partial_before_target: boolean;
+  residual_handling?: "case_specific_hold";
+  residual_disposition: "pay_verified_beneficiary" | null;
+  approval_roles?: Array<unknown>;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  beneficiary_verified: boolean;
+};
+
+export type WelfareClientFundDiscoveryPage = {
+  items: Array<WelfareClientFundDiscoveryItem>;
+  has_more: boolean;
+  next_before_fund_id: string | null;
+};
+
 export type WelfareContributionDisclosure = {
   fund_id: string;
+  purpose: WelfarePurpose;
   currency?: "KES";
   target_minor: string;
   recognized_funding_minor: string;
@@ -4616,6 +4693,28 @@ export type WelfareContributionRequest = {
   amount_minor: number;
   disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
   wallet_pin: string;
+};
+
+export type WelfareFundDiscoveryItem = {
+  proposal_id: string;
+  group_id: string;
+  purpose: WelfarePurpose;
+  target_minor: string;
+  closes_at: string;
+  state: "proposed" | "open" | "closed";
+  recognized_funding_minor: string;
+  target_met: boolean;
+  restricted_balance_minor: string;
+  beneficiary_verified: boolean;
+  allow_partial_before_target: boolean;
+  residual_handling?: "case_specific_hold";
+  residual_disposition: "pay_verified_beneficiary" | null;
+};
+
+export type WelfareFundDiscoveryPage = {
+  items: Array<WelfareFundDiscoveryItem>;
+  has_more: boolean;
+  next_before_proposal_id: string | null;
 };
 
 export type WelfareFundProposalRequest = {
@@ -4667,6 +4766,36 @@ export type WelfareFundView = {
 };
 
 export type WelfarePurpose = "medical" | "bereavement" | "disaster" | "education" | "other";
+
+export type WelfareReviewQueueItem = {
+  case_id: string;
+  proposal_id: string;
+  group_id: string;
+  kind: UseKind;
+  amount_minor: string;
+  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  state?: "pending";
+  requested_at: string;
+  purpose: "medical" | "bereavement" | "disaster" | "education" | "other";
+  target_minor: string;
+  target_met: boolean;
+  recognized_funding_minor: string;
+  restricted_balance_minor: string;
+  fund_state: "open" | "closed";
+  beneficiary_verified: boolean;
+  allow_partial_before_target: boolean;
+  residual_handling?: "case_specific_hold";
+  residual_disposition: "pay_verified_beneficiary" | null;
+  cbo_decision: "approved" | "declined" | null;
+  branch_decision: "approved" | "declined" | null;
+};
+
+export type WelfareReviewQueuePage = {
+  review_side: UseSide;
+  items: Array<WelfareReviewQueueItem>;
+  has_more: boolean;
+  next_before_case_id: string | null;
+};
 
 export type WelfareSettlementReceipt = {
   case_id: string;
@@ -6324,6 +6453,120 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/evidence": {
+    post: {
+  operationId: "upload_collective_plan_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans_evidence_post";
+  requestBody: never;
+  responses: {
+    "201": CollectiveGoalEvidenceView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/evidence": {
+    post: {
+  operationId: "upload_collective_installment_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments_evidence_post";
+  requestBody: never;
+  responses: {
+    "201": CollectiveGoalEvidenceView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/evidence/{reference_id}": {
+    get: {
+  operationId: "download_client_collective_plan_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__evidence__reference_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/evidence/{reference_id}": {
+    get: {
+  operationId: "download_admin_collective_plan_evidence_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__evidence__reference_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/evidence/{reference_id}": {
+    get: {
+  operationId: "download_client_collective_installment_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__evidence__reference_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/evidence/{reference_id}": {
+    get: {
+  operationId: "download_admin_collective_installment_evidence_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__evidence__reference_id__get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments": {
     post: {
   operationId: "reserve_collective_goal_installment_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments_post";
@@ -6715,6 +6958,38 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/transfer-disputes": {
+    get: {
+  operationId: "list_participant_transfer_disputes_api_v1_client_finance_transfer_disputes_get";
+  requestBody: never;
+  responses: {
+    "200": ParticipantTransferDisputePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/transfer-disputes": {
+    get: {
+  operationId: "list_admin_transfer_disputes_api_v1_admin_finance_transfer_disputes_get";
+  requestBody: never;
+  responses: {
+    "200": TransferDisputePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/finance/transfer-disputes/{dispute_id}/review": {
     get: {
   operationId: "read_participant_review_api_v1_client_finance_transfer_disputes__dispute_id__review_get";
@@ -6987,6 +7262,20 @@ export interface OpenApiOperations {
 };
   };
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals": {
+    get: {
+  operationId: "list_welfare_fund_proposals_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_get";
+  requestBody: never;
+  responses: {
+    "200": WelfareFundDiscoveryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
     post: {
   operationId: "propose_welfare_fund_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_post";
   requestBody: WelfareFundProposalRequest;
@@ -7038,6 +7327,22 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": WelfareFundView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/welfare-funds": {
+    get: {
+  operationId: "list_client_welfare_funds_api_v1_client_finance_welfare_funds_get";
+  requestBody: never;
+  responses: {
+    "200": WelfareClientFundDiscoveryPage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -7134,6 +7439,22 @@ export interface OpenApiOperations {
   requestBody: WelfareUseDecisionRequest;
   responses: {
     "200": WelfareUseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/welfare/review-queue": {
+    get: {
+  operationId: "list_welfare_review_queue_api_v1_admin_finance_welfare_review_queue_get";
+  requestBody: never;
+  responses: {
+    "200": WelfareReviewQueuePage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -11450,6 +11771,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/community/membership-context": {
+    get: {
+  operationId: "read_membership_action_context_api_v1_client_community_membership_context_get";
+  requestBody: never;
+  responses: {
+    "200": MembershipActionContext;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/community/membership-transfers": {
     post: {
   operationId: "request_membership_transfer_api_v1_client_community_membership_transfers_post";
@@ -12040,6 +12377,12 @@ export const openApiPaths = [
   "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/votes",
   "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/current",
   "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/current",
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/evidence",
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/evidence",
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/evidence/{reference_id}",
+  "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/evidence/{reference_id}",
+  "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/evidence/{reference_id}",
+  "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/evidence/{reference_id}",
   "/api/v1/client/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments",
   "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments/{installment_id}/decision",
   "/api/v1/admin/grow/collective-goals/{goal_id}/business-plans/{plan_id}/installments",
@@ -12063,6 +12406,8 @@ export const openApiPaths = [
   "/api/v1/admin/finance/emergency-reviews/{request_id}/decision",
   "/api/v1/client/finance/requests/{transfer_id}/disputes",
   "/api/v1/client/finance/transfer-disputes/{dispute_id}",
+  "/api/v1/client/finance/transfer-disputes",
+  "/api/v1/admin/finance/transfer-disputes",
   "/api/v1/client/finance/transfer-disputes/{dispute_id}/review",
   "/api/v1/admin/finance/transfer-disputes/{dispute_id}/review",
   "/api/v1/client/finance/transfer-disputes/{dispute_id}/recipient-consent",
@@ -12080,12 +12425,14 @@ export const openApiPaths = [
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund",
+  "/api/v1/client/finance/welfare-funds",
   "/api/v1/client/finance/welfare-funds/{fund_id}",
   "/api/v1/client/finance/welfare-funds/{fund_id}/contributions",
   "/api/v1/client/finance/welfare-funds/{fund_id}/contributions/{contribution_id}",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}/decision",
+  "/api/v1/admin/finance/welfare/review-queue",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}/settlement",
   "/api/v1/admin/finance/organizations/{organization_id}/savings",
   "/api/v1/client/finance/organization-savings/{organization_id}/member-funding",
@@ -12341,6 +12688,7 @@ export const openApiPaths = [
   "/api/v1/admin/community/approvals",
   "/api/v1/admin/community/placement-requests/{placement_request_id}/decision",
   "/api/v1/admin/community/approvals/{membership_id}/decision",
+  "/api/v1/client/community/membership-context",
   "/api/v1/client/community/membership-transfers",
   "/api/v1/client/community/membership-transfers/{transfer_id}/cancel",
   "/api/v1/admin/community/membership-transfers/{transfer_id}",
@@ -12469,6 +12817,12 @@ export const openApiOperationIds = [
   "vote_collective_goal_plan_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__votes_post",
   "read_client_collective_goal_plan_api_v1_client_grow_collective_goals__goal_id__business_plans_current_get",
   "read_admin_collective_goal_plan_api_v1_admin_grow_collective_goals__goal_id__business_plans_current_get",
+  "upload_collective_plan_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans_evidence_post",
+  "upload_collective_installment_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments_evidence_post",
+  "download_client_collective_plan_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__evidence__reference_id__get",
+  "download_admin_collective_plan_evidence_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__evidence__reference_id__get",
+  "download_client_collective_installment_evidence_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__evidence__reference_id__get",
+  "download_admin_collective_installment_evidence_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__evidence__reference_id__get",
   "reserve_collective_goal_installment_api_v1_client_grow_collective_goals__goal_id__business_plans__plan_id__installments_post",
   "decide_collective_goal_installment_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__installments__installment_id__decision_post",
   "list_collective_goal_installments_api_v1_admin_grow_collective_goals__goal_id__business_plans__plan_id__installments_get",
@@ -12494,6 +12848,8 @@ export const openApiOperationIds = [
   "decide_emergency_review_api_v1_admin_finance_emergency_reviews__request_id__decision_post",
   "open_member_transfer_dispute_api_v1_client_finance_requests__transfer_id__disputes_post",
   "read_own_member_transfer_dispute_api_v1_client_finance_transfer_disputes__dispute_id__get",
+  "list_participant_transfer_disputes_api_v1_client_finance_transfer_disputes_get",
+  "list_admin_transfer_disputes_api_v1_admin_finance_transfer_disputes_get",
   "read_participant_review_api_v1_client_finance_transfer_disputes__dispute_id__review_get",
   "read_admin_review_api_v1_admin_finance_transfer_disputes__dispute_id__review_get",
   "decide_transfer_dispute_review_api_v1_admin_finance_transfer_disputes__dispute_id__review_post",
@@ -12511,16 +12867,19 @@ export const openApiOperationIds = [
   "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
   "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
   "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post",
+  "list_welfare_fund_proposals_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_get",
   "propose_welfare_fund_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_post",
   "read_welfare_fund_proposal_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__get",
   "read_or_open_welfare_fund_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_put",
   "read_or_open_welfare_fund_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_get",
+  "list_client_welfare_funds_api_v1_client_finance_welfare_funds_get",
   "read_welfare_contribution_disclosure_api_v1_client_finance_welfare_funds__fund_id__get",
   "contribute_to_welfare_fund_api_v1_client_finance_welfare_funds__fund_id__contributions_post",
   "read_welfare_contribution_api_v1_client_finance_welfare_funds__fund_id__contributions__contribution_id__get",
   "request_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases_post",
   "read_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__get",
   "decide_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__decision_put",
+  "list_welfare_review_queue_api_v1_admin_finance_welfare_review_queue_get",
   "settle_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__settlement_post",
   "read_admin_organization_savings_api_v1_admin_finance_organizations__organization_id__savings_get",
   "read_collective_savings_funding_terms_api_v1_client_finance_organization_savings__organization_id__member_funding_get",
@@ -12798,6 +13157,7 @@ export const openApiOperationIds = [
   "admin_membership_approvals_api_v1_admin_community_approvals_get",
   "decide_group_placement_api_v1_admin_community_placement_requests__placement_request_id__decision_post",
   "decide_membership_approval_api_v1_admin_community_approvals__membership_id__decision_post",
+  "read_membership_action_context_api_v1_client_community_membership_context_get",
   "request_membership_transfer_api_v1_client_community_membership_transfers_post",
   "list_own_membership_transfers_api_v1_client_community_membership_transfers_get",
   "cancel_membership_transfer_api_v1_client_community_membership_transfers__transfer_id__cancel_post",

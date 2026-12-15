@@ -1,6 +1,8 @@
 import type {
   OpenApiOperations,
   WelfareContributionDisclosure,
+  WelfareContributionReceipt,
+  WelfareContributionRequest,
   WelfareFundProposalView,
   WelfareFundView,
   WelfareUseView,
@@ -44,6 +46,7 @@ export type WelfareFundDiscoveryItem = {
 
 export type WelfareClientFundDiscoveryItem = {
   fund_id: string;
+  purpose: WelfareFundDiscoveryItem["purpose"];
   currency: "KES";
   target_minor: string;
   recognized_funding_minor: string;
@@ -112,6 +115,7 @@ const adminFundItemSchema: z.ZodType<WelfareFundDiscoveryItem> = z.strictObject(
 
 const clientFundItemSchema: z.ZodType<WelfareClientFundDiscoveryItem> = z.strictObject({
   fund_id: uuid,
+  purpose,
   currency: z.literal("KES"),
   target_minor: positiveAmount,
   recognized_funding_minor: amount,
@@ -171,6 +175,7 @@ const reviewQueuePageSchema: z.ZodType<WelfareReviewQueuePage> = z.strictObject(
 
 const clientDisclosureSchema = z.strictObject({
   fund_id: uuid,
+  purpose,
   currency: z.literal("KES"),
   target_minor: positiveAmount,
   recognized_funding_minor: amount,
@@ -184,6 +189,21 @@ const clientDisclosureSchema = z.strictObject({
   approval_roles: z.tuple([z.literal("cbo_admin"), z.literal("branch_admin")]),
   disclosure_sha256: digest,
 }) satisfies z.ZodType<WelfareContributionDisclosure>;
+
+const contributionBodySchema = z.strictObject({
+  amount_minor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  disclosure_sha256: digest,
+  wallet_pin: z.string().regex(/^\d{6}$/),
+}) satisfies z.ZodType<WelfareContributionRequest>;
+const contributionReceiptSchema = z.strictObject({
+  contribution_id: uuid,
+  fund_id: uuid,
+  amount_minor: positiveAmount,
+  currency: z.literal("KES"),
+  disclosure_sha256: digest,
+  journal_batch_id: uuid,
+  posted_at: dateTime,
+}) satisfies z.ZodType<WelfareContributionReceipt>;
 
 const proposalSchema = z.strictObject({
   beneficiary_id: uuid,
@@ -253,7 +273,7 @@ type AdminProposal = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/
 type AdminFund = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund"]["get"]["responses"]["200"];
 type AdminUseCase = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}"]["get"]["responses"]["200"];
 
-/** Protected, read-only mobile transport for scoped welfare funds and pending review discovery. */
+/** Protected welfare transport for scoped fund discovery, member funding and Admin review reads. */
 export function createReleaseWelfareApi(protectedClient: ApiClient) {
   return {
     listClientFunds(limit = 50, beforeFundId?: string) {
@@ -272,8 +292,20 @@ export function createReleaseWelfareApi(protectedClient: ApiClient) {
       assertUuid(fundId, "welfare fund identifier");
       return protectedClient.requestValidated<ClientDisclosure>(
         `/api/v1/client/finance/welfare-funds/${fundId}`,
-        clientDisclosureSchema,
+        clientDisclosureSchema.refine((disclosure) => disclosure.fund_id === fundId),
         { cache: "no-store" },
+      );
+    },
+
+    contribute(fundId: string, body: WelfareContributionRequest, key: string) {
+      assertUuid(fundId, "welfare fund identifier");
+      if (key.length < 16 || key.length > 128) throw new Error("A valid welfare contribution request key is required.");
+      const valid = contributionBodySchema.parse(body);
+      return protectedClient.requestValidated(
+        `/api/v1/client/finance/welfare-funds/${fundId}/contributions`,
+        contributionReceiptSchema.refine((receipt) => receipt.fund_id === fundId
+          && receipt.amount_minor === String(valid.amount_minor) && receipt.disclosure_sha256 === valid.disclosure_sha256),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key }, body: valid },
       );
     },
 

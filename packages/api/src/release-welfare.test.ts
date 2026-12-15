@@ -11,6 +11,7 @@ const digest = "a".repeat(64);
 function clientFund() {
   return {
     fund_id: fundId,
+    purpose: "education",
     currency: "KES",
     target_minor: "100000",
     recognized_funding_minor: "25000",
@@ -52,7 +53,7 @@ function reviewItem() {
   };
 }
 
-describe("read-only welfare discovery transport", () => {
+describe("scoped welfare transport", () => {
   it("lists and reads only the selected Client's scoped funds with no-store GET requests", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       expect(init?.method ?? "GET").toBe("GET");
@@ -63,6 +64,7 @@ describe("read-only welfare discovery transport", () => {
       expect(String(input)).toBe(`https://api.example/api/v1/client/finance/welfare-funds/${fundId}`);
       return Response.json({
         fund_id: fundId,
+        purpose: "education",
         currency: "KES",
         target_minor: "100000",
         recognized_funding_minor: "25000",
@@ -88,6 +90,28 @@ describe("read-only welfare discovery transport", () => {
       disclosure_sha256: digest,
     });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("binds wallet funding to one exact, retriable fund disclosure", async () => {
+    const body = { amount_minor: 12500, disclosure_sha256: digest, wallet_pin: "123456" };
+    const receipt = {
+      contribution_id: caseId, fund_id: fundId, amount_minor: "12500", currency: "KES",
+      disclosure_sha256: digest, journal_batch_id: groupId, posted_at: "2026-12-15T10:00:00Z",
+    };
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError())
+      .mockResolvedValueOnce(Response.json(receipt))
+      .mockResolvedValueOnce(Response.json({ ...receipt, fund_id: groupId }));
+    const api = createReleaseWelfareApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+    const key = "welfare-test-contribution";
+    await expect(api.contribute(fundId, body, key)).rejects.toThrow();
+    await expect(api.contribute(fundId, body, key)).resolves.toEqual(receipt);
+    await expect(api.contribute(fundId, body, key)).rejects.toMatchObject({ code: "response_invalid" });
+    for (const [url, request] of fetchImpl.mock.calls) {
+      expect(url).toBe(`https://api.example/api/v1/client/finance/welfare-funds/${fundId}/contributions`);
+      expect(request).toMatchObject({ method: "POST", cache: "no-store", body: JSON.stringify(body) });
+      expect(new Headers(request?.headers).get("Idempotency-Key")).toBe(key);
+    }
   });
 
   it("rejects a Group fund discovery response that crosses the selected scope", async () => {

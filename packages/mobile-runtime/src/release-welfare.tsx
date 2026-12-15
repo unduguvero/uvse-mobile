@@ -8,8 +8,9 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
+import { WelfareContribution } from "./release-welfare-contribution";
 import { useMobileSession } from "./session";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
 
@@ -17,6 +18,7 @@ type Formatter = (minor: string) => string;
 type ClientFundSummary = Pick<
   WelfareClientFundDiscoveryItem,
   | "fund_id"
+  | "purpose"
   | "target_minor"
   | "recognized_funding_minor"
   | "target_met"
@@ -92,13 +94,12 @@ function FundStatus({
   );
 }
 
-/** Read-only private welfare discovery for the currently selected Client or Admin scope. */
-export function ReleaseWelfareReadOnly({ format }: { format: Formatter }) {
+export function ReleaseWelfare({ format, onContributed }: { format: Formatter; onContributed: () => void }) {
   const { audience, state } = useMobileSession();
   const selected = state.kind === "business" ? state.session : null;
 
   if (audience === "client" && selected?.membership_id) {
-    return <ClientWelfareDiscovery key={selected.session_id} format={format} />;
+    return <ClientWelfareDiscovery key={`${selected.session_id}:${selected.membership_id}`} format={format} onContributed={onContributed} />;
   }
   if (
     audience === "admin" && selected?.organization_id &&
@@ -110,7 +111,7 @@ export function ReleaseWelfareReadOnly({ format }: { format: Formatter }) {
   return null;
 }
 
-function ClientWelfareDiscovery({ format }: { format: Formatter }) {
+function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; onContributed: () => void }) {
   const { services } = useMobileSession();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<{ items: ClientFundSummary[]; has_more: boolean; next_before_fund_id: string | null }>();
@@ -119,7 +120,10 @@ function ClientWelfareDiscovery({ format }: { format: Formatter }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [selectedFund, setSelectedFund] = useState<ClientFundSummary>();
+  const detailsGeneration = useRef(0);
   const [disclosure, setDisclosure] = useState<{
+    purpose: WelfareClientFundDiscoveryItem["purpose"];
+    disclosure_sha256: string;
     target_minor: string;
     recognized_funding_minor: string;
     target_met: boolean;
@@ -130,6 +134,7 @@ function ClientWelfareDiscovery({ format }: { format: Formatter }) {
     residual_disposition: "pay_verified_beneficiary" | null;
   }>();
   const [detailLoading, setDetailLoading] = useState(false);
+  const [pendingContribution, setPendingContribution] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -138,9 +143,9 @@ function ClientWelfareDiscovery({ format }: { format: Formatter }) {
     setError(undefined);
     void services.welfareDiscovery.listClientFunds(25, cursor).then((result) => {
       if (!current) return;
-      const items = result.items.map(({ fund_id, target_minor, recognized_funding_minor, target_met,
+      const items = result.items.map(({ fund_id, purpose, target_minor, recognized_funding_minor, target_met,
         restricted_balance_minor, closes_at, state, allow_partial_before_target,
-        residual_disposition, beneficiary_verified }) => ({ fund_id, target_minor, recognized_funding_minor,
+        residual_disposition, beneficiary_verified }) => ({ fund_id, purpose, target_minor, recognized_funding_minor,
         target_met, restricted_balance_minor, closes_at, state, allow_partial_before_target,
         residual_disposition, beneficiary_verified }));
       setPage((previous) => cursor && previous
@@ -155,16 +160,20 @@ function ClientWelfareDiscovery({ format }: { format: Formatter }) {
   }, [cursor, open, reload, services.welfareDiscovery]);
 
   async function inspect(item: ClientFundSummary) {
+    const generation = ++detailsGeneration.current;
     setSelectedFund(item);
     setDisclosure(undefined);
     setDetailLoading(true);
     setError(undefined);
     try {
       const result = await services.welfareDiscovery.readClientDisclosure(item.fund_id);
-      if (result.fund_id !== item.fund_id || result.disclosure_sha256.length !== 64) {
+      if (generation !== detailsGeneration.current) return;
+      if (result.fund_id !== item.fund_id || result.purpose !== item.purpose || result.disclosure_sha256.length !== 64) {
         throw new Error("The fund disclosure does not match this selected fund.");
       }
       setDisclosure({
+        purpose: result.purpose,
+        disclosure_sha256: result.disclosure_sha256,
         target_minor: result.target_minor,
         recognized_funding_minor: result.recognized_funding_minor,
         target_met: result.target_met,
@@ -175,14 +184,17 @@ function ClientWelfareDiscovery({ format }: { format: Formatter }) {
         residual_disposition: result.residual_disposition,
       });
     } catch {
-      setError("The selected welfare fund disclosure is not available.");
+      if (generation === detailsGeneration.current) setError("The selected welfare fund disclosure is unavailable. Refresh the fund list and try again.");
     } finally {
-      setDetailLoading(false);
+      if (generation === detailsGeneration.current) setDetailLoading(false);
     }
   }
 
   function closeSheet() {
+    if (pendingContribution) return;
     if (selectedFund) {
+      detailsGeneration.current += 1;
+      setDetailLoading(false);
       setSelectedFund(undefined);
       setDisclosure(undefined);
     } else setOpen(false);
@@ -195,18 +207,30 @@ function ClientWelfareDiscovery({ format }: { format: Formatter }) {
       <Button variant="secondary" onPress={() => { setCursor(undefined); setPage(undefined); setOpen(true); }}>View welfare funds</Button>
       {open ? (
         <BottomSheet visible size="large" title={selectedFund ? "Welfare fund details" : "Welfare funds"}
-          onClose={closeSheet} footer={<Button variant="secondary" onPress={closeSheet}>{selectedFund ? "Back to funds" : "Close"}</Button>}>
+          dismissible={!pendingContribution} onClose={closeSheet}
+          footer={<Button variant="secondary" disabled={pendingContribution} onPress={closeSheet}>{selectedFund ? "Back to funds" : "Close"}</Button>}>
           <View style={{ gap: 10 }}>
-            <NKText>Funds are held for their stated purpose. This view does not contribute, approve, or release money.</NKText>
+            <NKText>Each fund keeps contributions for its stated purpose.</NKText>
             {error ? <InlineAlert tone="danger" message={error} /> : null}
             {selectedFund ? (
               <>
                 {detailLoading ? <NKText tone="muted">Loading fund disclosure…</NKText> : null}
-                {disclosure ? <FundStatus format={format} target={disclosure.target_minor}
-                  recognized={disclosure.recognized_funding_minor} restricted={disclosure.restricted_balance_minor}
-                  targetMet={disclosure.target_met} closesAt={disclosure.closes_at} state={disclosure.state}
-                  beneficiaryVerified={selectedFund.beneficiary_verified}
-                  partial={disclosure.allow_partial_before_target} residual={disclosure.residual_disposition} /> : null}
+                {disclosure ? (
+                  <>
+                    <NKText variant="label">{disclosure.purpose[0]?.toUpperCase()}{disclosure.purpose.slice(1)} welfare fund</NKText>
+                    <NKText variant="caption">Fund reference · {selectedFund.fund_id.slice(0, 8).toUpperCase()}</NKText>
+                    <FundStatus format={format} target={disclosure.target_minor}
+                      recognized={disclosure.recognized_funding_minor} restricted={disclosure.restricted_balance_minor}
+                      targetMet={disclosure.target_met} closesAt={disclosure.closes_at} state={disclosure.state}
+                      beneficiaryVerified={selectedFund.beneficiary_verified}
+                      partial={disclosure.allow_partial_before_target} residual={disclosure.residual_disposition} />
+                    {disclosure.state === "open" ? (
+                      <WelfareContribution key={selectedFund.fund_id} fundId={selectedFund.fund_id} purpose={disclosure.purpose}
+                        disclosureDigest={disclosure.disclosure_sha256} format={format} onPendingChange={setPendingContribution}
+                        onPosted={() => { onContributed(); setCursor(undefined); setReload((value) => value + 1); }} />
+                    ) : null}
+                  </>
+                ) : null}
               </>
             ) : (
               <>
@@ -214,6 +238,8 @@ function ClientWelfareDiscovery({ format }: { format: Formatter }) {
                 {!loading && page?.items.length === 0 ? <NKText>No open welfare funds are available in this membership.</NKText> : null}
                 {page?.items.map((item) => (
                   <Surface key={item.fund_id} style={{ gap: 6 }}>
+                    <NKText variant="label">{item.purpose[0]?.toUpperCase()}{item.purpose.slice(1)} welfare fund</NKText>
+                    <NKText variant="caption">Fund reference · {item.fund_id.slice(0, 8).toUpperCase()}</NKText>
                     <NKText>Ring-fenced balance: {format(item.restricted_balance_minor)}</NKText>
                     <NKText>Target met: {item.target_met ? "Yes" : "No"}</NKText>
                     <NKText>Closes: {date(item.closes_at)}</NKText>

@@ -72,7 +72,7 @@ import { MobileInvitationManagement } from "./invitation-management";
 import { ProviderCaseManagement } from "./provider-case-management";
 import { ReleaseAdminCases } from "./release-admin-cases";
 import { ReleaseAdminCapital } from "./release-admin-capital";
-import { ReleaseWelfareReadOnly } from "./release-welfare";
+import { ReleaseWelfare } from "./release-welfare";
 import { ReleaseClientCases } from "./release-client-cases";
 import { AdminEmergencyReviews, ClientEmergencyReview } from "./emergency-review";
 import { AdminOrganizationSavings, ClientOrganizationSavings } from "./release-organization-savings";
@@ -4011,7 +4011,11 @@ function FinanceContent({
       <ProviderCaseManagement />
       <ReleaseAdminCases />
       <ReleaseAdminCapital format={formatMinorKes} />
-      <ReleaseWelfareReadOnly format={formatMinorKes} />
+      <ReleaseWelfare format={formatMinorKes} onContributed={() => {
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("Welfare contribution posted. Refresh Finance to update your wallet balance.");
+        });
+      }} />
       <AdminEmergencyReviews />
       <ReleaseClientCases />
       {audience === "admin" && state.kind === "business" && state.session?.role === "cbo_admin" &&
