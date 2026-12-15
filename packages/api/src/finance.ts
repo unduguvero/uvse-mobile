@@ -158,6 +158,8 @@ import {
   type ProviderPayoutCost,
   DebitLimitPolicyHistorySchema,
   DebitLimitPolicyViewSchema,
+  FinanceAdminRequestCursorSchema,
+  FinanceAdminRequestPageSchema,
   FinanceDecisionViewSchema,
   FinanceDepositSchema,
   FinanceOverviewResponseSchema,
@@ -168,6 +170,7 @@ import {
   FinanceRequestPageSchema,
   FinanceRequestViewSchema,
   FinanceTransferDestinationsSchema,
+  type FinanceAdminRequestPage,
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -204,6 +207,16 @@ function validatePage(cursor: string | undefined, limit: number) {
     throw new Error("Invalid finance page cursor.");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
     throw new Error("Invalid finance page size.");
+}
+
+function validateAdminFinanceRequestPage(cursor: string | undefined, limit: number) {
+  if (
+    cursor !== undefined &&
+    !FinanceAdminRequestCursorSchema.safeParse(cursor).success
+  )
+    throw new Error("Invalid finance page cursor.");
+  validatePage(undefined, Math.min(limit, 50));
+  if (limit > 50) throw new Error("Invalid finance request page size.");
 }
 
 function validateMerryGoRoundHistoryPage(
@@ -1862,11 +1875,10 @@ export function createFinanceApi(protectedClient: ApiClient) {
     },
     readAdminFinanceRequests(organizationId: string, cursor?: string, limit = 20) {
       if (!isUuid(organizationId)) throw new Error("Invalid finance organization scope.");
-      validatePage(cursor, Math.min(limit, 50));
-      if (limit > 50) throw new Error("Invalid finance request page size.");
-      return protectedClient.requestValidated<FinanceRequestPage>(
+      validateAdminFinanceRequestPage(cursor, limit);
+      return protectedClient.requestValidated<FinanceAdminRequestPage>(
         "/api/v1/admin/finance/requests",
-        FinanceRequestPageSchema,
+        FinanceAdminRequestPageSchema,
         {
           method: "GET",
           query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
