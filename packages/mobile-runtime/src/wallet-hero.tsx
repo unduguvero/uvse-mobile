@@ -22,7 +22,7 @@ const walletColors = {
   outgoing: "#F8D478",
 } as const;
 
-export type ClientWalletAction = {
+export type WalletAction = {
   label: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
@@ -54,10 +54,17 @@ function WalletAmount({ value, hidden, size, qualifier, sign = "", testID, color
   );
 }
 
-/** The Home and Finance screens pass the server's personal wallet overview here. */
-export function ClientWalletHero({ overview, actions, hideForSheet = false }: {
+export function WalletHero({
+  overview,
+  actions = [],
+  heading = "Available balance",
+  organizationName,
+  hideForSheet = false,
+}: {
   overview: FinanceOverviewResponse;
-  actions: readonly ClientWalletAction[];
+  actions?: readonly WalletAction[];
+  heading?: string;
+  organizationName?: string | null;
   hideForSheet?: boolean;
 }) {
   const appearance = useOptionalMobileAppearance();
@@ -82,12 +89,12 @@ export function ClientWalletHero({ overview, actions, hideForSheet = false }: {
   }
 
   return (
-    <LinearGradient colors={walletColors[mode]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+    <LinearGradient testID="finance-wallet-hero" colors={walletColors[mode]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
       <PatternBackdrop pattern="topographic" intensity="ambient" opacity={0.035} colors={[walletColors.muted]} mode="inherit" />
       <View style={styles.rowBetween}>
         <View style={styles.captionRow}>
           <Ionicons color={walletColors.muted} name="wallet-outline" size={17} />
-          <NKText variant="label" style={styles.caption}>Available balance</NKText>
+          <NKText variant="label" style={styles.caption}>{heading}</NKText>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -99,6 +106,7 @@ export function ClientWalletHero({ overview, actions, hideForSheet = false }: {
           <Ionicons color={walletColors.foreground} name={visible ? "eye-outline" : "eye-off-outline"} size={18} />
         </Pressable>
       </View>
+      {organizationName ? <NKText variant="label" style={styles.organization}>{organizationName}</NKText> : null}
       <WalletAmount value={wallet.available_minor} hidden={hidden} size={narrow ? 27 : 31} qualifier="available" testID="finance-overview-available-balance" />
 
       <View style={styles.metadata}>
@@ -125,28 +133,30 @@ export function ClientWalletHero({ overview, actions, hideForSheet = false }: {
         </View>
       </View>
 
-      <View style={{ flexDirection: stackActions ? "column" : "row", gap: theme.spacing.sm }}>
-        {actions.map((action) => {
-          const primary = action.label === "Deposit";
-          const color = primary ? theme.colors.onAccent : walletColors.foreground;
-          return (
-            <Pressable
-              key={action.label}
-              accessibilityRole="button"
-              accessibilityLabel={`${action.label}. ${action.description}`}
-              onPress={action.onPress}
-              style={({ pressed }) => [
-                styles.action,
-                narrow && !stackActions && styles.compactAction,
-                { backgroundColor: primary ? theme.colors.accent : walletColors.control, opacity: pressed ? 0.8 : 1 },
-              ]}
-            >
-              <Ionicons color={color} name={action.icon} size={16} />
-              <NKText variant="label" style={{ color, fontSize: 12, flexShrink: 1 }}>{action.label}</NKText>
-            </Pressable>
-          );
-        })}
-      </View>
+      {actions.length ? (
+        <View style={{ flexDirection: stackActions ? "column" : "row", gap: theme.spacing.sm }}>
+          {actions.map((action) => {
+            const primary = action.label === "Deposit";
+            const color = primary ? theme.colors.onAccent : walletColors.foreground;
+            return (
+              <Pressable
+                key={action.label}
+                accessibilityRole="button"
+                accessibilityLabel={`${action.label}. ${action.description}`}
+                onPress={action.onPress}
+                style={({ pressed }) => [
+                  styles.action,
+                  narrow && !stackActions && styles.compactAction,
+                  { backgroundColor: primary ? theme.colors.accent : walletColors.control, opacity: pressed ? 0.8 : 1 },
+                ]}
+              >
+                <Ionicons color={color} name={action.icon} size={16} />
+                <NKText variant="label" style={{ color, fontSize: 12, flexShrink: 1 }}>{action.label}</NKText>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
       <View style={{ flexDirection: stackSummary ? "column" : "row", gap: theme.spacing.sm }}>
         <View style={styles.flow}>
           <View style={styles.captionRow}>
@@ -174,6 +184,7 @@ const styles = StyleSheet.create({
   captionRow: { flexDirection: "row", alignItems: "center", flexShrink: 1, gap: 6 },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   iconControl: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: walletColors.control },
+  organization: { color: walletColors.foreground, flexShrink: 1 },
   account: { color: walletColors.foreground, fontSize: 12 },
   metadata: { borderColor: walletColors.border, borderWidth: 1, borderRadius: 15, backgroundColor: walletColors.inset },
   metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 10, gap: 8 },

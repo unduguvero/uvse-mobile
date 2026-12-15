@@ -3911,10 +3911,20 @@ export function businessNavigation(
     });
 
     it("shows a scoped wallet summary and approval shortcut for CBO Admin", async () => {
-      const { screen, queryStrings } = await mount("home", "admin", false, "cbo_admin");
-      await waitFor(() =>
-        expect(screen.getAllByText("KES 200.00")).toHaveLength(1),
-      );
+      const { screen, navigate, queryStrings } = await mount("home", "admin", false, "cbo_admin");
+      await waitFor(() => expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Copy account number" }));
+      expect(setStringAsync).toHaveBeenCalledWith("A1B2-C3D4-E5F6-G7H8");
+      expect(screen.getByText("Account number copied")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Hide wallet amounts" }));
+      expect(screen.getAllByLabelText("Amount hidden")).toHaveLength(4);
+      await navigate("finance");
+      await waitFor(() => expect(screen.getAllByLabelText("Amount hidden")).toHaveLength(4));
+      expect(screen.getByRole("button", { name: /^Approvals\./ })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: /^Deposit\./ })).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Show wallet amounts" }));
+      expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy();
+      await navigate("home");
       expect(await screen.findByText("1 request needs your review.")).toBeTruthy();
       expect(
         screen.getByRole("button", { name: "Review 1 pending finance request" }),
@@ -4895,19 +4905,14 @@ export function businessNavigation(
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Finance" })).toBeTruthy(),
     );
-    await waitFor(() => expect(
-      audience === "client" ? screen.getByLabelText("KES 200.00 available") : screen.getByText("KES 200.00"),
-    ).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy());
     expect(screen.queryByText("Contribution obligations")).toBeNull();
+    expect(screen.getAllByText("Money in").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Money out").length).toBeGreaterThan(0);
     if (audience === "client") {
-      expect(screen.getAllByText("Money in").length).toBeGreaterThan(0);
-      expect(screen.getAllByText("Money out").length).toBeGreaterThan(0);
       await fireEvent.press(screen.getByRole("tab", { name: "Insights" }));
       expect(screen.getByText(/Past 30 days/)).toBeTruthy();
       await fireEvent.press(screen.getByRole("tab", { name: "Activity" }));
-    } else {
-      expect(screen.getByText("Incoming")).toBeTruthy();
-      expect(screen.getByText("Outgoing")).toBeTruthy();
     }
     expect(screen.getByLabelText("Search transactions")).toBeTruthy();
     expect(screen.getByText(audience === "client" ? "Internal transfer" : "internal transfer settled")).toBeTruthy();
@@ -5026,14 +5031,14 @@ export function businessNavigation(
     await waitFor(() =>
       expect(screen.getAllByRole("button", { name: "View wallet" })).toHaveLength(1),
     );
-    await waitFor(() => expect(screen.getByText("KES 200.00")).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy());
 
     setFinanceUnavailable(true);
     await fireEvent.press(screen.getByRole("button", { name: "View wallet" }));
     await waitFor(() =>
       expect(screen.getByText("Request failed (503).")).toBeTruthy(),
     );
-    expect(screen.queryByText("KES 200.00")).toBeNull();
+    expect(screen.queryByLabelText("KES 200.00 available")).toBeNull();
   });
 
   it("loads another finance activity page with its cursor and keeps existing entries once", async () => {
@@ -5916,7 +5921,9 @@ export function businessNavigation(
     const action = "Transfer. Transfer funds within your assigned Branch scope.";
     await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());
     await fireEvent.press(screen.getAllByRole("button", { name: "View wallet" })[0]!);
-    await waitFor(() => expect(screen.getByText("Descendant Group · KES")).toBeTruthy());
+    await waitFor(() => expect(
+      within(screen.getByTestId("finance-wallet-hero")).getByText("Descendant Group"),
+    ).toBeTruthy());
     expect(screen.queryByRole("button", { name: action })).toBeNull();
     await fireEvent.press(screen.getAllByRole("button", { name: "View wallet" })[0]!);
     await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());

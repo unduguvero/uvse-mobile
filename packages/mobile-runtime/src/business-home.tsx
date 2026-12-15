@@ -13,7 +13,6 @@ import {
   Button,
   ToggleGroup,
 } from "@uvse/nativekit/components/buttons";
-import { MetricCard } from "@uvse/nativekit/components/data-display";
 import {
   InlineAlert,
   LoadingScreen,
@@ -28,7 +27,7 @@ import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
-import { ClientWalletHero, type ClientWalletAction } from "./client-wallet-hero";
+import { WalletHero, type WalletAction } from "./wallet-hero";
 import { ClientLedgerGroups } from "./client-finance-layout";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
@@ -321,7 +320,6 @@ function BusinessHomeContent({
   const [showSecurity, setShowSecurity] = useState(false);
   const [createOrganizationOpen, setCreateOrganizationOpen] = useState(false);
   const [createOrganizationStep, setCreateOrganizationStep] = useState<1 | 2 | 3>(1);
-  const [showBalance, setShowBalance] = useState(true);
   const [kind, setKind] = useState<OrganizationKind>("foundation");
   const [name, setName] = useState("");
   const [parent, setParent] = useState<string | null>(null);
@@ -599,7 +597,7 @@ function BusinessHomeContent({
     { label: "My goals", description: "View your savings goals", destination: "grow", icon: "radio-button-on-outline" },
     { label: "Contribute", description: "View your authorized contributions", destination: "grow", growCategory: "contributions", icon: "people-outline" },
   ] : homeActions.filter((action) => action.financeAction === undefined);
-  const clientFinanceActions = homeActions.flatMap((action): ClientWalletAction[] => {
+  const clientFinanceActions = homeActions.flatMap((action): WalletAction[] => {
     const financeAction = action.financeAction;
     if (!financeAction || financeAction === "approvals") return [];
     return [{ ...action, onPress: () => onNavigate?.("finance", { financeAction }) }];
@@ -702,6 +700,13 @@ function BusinessHomeContent({
   if (session.state.kind !== "business")
     return <LoadingScreen title="Checking authorized session" />;
   const activeSession = session.state.session;
+  const scopedFinanceOverview =
+    session.audience === "client" ||
+    (financeOrganizationId &&
+      financeOrganizationId === activeSession?.organization_id &&
+      financeOverview?.wallet.organization_id === financeOrganizationId)
+      ? financeOverview
+      : null;
   return (
     <MobileBusinessShell
       activeTab="home"
@@ -731,10 +736,10 @@ function BusinessHomeContent({
       {workspace ? (
         <>
           {session.audience === "client" ? (
-            financeOverview ? (
-              <ClientWalletHero
-                key={financeOverview.wallet.account_number}
-                overview={financeOverview}
+            scopedFinanceOverview ? (
+              <WalletHero
+                key={scopedFinanceOverview.wallet.account_number}
+                overview={scopedFinanceOverview}
                 actions={clientFinanceActions}
               />
             ) : null
@@ -791,22 +796,13 @@ function BusinessHomeContent({
               {session.audience === "admin" ? (
                 <HomeSectionTitle title="Organization finances" />
               ) : null}
-              {financeOverview ? (
+              {scopedFinanceOverview ? (
                 session.audience === "admin" ? (
-                  <View style={{ gap: 12 }}>
-                    <MetricCard
-                      label="Available balance"
-                      value={formatHomeKes(financeOverview.wallet.available_minor)}
-                    />
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                      <View style={{ flex: 1, minWidth: 132 }}>
-                        <MetricCard label="Money in" value={`+ ${formatHomeKes(financeOverview.metrics.inflow_minor)}`} helper="Received" />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 132 }}>
-                        <MetricCard label="Money out" value={`− ${formatHomeKes(financeOverview.metrics.outflow_minor)}`} helper="Spent" />
-                      </View>
-                    </View>
-                  </View>
+                  <WalletHero
+                    key={scopedFinanceOverview.wallet.account_number}
+                    overview={scopedFinanceOverview}
+                    organizationName={scopedFinanceOverview.wallet.organization_name}
+                  />
                 ) : null
               ) : financeUnavailable ? (
                 <StateCard
@@ -880,13 +876,13 @@ function BusinessHomeContent({
             <HomeActionGrid actions={quickAccessActions} onNavigate={onNavigate} compact={session.audience === "client"} />
           </View>
 
-          {session.audience === "client" && canReadHomeFinance && financeOverview ? (
+          {session.audience === "client" && canReadHomeFinance && scopedFinanceOverview ? (
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                 <HomeSectionTitle title="Recent activity" />
                 <Button variant="ghost" size="sm" onPress={() => onNavigate?.("finance")}>See all</Button>
               </View>
-              {financeOverview.items.length ? <ClientLedgerGroups items={financeOverview.items.slice(0, 3)} /> : (
+              {scopedFinanceOverview.items.length ? <ClientLedgerGroups items={scopedFinanceOverview.items.slice(0, 3)} /> : (
                 <StateCard state="empty" title="No recent activity" message="Posted wallet activity will appear here." />
               )}
             </View>
@@ -894,10 +890,10 @@ function BusinessHomeContent({
 
           {session.audience === "admin" ? (
             <>
-              {canReadHomeFinance && financeOverview ? (
+              {canReadHomeFinance && scopedFinanceOverview ? (
                 <View style={{ gap: 12 }}>
                   <HomeSectionTitle title="Recent activity" />
-                  {financeOverview.items.slice(0, 3).map((item) => (
+                  {scopedFinanceOverview.items.slice(0, 3).map((item) => (
                     <Card key={item.entry_id} variant="flat" padding="md">
                       <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
                         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>

@@ -48,8 +48,6 @@ import {
   PersonCard,
   type PersonDisplay,
 } from "@uvse/nativekit/components/people";
-import { GradientBackground } from "@uvse/nativekit-charts";
-import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { Tabs } from "@uvse/nativekit/components/navigation";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AnimatedProgressBar, SlideIn } from "@uvse/nativekit/components/motion";
@@ -57,7 +55,7 @@ import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useMobileAppearance, useOptionalMobileAppearance } from "./appearance";
 import { PresentationBanner } from "./presentation-banner";
 import { AdditionalAdminAssignment } from "./additional-admin-assignment";
-import { ClientWalletHero, type ClientWalletAction } from "./client-wallet-hero";
+import { WalletHero, type WalletAction } from "./wallet-hero";
 import { ClientActivityControls, ClientActivityRow, ClientLedgerGroups, ClientWalletSummary, type ClientActivityFilter } from "./client-finance-layout";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import {
@@ -321,24 +319,21 @@ function SettingsNavigationItem({
 
 function FinanceActionCard({
   description,
-  disabled,
   icon,
   label,
   onPress,
 }: {
   description: string;
-  disabled: boolean;
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
-  onPress?: () => void;
+  onPress: () => void;
 }) {
   const theme = useNativeKitTheme();
   return (
     <Card
       accessibilityLabel={`${label}. ${description}`}
       variant="interactive"
-      disabled={disabled}
-      onPress={() => onPress?.()}
+      onPress={onPress}
       style={{ flex: 1, minHeight: 120 }}
     >
       <View style={{ flex: 1, gap: 8 }}>
@@ -841,7 +836,6 @@ function FinanceContent({
   const [loading, setLoading] = useState(true);
   const [financeActivityLoadingMore, setFinanceActivityLoadingMore] = useState(false);
   const [financeActivityError, setFinanceActivityError] = useState<string | null>(null);
-  const [balanceVisible, setBalanceVisible] = useState(true);
   const appearance = useOptionalMobileAppearance();
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -2394,21 +2388,30 @@ function FinanceContent({
     };
   }, [depositOpen, depositIntent?.deposit_id, depositStatusCheck, session.services.finance]);
 
-  const actions = [
-    ...(branchWallet && branchTransferDestinations
-      ? ([{ label: "Transfer", icon: "arrow-up-outline" }] as const)
-      : []),
-    ...(canApproveFinance
-      ? ([{ label: "Approvals", icon: "checkmark-circle-outline" }] as const)
-      : []),
-  ];
-  const clientActions: ClientWalletAction[] = [
+  const adminActions: WalletAction[] = [];
+  if (audience === "admin" && branchWallet && branchTransferDestinations) {
+    adminActions.push({
+      label: "Transfer",
+      icon: "arrow-up-outline",
+      description: "Transfer funds within your assigned Branch scope.",
+      onPress: () => openFinanceAction("Transfer"),
+    });
+  }
+  if (audience === "admin" && canApproveFinance) {
+    adminActions.push({
+      label: "Approvals",
+      icon: "checkmark-circle-outline",
+      description: "Review transfer and withdrawal requests in your assigned scope.",
+      onPress: () => openFinanceAction("Approvals"),
+    });
+  }
+  const clientActions: WalletAction[] = [
     { label: "Deposit", icon: "add-outline", description: "Top up your personal wallet with a secure M-Pesa prompt.", onPress: () => openFinanceAction("Deposit") },
     { label: "Send", icon: "paper-plane-outline", description: "Transfer to your CBO or Group, or request organization approval.", onPress: () => openFinanceAction("Send") },
     { label: "Withdraw", icon: "arrow-up-outline", description: "Send money to an M-Pesa number after fee, number and security checks.", onPress: () => openFinanceAction("Withdraw") },
   ];
   const financeActionSheetOpen =
-    branchTransferOpen || depositOpen || transferOpen || withdrawalOpen;
+    branchTransferOpen || depositOpen || transferOpen || withdrawalOpen || approvalInboxOpen;
   function refreshWelfareContribution() {
     void loadFinanceOverview().catch(() => {
       setFinanceActionError("Welfare contribution posted. Refresh Finance to update your wallet balance.");
@@ -2511,130 +2514,20 @@ function FinanceContent({
       {error ? (
         <InlineAlert tone="danger" message={error} />
       ) : null}
-      {overview && audience === "client" ? (
-        <ClientWalletHero
+      {overview ? (
+        <WalletHero
           key={overview.wallet.account_number}
           overview={overview}
-          actions={clientActions}
+          heading={audience === "admin" ? "Funds across your scope" : undefined}
+          organizationName={audience === "admin" ? overview.wallet.organization_name : undefined}
+          actions={audience === "admin" ? adminActions : clientActions}
           hideForSheet={financeActionSheetOpen}
         />
-      ) : overview ? (
-        <GradientBackground
-          colors={["#194F42", "#123A34"]}
-          radius={24}
-          style={{ minHeight: 168, padding: 18, overflow: "hidden" }}
-        >
-          <PatternBackdrop
-            pattern="topographic"
-            intensity="ambient"
-            opacity={0.035}
-            colors={["#7FAF9D"]}
-            mode="inherit"
-            style={{ borderRadius: 24 }}
-          />
-          <View style={{ gap: 14 }}>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Ionicons color="#E5F2EB" name="wallet-outline" size={17} />
-                <NKText variant="label" style={{ color: "#E5F2EB", fontSize: 12 }}>
-                  Funds across your scope
-                </NKText>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={balanceVisible ? "Hide wallet balance" : "Show wallet balance"}
-                onPress={() => setBalanceVisible((current) => !current)}
-                style={{
-                  width: 40,
-                  height: 40,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 12,
-                  backgroundColor: "#FFFFFF20",
-                }}
-              >
-                <Ionicons
-                  color="#F1FBF5"
-                  name={balanceVisible ? "eye-outline" : "eye-off-outline"}
-                  size={18}
-                />
-              </Pressable>
-            </View>
-            <View style={{ gap: 4 }}>
-              <NKText
-                testID="finance-overview-available-balance"
-                accessibilityRole="header"
-                variant="display"
-                style={{ color: "#FFFFFF", fontSize: 31 }}
-              >
-                {balanceVisible && !financeActionSheetOpen
-                  ? formatMinorKes(overview.wallet.available_minor)
-                  : "••••••••"}
-              </NKText>
-              <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                {`${overview.wallet.organization_name ?? "Authorized organization wallet"} · KES`}
-              </NKText>
-              <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                Account number · {overview.wallet.account_number}
-              </NKText>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Ionicons color="#D5E9DD" name="shield-checkmark-outline" size={14} />
-              <NKText testID="finance-overview-held-balance" variant="caption" style={{ color: "#D5E9DD" }}>
-                Protected · {financeActionSheetOpen ? "••••••••" : formatMinorKes(overview.wallet.held_minor)} reserved
-              </NKText>
-            </View>
-          </View>
-        </GradientBackground>
-      ) : null}
-      {overview && audience === "admin" ? (
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <Surface style={{ flex: 1, gap: 3, padding: 12 }}>
-            <NKText variant="caption" tone="muted">
-              Incoming
-            </NKText>
-            <NKText variant="label">+ {formatMinorKes(overview.metrics.inflow_minor)}</NKText>
-          </Surface>
-          <Surface style={{ flex: 1, gap: 3, padding: 12 }}>
-            <NKText variant="caption" tone="muted">
-              Outgoing
-            </NKText>
-            <NKText variant="label">− {formatMinorKes(overview.metrics.outflow_minor)}</NKText>
-          </Surface>
-        </View>
-      ) : null}
-      {audience === "admin" && actions.length ? (
+      ) : adminActions.length ? (
         <View style={{ gap: 12 }}>
           <BusinessSectionTitle title="Financial actions" />
           <View style={{ flexDirection: "row", gap: 12 }}>
-            {actions.map((action) => {
-              const enabled =
-                action.label === "Approvals"
-                  ? canApproveFinance
-                  : action.label === "Transfer" &&
-                    branchWallet !== null &&
-                    branchTransferDestinations !== null;
-              return (
-                <FinanceActionCard
-                  key={action.label}
-                  {...action}
-                  description={
-                    action.label === "Approvals"
-                      ? "Review transfer and withdrawal requests in your assigned scope."
-                      : "Transfer funds within your assigned Branch scope."
-                  }
-                  disabled={!enabled}
-                  onPress={() => openFinanceAction(action.label)}
-                />
-              );
-            })}
+            {adminActions.map((action) => <FinanceActionCard key={action.label} {...action} />)}
           </View>
         </View>
       ) : null}
