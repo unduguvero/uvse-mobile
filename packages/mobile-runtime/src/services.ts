@@ -35,6 +35,9 @@ import { createCredentialLifecycle } from "./credential-lifecycle";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { resolveMobileApiBaseUrl } from "./api-url";
+
+const legacyApiOrigin = "https://uvse-production-api.hcode.site";
+
 export function createMobileServices(
   audience: MobileAudience,
   options: {
@@ -43,22 +46,6 @@ export function createMobileServices(
     storage?: MobileSessionStorage;
   } = {},
 ) {
-  const storage =
-    options.storage ??
-    (Platform.OS === "web"
-      ? createMemorySessionStorage()
-      : createSecureSessionStorage(
-          {
-            getItemAsync: (key) => SecureStore.getItemAsync(key),
-            deleteItemAsync: (key) => SecureStore.deleteItemAsync(key),
-            setItemAsync: (key, value) =>
-              SecureStore.setItemAsync(key, value, {
-                keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-              }),
-          },
-          audience,
-        ));
-  const rawSessionManager = createMobileSessionManager(storage, audience);
   const baseUrl =
     options.baseUrl ??
     resolveMobileApiBaseUrl(
@@ -66,6 +53,28 @@ export function createMobileServices(
       Platform.OS,
       __DEV__,
     );
+  const origin = new URL(baseUrl).origin;
+  // Preserve existing production keys and isolate every other backend, even
+  // when its build is installed over the production app with the same ID.
+  const originPrefix = origin === legacyApiOrigin
+    ? ""
+    : `api.${origin.replace(/[^a-z0-9.-]/g, (character) => `_${character.charCodeAt(0).toString(16)}_`)}.`;
+  const storage =
+    options.storage ??
+    (Platform.OS === "web"
+      ? createMemorySessionStorage()
+      : createSecureSessionStorage(
+          {
+            getItemAsync: (key) => SecureStore.getItemAsync(originPrefix + key),
+            deleteItemAsync: (key) => SecureStore.deleteItemAsync(originPrefix + key),
+            setItemAsync: (key, value) =>
+              SecureStore.setItemAsync(originPrefix + key, value, {
+                keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+              }),
+          },
+          audience,
+        ));
+  const rawSessionManager = createMobileSessionManager(storage, audience);
   const publicClient = createApiClient({
     baseUrl,
     fetchImpl: options.fetchImpl,
