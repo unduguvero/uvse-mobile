@@ -6,14 +6,16 @@ import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { createMobileIdempotencyKey } from "./idempotency";
 import { formatGrowKes } from "./grow-money";
 import { ConfirmGovernance, type GovernanceReview } from "./mgr-governance";
 import { useMobileSession } from "./session";
-import { SessionTOTPInput as TOTPInput } from "./session-activity";
+import { SessionTextField as TextField, SessionTOTPInput as TOTPInput } from "./session-activity";
 
 const names: Record<ProviderCorrection["kind"], string> = {
   payout_reversal: "Payout reversal",
   terminal_failure_hold_release: "Failed payout hold release",
+  duplicate_internal_posting: "Duplicate internal posting correction",
 };
 const states: Record<ProviderCorrectionState, string> = {
   ready: "Ready to propose",
@@ -31,6 +33,7 @@ const unavailableLabels = {
   duplicate_internal_posting: "Duplicate posting corrections await verified posting evidence.",
   provider_charge_correction: "Provider charge corrections await verified charge reversal evidence.",
 };
+const withdrawalRequestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function ProviderCorrections({ userId }: { userId: string }) {
   const { services, proveBusinessTotp } = useMobileSession();
@@ -47,6 +50,9 @@ export function ProviderCorrections({ userId }: { userId: string }) {
   const [receipt, setReceipt] = useState<ProviderCorrection>();
   const [generation, setGeneration] = useState(0);
   const [review, setReview] = useState<GovernanceReview>();
+  const [withdrawalRequestId, setWithdrawalRequestId] = useState("");
+  const [evidenceKey, setEvidenceKey] = useState<string>();
+  const [deriving, setDeriving] = useState(false);
 
   useEffect(() => {
     if (!verified || selected) return;
@@ -76,6 +82,32 @@ export function ProviderCorrections({ userId }: { userId: string }) {
     } finally {
       setCode("");
       setBusy(false);
+    }
+  }
+
+  async function deriveDuplicateEvidence() {
+    const requestId = withdrawalRequestId.trim();
+    if (
+      !verified ||
+      deriving ||
+      !withdrawalRequestIdPattern.test(requestId)
+    ) {
+      setError("Enter a valid withdrawal request UUID.");
+      return;
+    }
+    setDeriving(true);
+    setError(undefined);
+    const key = evidenceKey ?? createMobileIdempotencyKey();
+    setEvidenceKey(key);
+    try {
+      const candidate = await api.deriveDuplicateWithdrawalEvidence(requestId, key);
+      setSelected(candidate);
+      setWithdrawalRequestId("");
+      setEvidenceKey(undefined);
+    } catch {
+      setError("Verified duplicate posting evidence could not be derived. Check the request ID and retry.");
+    } finally {
+      setDeriving(false);
     }
   }
 
@@ -117,6 +149,28 @@ export function ProviderCorrections({ userId }: { userId: string }) {
               <Button key={value} variant={filter === value ? "primary" : "secondary"}
                 onPress={() => changeFilter(value)}>{states[value]}</Button>
             ))}
+          </View>
+          <View style={{ gap: 6 }}>
+            <NKText variant="caption">Find duplicate posting evidence by withdrawal request ID.</NKText>
+            <TextField
+              accessibilityLabel="Withdrawal request UUID"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!deriving}
+              label="Withdrawal request UUID"
+              onChangeText={(value) => {
+                setWithdrawalRequestId(value);
+                setEvidenceKey(undefined);
+              }}
+              placeholder="Withdrawal request UUID"
+              value={withdrawalRequestId}
+            />
+            <Button
+              variant="secondary"
+              disabled={deriving || !withdrawalRequestIdPattern.test(withdrawalRequestId.trim())}
+              loading={deriving}
+              onPress={() => void deriveDuplicateEvidence()}
+            >Derive duplicate posting candidate</Button>
           </View>
           {!page ? <StateCard state="loading" title="Loading verified provider cases" /> : null}
           {receipt ? (

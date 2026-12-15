@@ -6,7 +6,11 @@ const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const minor = z.string().regex(/^(0|[1-9][0-9]{0,18})$/)
   .refine((value) => BigInt(value) <= 9_223_372_036_854_775_807n);
 const state = z.enum(["ready", "proposed", "applied", "rejected"]);
-const kind = z.enum(["payout_reversal", "terminal_failure_hold_release"]);
+const kind = z.enum([
+  "payout_reversal",
+  "terminal_failure_hold_release",
+  "duplicate_internal_posting",
+]);
 const action = z.enum(["propose", "approve", "reject"]);
 const journalLines = z.array(z.object({
   account_id: id,
@@ -87,6 +91,22 @@ export function createProviderCorrectionsApi(client: ReturnType<typeof createApi
         query: { state: selected, limit: 20, ...(before ? { before: id.parse(before) } : {}) },
         signal,
       });
+    },
+    deriveDuplicateWithdrawalEvidence(withdrawalRequestId: string, key: string) {
+      const requestId = id.parse(withdrawalRequestId).toLowerCase();
+      return client.requestValidated(
+        `${root}/duplicate-withdrawals/${requestId}/evidence`,
+        correction.refine((candidate) =>
+          candidate.request_id === requestId &&
+          candidate.kind === "duplicate_internal_posting" &&
+          candidate.state === "ready",
+        ),
+        {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Idempotency-Key": key },
+        },
+      );
     },
     decide(selected: ProviderCorrection, operation: ProviderCorrectionAction, key: string) {
       const decision = action.parse(operation);

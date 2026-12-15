@@ -931,7 +931,7 @@ export type CorrectionJournalLine = {
   amount_minor: string;
 };
 
-export type CorrectionKind = "payout_reversal" | "terminal_failure_hold_release";
+export type CorrectionKind = "payout_reversal" | "terminal_failure_hold_release" | "duplicate_internal_posting";
 
 export type CorrectionState = "ready" | "proposed" | "applied" | "rejected";
 
@@ -7798,6 +7798,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/provider-corrections/duplicate-withdrawals/{payment_id}/evidence": {
+    post: {
+  operationId: "derive_duplicate_withdrawal_evidence_api_v1_admin_finance_provider_corrections_duplicate_withdrawals__payment_id__evidence_post";
+  requestBody: never;
+  responses: {
+    "200": ProviderCorrectionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/provider-corrections/{correction_id}/actions": {
     post: {
   operationId: "change_provider_correction_api_v1_admin_finance_provider_corrections__correction_id__actions_post";
@@ -13516,6 +13532,7 @@ export const openApiPaths = [
   "/api/v1/admin/finance/provider-statement-cases",
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
   "/api/v1/admin/finance/provider-corrections",
+  "/api/v1/admin/finance/provider-corrections/duplicate-withdrawals/{payment_id}/evidence",
   "/api/v1/admin/finance/provider-corrections/{correction_id}/actions",
   "/api/v1/client/finance/personal-savings",
   "/api/v1/client/finance/personal-savings/funding",
@@ -13997,6 +14014,7 @@ export const openApiOperationIds = [
   "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
   "read_provider_corrections_api_v1_admin_finance_provider_corrections_get",
+  "derive_duplicate_withdrawal_evidence_api_v1_admin_finance_provider_corrections_duplicate_withdrawals__payment_id__evidence_post",
   "change_provider_correction_api_v1_admin_finance_provider_corrections__correction_id__actions_post",
   "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
   "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",

@@ -17455,6 +17455,121 @@
         }
       }
     },
+    "/api/v1/admin/finance/provider-corrections/duplicate-withdrawals/{payment_id}/evidence": {
+      "post": {
+        "description": "Derive one candidate from persisted evidence without accepting operator-supplied terms.",
+        "operationId": "derive_duplicate_withdrawal_evidence_api_v1_admin_finance_provider_corrections_duplicate_withdrawals__payment_id__evidence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderCorrectionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Derive Duplicate Withdrawal Evidence",
+        "tags": [
+          "Finance provider corrections"
+        ]
+      }
+    },
     "/api/v1/admin/finance/provider-corrections/{correction_id}/actions": {
       "post": {
         "tags": [
@@ -64283,11 +64398,12 @@
         "title": "CorrectionJournalLine"
       },
       "CorrectionKind": {
-        "type": "string",
         "enum": [
           "payout_reversal",
-          "terminal_failure_hold_release"
-        ]
+          "terminal_failure_hold_release",
+          "duplicate_internal_posting"
+        ],
+        "type": "string"
       },
       "CorrectionState": {
         "type": "string",
