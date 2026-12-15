@@ -1,10 +1,12 @@
-import type { MatchingClaimPage, MatchingMilestoneView } from "@undugu/contracts";
+import { ApiError } from "@undugu/api";
+import type { MatchingClaimPage, MatchingClaimView, MatchingGrantView, MatchingMilestoneView } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
+import { GrowMatchingClaimForm } from "./grow-matching-claim-form";
 import { formatGrowKes } from "./grow-money";
 import { useMobileSession } from "./session";
 
@@ -32,6 +34,8 @@ function ClientGrowMatchingAccess() {
   const [programs, setPrograms] = useState<EnrolledProgram[]>([]);
   const [selectedProgramId, setSelectedProgramId] = useState<string>();
   const [milestones, setMilestones] = useState<MatchingMilestoneView[]>();
+  const [claimDraft, setClaimDraft] = useState<string>();
+  const [submittedClaim, setSubmittedClaim] = useState<MatchingClaimView>();
   const [listLoading, setListLoading] = useState(false);
   const [milestoneLoading, setMilestoneLoading] = useState(false);
   const [reload, setReload] = useState(0);
@@ -72,6 +76,8 @@ function ClientGrowMatchingAccess() {
     const controller = new AbortController();
     setMilestoneLoading(true);
     setMilestones(undefined);
+    setClaimDraft(undefined);
+    setSubmittedClaim(undefined);
     setError(undefined);
     void services.growMatching.readClientMilestones(selectedProgramId, controller.signal).then((result) => {
       if (!controller.signal.aborted) setMilestones(result);
@@ -87,6 +93,8 @@ function ClientGrowMatchingAccess() {
     setPrograms([]);
     setSelectedProgramId(undefined);
     setMilestones(undefined);
+    setClaimDraft(undefined);
+    setSubmittedClaim(undefined);
     setError(undefined);
     setOpen(true);
   }
@@ -107,7 +115,13 @@ function ClientGrowMatchingAccess() {
         <BottomSheet visible size="large" title={selectedProgram?.title ?? "Grow matching milestones"}
           onClose={closePanel} dismissible={!listLoading && !milestoneLoading}
           footer={<Button variant="secondary" disabled={listLoading || milestoneLoading}
-            onPress={() => selectedProgramId ? setSelectedProgramId(undefined) : closePanel()}>
+            onPress={() => {
+              if (selectedProgramId) {
+                setSelectedProgramId(undefined);
+                setClaimDraft(undefined);
+                setSubmittedClaim(undefined);
+              } else closePanel();
+            }}>
             {selectedProgramId ? "Back to programmes" : "Close"}
           </Button>}>
           <View style={{ gap: 10 }}>
@@ -115,6 +129,9 @@ function ClientGrowMatchingAccess() {
             {selectedProgram ? (
               <>
                 {milestoneLoading ? <StateCard state="loading" title="Loading published milestones" /> : null}
+                {submittedClaim ? (
+                  <InlineAlert tone="success" message="Your expense claim was submitted for independent CBO verification." />
+                ) : null}
                 {!milestoneLoading && milestones?.length === 0 ? <StateCard state="empty" title="No matching milestones for this programme" /> : null}
                 {milestones?.map((item) => (
                   <Surface key={item.milestone_id} style={{ gap: 6 }}>
@@ -122,9 +139,16 @@ function ClientGrowMatchingAccess() {
                     <NKText>Matching window: {localDate(item.opens_at)} to {localDate(item.closes_at)}</NKText>
                     <NKText>Match cap: {(item.cap_bps / 100).toString()}% of verified eligible expenses</NKText>
                     <NKText>Maximum award: {formatGrowKes(String(item.maximum_award_minor))}</NKText>
+                    {claimDraft === item.milestone_id ? (
+                      <GrowMatchingClaimForm key={item.terms_sha256} milestone={item}
+                        onSubmitted={(claim) => { setSubmittedClaim(claim); setClaimDraft(undefined); }} />
+                    ) : !claimDraft && submittedClaim?.milestone_id !== item.milestone_id &&
+                      Date.parse(item.opens_at) <= Date.now() && Date.now() < Date.parse(item.closes_at) ? (
+                      <Button variant="secondary" onPress={() => setClaimDraft(item.milestone_id)}>Start expense claim</Button>
+                    ) : null}
                   </Surface>
                 ))}
-                <OwnMatchingClaims key={selectedProgram.program_id}
+                <OwnMatchingClaims key={`${selectedProgram.program_id}:${submittedClaim?.claim_id ?? ""}`}
                   programId={selectedProgram.program_id} milestones={milestones ?? []} />
               </>
             ) : (
@@ -202,6 +226,7 @@ function OwnMatchingClaims({ programId, milestones }: { programId: string; miles
             <NKText>Submitted {localDate(item.submitted_at)} · {formatGrowKes(item.expense_minor)} in expenses</NKText>
             {item.eligible_minor === null ? null : <NKText>Verified expenses · {formatGrowKes(item.eligible_minor)}</NKText>}
             {item.maximum_match_minor === null ? null : <NKText>Potential match · {formatGrowKes(item.maximum_match_minor)}</NKText>}
+            {item.state === "verified" ? <MatchingGrantStatus programId={programId} claimId={item.claim_id} /> : null}
           </Surface>
         );
       })}
@@ -212,5 +237,46 @@ function OwnMatchingClaims({ programId, milestones }: { programId: string; miles
         <Button variant="secondary" disabled={busy} onPress={() => setCursor(undefined)}>First claims page</Button>
       ) : null}
     </Surface>
+  );
+}
+
+function MatchingGrantStatus({ programId, claimId }: { programId: string; claimId: string }) {
+  const { services } = useMobileSession();
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<MatchingGrantView>();
+  const [notice, setNotice] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (attempt === 0) return;
+    const controller = new AbortController();
+    setBusy(true);
+    setResult(undefined);
+    setNotice(undefined);
+    void services.growMatching.readClientGrant(programId, claimId, controller.signal).then((value) => {
+      if (!controller.signal.aborted) setResult(value);
+    }).catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      setNotice(failure instanceof ApiError && failure.status === 404
+        ? "No grant approval is available for this claim."
+        : "Your grant status could not be loaded.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setBusy(false);
+    });
+    return () => controller.abort();
+  }, [attempt, claimId, programId, services.growMatching]);
+
+  return (
+    <>
+      <Button variant="secondary" loading={busy} disabled={busy} onPress={() => setAttempt((value) => value + 1)}>
+        Check grant status
+      </Button>
+      {notice ? <NKText>{notice}</NKText> : null}
+      {result?.state === "posted" && result.posted_at ? (
+        <NKText>Grant paid · {formatGrowKes(result.amount_minor)} · {localDate(result.posted_at)}</NKText>
+      ) : null}
+      {result?.state === "approved" ? <NKText>Grant approved · {formatGrowKes(result.amount_minor)} · Awaiting payment</NKText> : null}
+      {result?.state === "expired" ? <NKText>Grant approval expired.</NKText> : null}
+    </>
   );
 }

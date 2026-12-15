@@ -5,10 +5,16 @@ import type {
   WelfareContributionRequest,
   WelfareFundProposalView,
   WelfareFundView,
+  WelfareSettlementQueuePage,
+  WelfareSettlementReceipt,
+  WelfareSettlementRequest,
+  WelfareUseDecisionRequest,
+  WelfareUseRequest,
   WelfareUseView,
 } from "@undugu/contracts";
 import { z } from "zod";
 import type { createApiClient } from "./client";
+import type { PrivateImage } from "./onboarding";
 
 type ApiClient = ReturnType<typeof createApiClient>;
 type WelfareFundProposalPage = {
@@ -257,6 +263,25 @@ const useViewSchema = z.strictObject({
   settled_at: dateTime.nullable(),
   journal_batch_id: uuid.nullable(),
 }) satisfies z.ZodType<WelfareUseView>;
+const useRequestSchema = useViewSchema.pick({
+  kind: true, amount_minor: true, evidence_id: true, evidence_sha256: true,
+});
+const evidenceUploadSchema = z.strictObject({
+  evidence_id: uuid, evidence_sha256: digest, media_type: z.enum(["image/jpeg", "image/png"]),
+  byte_size: z.number().int().min(1).max(4 * 1024 * 1024),
+});
+const settlementQueue: z.ZodType<WelfareSettlementQueuePage> = z.strictObject({
+  items: z.array(useViewSchema.pick({
+    case_id: true, proposal_id: true, kind: true, amount_minor: true, case_sha256: true, requested_at: true,
+  }).extend({ group_id: uuid })).max(25),
+  has_more: z.boolean(),
+  next_before_case_id: uuid.nullable(),
+});
+const settlementReceipt: z.ZodType<WelfareSettlementReceipt> = z.strictObject({
+  case_id: uuid, proposal_id: uuid, kind: z.enum(["payout", "residual_beneficiary"]),
+  case_sha256: digest, amount_minor: positiveAmount, currency: z.literal("KES"),
+  state: z.literal("posted"), journal_batch_id: uuid, posted_at: dateTime,
+});
 
 function assertUuid(value: string, label: string) {
   if (!uuid.safeParse(value).success) throw new Error(`Invalid ${label}.`);
@@ -273,7 +298,17 @@ type AdminProposal = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/
 type AdminFund = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund"]["get"]["responses"]["200"];
 type AdminUseCase = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}"]["get"]["responses"]["200"];
 
-/** Protected welfare transport for scoped fund discovery, member funding and Admin review reads. */
+function adminUsePath(groupId: string, proposalId: string) {
+  assertUuid(groupId, "selected Group scope");
+  assertUuid(proposalId, "welfare proposal identifier");
+  return `/api/v1/admin/finance/groups/${groupId}/welfare-fund-proposals/${proposalId}/fund/use-cases`;
+}
+
+function adminCasePath(groupId: string, proposalId: string, caseId: string) {
+  assertUuid(caseId, "welfare case identifier");
+  return `${adminUsePath(groupId, proposalId)}/${caseId}`;
+}
+
 export function createReleaseWelfareApi(protectedClient: ApiClient) {
   return {
     listClientFunds(limit = 50, beforeFundId?: string) {
@@ -359,13 +394,74 @@ export function createReleaseWelfareApi(protectedClient: ApiClient) {
     },
 
     readAdminUseCase(groupId: string, proposalId: string, caseId: string) {
-      assertUuid(groupId, "selected Group scope");
-      assertUuid(proposalId, "welfare proposal identifier");
-      assertUuid(caseId, "welfare case identifier");
       return protectedClient.requestValidated<AdminUseCase>(
-        `/api/v1/admin/finance/groups/${groupId}/welfare-fund-proposals/${proposalId}/fund/use-cases/${caseId}`,
+        adminCasePath(groupId, proposalId, caseId),
         useViewSchema.refine((useCase) => useCase.proposal_id === proposalId && useCase.case_id === caseId),
         { cache: "no-store" },
+      );
+    },
+
+    readAdminCaseEvidence(groupId: string, proposalId: string, caseId: string, signal: AbortSignal) {
+      return protectedClient.getBinary(`${adminCasePath(groupId, proposalId, caseId)}/evidence`, {
+        cache: "no-store", signal,
+      });
+    },
+
+    uploadAdminUseEvidence(groupId: string, proposalId: string, kind: WelfareUseRequest["kind"],
+      amountMinor: string, image: PrivateImage, signal: AbortSignal) {
+      if (!positiveAmount.safeParse(amountMinor).success) throw new Error("Invalid welfare use amount.");
+      return protectedClient.requestValidated(
+        `${adminUsePath(groupId, proposalId)}/evidence`,
+        evidenceUploadSchema.refine((receipt) => receipt.media_type === image.contentType),
+        {
+          method: "POST", cache: "no-store", headers: { "Content-Type": image.contentType },
+          query: { kind, amount_minor: amountMinor }, rawBody: image.body, signal,
+        },
+      );
+    },
+
+    requestAdminUse(groupId: string, proposalId: string, body: WelfareUseRequest, key: string, signal: AbortSignal) {
+      if (key.length < 16 || key.length > 128) throw new Error("Invalid welfare request key.");
+      const exact = useRequestSchema.parse(body);
+      return protectedClient.requestValidated<AdminUseCase>(
+        adminUsePath(groupId, proposalId),
+        useViewSchema.refine((result) => result.proposal_id === proposalId && result.kind === exact.kind &&
+          result.amount_minor === exact.amount_minor && result.evidence_id === exact.evidence_id &&
+          result.evidence_sha256 === exact.evidence_sha256),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key }, body: exact, signal },
+      );
+    },
+
+    decideAdminCase(groupId: string, proposalId: string, caseId: string, body: WelfareUseDecisionRequest, signal: AbortSignal) {
+      if (!digest.safeParse(body.case_sha256).success || !["approved", "declined"].includes(body.decision)) {
+        throw new Error("Invalid welfare case decision.");
+      }
+      return protectedClient.requestValidated<AdminUseCase>(
+        `${adminCasePath(groupId, proposalId, caseId)}/decision`,
+        useViewSchema.refine((result) => result.proposal_id === proposalId && result.case_id === caseId &&
+          result.case_sha256 === body.case_sha256),
+        { method: "PUT", body, cache: "no-store", signal },
+      );
+    },
+
+    listBranchSettlementQueue(before: string | undefined, signal: AbortSignal) {
+      assertPage(25, before, "welfare settlement");
+      return protectedClient.requestValidated("/api/v1/admin/finance/welfare/settlement-queue", settlementQueue, {
+        query: { limit: 25, ...(before ? { before_case_id: before } : {}) }, cache: "no-store", signal,
+      });
+    },
+
+    settleBranchCase(groupId: string, details: WelfareUseView, key: string, signal: AbortSignal) {
+      if (key.length < 16 || key.length > 128 || !digest.safeParse(details.case_sha256).success) {
+        throw new Error("Invalid welfare settlement request.");
+      }
+      const body: WelfareSettlementRequest = { case_sha256: details.case_sha256 };
+      return protectedClient.requestValidated(
+        `${adminCasePath(groupId, details.proposal_id, details.case_id)}/settlement`,
+        settlementReceipt.refine((receipt) => receipt.case_id === details.case_id &&
+          receipt.proposal_id === details.proposal_id && receipt.amount_minor === details.amount_minor &&
+          receipt.kind === details.kind && receipt.case_sha256 === details.case_sha256),
+        { method: "POST", body, cache: "no-store", headers: { "Idempotency-Key": key }, signal },
       );
     },
   };

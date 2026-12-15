@@ -46,7 +46,7 @@ export function PrivateFinanceEvidence({
     setError(undefined);
     setPreview(undefined);
     try {
-      if (!await proveBusinessTotp(code)) {
+      if ((await proveBusinessTotp(code))?.verified !== true) {
         if (!controller.signal.aborted) setError("Authenticator verification could not be completed.");
         return;
       }

@@ -3,7 +3,7 @@ import type {
   WelfareFundDiscoveryItem,
   WelfareReviewQueueItem,
 } from "@undugu/api";
-import type { BusinessSessionView, WelfareUseView } from "@undugu/contracts";
+import type { BusinessSessionView, WelfareUseRequest, WelfareUseView } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -11,8 +11,11 @@ import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { WelfareContribution } from "./release-welfare-contribution";
+import { PrivateEvidenceAmountForm } from "./private-evidence-amount-form";
 import { useMobileSession } from "./session";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
+import { WelfareCaseEvidenceReview } from "./welfare-case-evidence-review";
+import { WelfareBranchSettlement } from "./welfare-branch-settlement";
 
 type Formatter = (minor: string) => string;
 type ClientFundSummary = Pick<
@@ -30,10 +33,6 @@ type ClientFundSummary = Pick<
   | "beneficiary_verified"
 >;
 type AdminQueueSummary = Omit<WelfareReviewQueueItem, "case_sha256">;
-type AdminUseSummary = Pick<
-  WelfareUseView,
-  "kind" | "amount_minor" | "state" | "cbo_decision" | "branch_decision" | "requested_at"
->;
 type AdminFundSummary = Pick<
   WelfareFundDiscoveryItem,
   | "proposal_id"
@@ -106,7 +105,12 @@ export function ReleaseWelfare({ format, onContributed }: { format: Formatter; o
     ["group_leader", "cbo_admin", "branch_admin"].includes(selected.role) &&
     selected.capabilities.includes("finance.contribution.manage")
   ) {
-    return <AdminWelfareDiscovery key={`${selected.session_id}:${selected.organization_id}`} selected={selected} format={format} />;
+    return (
+      <>
+        <AdminWelfareDiscovery key={`${selected.session_id}:${selected.organization_id}`} selected={selected} format={format} />
+        <WelfareBranchSettlement />
+      </>
+    );
   }
   return null;
 }
@@ -282,9 +286,12 @@ function AdminWelfareDiscovery({
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [selectedFund, setSelectedFund] = useState<AdminFundSummary>();
+  const [draftUse, setDraftUse] = useState(false);
+  const [requestedUse, setRequestedUse] = useState<WelfareUseView>();
   const [fundDetail, setFundDetail] = useState<{ state: "open" | "closed"; target_minor: string; recognized_funding_minor: string; target_met: boolean; restricted_balance_minor: string; closes_at: string }>();
   const [selectedCase, setSelectedCase] = useState<AdminQueueSummary>();
-  const [caseDetail, setCaseDetail] = useState<AdminUseSummary>();
+  const [caseDetail, setCaseDetail] = useState<WelfareUseView>();
+  const [recordedReview, setRecordedReview] = useState(false);
 
   useEffect(() => {
     if (!open || !verified) return;
@@ -344,6 +351,8 @@ function AdminWelfareDiscovery({
     setSelectedFund(item);
     setSelectedCase(undefined);
     setFundDetail(undefined);
+    setDraftUse(false);
+    setRequestedUse(undefined);
     setDetailLoading(true);
     setError(undefined);
     try {
@@ -370,19 +379,14 @@ function AdminWelfareDiscovery({
     setSelectedCase(item);
     setSelectedFund(undefined);
     setCaseDetail(undefined);
+    setRecordedReview(false);
     setDetailLoading(true);
     setError(undefined);
     try {
       const result = await services.welfareDiscovery.readAdminUseCase(item.group_id, item.proposal_id, item.case_id);
-      if (result.case_id !== item.case_id || result.proposal_id !== item.proposal_id) throw new Error("Case scope changed.");
-      setCaseDetail({
-        kind: result.kind,
-        amount_minor: result.amount_minor,
-        state: result.state,
-        cbo_decision: result.cbo_decision,
-        branch_decision: result.branch_decision,
-        requested_at: result.requested_at,
-      });
+      if (result.case_id !== item.case_id || result.proposal_id !== item.proposal_id ||
+          result.amount_minor !== item.amount_minor || result.kind !== item.kind) throw new Error("Case scope changed.");
+      setCaseDetail(result);
     } catch {
       setError("This pending welfare case could not be confirmed in the selected Admin scope.");
     } finally {
@@ -394,8 +398,15 @@ function AdminWelfareDiscovery({
     if (selectedFund || selectedCase) {
       setSelectedFund(undefined);
       setFundDetail(undefined);
+      setDraftUse(false);
+      setRequestedUse(undefined);
       setSelectedCase(undefined);
       setCaseDetail(undefined);
+      if (recordedReview) {
+        setCursor(undefined);
+        setPage(undefined);
+        setReload((value) => value + 1);
+      }
     } else setOpen(false);
   }
 
@@ -410,6 +421,12 @@ function AdminWelfareDiscovery({
   }
 
   const queuePage = page;
+  const eligibleUse: WelfareUseRequest["kind"] | undefined =
+    !selectedFund?.beneficiary_verified || !fundDetail || fundDetail.restricted_balance_minor === "0" ? undefined
+      : fundDetail.state === "open" && Date.now() < Date.parse(fundDetail.closes_at) &&
+        (fundDetail.target_met || selectedFund.allow_partial_before_target) ? "payout"
+      : fundDetail.state === "closed" && selectedFund.residual_disposition === "pay_verified_beneficiary" ? "residual_beneficiary"
+      : undefined;
 
   return (
     <Surface style={{ gap: 8 }}>
@@ -421,7 +438,6 @@ function AdminWelfareDiscovery({
           onClose={closeSheet} dismissible={!loading && !detailLoading}
           footer={<Button variant="secondary" disabled={loading || detailLoading} onPress={closeSheet}>{selectedFund || selectedCase ? "Back to list" : "Close"}</Button>}>
           <View style={{ gap: 10 }}>
-            <NKText>Read-only status. This view cannot approve, decline, or release a payout. Evidence content and payout decisions must be reviewed through an authorized evidence workflow.</NKText>
             {!verified ? (
               <>
                 <NKText>Verify with your authenticator to read this scoped Admin information.</NKText>
@@ -438,6 +454,36 @@ function AdminWelfareDiscovery({
                   targetMet={fundDetail.target_met} closesAt={fundDetail.closes_at} state={fundDetail.state}
                   beneficiaryVerified={selectedFund.beneficiary_verified}
                   partial={selectedFund.allow_partial_before_target} residual={selectedFund.residual_disposition} /> : null}
+                {eligibleUse && fundDetail && !requestedUse ? (
+                  draftUse ? (
+                    <PrivateEvidenceAmountForm
+                      key={`${selectedFund.proposal_id}:${eligibleUse}`}
+                      title={eligibleUse === "payout" ? "Welfare payout request" : "Welfare residual request"}
+                      amountLabel="Amount in KES"
+                      reviewLabel="Review welfare request"
+                      submitLabel="Submit welfare request"
+                      retryLabel="Retry this request"
+                      reviewText={(minor) => `Request ${format(minor)} for the verified beneficiary. The CBO and Branch must each review this request.`}
+                      retryMessage="The welfare request could not be confirmed. Retry this exact request to recover its case status."
+                      maximumMinor={fundDetail.restricted_balance_minor}
+                      upload={(image, minor, signal) => services.welfareDiscovery.uploadAdminUseEvidence(
+                        selectedFund.group_id, selectedFund.proposal_id, eligibleUse, minor, image, signal,
+                      )}
+                      submitRequest={async (minor, evidence, key, signal) => {
+                        const result = await services.welfareDiscovery.requestAdminUse(selectedFund.group_id,
+                          selectedFund.proposal_id, { kind: eligibleUse, amount_minor: minor, ...evidence }, key, signal);
+                        if (!signal.aborted) { setRequestedUse(result); setDraftUse(false); }
+                      }}
+                    />
+                  ) : (
+                    <Button variant="secondary" onPress={() => setDraftUse(true)}>
+                      {eligibleUse === "payout" ? "Request welfare payout" : "Request use of residual funds"}
+                    </Button>
+                  )
+                ) : null}
+                {requestedUse ? (
+                  <InlineAlert tone="success" message={`Welfare request recorded · ${requestedUse.state}`} />
+                ) : null}
                 {error ? <InlineAlert tone="danger" message={error} /> : null}
               </>
             ) : selectedCase ? (
@@ -449,14 +495,23 @@ function AdminWelfareDiscovery({
                 <NKText>Restricted balance: {format(selectedCase.restricted_balance_minor)}</NKText>
                 <NKText>Fund target met: {selectedCase.target_met ? "Yes" : "No"}</NKText>
                 <NKText>Beneficiary verification: {selectedCase.beneficiary_verified ? "Verified" : "Not verified"}</NKText>
-                <NKText>CBO review: {selectedCase.cbo_decision ?? "Pending"}</NKText>
-                <NKText>Branch review: {selectedCase.branch_decision ?? "Pending"}</NKText>
+                <NKText>CBO review: {(caseDetail ? caseDetail.cbo_decision : selectedCase.cbo_decision) ?? "Pending"}</NKText>
+                <NKText>Branch review: {(caseDetail ? caseDetail.branch_decision : selectedCase.branch_decision) ?? "Pending"}</NKText>
                 {detailLoading ? <NKText tone="muted">Confirming case details…</NKText> : null}
                 {caseDetail ? <>
                   <NKText>Case status: {caseDetail.state}</NKText>
                   <NKText>Requested: {date(caseDetail.requested_at)}</NKText>
                 </> : null}
-                <NKText>Both independent reviews are required for every payout. Residual use remains case-specific and held until authorized review. This screen does not make either decision.</NKText>
+                <NKText>Every payout requires independent CBO and Branch reviews.</NKText>
+                {caseDetail?.state === "pending" && queuePage &&
+                  (queuePage.review_side === "cbo" ? caseDetail.cbo_decision : caseDetail.branch_decision) === null ? (
+                  <WelfareCaseEvidenceReview
+                    key={`${caseDetail.case_id}:${caseDetail.case_sha256}:${queuePage.review_side}`}
+                    groupId={selectedCase.group_id} details={caseDetail} side={queuePage.review_side}
+                    onRecorded={(result) => { setCaseDetail(result); setRecordedReview(true); }}
+                  />
+                ) : null}
+                {recordedReview ? <InlineAlert tone="success" message="Your welfare review was recorded." /> : null}
                 {error ? <InlineAlert tone="danger" message={error} /> : null}
               </>
             ) : isGroupLeader ? (

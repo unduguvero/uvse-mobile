@@ -2192,6 +2192,17 @@ export type GrowContributionObligationView = {
 
 export type GrowFundingOutcome = "posted" | "insufficient_funds" | "debit_limit" | "authorization_ended" | "window_closed" | "custody_unavailable" | "source_unavailable" | "savings_limit" | "eligibility_changed";
 
+export type GrowMatchingCboQueueItem = {
+  program_id: string;
+  member_id: string;
+  claim: MatchingClaimView;
+};
+
+export type GrowMatchingCboQueuePage = {
+  items: Array<GrowMatchingCboQueueItem>;
+  next_after: string | null;
+};
+
 export type GrowProgramCatalogueAdminPage = {
   items: Array<GrowProgramCatalogueAdminView>;
 };
@@ -3144,6 +3155,13 @@ export type MatchingBudgetView = {
   reserved_funding_minor: string;
 };
 
+export type MatchingClaimEvidenceView = {
+  evidence_id: string;
+  evidence_sha256: string;
+  media_type: MatchingImageType;
+  byte_size: number;
+};
+
 export type MatchingClaimPage = {
   items: Array<MatchingClaimView>;
   next_after: string | null;
@@ -3212,6 +3230,8 @@ export type MatchingGrantView = {
   journal_batch_id: string | null;
   posted_at: string | null;
 };
+
+export type MatchingImageType = "image/jpeg" | "image/png";
 
 export type MatchingMilestoneRequest = {
   code: string;
@@ -4720,6 +4740,13 @@ export type WelfareContributionRequest = {
   wallet_pin: string;
 };
 
+export type WelfareEvidenceView = {
+  evidence_id: string;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  media_type: EvidenceMediaType;
+  byte_size: number;
+};
+
 export type WelfareFundDiscoveryItem = {
   proposal_id: string;
   group_id: string;
@@ -4818,6 +4845,22 @@ export type WelfareReviewQueueItem = {
 export type WelfareReviewQueuePage = {
   review_side: UseSide;
   items: Array<WelfareReviewQueueItem>;
+  has_more: boolean;
+  next_before_case_id: string | null;
+};
+
+export type WelfareSettlementQueueItem = {
+  case_id: string;
+  proposal_id: string;
+  group_id: string;
+  kind: UseKind;
+  amount_minor: string;
+  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  requested_at: string;
+};
+
+export type WelfareSettlementQueuePage = {
+  items: Array<WelfareSettlementQueueItem>;
   has_more: boolean;
   next_before_case_id: string | null;
 };
@@ -7474,6 +7517,44 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/evidence": {
+    post: {
+  operationId: "upload_welfare_use_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases_evidence_post";
+  requestBody: never;
+  responses: {
+    "201": WelfareEvidenceView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}/evidence": {
+    get: {
+  operationId: "download_welfare_use_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__evidence_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/welfare/review-queue": {
     get: {
   operationId: "list_welfare_review_queue_api_v1_admin_finance_welfare_review_queue_get";
@@ -7496,6 +7577,22 @@ export interface OpenApiOperations {
   requestBody: WelfareSettlementRequest;
   responses: {
     "200": WelfareSettlementReceipt;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/welfare/settlement-queue": {
+    get: {
+  operationId: "list_welfare_settlement_queue_api_v1_admin_finance_welfare_settlement_queue_get";
+  requestBody: never;
+  responses: {
+    "200": WelfareSettlementQueuePage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -9054,6 +9151,24 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/programs/{program_id}/matching-milestones/{milestone_id}/evidence": {
+    post: {
+  operationId: "upload_matching_claim_evidence_api_v1_client_grow_programs__program_id__matching_milestones__milestone_id__evidence_post";
+  requestBody: never;
+  responses: {
+    "201": MatchingClaimEvidenceView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/programs/{program_id}/matching-milestones/{milestone_id}/claims": {
     post: {
   operationId: "submit_matching_claim_api_v1_client_grow_programs__program_id__matching_milestones__milestone_id__claims_post";
@@ -9134,12 +9249,60 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/programs/{program_id}/matching-claims/{claim_id}/evidence": {
+    get: {
+  operationId: "read_own_matching_claim_evidence_api_v1_client_grow_programs__program_id__matching_claims__claim_id__evidence_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/evidence": {
+    get: {
+  operationId: "read_matching_claim_evidence_for_review_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__evidence_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/verification": {
     put: {
   operationId: "verify_matching_claim_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__verification_put";
   requestBody: VerifyMatchingClaimRequest;
   responses: {
     "200": MatchingClaimView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/matching-claims": {
+    get: {
+  operationId: "list_matching_claims_for_selected_cbo_api_v1_admin_grow_matching_claims_get";
+  requestBody: never;
+  responses: {
+    "200": GrowMatchingCboQueuePage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -12505,8 +12668,11 @@ export const openApiPaths = [
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}/decision",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/evidence",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}/evidence",
   "/api/v1/admin/finance/welfare/review-queue",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}/settlement",
+  "/api/v1/admin/finance/welfare/settlement-queue",
   "/api/v1/admin/finance/organizations/{organization_id}/savings",
   "/api/v1/client/finance/organization-savings/{organization_id}/member-funding",
   "/api/v1/client/finance/organization-savings/{organization_id}/member-contributions",
@@ -12599,12 +12765,16 @@ export const openApiPaths = [
   "/api/v1/client/grow/program-catalogue/enrollments",
   "/api/v1/admin/grow/programs/{program_id}/versions/{version_id}/matching-milestones/{code}",
   "/api/v1/client/grow/programs/{program_id}/matching-milestones",
+  "/api/v1/client/grow/programs/{program_id}/matching-milestones/{milestone_id}/evidence",
   "/api/v1/client/grow/programs/{program_id}/matching-milestones/{milestone_id}/claims",
   "/api/v1/client/grow/programs/{program_id}/matching-claims/{claim_id}",
   "/api/v1/client/grow/programs/{program_id}/matching-claims",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}",
+  "/api/v1/client/grow/programs/{program_id}/matching-claims/{claim_id}/evidence",
+  "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/evidence",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/verification",
+  "/api/v1/admin/grow/matching-claims",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-offer",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-approval",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-settlement",
@@ -12955,8 +13125,11 @@ export const openApiOperationIds = [
   "request_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases_post",
   "read_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__get",
   "decide_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__decision_put",
+  "upload_welfare_use_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases_evidence_post",
+  "download_welfare_use_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__evidence_get",
   "list_welfare_review_queue_api_v1_admin_finance_welfare_review_queue_get",
   "settle_welfare_use_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__fund_use_cases__case_id__settlement_post",
+  "list_welfare_settlement_queue_api_v1_admin_finance_welfare_settlement_queue_get",
   "read_admin_organization_savings_api_v1_admin_finance_organizations__organization_id__savings_get",
   "read_collective_savings_funding_terms_api_v1_client_finance_organization_savings__organization_id__member_funding_get",
   "contribute_to_collective_savings_api_v1_client_finance_organization_savings__organization_id__member_contributions_post",
@@ -13055,12 +13228,16 @@ export const openApiOperationIds = [
   "list_client_grow_program_enrollments_api_v1_client_grow_program_catalogue_enrollments_get",
   "approve_matching_milestone_api_v1_admin_grow_programs__program_id__versions__version_id__matching_milestones__code__put",
   "read_member_matching_milestones_api_v1_client_grow_programs__program_id__matching_milestones_get",
+  "upload_matching_claim_evidence_api_v1_client_grow_programs__program_id__matching_milestones__milestone_id__evidence_post",
   "submit_matching_claim_api_v1_client_grow_programs__program_id__matching_milestones__milestone_id__claims_post",
   "read_own_matching_claim_api_v1_client_grow_programs__program_id__matching_claims__claim_id__get",
   "list_own_matching_claims_api_v1_client_grow_programs__program_id__matching_claims_get",
   "list_matching_claims_for_cbo_verification_api_v1_admin_grow_programs__program_id__matching_claims_get",
   "read_matching_claim_for_cbo_verification_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__get",
+  "read_own_matching_claim_evidence_api_v1_client_grow_programs__program_id__matching_claims__claim_id__evidence_get",
+  "read_matching_claim_evidence_for_review_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__evidence_get",
   "verify_matching_claim_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__verification_put",
+  "list_matching_claims_for_selected_cbo_api_v1_admin_grow_matching_claims_get",
   "read_matching_grant_offer_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_offer_get",
   "approve_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_approval_put",
   "settle_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_settlement_post",
