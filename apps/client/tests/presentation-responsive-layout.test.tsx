@@ -11,7 +11,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   default: () => ({ width: mockWidth, height: 700, scale: 1, fontScale: mockFontScale }),
 }));
 
-const workspace = "Cony Day Care Center Kawangware";
+const organizationId = "00000000-0000-4000-8000-000000000099";
 
 describe("presentation layouts", () => {
   it.each<[number, number, "column" | "row"]>([
@@ -30,7 +30,8 @@ describe("presentation layouts", () => {
         onNavigate={onNavigate}
         title="Wallet activity"
         subtitle="Recent deposits, transfers and withdrawals"
-        workspaceName={workspace}
+        organizationId={organizationId}
+        organizationKind="cbo"
         pageAction={<Text>Finance options</Text>}
       >
         <Text>Final transaction</Text>
@@ -41,7 +42,9 @@ describe("presentation layouts", () => {
     expect(screen.getByText("Finance options")).toBeTruthy();
     expect(screen.getByText("Final transaction")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open workspace switcher" }))
-      .toHaveProp("accessibilityValue", { text: workspace });
+      .toHaveProp("accessibilityValue", { text: `cbo ${organizationId}` });
+    expect(screen.getByTestId("business-workspace-identifier")).toHaveProp("numberOfLines", 1);
+    expect(screen.getByTestId("business-workspace-identifier")).toHaveProp("ellipsizeMode", "tail");
     await fireEvent.press(screen.getByRole("tab", { name: "Grow" }));
     expect(onNavigate).toHaveBeenCalledWith("grow");
   });
