@@ -3208,7 +3208,7 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
     });
 
-    it("shows when the Client has an unpaid overdue rotation contribution", async () => {
+    it("reviews an overdue rotation contribution in shillings and preserves the exact amount", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000281",
         scope_organization_id: "00000000-0000-4000-8000-000000000003",
@@ -3222,6 +3222,9 @@ export function businessNavigation(
         state: "active",
         version: 2,
         cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_number: 1,
+        cycle_state: "active",
+        cycle_participation_state: "enrolled",
         participation_id: "00000000-0000-4000-8000-000000000283",
         participation_state: "approved",
       };
@@ -3240,6 +3243,16 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
       await waitFor(() => expect(screen.getByText("Your rotation contribution is past due.")).toBeTruthy());
       expect(screen.getByText(/remaining KES 40.00/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Pay current rotation contribution" }));
+      expect(screen.getByLabelText("Contribution amount (KES)")).toHaveProp("value", "40.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByText("Pay KES 40.00 from your wallet toward Group rotation?")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "4000.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      expect(screen.getByText("Enter up to KES 40.00 for this round.")).toBeTruthy();
+      expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
     });
 
     it("shows Client merry-go-round statements and loads older cycles", async () => {

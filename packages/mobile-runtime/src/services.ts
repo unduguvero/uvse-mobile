@@ -54,7 +54,7 @@ export function createMobileServices(
       __DEV__,
     );
   const origin = new URL(baseUrl).origin;
-  // Preserve existing production keys and isolate every other backend, even
+  // Preserve existing production keys and namespace every other backend, even
   // when its build is installed over the production app with the same ID.
   const originPrefix = origin === legacyApiOrigin
     ? ""
