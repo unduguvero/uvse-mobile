@@ -11,7 +11,6 @@ import {
   WalletCards,
 } from "lucide-react-native";
 import { Icon } from "@uvse/nativekit-icons";
-import { UVSESymbol } from "@uvse/nativekit-brand-uvse";
 import { Button, IconButton } from "@uvse/nativekit/components/buttons";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AdaptiveShell, NKText } from "@uvse/nativekit/components/layouts";
@@ -142,7 +141,7 @@ export function MobileBusinessShell({
         paddingBottom: insets.bottom,
       }}
     >
-      {audience === "client" ? <BrandLogo size={36} variant="rounded" /> : <UVSESymbol size={36} tone="primary" />}
+      <BrandLogo size={36} variant="rounded" />
       <NavigationBar
         items={navigationItems}
         onChange={navigate}
@@ -179,11 +178,7 @@ export function MobileBusinessShell({
           opacity: pressed ? 0.76 : 1,
         })}
       >
-        {audience === "client" ? (
-          <BrandLogo size={38} variant="rounded" />
-        ) : (
-          <UVSESymbol size={38} tone="primary" accessibleLabel="Undugu Vero logo" />
-        )}
+        <BrandLogo size={38} variant="rounded" />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <NKText
             variant="caption"
