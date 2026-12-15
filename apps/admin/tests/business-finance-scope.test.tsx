@@ -4,6 +4,7 @@ import type {
   FinanceOverviewResponse,
 } from "@undugu/contracts";
 import { MobileAppearanceProvider } from "../../../packages/mobile-runtime/src/appearance";
+import { MobileBusinessHome } from "../../../packages/mobile-runtime/src/business-home";
 import { MobileBusinessScreen } from "../../../packages/mobile-runtime/src/business-screens";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -38,6 +39,28 @@ const overview: FinanceOverviewResponse = {
   metrics: { period_days: 30, inflow_minor: "0", outflow_minor: "0" },
   items: [],
   next_cursor: null,
+};
+
+const pendingFinanceRequest = {
+  request_id: "00000000-0000-4000-8000-0000000000f1",
+  operation: "withdrawal" as const,
+  source_wallet_id: "00000000-0000-4000-8000-0000000000d1",
+  destination_wallet_id: null,
+  destination_account_number: "MPESA-TEST-0001",
+  allocations: [],
+  source_organization_id: organizationA,
+  amount_minor: "125000",
+  platform_fee_minor: "3500",
+  total_debit_minor: "128500",
+  state: "pending_approval" as const,
+  required_approvals: 1,
+  completed_approvals: 0,
+  approval_policy_version: 1,
+  justification: "School transport support",
+  journal_batch_id: null,
+  created_at: "2026-12-15T08:00:00Z",
+  expires_at: "2099-01-01T08:00:00Z",
+  settled_at: null,
 };
 
 const destinationsA: BranchTransferDestinations = {
@@ -123,6 +146,53 @@ describe("business finance scope changes", () => {
     expect(view.queryByText("Finance approvals could not be loaded.")).toBeNull();
   });
 
+  it("shows scoped finance approval details before a decision", async () => {
+    const session = sessionForOrganization(organizationA);
+    mockSession.current = {
+      ...session,
+      state: {
+        ...session.state,
+        session: { ...session.state.session, role: "group_leader" },
+      },
+      readFinance: async () => ({
+        ...overview,
+        wallet: { ...overview.wallet, owner_kind: "group" },
+      }),
+      services: {
+        finance: {
+          readAdminFinanceRequests: async () => ({
+            items: [pendingFinanceRequest],
+            next_cursor: null,
+          }),
+          readAdminFinanceReconciliation: async () => ({ items: [] }),
+        },
+      },
+    };
+    const view = await render(
+      <MobileAppearanceProvider>
+        <MobileBusinessScreen
+          audience="admin"
+          screen="finance"
+          initialFinanceAction="approvals"
+          onNavigate={() => undefined}
+        />
+      </MobileAppearanceProvider>,
+    );
+
+    expect(await view.findByText("Requests needing review")).toBeTruthy();
+    expect(await view.findByText("KES 1,250.00")).toBeTruthy();
+    expect(view.getByText("Total source debit")).toBeTruthy();
+    expect(view.getByText("KES 1,285.00")).toBeTruthy();
+    expect(view.getByText("School transport support")).toBeTruthy();
+
+    await fireEvent.press(view.getByRole("button", {
+      name: "Review withdrawal for KES 1,250.00",
+    }));
+    expect(view.getByRole("button", { name: "Approve this finance request" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Reject this finance request" })).toBeTruthy();
+    expect(view.getByText("Request reference")).toBeTruthy();
+  });
+
   it("hides a selected Branch destination when the next scope load fails", async () => {
     let activeOrganization = organizationA;
     const readAdminBranchTransferDestinations = jest.fn(async () => {
@@ -183,5 +253,50 @@ describe("business finance scope changes", () => {
       expect(view.queryByText(/North CBO/)).toBeNull();
       expect(view.queryByText(/NORT-HCBO-0000-0101/)).toBeNull();
     });
+  });
+
+  it("shows a role-scoped pending approval count on the Admin home", async () => {
+    const readAdminFinanceRequests = jest.fn(async () => ({
+      items: [pendingFinanceRequest],
+      next_cursor: null,
+    }));
+    const workspace = {
+      session: {
+        ...sessionForOrganization(organizationA).state.session,
+        role: "group_leader",
+        capabilities: ["organizations.read", "finance.read"],
+      },
+      profile: {
+        first_name: "Amina",
+        middle_name: null,
+        last_name: "Njeri",
+        username: null,
+      },
+      kyc: { status: "not_started" },
+      organizations: [{ id: organizationA, kind: "group", name: "North Group" }],
+    };
+    const onNavigate = jest.fn();
+    mockSession.current = {
+      audience: "admin",
+      state: sessionForOrganization(organizationA).state,
+      services: { finance: { readAdminFinanceRequests } },
+      readWorkspace: async () => workspace,
+      readFinance: async () => ({
+        ...overview,
+        wallet: { ...overview.wallet, owner_kind: "group" },
+      }),
+    };
+    const view = await render(
+      <MobileAppearanceProvider>
+        <MobileBusinessHome onNavigate={onNavigate} />
+      </MobileAppearanceProvider>,
+    );
+
+    expect(await view.findByText("1 request needs your review.")).toBeTruthy();
+    expect(readAdminFinanceRequests).toHaveBeenCalledWith(organizationA);
+    await fireEvent.press(view.getByRole("button", {
+      name: "Review 1 pending finance request",
+    }));
+    expect(onNavigate).toHaveBeenCalledWith("finance", { financeAction: "approvals" });
   });
 });
