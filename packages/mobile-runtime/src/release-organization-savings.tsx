@@ -334,20 +334,28 @@ export function AdminOrganizationSavings({ format }: { format: Formatter }) {
       : selected.role === "branch_admin" ? "branch"
         : selected.role === "foundation_admin" ? "foundation" : null;
   if (!roleKind) return null;
-  return <AdminOrganizationSavingsPanel key={selected.session_id} organizationId={selected.organization_id} organizationName={selected.organization_name ?? "Organization"} kind={roleKind} format={format} />;
+  return <AdminOrganizationSavingsAccess key={`${selected.session_id}:${selected.organization_id}`} organizationId={selected.organization_id} organizationName={selected.organization_name ?? "Organization"} kind={roleKind} format={format} />;
 }
 
-function AdminOrganizationSavingsPanel({
-  organizationId,
-  organizationName,
-  kind,
-  format,
-}: {
+type AdminOrganizationSavingsProps = {
   organizationId: string;
   organizationName: string;
   kind: "group" | "cbo" | "branch" | "foundation";
   format: Formatter;
-}) {
+};
+
+function AdminOrganizationSavingsAccess(props: AdminOrganizationSavingsProps) {
+  const [open, setOpen] = useState(false);
+  if (open) return <AdminOrganizationSavingsPanel {...props} />;
+  return (
+    <Surface style={{ gap: 8 }}>
+      <NKText variant="label">Organization savings</NKText>
+      <Button variant="secondary" onPress={() => setOpen(true)}>View organization savings</Button>
+    </Surface>
+  );
+}
+
+function AdminOrganizationSavingsPanel({ organizationId, organizationName, kind, format }: AdminOrganizationSavingsProps) {
   const { services, proveBusinessTotp } = useMobileSession();
   const [statement, setStatement] = useState<OrganizationSavingsStatementView>();
   const [before, setBefore] = useState<string>();
@@ -426,7 +434,7 @@ function AdminOrganizationSavingsPanel({
   }
 
   function closeReview() {
-    if (busy) return;
+    if (busy || uncertain) return;
     setReview(undefined);
     setReason("");
     setCode("");
@@ -442,7 +450,10 @@ function AdminOrganizationSavingsPanel({
     let verified = false;
     let outcomeUncertain = uncertain;
     try {
-      await proveBusinessTotp(code);
+      if (!await proveBusinessTotp(code)) {
+        setReviewError("Authenticator verification could not be completed.");
+        return;
+      }
       verified = true;
       const result = await services.organizationSavings.reviewAdminWalletFunding(
         organizationId,

@@ -93,6 +93,7 @@ import { createDepositRetryState } from "./finance-deposit-retry";
 import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { OnboardingCheckbox } from "./onboarding-chrome";
 import { MgrMemberNotice, mgrMemberNoticeKind } from "./mgr-member-notice";
+import { MgrDisciplineQueue } from "./mgr-governance";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
 const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
@@ -4002,6 +4003,10 @@ function FinanceContent({
       <ProviderCaseManagement />
       <ReleaseAdminCases />
       <ReleaseClientCases />
+      {audience === "admin" && state.kind === "business" && state.session?.role === "cbo_admin" &&
+        state.session.organization_id && state.session.capabilities.includes("finance.contribution.manage") ? (
+          <MgrDisciplineQueue key={state.session.organization_id} audience="admin" organizationId={state.session.organization_id} />
+        ) : null}
       <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionApprovals format={formatMinorKes} />
       <ActivationFeeManagement format={formatMinorKes} parse={parseFinanceMinorUnits} onPaid={() => {

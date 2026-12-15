@@ -56,6 +56,8 @@ const rotationTerms = z.object({
   notification_id: uuid.nullable().optional(), accepted_at: dateTime.nullable().optional(), stale_reason: z.string().nullable().optional(),
 }) satisfies z.ZodType<RotationTermsView>;
 
+export { disciplineNotice as mgrDisciplineSchema, rotationTerms as mgrRotationTermsSchema };
+
 const rotations = "/api/v1/client/grow/merry-go-round";
 const discipline = "/api/v1/client/finance/mgr/discipline";
 

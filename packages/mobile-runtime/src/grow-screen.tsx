@@ -63,6 +63,7 @@ import { InvestmentCatalogue } from "./investment-catalogue";
 import { InvestmentGovernance } from "./investment-governance";
 import { ReleaseClientGoals } from "./release-client-goals";
 import { ClientCollectiveGoalGovernance } from "./release-collective-governance";
+import { MgrDisciplineQueue, MgrRotationTerms } from "./mgr-governance";
 
 function deadlineForDate(value: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -2204,6 +2205,9 @@ export function MobileGrowScreen({
           ) : null}
           {selectedTab === "investments" ? <InvestmentCatalogue /> : null}
           {selectedTab === "programs" ? <ClientCollectiveGoalGovernance format={formatGrowKes} /> : null}
+          {selectedTab === "rotations" && workspaceKind === "group" && scopeId ? (
+            <MgrDisciplineQueue key={scopeId} audience="client" organizationId={scopeId} />
+          ) : null}
           {selectedTab === "contributions" ? (
             <>
               <GrowSectionTitle title="Community contributions" action={`${displayedObligations.length} available`} />
@@ -3037,6 +3041,10 @@ export function MobileGrowScreen({
               ) : null}
               {session.audience === "client" && program.program_type === "personal_goal" ? (
                 <ReleaseClientGoals program={program} onChanged={() => { void load(); }} />
+                ) : null}
+              {session.audience === "client" && workspaceKind === "group" && program.program_type === "merry_go_round" &&
+                program.state === "active" && program.scope_organization_id === scopeId ? (
+                  <MgrRotationTerms programId={program.program_id} executiveOffice={clientExecutiveOffice.group_executive_office} />
                 ) : null}
               {session.audience === "client" &&
               program.closeout_request_id &&
