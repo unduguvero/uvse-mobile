@@ -149,6 +149,7 @@ export function ProviderCorrections({ userId }: { userId: string }) {
           <NKText selectable variant="caption">Payment request {selected.request_id}</NKText>
           <NKText selectable variant="caption">Evidence SHA-256 {selected.evidence_sha256}</NKText>
           <NKText selectable variant="caption">Terms SHA-256 {selected.terms_sha256}</NKText>
+          <NKText selectable>Original wallet account {selected.wallet_account_id}</NKText>
           {selected.journal_lines.map((line) => (
             <NKText key={`${line.account_id}:${line.direction}`} selectable>
               {line.direction === "debit" ? "Debit" : "Credit"} {formatGrowKes(line.amount_minor)} · {line.account_id}

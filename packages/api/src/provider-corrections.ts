@@ -34,6 +34,7 @@ const correction = z.object({
   terms_sha256: digest,
   amount_minor: minor,
   platform_fee_minor: minor,
+  wallet_account_id: id,
   currency: z.literal("KES"),
   journal_lines: journalLines,
   hold_id: id.nullable(),
@@ -67,6 +68,7 @@ function sameTerms(receipt: ProviderCorrection, selected: ProviderCorrection) {
     receipt.terms_sha256 === selected.terms_sha256 &&
     receipt.amount_minor === selected.amount_minor &&
     receipt.platform_fee_minor === selected.platform_fee_minor &&
+    receipt.wallet_account_id === selected.wallet_account_id &&
     receipt.hold_id === selected.hold_id &&
     receipt.journal_lines.length === selected.journal_lines.length &&
     receipt.journal_lines.every((line, index) => {

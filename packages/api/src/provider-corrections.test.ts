@@ -14,6 +14,7 @@ const selected: ProviderCorrection = {
   terms_sha256: "b".repeat(64),
   amount_minor: "1500",
   platform_fee_minor: "0",
+  wallet_account_id: id(8),
   currency: "KES",
   journal_lines: [],
   hold_id: id(4),
@@ -40,6 +41,7 @@ it("sends the exact governed decision and checks the bound correction receipt", 
 
 it.each([
   { hold_id: id(7) },
+  { wallet_account_id: id(9) },
   { amount_minor: "1501" },
   { evidence_sha256: "c".repeat(64) },
   { state: "proposed" },

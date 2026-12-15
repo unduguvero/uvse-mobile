@@ -25,6 +25,7 @@ const proposed: ProviderCorrection = {
   evidence_sha256: "b".repeat(64),
   amount_minor: "1234",
   platform_fee_minor: "0",
+  wallet_account_id: id(17),
   currency: "KES",
   journal_lines: [],
   hold_id: id(14),
@@ -59,6 +60,7 @@ async function openProposal(userId: string) {
 it("shows the held amount and evidence but withholds approval from the proposer", async () => {
   const screen = await openProposal(id(15));
   expect(screen.getByText(`Original hold ${proposed.hold_id}`)).toBeTruthy();
+  expect(screen.getByText(`Original wallet account ${proposed.wallet_account_id}`)).toBeTruthy();
   expect(screen.getByText(`Evidence SHA-256 ${proposed.evidence_sha256}`)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Approve exact correction" })).toBeNull();
   expect(mockDecide).not.toHaveBeenCalled();
