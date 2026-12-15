@@ -2792,10 +2792,9 @@ export function businessNavigation(
 
   it("shows the compact role, workspace, notifications and profile header", async () => {
     const { screen } = await mount();
-    await waitFor(() =>
-      expect(screen.getByText(audience === "admin" ? "Undugu Admin" : "Undugu")).toBeTruthy(),
-    );
-    expect(screen.getAllByText("Owned organization").length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByTestId("business-workspace-identifier")).toHaveTextContent(
+      /^(foundation|branch|cbo|group) 00000000-0000-4000-8000-000000000003$/,
+    ));
     expect(screen.getByLabelText("Undugu Vero logo")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Open workspace switcher" }),
@@ -2814,6 +2813,21 @@ export function businessNavigation(
       expect(screen.getByRole("button", { name: "Grow programs" })).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Grow programs" }));
       expect(replace).toHaveBeenLastCalledWith("/grow");
+    }
+  });
+
+  it("shows the synthetic staging balance notice only in Settings", async () => {
+    const previous = process.env.EXPO_PUBLIC_UVSE_PRESENTATION;
+    process.env.EXPO_PUBLIC_UVSE_PRESENTATION = "1";
+    try {
+      const { screen, navigate } = await mount("home");
+      await waitFor(() => expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy());
+      expect(screen.queryByText("Staging demo · Synthetic balances")).toBeNull();
+      await navigate("settings");
+      await waitFor(() => expect(screen.getByText("Staging demo · Synthetic balances")).toBeTruthy());
+    } finally {
+      if (previous === undefined) delete process.env.EXPO_PUBLIC_UVSE_PRESENTATION;
+      else process.env.EXPO_PUBLIC_UVSE_PRESENTATION = previous;
     }
   });
 

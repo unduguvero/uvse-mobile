@@ -55,6 +55,7 @@ import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AnimatedProgressBar, SlideIn } from "@uvse/nativekit/components/motion";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useMobileAppearance, useOptionalMobileAppearance } from "./appearance";
+import { PresentationBanner } from "./presentation-banner";
 import { AdditionalAdminAssignment } from "./additional-admin-assignment";
 import { ClientWalletHero, type ClientWalletAction } from "./client-wallet-hero";
 import { ClientActivityControls, ClientActivityRow, ClientLedgerGroups, ClientWalletSummary, type ClientActivityFilter } from "./client-finance-layout";
@@ -433,6 +434,7 @@ function SettingsContent({
     state.session?.capabilities.includes("invitations.create") === true;
   return (
     <>
+      <PresentationBanner />
       <Card
         variant="outlined"
         onPress={() => onNavigate("account")}
@@ -5911,7 +5913,11 @@ function BusinessPage({
                 ? "YOUR COMMUNITY"
                 : undefined
       }
-      workspaceName={activeSession?.platform_grant_id ? "Platform workspace" : activeSession?.organization_name}
+      organizationId={activeSession?.organization_id}
+      organizationKind={workspace?.organizations.find(
+        (organization) => organization.id === activeSession?.organization_id,
+      )?.kind}
+      platformWorkspace={Boolean(activeSession?.platform_grant_id)}
       profileName={
         workspace?.profile
           ? [workspace.profile.first_name, workspace.profile.middle_name, workspace.profile.last_name]

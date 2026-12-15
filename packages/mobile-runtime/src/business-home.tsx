@@ -606,12 +606,6 @@ function BusinessHomeContent({
   });
   const clientFirstName = workspace?.profile?.first_name?.trim();
   const adminFirstName = workspace?.profile?.first_name?.trim();
-  const adminWorkspaceKind = workspace?.organizations.find(
-    (organization) => organization.id === workspace.session.organization_id,
-  )?.kind ?? workspace?.organizations[0]?.kind;
-  const adminWorkspaceEyebrow = workspace
-    ? `${workspace.session.organization_name?.toUpperCase() ?? "YOUR ORGANIZATION"} · ${adminWorkspaceKind?.toUpperCase() ?? "PLATFORM"} WORKSPACE`
-    : "HOME · WORKSPACE";
   const clientProfileName = [
     workspace?.profile?.first_name,
     workspace?.profile?.middle_name,
@@ -707,14 +701,16 @@ function BusinessHomeContent({
   }
   if (session.state.kind !== "business")
     return <LoadingScreen title="Checking authorized session" />;
+  const activeSession = session.state.session;
   return (
     <MobileBusinessShell
       activeTab="home"
       audience={session.audience}
-      workspaceName={
-        workspace?.session.organization_name ??
-        session.state.session?.organization_name
-      }
+      organizationId={activeSession?.organization_id}
+      organizationKind={workspace?.organizations.find(
+        (organization) => organization.id === activeSession?.organization_id,
+      )?.kind}
+      platformWorkspace={Boolean(activeSession?.platform_grant_id)}
       profileName={clientProfileName || undefined}
       onNavigate={onNavigate}
       title={
@@ -727,7 +723,7 @@ function BusinessHomeContent({
           ? `${workspace?.session.organization_name ?? "Your workspace"} · Member overview`
           : "An at-a-glance view of your people, funds and approvals."
       }
-      eyebrow={session.audience === "client" ? "Welcome back" : adminWorkspaceEyebrow}
+      eyebrow={session.audience === "client" ? "Welcome back" : undefined}
       pageAction={session.audience === "client" && workspace?.profile?.username && onNavigate ? (
         <Button variant="secondary" size="sm" onPress={() => onNavigate("account")}>{`@${workspace.profile.username}`}</Button>
       ) : undefined}

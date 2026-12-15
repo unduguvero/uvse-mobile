@@ -2,7 +2,6 @@ import "../styles";
 import {
   MobileAppearanceProvider,
   MobileSessionProvider,
-  PresentationBanner,
   useMobileAppearance,
 } from "@undugu/mobile-runtime";
 import { MobileNativeKitProvider } from "@undugu/mobile-runtime/nativekit-provider";
@@ -87,7 +86,6 @@ export default function AdminRootLayout() {
         <MobileNativeKitProvider brand={adminBrand}>
           <MobileSessionProvider audience="admin">
           <ThemedStatusBar />
-          <PresentationBanner />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="welcome" />

@@ -11,7 +11,8 @@ import {
   WalletCards,
 } from "lucide-react-native";
 import { Icon } from "@uvse/nativekit-icons";
-import { Button, IconButton } from "@uvse/nativekit/components/buttons";
+import type { OrganizationKind } from "@undugu/contracts";
+import { Button } from "@uvse/nativekit/components/buttons";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AdaptiveShell, NKText } from "@uvse/nativekit/components/layouts";
 import { NavigationBar } from "@uvse/nativekit/components/navigation";
@@ -72,7 +73,9 @@ export function MobileBusinessShell({
   profileName,
   subtitle,
   title,
-  workspaceName,
+  organizationId,
+  organizationKind,
+  platformWorkspace,
 }: {
   activeTab: MobileTab | "action";
   audience: "admin" | "client";
@@ -84,7 +87,9 @@ export function MobileBusinessShell({
   profileName?: string;
   subtitle: string;
   title: string;
-  workspaceName?: string | null;
+  organizationId?: string | null;
+  organizationKind?: OrganizationKind;
+  platformWorkspace?: boolean;
 }) {
   const theme = useNativeKitTheme();
   const insets = useSafeAreaInsets();
@@ -95,8 +100,15 @@ export function MobileBusinessShell({
   const gutter = availableWidth < 360 ? theme.spacing.sm : theme.spacing.md;
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
   const [adminActionOpen, setAdminActionOpen] = useState(false);
-  const appName = audience === "admin" ? "Undugu Admin" : "Undugu";
-  const selectedWorkspace = workspaceName?.trim() || "Choose workspace";
+  const selectedWorkspace = organizationId
+    ? `${organizationKind ? `${organizationKind} ` : ""}${organizationId}`
+    : platformWorkspace ? "Platform workspace" : "Choose workspace";
+  const headerControl = {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  } as const;
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
@@ -114,13 +126,7 @@ export function MobileBusinessShell({
       icon: (selected: boolean) => (
         <Icon
           component={tab.icon}
-          color={
-            tab.key === (audience === "admin" ? "action" : "grow")
-              ? audience === "admin" ? theme.colors.onPrimary : theme.colors.onAccent
-              : selected
-                ? theme.colors.onSecondary
-                : theme.colors.muted
-          }
+          color={selected ? theme.colors.onSecondary : theme.colors.muted}
           size={20}
           strokeWidth={selected ? 2.4 : 2}
         />
@@ -142,8 +148,6 @@ export function MobileBusinessShell({
       value={activeTab}
       variant="dock"
       bottomInset={insets.bottom}
-      featuredKey={audience === "admin" ? "action" : "grow"}
-      featuredTone={audience === "admin" ? "primary" : "accent"}
     />
   );
   const navigationRail = (
@@ -161,8 +165,6 @@ export function MobileBusinessShell({
         onChange={navigate}
         value={activeTab}
         vertical
-        featuredKey={audience === "admin" ? "action" : "grow"}
-        featuredTone={audience === "admin" ? "primary" : "accent"}
       />
     </View>
   );
@@ -185,7 +187,7 @@ export function MobileBusinessShell({
         accessibilityHint="Choose your active organization workspace"
         onPress={() => onNavigate?.("workspace-switcher")}
         style={({ pressed }) => ({
-          minHeight: 48,
+          minHeight: 44,
           minWidth: 0,
           flex: 1,
           flexDirection: "row",
@@ -194,41 +196,44 @@ export function MobileBusinessShell({
           opacity: pressed ? 0.76 : 1,
         })}
       >
-        <BrandLogo size={38} variant="rounded" />
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <BrandLogo size={36} variant="rounded" />
+        <View style={{ flex: 1, minWidth: 0, maxWidth: availableWidth / 2, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs }}>
           <NKText
-            variant="caption"
+            testID="business-workspace-identifier"
+            variant={organizationId ? "numeric" : "caption"}
             numberOfLines={1}
-            tone="muted"
+            ellipsizeMode="tail"
+            style={{ flexShrink: 1, minWidth: 0, fontSize: 11 }}
           >
-            {appName}
+            {selectedWorkspace}
           </NKText>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-            <NKText variant="label" numberOfLines={2} style={{ flexShrink: 1, minWidth: 0 }}>
-              {selectedWorkspace}
-            </NKText>
-            <Icon component={ChevronDown} size={15} color={theme.colors.muted} />
-          </View>
+          <Icon component={ChevronDown} size={13} color={theme.colors.muted} />
         </View>
       </Pressable>
-      <IconButton
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel="Open notifications"
-        icon={<Icon component={Bell} size={20} color={theme.colors.foreground} />}
         onPress={() => onNavigate?.("notifications")}
-        variant="outline"
-      />
+        style={({ pressed }) => [headerControl, { opacity: pressed ? 0.76 : 1 }]}
+      >
+        <View style={{
+          width: 40,
+          height: 40,
+          alignItems: "center",
+          justifyContent: "center",
+          borderColor: theme.colors.border,
+          borderWidth: 1,
+          borderRadius: audience === "client" ? theme.radius.full : theme.radius.md,
+        }}>
+          <Icon component={Bell} size={17} color={theme.colors.foreground} />
+        </View>
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open profile"
         accessibilityHint="Open your account and profile settings"
         onPress={() => onNavigate?.("account")}
-        style={({ pressed }) => ({
-          minWidth: 44,
-          minHeight: 44,
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: pressed ? 0.76 : 1,
-        })}
+        style={({ pressed }) => [headerControl, { opacity: pressed ? 0.76 : 1 }]}
       >
         <Avatar
           name={profileName?.trim() || (audience === "admin" ? "Admin Staff" : "Community Member")}
