@@ -2438,6 +2438,9 @@ function FinanceContent({
           ) : null}
         </>
       ) : null}
+      {audience === "client" ? (
+        <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} />
+      ) : null}
       {loading ? <StateCard state="loading" title="Loading finance summary" /> : null}
       {error ? (
         <InlineAlert tone="danger" message={error} />
@@ -2568,9 +2571,6 @@ function FinanceContent({
             })}
           </View>
         </View>
-      ) : null}
-      {audience === "client" ? (
-        <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} />
       ) : null}
       {audience === "client" ? (
         <View style={{ gap: 10 }}>
