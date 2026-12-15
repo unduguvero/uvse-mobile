@@ -206,13 +206,13 @@ export function workspaceChoices(audience: "admin" | "client") {
         </MobileSessionProvider>,
       );
       await waitFor(() => expect(workspaceReads).toBe(1));
+      const matchingOrganization = organizations.find((organization) => organization.id === business.organization_id);
+      const workspaceLabel = business.organization_id
+        ? `${matchingOrganization ? `${matchingOrganization.kind} ` : ""}${business.organization_id}`
+        : "Platform workspace";
       await waitFor(() => {
-        expect(
-          screen.getAllByText(
-            business.organization_name ?? "Choose workspace",
-            { exact: true },
-          ).length,
-        ).toBeGreaterThan(0);
+        expect(screen.getByRole("button", { name: "Open workspace switcher" }))
+          .toHaveProp("accessibilityValue", { text: workspaceLabel });
       });
       async function reload(
         next: WorkspaceView["organizations"],
