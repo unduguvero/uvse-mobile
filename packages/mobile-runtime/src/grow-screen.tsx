@@ -63,6 +63,8 @@ import { InvestmentCatalogue } from "./investment-catalogue";
 import { InvestmentGovernance } from "./investment-governance";
 import { ReleaseClientGoals } from "./release-client-goals";
 import { ClientCollectiveGoalGovernance } from "./release-collective-governance";
+import { ReleaseAdminCollectiveInstallments } from "./release-admin-collective-installments";
+import { ClientGrowMatching } from "./release-grow-matching";
 import { MgrDisciplineQueue, MgrRotationTerms } from "./mgr-governance";
 import { ClientGrowCatalogue } from "./grow-program-catalogue";
 
@@ -2162,6 +2164,7 @@ export function MobileGrowScreen({
         />
       )}
       {session.audience === "admin" && selectedTab === "investments" ? <InvestmentGovernance /> : null}
+      {session.audience === "admin" && selectedTab === "programs" ? <ReleaseAdminCollectiveInstallments format={formatGrowKes} /> : null}
       {session.audience === "client" ? (
         <>
           <BottomSheet visible={growActionsOpen} title="Grow actions" onClose={() => setGrowActionsOpen(false)} size="large">
@@ -2206,6 +2209,7 @@ export function MobileGrowScreen({
           ) : null}
           {selectedTab === "investments" ? <InvestmentCatalogue /> : null}
           {selectedTab === "programs" ? <ClientCollectiveGoalGovernance format={formatGrowKes} /> : null}
+          {selectedTab === "programs" ? <ClientGrowMatching /> : null}
           {selectedTab === "programs" ? <ClientGrowCatalogue /> : null}
           {selectedTab === "rotations" && workspaceKind === "group" && scopeId ? (
             <MgrDisciplineQueue key={scopeId} audience="client" organizationId={scopeId} />

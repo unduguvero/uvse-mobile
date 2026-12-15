@@ -18,5 +18,7 @@ export * from "./release-admin-capital";
 export * from "./release-client-cases";
 export * from "./release-client-goals";
 export * from "./release-collective-governance";
+export * from "./release-collective-installments";
+export * from "./release-grow-matching";
 export * from "./release-organization-savings";
 export * from "./release-welfare";
