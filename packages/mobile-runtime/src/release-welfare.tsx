@@ -1,0 +1,474 @@
+import type {
+  WelfareClientFundDiscoveryItem,
+  WelfareFundDiscoveryItem,
+  WelfareReviewQueueItem,
+} from "@undugu/api";
+import type { BusinessSessionView, WelfareUseView } from "@undugu/contracts";
+import { Button } from "@uvse/nativekit/components/buttons";
+import { InlineAlert } from "@uvse/nativekit/components/feedback";
+import { NKText, Surface } from "@uvse/nativekit/components/layouts";
+import { BottomSheet } from "@uvse/nativekit/components/overlays";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { useMobileSession } from "./session";
+import { SessionTOTPInput as TOTPInput } from "./session-activity";
+
+type Formatter = (minor: string) => string;
+type ClientFundSummary = Pick<
+  WelfareClientFundDiscoveryItem,
+  | "fund_id"
+  | "target_minor"
+  | "recognized_funding_minor"
+  | "target_met"
+  | "restricted_balance_minor"
+  | "closes_at"
+  | "state"
+  | "allow_partial_before_target"
+  | "residual_disposition"
+  | "beneficiary_verified"
+>;
+type AdminQueueSummary = Omit<WelfareReviewQueueItem, "case_sha256">;
+type AdminUseSummary = Pick<
+  WelfareUseView,
+  "kind" | "amount_minor" | "state" | "cbo_decision" | "branch_decision" | "requested_at"
+>;
+type AdminFundSummary = Pick<
+  WelfareFundDiscoveryItem,
+  | "proposal_id"
+  | "group_id"
+  | "purpose"
+  | "target_minor"
+  | "closes_at"
+  | "state"
+  | "recognized_funding_minor"
+  | "target_met"
+  | "restricted_balance_minor"
+  | "beneficiary_verified"
+  | "allow_partial_before_target"
+  | "residual_handling"
+  | "residual_disposition"
+>;
+
+function date(value: string) {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.valueOf()) ? "Date unavailable" : parsed.toLocaleDateString();
+}
+
+function FundStatus({
+  format,
+  target,
+  recognized,
+  restricted,
+  targetMet,
+  closesAt,
+  state,
+  beneficiaryVerified,
+  partial,
+  residual,
+}: {
+  format: Formatter;
+  target: string;
+  recognized: string;
+  restricted: string;
+  targetMet: boolean;
+  closesAt: string;
+  state: string;
+  beneficiaryVerified: boolean;
+  partial: boolean;
+  residual: "pay_verified_beneficiary" | null;
+}) {
+  return (
+    <View style={{ gap: 5 }}>
+      <NKText>Status: {state === "open" ? "Open" : state === "closed" ? "Closed" : "Proposed"}</NKText>
+      <NKText>Target: {format(target)}</NKText>
+      <NKText>Recognized funding: {format(recognized)}</NKText>
+      <NKText>Ring-fenced balance: {format(restricted)}</NKText>
+      <NKText>Target met: {targetMet ? "Yes" : "No"}</NKText>
+      <NKText>Closes: {date(closesAt)}</NKText>
+      <NKText>Beneficiary verification: {beneficiaryVerified ? "Verified" : "Not verified"}</NKText>
+      <NKText>Partial payouts before target: {partial ? "Allowed by fund terms" : "Not allowed by fund terms"}</NKText>
+      <NKText>Residual funds: {residual === "pay_verified_beneficiary" ? "Case-specific verified-beneficiary terms" : "Held for case-specific review"}</NKText>
+    </View>
+  );
+}
+
+/** Read-only private welfare discovery for the currently selected Client or Admin scope. */
+export function ReleaseWelfareReadOnly({ format }: { format: Formatter }) {
+  const { audience, state } = useMobileSession();
+  const selected = state.kind === "business" ? state.session : null;
+
+  if (audience === "client" && selected?.membership_id) {
+    return <ClientWelfareDiscovery key={selected.session_id} format={format} />;
+  }
+  if (
+    audience === "admin" && selected?.organization_id &&
+    ["group_leader", "cbo_admin", "branch_admin"].includes(selected.role) &&
+    selected.capabilities.includes("finance.contribution.manage")
+  ) {
+    return <AdminWelfareDiscovery key={`${selected.session_id}:${selected.organization_id}`} selected={selected} format={format} />;
+  }
+  return null;
+}
+
+function ClientWelfareDiscovery({ format }: { format: Formatter }) {
+  const { services } = useMobileSession();
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState<{ items: ClientFundSummary[]; has_more: boolean; next_before_fund_id: string | null }>();
+  const [cursor, setCursor] = useState<string>();
+  const [reload, setReload] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>();
+  const [selectedFund, setSelectedFund] = useState<ClientFundSummary>();
+  const [disclosure, setDisclosure] = useState<{
+    target_minor: string;
+    recognized_funding_minor: string;
+    target_met: boolean;
+    restricted_balance_minor: string;
+    closes_at: string;
+    state: "open" | "closed";
+    allow_partial_before_target: boolean;
+    residual_disposition: "pay_verified_beneficiary" | null;
+  }>();
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    setLoading(true);
+    setError(undefined);
+    void services.welfareDiscovery.listClientFunds(25, cursor).then((result) => {
+      if (!current) return;
+      const items = result.items.map(({ fund_id, target_minor, recognized_funding_minor, target_met,
+        restricted_balance_minor, closes_at, state, allow_partial_before_target,
+        residual_disposition, beneficiary_verified }) => ({ fund_id, target_minor, recognized_funding_minor,
+        target_met, restricted_balance_minor, closes_at, state, allow_partial_before_target,
+        residual_disposition, beneficiary_verified }));
+      setPage((previous) => cursor && previous
+        ? { ...result, items: [...previous.items, ...items] }
+        : { ...result, items });
+    }).catch(() => {
+      if (current) setError("Open welfare funds for your selected membership could not be loaded.");
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [cursor, open, reload, services.welfareDiscovery]);
+
+  async function inspect(item: ClientFundSummary) {
+    setSelectedFund(item);
+    setDisclosure(undefined);
+    setDetailLoading(true);
+    setError(undefined);
+    try {
+      const result = await services.welfareDiscovery.readClientDisclosure(item.fund_id);
+      if (result.fund_id !== item.fund_id || result.disclosure_sha256.length !== 64) {
+        throw new Error("The fund disclosure does not match this selected fund.");
+      }
+      setDisclosure({
+        target_minor: result.target_minor,
+        recognized_funding_minor: result.recognized_funding_minor,
+        target_met: result.target_met,
+        restricted_balance_minor: result.restricted_balance_minor,
+        closes_at: result.closes_at,
+        state: result.state,
+        allow_partial_before_target: result.allow_partial_before_target,
+        residual_disposition: result.residual_disposition,
+      });
+    } catch {
+      setError("The selected welfare fund disclosure is not available.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeSheet() {
+    if (selectedFund) {
+      setSelectedFund(undefined);
+      setDisclosure(undefined);
+    } else setOpen(false);
+  }
+
+  return (
+    <Surface style={{ gap: 8 }}>
+      <NKText variant="label">Welfare funds</NKText>
+      <NKText tone="muted">View open, ring-fenced funds in your selected Group or CBO membership.</NKText>
+      <Button variant="secondary" onPress={() => { setCursor(undefined); setPage(undefined); setOpen(true); }}>View welfare funds</Button>
+      {open ? (
+        <BottomSheet visible size="large" title={selectedFund ? "Welfare fund details" : "Welfare funds"}
+          onClose={closeSheet} footer={<Button variant="secondary" onPress={closeSheet}>{selectedFund ? "Back to funds" : "Close"}</Button>}>
+          <View style={{ gap: 10 }}>
+            <NKText>Funds are held for their stated purpose. This view does not contribute, approve, or release money.</NKText>
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {selectedFund ? (
+              <>
+                {detailLoading ? <NKText tone="muted">Loading fund disclosure…</NKText> : null}
+                {disclosure ? <FundStatus format={format} target={disclosure.target_minor}
+                  recognized={disclosure.recognized_funding_minor} restricted={disclosure.restricted_balance_minor}
+                  targetMet={disclosure.target_met} closesAt={disclosure.closes_at} state={disclosure.state}
+                  beneficiaryVerified={selectedFund.beneficiary_verified}
+                  partial={disclosure.allow_partial_before_target} residual={disclosure.residual_disposition} /> : null}
+              </>
+            ) : (
+              <>
+                {loading && !page ? <NKText tone="muted">Loading welfare funds…</NKText> : null}
+                {!loading && page?.items.length === 0 ? <NKText>No open welfare funds are available in this membership.</NKText> : null}
+                {page?.items.map((item) => (
+                  <Surface key={item.fund_id} style={{ gap: 6 }}>
+                    <NKText>Ring-fenced balance: {format(item.restricted_balance_minor)}</NKText>
+                    <NKText>Target met: {item.target_met ? "Yes" : "No"}</NKText>
+                    <NKText>Closes: {date(item.closes_at)}</NKText>
+                    <Button variant="secondary" disabled={detailLoading} onPress={() => void inspect(item)}>View fund details</Button>
+                  </Surface>
+                ))}
+                {page?.next_before_fund_id ? <Button variant="secondary" disabled={loading}
+                  onPress={() => setCursor(page.next_before_fund_id ?? undefined)}>Load more</Button> : null}
+                {error ? <Button variant="secondary" disabled={loading} onPress={() => { setCursor(undefined); setReload((value) => value + 1); }}>Retry</Button> : null}
+              </>
+            )}
+          </View>
+        </BottomSheet>
+      ) : null}
+    </Surface>
+  );
+}
+
+function AdminWelfareDiscovery({
+  selected,
+  format,
+}: {
+  selected: BusinessSessionView;
+  format: Formatter;
+}) {
+  const { services, proveBusinessTotp } = useMobileSession();
+  const isGroupLeader = selected.role === "group_leader";
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState<{ items: AdminQueueSummary[]; has_more: boolean; next_before_case_id: string | null; review_side: "cbo" | "branch" }>();
+  const [fundPage, setFundPage] = useState<{
+    items: AdminFundSummary[];
+    has_more: boolean;
+    next_before_proposal_id: string | null;
+  }>();
+  const [cursor, setCursor] = useState<string>();
+  const [reload, setReload] = useState(0);
+  const [code, setCode] = useState("");
+  const [verified, setVerified] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [error, setError] = useState<string>();
+  const [selectedFund, setSelectedFund] = useState<AdminFundSummary>();
+  const [fundDetail, setFundDetail] = useState<{ state: "open" | "closed"; target_minor: string; recognized_funding_minor: string; target_met: boolean; restricted_balance_minor: string; closes_at: string }>();
+  const [selectedCase, setSelectedCase] = useState<AdminQueueSummary>();
+  const [caseDetail, setCaseDetail] = useState<AdminUseSummary>();
+
+  useEffect(() => {
+    if (!open || !verified) return;
+    let current = true;
+    setLoading(true);
+    setError(undefined);
+    const request = isGroupLeader
+      ? services.welfareDiscovery.listAdminGroupFunds(selected.organization_id ?? "", 25, cursor)
+      : services.welfareDiscovery.listAdminReviewQueue(25, cursor);
+    void request.then((result) => {
+      if (!current) return;
+      if (isGroupLeader) {
+        const pageResult = result as { items: WelfareFundDiscoveryItem[]; has_more: boolean; next_before_proposal_id: string | null };
+        const items = pageResult.items.map((item) => ({ ...item }));
+        setFundPage((previous) => cursor && previous
+          ? { ...pageResult, items: [...previous.items, ...items] }
+          : { ...pageResult, items });
+      } else {
+        const pageResult = result as { items: WelfareReviewQueueItem[]; has_more: boolean; next_before_case_id: string | null; review_side: "cbo" | "branch" };
+        const items = pageResult.items.map(({ case_sha256: _caseDigest, ...item }) => item);
+        setPage((previous) => cursor && previous
+          ? { ...pageResult, items: [...previous.items, ...items] }
+          : { ...pageResult, items });
+      }
+    }).catch(() => {
+      if (current) setError(isGroupLeader
+        ? "Welfare proposals in the selected Group scope could not be loaded."
+        : "The pending welfare review queue for your selected scope could not be loaded.");
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [cursor, isGroupLeader, open, reload, selected.organization_id, services.welfareDiscovery, verified]);
+
+  async function verifyAndLoad() {
+    if (!/^\d{6}$/.test(code) || loading) return;
+    setLoading(true);
+    setError(undefined);
+    try {
+      const proof = await proveBusinessTotp(code);
+      setCode("");
+      if (!proof?.verified) throw new Error("Authenticator verification failed.");
+      setVerified(true);
+      setCursor(undefined);
+      setFundPage(undefined);
+      setPage(undefined);
+      setReload((value) => value + 1);
+    } catch {
+      setCode("");
+      setError("Authenticator verification could not be completed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function inspectFund(item: AdminFundSummary) {
+    setSelectedFund(item);
+    setSelectedCase(undefined);
+    setFundDetail(undefined);
+    setDetailLoading(true);
+    setError(undefined);
+    try {
+      const result = await services.welfareDiscovery.readAdminFund(item.group_id, item.proposal_id);
+      setFundDetail({
+        state: result.state,
+        target_minor: result.target_minor,
+        recognized_funding_minor: result.recognized_funding_minor,
+        target_met: result.target_met,
+        restricted_balance_minor: result.restricted_balance_minor,
+        closes_at: result.closes_at,
+      });
+    } catch {
+      if (item.state === "proposed") {
+        setFundDetail(undefined);
+        setError("This proposal has no opened fund yet. No fund or balance was created by viewing it.");
+      } else setError("The fund status could not be confirmed for this Group scope.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function inspectCase(item: AdminQueueSummary) {
+    setSelectedCase(item);
+    setSelectedFund(undefined);
+    setCaseDetail(undefined);
+    setDetailLoading(true);
+    setError(undefined);
+    try {
+      const result = await services.welfareDiscovery.readAdminUseCase(item.group_id, item.proposal_id, item.case_id);
+      if (result.case_id !== item.case_id || result.proposal_id !== item.proposal_id) throw new Error("Case scope changed.");
+      setCaseDetail({
+        kind: result.kind,
+        amount_minor: result.amount_minor,
+        state: result.state,
+        cbo_decision: result.cbo_decision,
+        branch_decision: result.branch_decision,
+        requested_at: result.requested_at,
+      });
+    } catch {
+      setError("This pending welfare case could not be confirmed in the selected Admin scope.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeSheet() {
+    if (selectedFund || selectedCase) {
+      setSelectedFund(undefined);
+      setFundDetail(undefined);
+      setSelectedCase(undefined);
+      setCaseDetail(undefined);
+    } else setOpen(false);
+  }
+
+  function openPanel() {
+    setOpen(true);
+    setVerified(false);
+    setCode("");
+    setPage(undefined);
+    setFundPage(undefined);
+    setCursor(undefined);
+    setError(undefined);
+  }
+
+  const queuePage = page;
+
+  return (
+    <Surface style={{ gap: 8 }}>
+      <NKText variant="label">Welfare fund oversight</NKText>
+      <NKText tone="muted">View ring-fenced fund status or cases awaiting independent CBO and Branch review.</NKText>
+      <Button variant="secondary" onPress={openPanel}>{isGroupLeader ? "View Group welfare funds" : "View welfare review queue"}</Button>
+      {open ? (
+        <BottomSheet visible size="large" title={selectedFund ? "Welfare fund status" : selectedCase ? "Pending welfare case" : "Welfare oversight"}
+          onClose={closeSheet} dismissible={!loading && !detailLoading}
+          footer={<Button variant="secondary" disabled={loading || detailLoading} onPress={closeSheet}>{selectedFund || selectedCase ? "Back to list" : "Close"}</Button>}>
+          <View style={{ gap: 10 }}>
+            <NKText>Read-only status. This view cannot approve, decline, or release a payout. Evidence content and payout decisions must be reviewed through an authorized evidence workflow.</NKText>
+            {!verified ? (
+              <>
+                <NKText>Verify with your authenticator to read this scoped Admin information.</NKText>
+                <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={loading} />
+                <Button loading={loading} disabled={loading || code.length !== 6} onPress={() => void verifyAndLoad()}>Verify and load</Button>
+              </>
+            ) : selectedFund ? (
+              <>
+                <NKText>Purpose: {selectedFund.purpose}</NKText>
+                <NKText>Beneficiary verification: {selectedFund.beneficiary_verified ? "Verified" : "Not verified"}</NKText>
+                {detailLoading ? <NKText tone="muted">Confirming fund status…</NKText> : null}
+                {fundDetail ? <FundStatus format={format} target={fundDetail.target_minor}
+                  recognized={fundDetail.recognized_funding_minor} restricted={fundDetail.restricted_balance_minor}
+                  targetMet={fundDetail.target_met} closesAt={fundDetail.closes_at} state={fundDetail.state}
+                  beneficiaryVerified={selectedFund.beneficiary_verified}
+                  partial={selectedFund.allow_partial_before_target} residual={selectedFund.residual_disposition} /> : null}
+                {error ? <InlineAlert tone="danger" message={error} /> : null}
+              </>
+            ) : selectedCase ? (
+              <>
+                <NKText>Purpose: {selectedCase.purpose}</NKText>
+                <NKText>Case type: {selectedCase.kind === "payout" ? "Verified-beneficiary payout" : "Residual beneficiary use"}</NKText>
+                <NKText>Requested amount: {format(selectedCase.amount_minor)}</NKText>
+                <NKText>Fund state: {selectedCase.fund_state}</NKText>
+                <NKText>Restricted balance: {format(selectedCase.restricted_balance_minor)}</NKText>
+                <NKText>Fund target met: {selectedCase.target_met ? "Yes" : "No"}</NKText>
+                <NKText>Beneficiary verification: {selectedCase.beneficiary_verified ? "Verified" : "Not verified"}</NKText>
+                <NKText>CBO review: {selectedCase.cbo_decision ?? "Pending"}</NKText>
+                <NKText>Branch review: {selectedCase.branch_decision ?? "Pending"}</NKText>
+                {detailLoading ? <NKText tone="muted">Confirming case details…</NKText> : null}
+                {caseDetail ? <>
+                  <NKText>Case status: {caseDetail.state}</NKText>
+                  <NKText>Requested: {date(caseDetail.requested_at)}</NKText>
+                </> : null}
+                <NKText>Both independent reviews are required for every payout. Residual use remains case-specific and held until authorized review. This screen does not make either decision.</NKText>
+                {error ? <InlineAlert tone="danger" message={error} /> : null}
+              </>
+            ) : isGroupLeader ? (
+              <>
+                {loading && !fundPage ? <NKText tone="muted">Loading selected Group proposals…</NKText> : null}
+                {!loading && fundPage?.items.length === 0 ? <NKText>No welfare proposals were found for the selected Group.</NKText> : null}
+                {fundPage?.items.map((item) => (
+                  <Surface key={item.proposal_id} style={{ gap: 5 }}>
+                    <NKText>Purpose: {item.purpose}</NKText>
+                    <NKText>Status: {item.state}</NKText>
+                    <NKText>Ring-fenced balance: {format(item.restricted_balance_minor)}</NKText>
+                    <Button variant="secondary" disabled={detailLoading} onPress={() => void inspectFund(item)}>View fund status</Button>
+                  </Surface>
+                ))}
+                {error ? <InlineAlert tone="danger" message={error} /> : null}
+                {fundPage?.has_more && fundPage.next_before_proposal_id ? <Button variant="secondary" disabled={loading}
+                  onPress={() => setCursor(fundPage.next_before_proposal_id ?? undefined)}>Load more</Button> : null}
+              </>
+            ) : (
+              <>
+                {loading && !queuePage ? <NKText tone="muted">Loading selected-side review queue…</NKText> : null}
+                {!loading && queuePage?.items.length === 0 ? <NKText>No pending welfare cases await review in this scope.</NKText> : null}
+                {queuePage?.items.map((item) => (
+                  <Surface key={item.case_id} style={{ gap: 5 }}>
+                    <NKText>Purpose: {item.purpose}</NKText>
+                    <NKText>Requested amount: {format(item.amount_minor)}</NKText>
+                    <NKText>Fund balance: {format(item.restricted_balance_minor)}</NKText>
+                    <Button variant="secondary" disabled={detailLoading} onPress={() => void inspectCase(item)}>Review case status</Button>
+                  </Surface>
+                ))}
+                {queuePage?.next_before_case_id ? <Button variant="secondary" disabled={loading}
+                  onPress={() => setCursor(queuePage.next_before_case_id ?? undefined)}>Load more</Button> : null}
+                {error ? <InlineAlert tone="danger" message={error} /> : null}
+              </>
+            )}
+          </View>
+        </BottomSheet>
+      ) : null}
+    </Surface>
+  );
+}
