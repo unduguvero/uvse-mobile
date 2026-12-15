@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { formatGrowKes } from "./grow-money";
 import { createMobileIdempotencyKey } from "./idempotency";
+import { MgrGuaranteeAgreement } from "./mgr-guarantee-agreement";
 import { useMobileSession } from "./session";
 import { SessionPasswordField as PasswordField, SessionTOTPInput as TOTPInput } from "./session-activity";
 
@@ -104,15 +105,23 @@ export function MgrGuaranteeRepayment({ obligationId }: { obligationId: string }
       {loadError ? <InlineAlert tone="warning" message={loadError} /> : null}
       {open && !review ? <Button variant="secondary" disabled={loading} onPress={() => setReload((value) => value + 1)}>Refresh guarantee</Button> : null}
       {!loadError && guarantee ? <NKText>{guaranteeStatus[guarantee.state]}</NKText> : null}
-      {!loadError && guarantee?.state === "awaiting_member" ? (
+      {!loading && !loadError && guarantee?.state === "awaiting_member" ? (
         <Surface style={{ gap: 6 }}>
           <NKText variant="label">Proposed repayment schedule</NKText>
           <NKText>Principal · {formatGrowKes(guarantee.principal_minor)}</NKText>
           {guarantee.installments.map((installment) => (
             <NKText key={installment.due_date}>{installment.due_date} · {formatGrowKes(installment.amount_minor)}</NKText>
           ))}
-          <NKText>Interest · {formatGrowKes(String(guarantee.interest_minor))} · Fees · {formatGrowKes(String(guarantee.fees_minor))}</NKText>
+          <NKText>Interest · {formatGrowKes(String(guarantee.interest_minor ?? 0))} · Fees · {formatGrowKes(String(guarantee.fees_minor ?? 0))}</NKText>
           <NKText tone="muted">Installment payments use your manual authorization. Read the approved written agreement before accepting.</NKText>
+          <MgrGuaranteeAgreement
+            key={`${guarantee.commitment_id}:${guarantee.terms_sha256}:${guarantee.agreement_sha256}`}
+            guarantee={guarantee}
+            onRecorded={(updated) => {
+              setGuarantee(updated);
+              setReload((value) => value + 1);
+            }}
+          />
         </Surface>
       ) : null}
       {receipt ? <InlineAlert tone="success" message={`Installment paid · ${formatGrowKes(receipt.amount_minor)}`} /> : null}

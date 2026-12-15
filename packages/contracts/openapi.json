@@ -44556,6 +44556,109 @@
         }
       }
     },
+    "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/agreement": {
+      "post": {
+        "tags": [
+          "MGR CBO guarantee commitments"
+        ],
+        "summary": "Open Member Cbo Guarantee Agreement",
+        "operationId": "open_member_cbo_guarantee_agreement_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__agreement_post",
+        "parameters": [
+          {
+            "name": "commitment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Commitment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuaranteeAgreementDelivery"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/assent": {
       "post": {
         "tags": [
@@ -67323,6 +67426,40 @@
         ],
         "title": "GrowProgramTermsAcceptanceView"
       },
+      "GuaranteeAgreementDelivery": {
+        "properties": {
+          "commitment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Commitment Id"
+          },
+          "agreement_sha256": {
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
+          },
+          "terms_sha256": {
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
+          },
+          "agreement_text": {
+            "type": "string",
+            "title": "Agreement Text"
+          },
+          "delivered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Delivered At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "commitment_id",
+          "agreement_sha256",
+          "terms_sha256",
+          "agreement_text",
+          "delivered_at"
+        ],
+        "title": "GuaranteeAgreementDelivery"
+      },
       "GuaranteeAssent": {
         "properties": {
           "decision": {
@@ -67335,6 +67472,16 @@
           },
           "terms_sha256": {
             "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
+          },
+          "agreement_sha256": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "wallet_pin": {
             "type": "string",
@@ -67403,12 +67550,26 @@
             "$ref": "#/components/schemas/Amount"
           },
           "agreement_evidence_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Agreement Evidence Id"
           },
           "agreement_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "installments": {
             "items": {
@@ -67425,8 +67586,6 @@
         "required": [
           "expected_revision",
           "principal_minor",
-          "agreement_evidence_id",
-          "agreement_sha256",
           "installments"
         ],
         "title": "GuaranteeProposal"
@@ -67577,6 +67736,17 @@
           "agreement_sha256": {
             "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
           },
+          "agreement_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement Text"
+          },
           "terms_sha256": {
             "$ref": "#/components/schemas/uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest"
           },
@@ -67639,6 +67809,7 @@
           "installments",
           "agreement_evidence_id",
           "agreement_sha256",
+          "agreement_text",
           "terms_sha256",
           "proposed_at",
           "state",

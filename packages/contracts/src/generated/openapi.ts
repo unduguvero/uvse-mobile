@@ -2440,9 +2440,18 @@ export type GrowProgramTermsAcceptanceView = {
   accepted_at: string;
 };
 
+export type GuaranteeAgreementDelivery = {
+  commitment_id: string;
+  agreement_sha256: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest;
+  terms_sha256: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest;
+  agreement_text: string;
+  delivered_at: string;
+};
+
 export type GuaranteeAssent = {
   decision: "accepted" | "declined";
   terms_sha256: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest;
+  agreement_sha256?: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest | null;
   wallet_pin: string;
 };
 
@@ -2459,8 +2468,8 @@ export type GuaranteeInstallmentView = {
 export type GuaranteeProposal = {
   expected_revision: number;
   principal_minor: Amount;
-  agreement_evidence_id: string;
-  agreement_sha256: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest;
+  agreement_evidence_id?: string | null;
+  agreement_sha256?: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest | null;
   installments: Array<GuaranteeInstallment>;
 };
 
@@ -2494,6 +2503,7 @@ export type GuaranteeView = {
   installments: Array<GuaranteeInstallmentView>;
   agreement_evidence_id: string;
   agreement_sha256: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest;
+  agreement_text: string | null;
   terms_sha256: uvse_api__api__journeys__finance_mgr_cbo_guarantees__Digest;
   proposed_at: string;
   currency?: "KES";
@@ -11000,6 +11010,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/agreement": {
+    post: {
+  operationId: "open_member_cbo_guarantee_agreement_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__agreement_post";
+  requestBody: never;
+  responses: {
+    "200": GuaranteeAgreementDelivery;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/assent": {
     post: {
   operationId: "assent_to_cbo_guarantee_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__assent_post";
@@ -12638,6 +12664,7 @@ export const openApiPaths = [
   "/api/v1/admin/grow/merry-go-round/cbo-guarantees/{commitment_id}",
   "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}",
   "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/vote",
+  "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/agreement",
   "/api/v1/client/grow/merry-go-round/cbo-guarantees/{commitment_id}/assent",
   "/api/v1/client/finance/mgr/discipline/notices/{notice_id}",
   "/api/v1/client/finance/mgr/discipline/{case_id}",
@@ -13107,6 +13134,7 @@ export const openApiOperationIds = [
   "read_admin_cbo_guarantee_api_v1_admin_grow_merry_go_round_cbo_guarantees__commitment_id__get",
   "read_client_cbo_guarantee_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__get",
   "vote_cbo_guarantee_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__vote_post",
+  "open_member_cbo_guarantee_agreement_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__agreement_post",
   "assent_to_cbo_guarantee_api_v1_client_grow_merry_go_round_cbo_guarantees__commitment_id__assent_post",
   "resolve_mgr_discipline_notice_api_v1_client_finance_mgr_discipline_notices__notice_id__get",
   "read_mgr_discipline_case_api_v1_client_finance_mgr_discipline__case_id__get",
