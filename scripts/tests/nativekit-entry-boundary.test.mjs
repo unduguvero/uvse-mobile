@@ -227,7 +227,7 @@ test("Grow uses public NativeKit controls, feedback, navigation and confirmation
   assert.match(source, /id: "investments", label: "Investments"/);
   assert.match(source, /accessibilityRole="tab"/);
   assert.match(source, /selectedTab === "investments"/);
-  assert.match(source, /Investment features are not available yet/);
+  assert.match(source, /<InvestmentCatalogue\s*\/>/);
   assert.doesNotMatch(source, /@undugu\/(?:ui-kit|design-tokens)/);
   assert.doesNotMatch(source, /@uvse\/nativekit\/(?:src|lib)\//);
 });
