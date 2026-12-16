@@ -27,6 +27,7 @@ import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import { WalletHero, WorkspaceOverviewCard, type WalletAction } from "./wallet-hero";
 import { ClientLedgerGroups } from "./client-finance-layout";
+import { useOptionalMobileAppearance } from "./appearance";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
@@ -303,6 +304,8 @@ function BusinessHomeContent({
 }) {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
+  const appearance = useOptionalMobileAppearance();
+  const hideWalletAmounts = appearance?.walletAmountsVisible === false;
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [financeOverview, setFinanceOverview] =
     useState<FinanceOverviewResponse | null>(null);
@@ -839,7 +842,7 @@ function BusinessHomeContent({
                 <HomeSectionTitle title="Recent activity" />
                 <Button variant="ghost" size="sm" onPress={() => onNavigate?.("finance")}>See all</Button>
               </View>
-              {scopedFinanceOverview.items.length ? <ClientLedgerGroups items={scopedFinanceOverview.items.slice(0, 3)} /> : (
+              {scopedFinanceOverview.items.length ? <ClientLedgerGroups items={scopedFinanceOverview.items.slice(0, 3)} hidden={hideWalletAmounts} testID="client-home-posted-activity" /> : (
                 <StateCard state="empty" title="No recent activity" message="Posted wallet activity will appear here." />
               )}
             </View>
@@ -850,19 +853,15 @@ function BusinessHomeContent({
               {canReadHomeFinance && scopedFinanceOverview ? (
                 <View style={{ gap: 12 }}>
                   <HomeSectionTitle title="Recent activity" />
-                  {scopedFinanceOverview.items.slice(0, 3).map((item) => (
-                    <Card key={item.entry_id} variant="flat" padding="md">
-                      <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-                        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                          <NKText variant="label">{item.operation.replaceAll(/[._]/g, " ")}</NKText>
-                          <NKText variant="caption" tone="muted">{new Date(item.posted_at).toLocaleDateString()}</NKText>
-                        </View>
-                        <NKText variant="label" style={{ flexShrink: 1, textAlign: "right" }}>
-                          {`${item.direction === "credit" ? "+" : "−"}${formatHomeKes(item.amount_minor)}`}
-                        </NKText>
-                      </View>
-                    </Card>
-                  ))}
+                  {scopedFinanceOverview.items.length ? (
+                    <ClientLedgerGroups
+                      items={scopedFinanceOverview.items.slice(0, 3)}
+                      hidden={hideWalletAmounts}
+                      testID="admin-home-posted-activity"
+                    />
+                  ) : (
+                    <StateCard state="empty" title="No recent activity" message="Posted wallet activity will appear here." />
+                  )}
                   <Button variant="secondary" onPress={() => onNavigate?.("finance")}>View all finance activity</Button>
                 </View>
               ) : null}
@@ -1115,11 +1114,4 @@ function HomeSectionHeader({
       {description ? <NKText tone="muted">{description}</NKText> : null}
     </View>
   );
-}
-
-function formatHomeKes(value: string): string {
-  const amount = BigInt(value);
-  const whole = (amount / 100n).toLocaleString("en-KE");
-  const fraction = String(amount % 100n).padStart(2, "0");
-  return `KES ${whole}.${fraction}`;
 }

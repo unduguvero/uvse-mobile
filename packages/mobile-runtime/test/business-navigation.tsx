@@ -2839,6 +2839,25 @@ export function businessNavigation(
     }
   });
 
+  it("applies wallet amount privacy to Home activity rows and details", async () => {
+    const { screen } = await mount("home", audience, false, audience === "admin" ? "cbo_admin" : "foundation_admin");
+    const visibleRow = /^Internal transfer, \+ KES 23\.00, Completed/;
+    await waitFor(() => expect(screen.getByRole("button", { name: visibleRow })).toBeTruthy());
+
+    await fireEvent.press(screen.getByRole("button", { name: "Hide wallet amounts" }));
+    expect(screen.queryByRole("button", { name: visibleRow })).toBeNull();
+    const hiddenRow = screen.getByRole("button", { name: /^Internal transfer, amount hidden, Completed/i });
+    await fireEvent.press(hiddenRow);
+
+    expect(screen.getByText("Transaction reference")).toBeTruthy();
+    expect(screen.getByText("Recorded timestamp")).toBeTruthy();
+    expect(screen.getByText("Activity: internal_transfer.settled")).toBeTruthy();
+    expect(screen.getByText("2026-11-02T00:00:00Z")).toBeTruthy();
+    expect(screen.getByText("00000000-0000-4000-8000-000000000091")).toBeTruthy();
+    expect(screen.getByText("Amount hidden")).toBeTruthy();
+    expect(screen.queryByText(/KES 23\.00/)).toBeNull();
+  });
+
   if (audience === "client") {
     it("shares the API wallet, clipboard action and amount visibility between Home and Finance", async () => {
       const { screen, navigate } = await mount();
