@@ -483,6 +483,7 @@ export function FormerMemberReceiptsScreen({
   function changeDisputeReference(value: string) {
     disputeOperation.current += 1;
     setDisputeReference(value);
+    setDisputeBusy(false);
     setDisputeResult(null);
     setDisputeError(null);
   }
@@ -494,6 +495,7 @@ export function FormerMemberReceiptsScreen({
       expireSession();
       return;
     }
+    if (!isLiveFormerSession(token)) return;
     if (!DISPUTE_REFERENCE.test(disputeId)) return;
 
     const ticket = ++disputeOperation.current;
@@ -674,7 +676,6 @@ export function FormerMemberReceiptsScreen({
                 </View>
                 <ReceiptField
                   autoCapitalize="none"
-                  editable={!disputeBusy}
                   label="Dispute reference"
                   onChangeText={changeDisputeReference}
                   placeholder="Dispute reference"

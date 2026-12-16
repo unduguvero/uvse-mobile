@@ -212,6 +212,53 @@ describe("Client former-member receipt access", () => {
     expect(view.queryByLabelText("Dispute reference")).toBeNull();
   });
 
+  it("cancels a pending dispute lookup when the reference is edited", async () => {
+    const { api } = buildSession();
+    const pending = deferred<Awaited<ReturnType<typeof api.readDispute>>>();
+    api.readDispute.mockImplementationOnce(() => pending.promise);
+    const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+    await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+    await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+    await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+    await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+    await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+    await waitFor(() => expect(view.getByText(`Reference: ${receipt.entry_id}`)).toBeTruthy());
+
+    const firstReference = "00000000-0000-4000-8000-000000000033";
+    const editedReference = "00000000-0000-4000-8000-000000000034";
+    await fireEvent.changeText(view.getByLabelText("Dispute reference"), firstReference);
+    await fireEvent.press(view.getByRole("button", { name: "Check dispute status" }));
+    await waitFor(() =>
+      expect(api.readDispute).toHaveBeenCalledWith(accessToken, firstReference),
+    );
+
+    // Editing a reference cancels its pending request and releases the busy state.
+    await fireEvent.changeText(view.getByLabelText("Dispute reference"), editedReference);
+    const updatedLookupButton = view.getByRole("button", { name: "Check dispute status" });
+    expect(updatedLookupButton.props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(updatedLookupButton);
+    await waitFor(() =>
+      expect(api.readDispute).toHaveBeenCalledWith(accessToken, editedReference),
+    );
+    await waitFor(() => expect(view.getByText("Status: In review")).toBeTruthy());
+
+    pending.resolve({
+      dispute_id: firstReference,
+      amount_minor: "9900",
+      currency: "KES",
+      opened_at: "2026-12-15T10:30:00Z",
+      state: "pending",
+    });
+    await act(async () => {
+      await pending.promise;
+    });
+
+    expect(view.getByText("Status: In review")).toBeTruthy();
+    expect(view.getByText("Amount: KES 25.00")).toBeTruthy();
+    expect(view.queryByText("Amount: KES 99.00")).toBeNull();
+  });
+
   it("revokes a successful TOTP result that arrives after route blur", async () => {
     const { api } = buildSession();
     const pending = deferred<Awaited<ReturnType<typeof api.completeLogin>>>();
