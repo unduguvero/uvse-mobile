@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from "vitest";
+import { createApiClient } from "./client";
+import { createFormerMemberReceiptsApi } from "./former-member-receipts";
+
+const uuid = "00000000-0000-4000-8000-000000000001";
+const challengeToken = "C".repeat(43);
+const accessToken = "A".repeat(43);
+
+describe("former-member receipt transport", () => {
+  it("keeps sign-in Client-only and uses the short-lived token only on receipt and logout calls", async () => {
+    const calls: Array<{ url: URL; init: RequestInit; headers: Headers }> = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init = {}) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init.headers);
+      calls.push({ url, init, headers });
+      if (url.pathname.endsWith("/login"))
+        return Response.json({
+          challenge_id: uuid,
+          challenge_token: challengeToken,
+          purpose: "login_totp",
+          required_factor: "totp",
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+        });
+      if (url.pathname.endsWith("/login/totp"))
+        return Response.json({
+          session_id: uuid,
+          purpose: "former_member",
+          access_token: accessToken,
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+        });
+      if (url.pathname.endsWith("/receipts"))
+        return Response.json({ items: [], next_cursor: null });
+      if (url.pathname.endsWith("/logout")) return new Response(null, { status: 204 });
+      throw new Error(`Unexpected request ${url.pathname}`);
+    });
+    const api = createFormerMemberReceiptsApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+    );
+
+    const challenge = await api.beginLogin({
+      email: "former@example.test",
+      password: "test-only-password",
+    });
+    expect(challenge.purpose).toBe("login_totp");
+    expect(calls[0]?.url.pathname).toBe("/api/v1/auth/former-member/login");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      audience: "client",
+      email: "former@example.test",
+      password: "test-only-password",
+    });
+    expect(calls[0]?.headers.has("Authorization")).toBe(false);
+
+    const session = await api.completeLogin(challenge.challenge_token, "123456");
+    expect(session.purpose).toBe("former_member");
+    expect(JSON.parse(String(calls[1]?.init.body))).toEqual({
+      audience: "client",
+      challenge_token: challengeToken,
+      code: "123456",
+    });
+    expect(calls[1]?.headers.has("Authorization")).toBe(false);
+
+    await api.readReceipts(session.access_token, uuid, 25);
+    expect(calls[2]?.url.pathname).toBe("/api/v1/client/former-member/receipts");
+    expect(calls[2]?.url.searchParams.get("cursor")).toBe(uuid);
+    expect(calls[2]?.url.searchParams.get("limit")).toBe("25");
+    expect(calls[2]?.headers.get("Authorization")).toBe(
+      `Bearer ${session.access_token}`,
+    );
+    expect(calls[2]?.init.cache).toBe("no-store");
+
+    await api.logout(session.access_token);
+    expect(calls[3]?.url.pathname).toBe("/api/v1/auth/former-member/logout");
+    expect(calls[3]?.headers.get("Authorization")).toBe(
+      `Bearer ${session.access_token}`,
+    );
+    expect(calls[3]?.init.body).toBeUndefined();
+  });
+
+  it("rejects malformed explicit credentials, page cursors, and page sizes locally", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const api = createFormerMemberReceiptsApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+    );
+
+    expect(() => api.readReceipts("token\r\nInjected: yes")).toThrow(
+      "Invalid former member access credential.",
+    );
+    expect(() => api.readReceipts(accessToken, "not-a-uuid")).toThrow(
+      "Invalid former member receipt cursor.",
+    );
+    expect(() => api.readReceipts(accessToken, undefined, 101)).toThrow(
+      "Invalid former member receipt page size.",
+    );
+    expect(() => api.completeLogin("challenge", "123456")).toThrow(
+      "Invalid former member sign-in challenge.",
+    );
+    expect(() => api.completeLogin(challengeToken, "12345")).toThrow(
+      "Invalid authenticator code format.",
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});

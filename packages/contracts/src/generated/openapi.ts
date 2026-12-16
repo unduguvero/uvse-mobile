@@ -2000,6 +2000,18 @@ export type FixedDepositView = {
   maturity_journal_id: string | null;
 };
 
+export type FormerMemberReceipts = {
+  items: Array<FinanceStatementItem>;
+  next_cursor?: string | null;
+};
+
+export type FormerMemberSessionView = {
+  session_id: string;
+  purpose?: "former_member";
+  access_token: string;
+  expires_at: string;
+};
+
 export type FoundationEvidenceReview = {
   terms_sha256: uvse_api__api__journeys__finance_succession__Digest;
   outcome: FoundationOutcome;
@@ -8514,6 +8526,66 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/auth/former-member/login": {
+    post: {
+  operationId: "begin_former_member_login_api_v1_auth_former_member_login_post";
+  requestBody: LoginRequest;
+  responses: {
+    "200": LoginChallengeResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/login/totp": {
+    post: {
+  operationId: "confirm_former_member_login_api_v1_auth_former_member_login_totp_post";
+  requestBody: LoginTotpRequest;
+  responses: {
+    "200": FormerMemberSessionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/logout": {
+    post: {
+  operationId: "logout_former_member_api_v1_auth_former_member_logout_post";
+  requestBody: never;
+  responses: {
+    "204": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/receipts": {
+    get: {
+  operationId: "read_former_member_receipts_api_v1_client_former_member_receipts_get";
+  requestBody: never;
+  responses: {
+    "200": FormerMemberReceipts;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims": {
     post: {
   operationId: "file_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims_post";
@@ -13574,6 +13646,10 @@ export const openApiPaths = [
   "/api/v1/admin/finance/branches/{branch_id}/exit-requests/{case_id}",
   "/api/v1/admin/finance/branches/{branch_id}/exit-requests/{case_id}/reviews",
   "/api/v1/client/finance/exit-requests/{case_id}/withdraw",
+  "/api/v1/auth/former-member/login",
+  "/api/v1/auth/former-member/login/totp",
+  "/api/v1/auth/former-member/logout",
+  "/api/v1/client/former-member/receipts",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}/branch-verification",
@@ -14059,6 +14135,10 @@ export const openApiOperationIds = [
   "read_branch_exit_case_api_v1_admin_finance_branches__branch_id__exit_requests__case_id__get",
   "review_member_exit_api_v1_admin_finance_branches__branch_id__exit_requests__case_id__reviews_post",
   "withdraw_member_exit_api_v1_client_finance_exit_requests__case_id__withdraw_post",
+  "begin_former_member_login_api_v1_auth_former_member_login_post",
+  "confirm_former_member_login_api_v1_auth_former_member_login_totp_post",
+  "logout_former_member_api_v1_auth_former_member_logout_post",
+  "read_former_member_receipts_api_v1_client_former_member_receipts_get",
   "file_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims_post",
   "list_succession_claims_api_v1_admin_finance_succession_branches__branch_id__claims_get",
   "read_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims__claim_id__get",

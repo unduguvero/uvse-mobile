@@ -99,6 +99,7 @@ export default function ClientRootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="welcome" />
             <Stack.Screen name="login" />
+            <Stack.Screen name="former-member-receipts" />
             <Stack.Screen name="factor-recovery" />
             <Stack.Screen name="resume-setup" />
             <Stack.Screen name="password-reset" />
