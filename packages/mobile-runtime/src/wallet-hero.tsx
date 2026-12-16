@@ -5,7 +5,7 @@ import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { useNativeKitMode, useNativeKitTheme } from "@uvse/nativekit/providers";
 import { setStringAsync } from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { useState, type PropsWithChildren } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useOptionalMobileAppearance } from "./appearance";
 import { formatGrowKes } from "./grow-money";
@@ -21,6 +21,45 @@ const walletColors = {
   incoming: "#A7F3D0",
   outgoing: "#F8D478",
 } as const;
+
+function WalletCardSurface({ children }: PropsWithChildren) {
+  const mode = useNativeKitMode();
+  return (
+    <LinearGradient colors={walletColors[mode]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+      <PatternBackdrop pattern="topographic" intensity="ambient" opacity={0.035} colors={[walletColors.muted]} mode="inherit" />
+      {children}
+    </LinearGradient>
+  );
+}
+
+export function WorkspaceOverviewCard({ organizationCount, role }: {
+  organizationCount: number;
+  role: string;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale >= 1.3;
+  return (
+    <WalletCardSurface>
+      <View style={styles.captionRow}>
+        <Ionicons name="business-outline" size={17} color={walletColors.muted} />
+        <NKText accessibilityRole="header" variant="label" style={styles.caption}>Workspace overview</NKText>
+      </View>
+      <View style={[styles.overviewTiles, stacked && styles.overviewTilesStacked]}>
+        <View style={styles.overviewTile}>
+          <NKText variant="caption" style={styles.caption}>
+            {organizationCount === 1 ? "organization" : "organizations"}
+          </NKText>
+          <NKText variant="numeric" style={styles.overviewCount}>{organizationCount}</NKText>
+          <NKText variant="caption" style={styles.caption}>In your authorized scope</NKText>
+        </View>
+        <View style={styles.overviewTile}>
+          <NKText variant="caption" style={styles.caption}>Your role</NKText>
+          <NKText variant="label" style={styles.overviewRole}>{role.replaceAll("_", " ")}</NKText>
+        </View>
+      </View>
+    </WalletCardSurface>
+  );
+}
 
 export type WalletAction = {
   label: string;
@@ -70,7 +109,6 @@ export function WalletHero({
   const appearance = useOptionalMobileAppearance();
   const [localVisible, setLocalVisible] = useState(true);
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
-  const mode = useNativeKitMode();
   const theme = useNativeKitTheme();
   const { width, fontScale } = useWindowDimensions();
   const narrow = width < 360;
@@ -89,8 +127,7 @@ export function WalletHero({
   }
 
   return (
-    <LinearGradient colors={walletColors[mode]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-      <PatternBackdrop pattern="topographic" intensity="ambient" opacity={0.035} colors={[walletColors.muted]} mode="inherit" />
+    <WalletCardSurface>
       <View style={styles.rowBetween}>
         <View style={styles.captionRow}>
           <Ionicons color={walletColors.muted} name="wallet-outline" size={17} />
@@ -173,12 +210,17 @@ export function WalletHero({
           <WalletAmount value={metrics.outflow_minor} hidden={hidden} size={14} sign="−" color={walletColors.outgoing} />
         </View>
       </View>
-    </LinearGradient>
+    </WalletCardSurface>
   );
 }
 
 const styles = StyleSheet.create({
   hero: { borderRadius: 26, padding: 18, gap: 12, overflow: "hidden" },
+  overviewTiles: { flexDirection: "row", gap: 8 },
+  overviewTilesStacked: { flexDirection: "column" },
+  overviewTile: { flex: 1, minWidth: 0, padding: 12, gap: 5, borderWidth: 1, borderColor: walletColors.border, borderRadius: 14, backgroundColor: walletColors.control },
+  overviewCount: { color: walletColors.foreground, fontSize: 26 },
+  overviewRole: { color: walletColors.foreground, textTransform: "capitalize" },
   amount: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 4, maxWidth: "100%", flexShrink: 1 },
   caption: { color: walletColors.muted, fontSize: 11, flexShrink: 1 },
   captionRow: { flexDirection: "row", alignItems: "center", flexShrink: 1, gap: 6 },

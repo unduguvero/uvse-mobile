@@ -7,8 +7,6 @@ import type {
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { GradientBackground } from "@uvse/nativekit-charts";
-import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import {
   Button,
   ToggleGroup,
@@ -27,7 +25,7 @@ import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
-import { WalletHero, type WalletAction } from "./wallet-hero";
+import { WalletHero, WorkspaceOverviewCard, type WalletAction } from "./wallet-hero";
 import { ClientLedgerGroups } from "./client-finance-layout";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
@@ -744,51 +742,10 @@ function BusinessHomeContent({
               />
             ) : null
           ) : (
-            <GradientBackground
-              colors={["#194F42", "#123A34"]}
-              radius={24}
-              style={{ minHeight: 168, padding: 18, overflow: "hidden" }}
-            >
-              <PatternBackdrop
-                pattern="topographic"
-                intensity="ambient"
-                opacity={0.035}
-                colors={["#7FAF9D"]}
-                mode="inherit"
-                style={{ borderRadius: 24 }}
-              />
-              <View style={{ gap: 12 }}>
-                <NKText
-                  variant="label"
-                  style={{ color: "#D5E9DD", letterSpacing: 1, textTransform: "uppercase" }}
-                >
-                  Workspace overview
-                </NKText>
-                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
-                  <View style={{ flexGrow: 1, flexBasis: 150, minWidth: 0, gap: 2 }}>
-                    <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
-                      <NKText variant="title" style={{ color: "#FFFFFF", fontSize: 34, lineHeight: 40 }}>
-                        {workspace.organizations.length}
-                      </NKText>
-                      <NKText variant="label" style={{ color: "#E5F2EB" }}>
-                        {workspace.organizations.length === 1 ? "organization" : "organizations"}
-                      </NKText>
-                    </View>
-                    <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                      in your authorized scope
-                    </NKText>
-                  </View>
-                  <View style={{ flexGrow: 1, flexBasis: 140, minWidth: 0, gap: 4 }}>
-                    <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                      Your role
-                    </NKText>
-                    <NKText variant="label" style={{ color: "#FFFFFF" }}>
-                      {workspace.session.role.replaceAll("_", " ")}
-                    </NKText>
-                  </View>
-                </View>
-              </View>
-            </GradientBackground>
+            <WorkspaceOverviewCard
+              organizationCount={workspace.organizations.length}
+              role={workspace.session.role}
+            />
           )}
 
           {canReadHomeFinance ? (

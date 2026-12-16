@@ -362,16 +362,15 @@ function SettingsRowsGroup({
   title: string;
   items: SettingsLink[];
 }) {
+  const theme = useNativeKitTheme();
   return (
     <View style={{ gap: 6 }}>
       <BusinessSectionTitle title={title} />
-      <Surface padding={0} style={{ gap: 0, overflow: "hidden" }}>
+      <Surface padding={0} style={{ paddingHorizontal: theme.spacing.md }}>
         {items.map((item, index) => (
           <View key={item.label}>
             <SettingsNavigationItem {...item} />
-            {index < items.length - 1 ? (
-              <Divider style={{ marginHorizontal: 14 }} />
-            ) : null}
+            {index < items.length - 1 ? <Divider /> : null}
           </View>
         ))}
       </Surface>
