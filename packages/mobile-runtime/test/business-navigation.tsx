@@ -3998,7 +3998,7 @@ export function businessNavigation(
       expect(screen.getByText("Workspace overview")).toBeTruthy();
       expect(screen.getByText("2")).toBeTruthy();
       expect(screen.getByText("organizations")).toBeTruthy();
-      expect(screen.getByText("in your authorized scope")).toBeTruthy();
+      expect(screen.getByText("In your authorized scope")).toBeTruthy();
       expect(screen.getByRole("button", { name: /People and groups/ })).toBeEnabled();
       expect(screen.getByRole("button", { name: /Invite staff/ })).toBeEnabled();
       expect(screen.getByRole("button", { name: /KYC review/ })).toBeEnabled();
