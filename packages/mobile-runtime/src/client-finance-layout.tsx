@@ -5,7 +5,7 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { SessionTextInput as TextInput } from "./session-activity";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { formatGrowKes } from "./grow-money";
 
@@ -29,16 +29,27 @@ const filters = [
   { value: "debit", label: "Money out" }, { value: "requests", label: "Requests" },
 ] as const;
 
-export function ClientActivityControls({ filter, search, onFilter, onSearch, onApply }: {
+export function ClientActivityControls({
+  filter,
+  search,
+  onFilter,
+  onSearch,
+  onApply,
+  includeRequests = true,
+  showApplyButton = false,
+}: {
   filter: ClientActivityFilter;
   search: string;
   onFilter: (filter: ClientActivityFilter) => void;
   onSearch: (value: string) => void;
   onApply: () => void;
+  includeRequests?: boolean;
+  showApplyButton?: boolean;
 }) {
   const theme = useNativeKitTheme();
+  const visibleFilters = includeRequests ? filters : filters.filter(({ value }) => value !== "requests");
   return (
-    <View style={{ gap: 10 }}>
+    <View style={styles.activityControls}>
       <View style={[
         styles.search,
         { backgroundColor: theme.colors.surface, borderColor: theme.colors.borderStrong },
@@ -68,7 +79,7 @@ export function ClientActivityControls({ filter, search, onFilter, onSearch, onA
         ) : null}
       </View>
       <View style={styles.filterRow}>
-        {filters.map(({ label, value }) => (
+        {visibleFilters.map(({ label, value }) => (
           <Pressable
             key={value}
             accessibilityRole="button"
@@ -85,21 +96,38 @@ export function ClientActivityControls({ filter, search, onFilter, onSearch, onA
           </Pressable>
         ))}
       </View>
+      {showApplyButton ? (
+        <Button variant="secondary" onPress={onApply}>Apply search</Button>
+      ) : null}
     </View>
   );
 }
 
-export function ClientActivityRow({ title, subtitle, amount, incoming, status, pending, onPress }: {
+export function ClientActivityRow({
+  title,
+  subtitle,
+  amount,
+  incoming,
+  status,
+  pending,
+  hidden = false,
+  expanded,
+  testID,
+  onPress,
+}: {
   title: string;
   subtitle: string;
   amount: string;
   incoming: boolean;
   status: string;
   pending?: boolean;
+  hidden?: boolean;
+  expanded?: boolean;
+  testID?: string;
   onPress: () => void;
 }) {
   const theme = useNativeKitTheme();
-  const currency = formatGrowKes(amount);
+  const currency = hidden ? "" : formatGrowKes(amount);
   const sign = incoming ? "+" : "−";
   const amountTone = incoming ? theme.colors.success : theme.colors.foreground;
   const { width, fontScale } = useWindowDimensions();
@@ -107,9 +135,11 @@ export function ClientActivityRow({ title, subtitle, amount, incoming, status, p
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${sign} ${currency}, ${status}`}
+      accessibilityLabel={hidden ? title + ", Amount hidden, " + status : title + ", " + sign + " " + currency + ", " + status}
       accessibilityHint="Show transaction details"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       onPress={onPress}
+      testID={testID}
       style={({ pressed }) => [styles.activityRow, pressed && { backgroundColor: theme.colors.inset }]}
     >
       <View style={[styles.activityIcon, { backgroundColor: theme.colors.inset }]}>
@@ -127,18 +157,38 @@ export function ClientActivityRow({ title, subtitle, amount, incoming, status, p
           <NKText variant="label">{title}</NKText>
           <NKText variant="caption" tone="muted">{subtitle}</NKText>
         </View>
-        <View style={[styles.activityDetail, !compact && styles.activityDetailWide]}>
-          <NKText variant="numeric" style={{ color: amountTone }}>{`${sign} ${currency}`}</NKText>
-          <NKText variant="caption" tone={pending ? "warning" : "muted"}>{status}</NKText>
+        <View style={[styles.activityDetail, compact ? styles.activityDetailCompact : styles.activityDetailWide]}>
+          <NKText variant="numeric" style={{ color: hidden ? theme.colors.muted : amountTone }}>
+            {hidden ? "••••••••" : sign + " " + currency}
+          </NKText>
+          <View style={[styles.activityStatus, { backgroundColor: theme.colors.inset }]}>
+            <NKText variant="caption" tone={pending ? "warning" : "muted"}>{status}</NKText>
+          </View>
         </View>
       </View>
     </Pressable>
   );
 }
 
-export function ClientLedgerGroups({ items }: { items: readonly FinanceStatementItem[] }) {
+type ActivitySelection = Pick<FinanceStatementItem, "entry_id" | "operation" | "amount_minor" | "direction" | "posted_at">;
+
+function selectionMatchesItem(selection: ActivitySelection, item: FinanceStatementItem) {
+  return selection.entry_id === item.entry_id
+    && selection.operation === item.operation
+    && selection.amount_minor === item.amount_minor
+    && selection.direction === item.direction
+    && selection.posted_at === item.posted_at;
+}
+
+export type FinanceLedgerGroupsProps = {
+  items: readonly FinanceStatementItem[];
+  hidden?: boolean;
+  testID?: string;
+};
+
+export function FinanceLedgerGroups({ items, hidden = false, testID = "client-posted-activity" }: FinanceLedgerGroupsProps) {
   const theme = useNativeKitTheme();
-  const [detail, setDetail] = useState<FinanceStatementItem | null>(null);
+  const [selection, setSelection] = useState<ActivitySelection | null>(null);
   const groups = new Map<string, FinanceStatementItem[]>();
   for (const item of items) {
     const date = activityDate.format(new Date(item.posted_at));
@@ -146,13 +196,23 @@ export function ClientLedgerGroups({ items }: { items: readonly FinanceStatement
     if (group) group.push(item);
     else groups.set(date, [item]);
   }
+  const detail = selection ? items.find((item) => selectionMatchesItem(selection, item)) ?? null : null;
+
+  useEffect(() => {
+    if (selection && !detail) setSelection(null);
+  }, [selection, detail]);
+
   return (
-    <View testID="client-posted-activity" style={{ gap: 12 }}>
+    <View testID={testID} style={styles.activityGroups}>
       {Array.from(groups, ([date, group]) => (
-        <View key={date} style={{ gap: 5 }}>
-          <View style={styles.between}>
-            <NKText accessibilityRole="header" variant="caption" tone="muted" style={{ fontWeight: "700" }}>{date}</NKText>
-            <NKText variant="caption" tone="muted">{`${group.length} ${group.length === 1 ? "transaction" : "transactions"}`}</NKText>
+        <View key={date} style={styles.activityDay}>
+          <View style={styles.activityDayHeader}>
+            <NKText accessibilityRole="header" variant="label">{date}</NKText>
+            <View style={[styles.activityCount, { backgroundColor: theme.colors.inset }]}>
+              <NKText variant="caption" tone="muted">
+                {group.length + " " + (group.length === 1 ? "transaction" : "transactions")}
+              </NKText>
+            </View>
           </View>
           <View style={[styles.activityCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
             {group.map((item, index) => (
@@ -163,7 +223,16 @@ export function ClientLedgerGroups({ items }: { items: readonly FinanceStatement
                   amount={item.amount_minor}
                   incoming={item.direction === "credit"}
                   status="Completed"
-                  onPress={() => setDetail(item)}
+                  hidden={hidden}
+                  expanded={detail?.entry_id === item.entry_id}
+                  testID={"finance-activity-row-" + item.entry_id}
+                  onPress={() => setSelection({
+                    entry_id: item.entry_id,
+                    operation: item.operation,
+                    amount_minor: item.amount_minor,
+                    direction: item.direction,
+                    posted_at: item.posted_at,
+                  })}
                 />
               </View>
             ))}
@@ -172,24 +241,54 @@ export function ClientLedgerGroups({ items }: { items: readonly FinanceStatement
       ))}
       {detail ? (
         <BottomSheet
-          visible title="Transaction details" size="auto" onClose={() => setDetail(null)}
-          footer={<Button fullWidth onPress={() => setDetail(null)}>Done</Button>}
+          visible title="Transaction details" size="auto" onClose={() => setSelection(null)}
+          footer={<Button fullWidth onPress={() => setSelection(null)}>Done</Button>}
         >
-          <Surface style={{ gap: 8 }}>
-            <NKText variant="heading">{operationLabels.get(detail.operation) ?? "Wallet activity"}</NKText>
-            <NKText variant="numeric">{`${detail.direction === "credit" ? "+" : "−"} ${formatGrowKes(detail.amount_minor)}`}</NKText>
-            <NKText variant="caption" tone="muted">{`Completed · ${activityDate.format(new Date(detail.posted_at))} · ${activityTime.format(new Date(detail.posted_at))}`}</NKText>
-            <View style={{ gap: 3 }}>
-              <NKText variant="label">Transaction reference</NKText>
-              <NKText selectable variant="numeric">{detail.entry_id}</NKText>
+          <Surface style={styles.activitySheetContent}>
+            <View style={[styles.activitySummary, { backgroundColor: theme.colors.inset }]}>
+              <NKText variant="caption" tone="muted">
+                {operationLabels.get(detail.operation) ?? "Wallet activity"}
+              </NKText>
+              <NKText
+                variant="numeric"
+                style={{ color: hidden ? theme.colors.muted : detail.direction === "credit" ? theme.colors.success : theme.colors.foreground }}
+              >
+                {hidden ? "Amount hidden" : (detail.direction === "credit" ? "+" : "−") + " " + formatGrowKes(detail.amount_minor)}
+              </NKText>
+              <NKText variant="caption" tone="muted">
+                {"Direction · " + (detail.direction === "credit" ? "Money in (credit)" : "Money out (debit)")}
+              </NKText>
+              <NKText variant="caption" tone="muted">
+                Status · Completed
+              </NKText>
             </View>
-            <NKText variant="caption" tone="muted">{`Activity: ${detail.operation}`}</NKText>
+            <View style={styles.activityMetadata}>
+              <View style={styles.activityMetadataItem}>
+                <NKText variant="label">Posted</NKText>
+                <NKText variant="caption" tone="muted">
+                  {activityDate.format(new Date(detail.posted_at)) + " · " + activityTime.format(new Date(detail.posted_at))}
+                </NKText>
+              </View>
+              <View style={styles.activityMetadataItem}>
+                <NKText variant="label">Recorded timestamp</NKText>
+                <NKText selectable variant="caption" tone="muted">{detail.posted_at}</NKText>
+              </View>
+              <View style={styles.activityMetadataItem}>
+                <NKText variant="label">Transaction reference</NKText>
+                <NKText selectable variant="numeric">{detail.entry_id}</NKText>
+              </View>
+              <View style={styles.activityMetadataItem}>
+                <NKText selectable variant="caption" tone="muted">{"Activity: " + detail.operation}</NKText>
+              </View>
+            </View>
           </Surface>
         </BottomSheet>
       ) : null}
     </View>
   );
 }
+
+export const ClientLedgerGroups = FinanceLedgerGroups;
 
 export function ClientWalletSummary({ overview, tab, hidden, onGrow }: {
   overview: FinanceOverviewResponse;
@@ -247,18 +346,29 @@ export function ClientWalletSummary({ overview, tab, hidden, onGrow }: {
 }
 
 const styles = StyleSheet.create({
+  activityControls: { gap: 10 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 14, paddingLeft: 11 },
   searchClear: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   filter: { minHeight: 44, borderRadius: 999, justifyContent: "center", paddingHorizontal: 11 },
   between: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  activityCard: { borderRadius: 19, borderWidth: 1 },
-  activityRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 11, paddingVertical: 10, minHeight: 69 },
-  activityIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  activityContent: { flex: 1, minWidth: 0, gap: 6 },
+  activityGroups: { gap: 16 },
+  activityDay: { gap: 8 },
+  activityDayHeader: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, paddingHorizontal: 2 },
+  activityCount: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  activityCard: { borderRadius: 20, borderWidth: 1, overflow: "hidden" },
+  activityRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 13, paddingVertical: 12, minHeight: 76 },
+  activityIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  activityContent: { flex: 1, minWidth: 0, gap: 7 },
   activityContentCompact: { flexDirection: "column" },
-  activityContentWide: { flexDirection: "row", alignItems: "flex-start" },
-  activityDescription: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
-  activityDetail: { flexShrink: 1, minWidth: 0, gap: 3 },
-  activityDetailWide: { alignItems: "flex-end" },
+  activityContentWide: { flexDirection: "row", alignItems: "center" },
+  activityDescription: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 },
+  activityDetail: { flexShrink: 1, minWidth: 0, gap: 5 },
+  activityDetailCompact: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", width: "100%" },
+  activityDetailWide: { alignItems: "flex-end", maxWidth: "48%", minWidth: 98 },
+  activityStatus: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  activitySheetContent: { gap: 14 },
+  activitySummary: { gap: 6, padding: 14, borderRadius: 16 },
+  activityMetadata: { gap: 12 },
+  activityMetadataItem: { gap: 4 },
 });
