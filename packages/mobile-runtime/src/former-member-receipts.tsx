@@ -2,6 +2,7 @@ import {
   ApiError,
   type FormerMemberLoginChallengeView,
   type FormerMemberSessionView,
+  type FormerMemberTransferDisputeView,
 } from "@undugu/api";
 import type { FinanceStatementItem } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
@@ -24,6 +25,7 @@ type Stage = "credentials" | "totp" | "receipts";
 
 const PAGE_SIZE = 25;
 const OPAQUE_CREDENTIAL = /^[A-Za-z0-9_-]{43}$/;
+const DISPUTE_REFERENCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function isOpaqueCredential(value: unknown): value is string {
   return typeof value === "string" && OPAQUE_CREDENTIAL.test(value);
@@ -61,6 +63,24 @@ function isFormerMemberChallenge(
   );
 }
 
+function isFormerMemberDispute(value: unknown): value is FormerMemberTransferDisputeView {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const dispute = value as Record<string, unknown>;
+  return (
+    typeof dispute.dispute_id === "string" &&
+    DISPUTE_REFERENCE.test(dispute.dispute_id) &&
+    typeof dispute.amount_minor === "string" &&
+    /^[1-9][0-9]{0,18}$/.test(dispute.amount_minor) &&
+    formatGrowKes(dispute.amount_minor) !== "KES —" &&
+    (dispute.currency === undefined || dispute.currency === "KES") &&
+    typeof dispute.opened_at === "string" &&
+    Number.isFinite(Date.parse(dispute.opened_at)) &&
+    (dispute.state === "pending" ||
+      dispute.state === "closed" ||
+      dispute.state === "settled")
+  );
+}
+
 export function formerMemberReceiptsEnabled() {
   return process.env.EXPO_PUBLIC_UVSE_FORMER_MEMBER_RECEIPTS === "1";
 }
@@ -90,6 +110,17 @@ function formatReceiptDate(value: string) {
         timeStyle: "short",
       })
     : "Date unavailable";
+}
+
+function disputeStateLabel(state: FormerMemberTransferDisputeView["state"]) {
+  switch (state) {
+    case "pending":
+      return "In review";
+    case "closed":
+      return "Closed";
+    case "settled":
+      return "Settled";
+  }
 }
 
 function formatOperation(value: string) {
@@ -196,12 +227,18 @@ export function FormerMemberReceiptsScreen({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [disputeReference, setDisputeReference] = useState("");
+  const [disputeResult, setDisputeResult] =
+    useState<FormerMemberTransferDisputeView | null>(null);
+  const [disputeBusy, setDisputeBusy] = useState(false);
+  const [disputeError, setDisputeError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const accessToken = useRef<string | null>(null);
   const challengeToken = useRef<string | null>(null);
   const expiry = useRef(0);
   const operation = useRef(0);
+  const disputeOperation = useRef(0);
   const mounted = useRef(true);
   const focusedRef = useRef(focused);
   const appActive = useRef(
@@ -211,6 +248,7 @@ export function FormerMemberReceiptsScreen({
 
   const clearLocalState = useCallback((message: string | null = null) => {
     operation.current += 1;
+    disputeOperation.current += 1;
     const formerToken = accessToken.current;
     accessToken.current = null;
     challengeToken.current = null;
@@ -225,6 +263,10 @@ export function FormerMemberReceiptsScreen({
     setBusy(false);
     setLoading(false);
     setLoadingMore(false);
+    setDisputeReference("");
+    setDisputeResult(null);
+    setDisputeBusy(false);
+    setDisputeError(null);
     setError(null);
     setNotice(message);
     if (formerToken) void api.logout(formerToken).catch(() => undefined);
@@ -235,6 +277,7 @@ export function FormerMemberReceiptsScreen({
     return () => {
       mounted.current = false;
       operation.current += 1;
+      disputeOperation.current += 1;
       const formerToken = accessToken.current;
       accessToken.current = null;
       challengeToken.current = null;
@@ -308,6 +351,17 @@ export function FormerMemberReceiptsScreen({
       appActive.current &&
       focusGuard?.current !== false &&
       operation.current === ticket
+    );
+  }
+
+  function isLiveFormerSession(token: string) {
+    return (
+      mounted.current &&
+      focusedRef.current &&
+      appActive.current &&
+      focusGuard?.current !== false &&
+      accessToken.current === token &&
+      expiry.current > Date.now()
     );
   }
 
@@ -423,6 +477,54 @@ export function FormerMemberReceiptsScreen({
       if (isCurrent(ticket)) setError(safeMessage(failure));
     } finally {
       if (isCurrent(ticket)) setBusy(false);
+    }
+  }
+
+  function changeDisputeReference(value: string) {
+    disputeOperation.current += 1;
+    setDisputeReference(value);
+    setDisputeResult(null);
+    setDisputeError(null);
+  }
+
+  async function checkDisputeStatus() {
+    const token = accessToken.current;
+    const disputeId = disputeReference.trim();
+    if (!token || expiry.current <= Date.now()) {
+      expireSession();
+      return;
+    }
+    if (!DISPUTE_REFERENCE.test(disputeId)) return;
+
+    const ticket = ++disputeOperation.current;
+    setDisputeBusy(true);
+    setDisputeError(null);
+    setDisputeResult(null);
+    try {
+      const result = await api.readDispute(token, disputeId);
+      if (ticket !== disputeOperation.current || !isLiveFormerSession(token)) return;
+      if (
+        !isFormerMemberDispute(result) ||
+        result.dispute_id.toLowerCase() !== disputeId.toLowerCase()
+      ) {
+        setDisputeError("This dispute is unavailable for this account or reference.");
+        return;
+      }
+      setDisputeResult(result);
+    } catch (failure) {
+      if (ticket !== disputeOperation.current || !isLiveFormerSession(token)) return;
+      if (failure instanceof ApiError && failure.status === 401) {
+        expireSession();
+        return;
+      }
+      setDisputeError(
+        failure instanceof ApiError
+          ? "This dispute is unavailable for this account or reference."
+          : "Unable to check this reference. Please retry.",
+      );
+    } finally {
+      if (ticket === disputeOperation.current && isLiveFormerSession(token))
+        setDisputeBusy(false);
     }
   }
 
@@ -564,6 +666,42 @@ export function FormerMemberReceiptsScreen({
                 Load more receipts
               </Button>
             ) : null}
+            <Card>
+              <View style={{ gap: 12 }}>
+                <View style={{ gap: 4 }}>
+                  <NKText variant="label">Check a prior dispute</NKText>
+                  <NKText tone="muted">Enter the reference shown when you filed the dispute.</NKText>
+                </View>
+                <ReceiptField
+                  autoCapitalize="none"
+                  editable={!disputeBusy}
+                  label="Dispute reference"
+                  onChangeText={changeDisputeReference}
+                  placeholder="Dispute reference"
+                  value={disputeReference}
+                />
+                <Button
+                  accessibilityLabel="Check dispute status"
+                  disabled={disputeBusy || !DISPUTE_REFERENCE.test(disputeReference.trim())}
+                  fullWidth
+                  loading={disputeBusy}
+                  onPress={() => void checkDisputeStatus()}
+                  variant="outline"
+                >
+                  Check dispute status
+                </Button>
+                {disputeError ? (
+                  <InlineAlert message={disputeError} title="Status unavailable" tone="warning" />
+                ) : null}
+                {disputeResult ? (
+                  <View accessibilityLabel="Dispute status details" style={{ gap: 6 }}>
+                    <NKText>Status: {disputeStateLabel(disputeResult.state)}</NKText>
+                    <NKText>Opened: {formatReceiptDate(disputeResult.opened_at)}</NKText>
+                    <NKText>Amount: {formatGrowKes(disputeResult.amount_minor)}</NKText>
+                  </View>
+                ) : null}
+              </View>
+            </Card>
           </View>
         ) : null}
 

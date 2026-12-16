@@ -4,6 +4,7 @@ import {
   formerMemberReceiptsEnabled,
   FormerMemberReceiptsScreen,
 } from "@undugu/mobile-runtime";
+import { ApiError } from "../../../packages/api/src/client";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -38,6 +39,13 @@ function buildSession() {
       expires_at: new Date(Date.now() + 60_000).toISOString(),
     })),
     readReceipts: jest.fn(async () => ({ items: [receipt], next_cursor: null })),
+    readDispute: jest.fn(async (_token: string, disputeId: string) => ({
+      dispute_id: disputeId,
+      amount_minor: "2500",
+      currency: "KES" as const,
+      opened_at: "2026-12-15T10:30:00Z",
+      state: "pending" as const,
+    })),
     logout: jest.fn(async () => undefined),
   };
   const sessionManager = { set: jest.fn(), clear: jest.fn() };
@@ -103,9 +111,20 @@ describe("Client former-member receipt access", () => {
     expect(authentication.login).not.toHaveBeenCalled();
     expect(authentication.refresh).not.toHaveBeenCalled();
 
+    const disputeId = "00000000-0000-4000-8000-000000000030";
+    await fireEvent.changeText(view.getByLabelText("Dispute reference"), disputeId);
+    await fireEvent.press(view.getByRole("button", { name: "Check dispute status" }));
+    await waitFor(() => expect(view.getByText("Status: In review")).toBeTruthy());
+    expect(api.readDispute).toHaveBeenCalledWith(accessToken, disputeId);
+    expect(view.getByText(/Opened:/)).toBeTruthy();
+    expect(view.getByText("Amount: KES 25.00")).toBeTruthy();
+    expect(view.queryByText(/reason|source_wallet|destination_wallet/i)).toBeNull();
+
     await fireEvent.press(view.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(api.logout).toHaveBeenCalledWith(accessToken));
     expect(view.queryByText(`Reference: ${receipt.entry_id}`)).toBeNull();
+    expect(view.queryByText("Status: In review")).toBeNull();
+    expect(view.queryByLabelText("Dispute reference")).toBeNull();
   });
 
   it("logs out and removes receipt details when the route loses focus", async () => {
@@ -118,10 +137,79 @@ describe("Client former-member receipt access", () => {
     await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
     await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
     await waitFor(() => expect(view.getByText(`Reference: ${receipt.entry_id}`)).toBeTruthy());
+    const disputeId = "00000000-0000-4000-8000-000000000030";
+    await fireEvent.changeText(view.getByLabelText("Dispute reference"), disputeId);
+    await fireEvent.press(view.getByRole("button", { name: "Check dispute status" }));
+    await waitFor(() => expect(view.getByText("Status: In review")).toBeTruthy());
 
     await view.rerender(<FormerMemberReceiptsScreen focused={false} onBack={jest.fn()} />);
     await waitFor(() => expect(view.queryByText(`Reference: ${receipt.entry_id}`)).toBeNull());
+    expect(view.queryByText("Status: In review")).toBeNull();
+    expect(view.queryByLabelText("Dispute reference")).toBeNull();
     expect(api.logout).toHaveBeenCalledWith(accessToken);
+  });
+
+  it("uses one generic unavailable state for a missing or out-of-scope dispute reference", async () => {
+    const { api } = buildSession();
+    api.readDispute.mockRejectedValueOnce(
+      new ApiError("Not found", 404, "not_found", null),
+    );
+    const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+    await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+    await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+    await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+    await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+    await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+    await waitFor(() => expect(view.getByText(`Reference: ${receipt.entry_id}`)).toBeTruthy());
+    await fireEvent.changeText(
+      view.getByLabelText("Dispute reference"),
+      "00000000-0000-4000-8000-000000000031",
+    );
+    await fireEvent.press(view.getByRole("button", { name: "Check dispute status" }));
+
+    await waitFor(() =>
+      expect(
+        view.getByText("This dispute is unavailable for this account or reference."),
+      ).toBeTruthy(),
+    );
+    expect(view.queryByText("Not found")).toBeNull();
+    expect(view.queryByText("Dispute does not exist")).toBeNull();
+  });
+
+  it("does not show a dispute result that arrives after the route loses focus", async () => {
+    const { api } = buildSession();
+    const pending = deferred<Awaited<ReturnType<typeof api.readDispute>>>();
+    api.readDispute.mockImplementationOnce(() => pending.promise);
+    const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+    await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+    await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+    await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+    await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+    await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+    await waitFor(() => expect(view.getByText(`Reference: ${receipt.entry_id}`)).toBeTruthy());
+
+    const disputeId = "00000000-0000-4000-8000-000000000032";
+    await fireEvent.changeText(view.getByLabelText("Dispute reference"), disputeId);
+    await fireEvent.press(view.getByRole("button", { name: "Check dispute status" }));
+    await waitFor(() => expect(api.readDispute).toHaveBeenCalledWith(accessToken, disputeId));
+
+    await view.rerender(<FormerMemberReceiptsScreen focused={false} onBack={jest.fn()} />);
+    pending.resolve({
+      dispute_id: disputeId,
+      amount_minor: "2500",
+      currency: "KES",
+      opened_at: "2026-12-15T10:30:00Z",
+      state: "pending",
+    });
+    await act(async () => {
+      await pending.promise;
+    });
+
+    expect(view.queryByText("Status: In review")).toBeNull();
+    expect(view.queryByText("Amount: KES 25.00")).toBeNull();
+    expect(view.queryByLabelText("Dispute reference")).toBeNull();
   });
 
   it("revokes a successful TOTP result that arrives after route blur", async () => {

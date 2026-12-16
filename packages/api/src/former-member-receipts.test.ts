@@ -7,7 +7,7 @@ const challengeToken = "C".repeat(43);
 const accessToken = "A".repeat(43);
 
 describe("former-member receipt transport", () => {
-  it("keeps sign-in Client-only and uses the short-lived token only on receipt and logout calls", async () => {
+  it("keeps sign-in Client-only and uses the short-lived token for receipt, dispute, and logout calls", async () => {
     const calls: Array<{ url: URL; init: RequestInit; headers: Headers }> = [];
     const fetchImpl = vi.fn<typeof fetch>(async (input, init = {}) => {
       const url = new URL(String(input));
@@ -30,6 +30,14 @@ describe("former-member receipt transport", () => {
         });
       if (url.pathname.endsWith("/receipts"))
         return Response.json({ items: [], next_cursor: null });
+      if (url.pathname.endsWith(`/transfer-disputes/${uuid}`))
+        return Response.json({
+          dispute_id: uuid,
+          amount_minor: "1234",
+          currency: "KES",
+          opened_at: "2026-12-15T10:30:00Z",
+          state: "pending",
+        });
       if (url.pathname.endsWith("/logout")) return new Response(null, { status: 204 });
       throw new Error(`Unexpected request ${url.pathname}`);
     });
@@ -68,12 +76,23 @@ describe("former-member receipt transport", () => {
     );
     expect(calls[2]?.init.cache).toBe("no-store");
 
-    await api.logout(session.access_token);
-    expect(calls[3]?.url.pathname).toBe("/api/v1/auth/former-member/logout");
+    const dispute = await api.readDispute(session.access_token, uuid);
+    expect(dispute).toMatchObject({ dispute_id: uuid, state: "pending" });
+    expect(calls[3]?.url.pathname).toBe(
+      `/api/v1/client/former-member/transfer-disputes/${uuid}`,
+    );
+    expect(calls[3]?.init.method).toBe("GET");
     expect(calls[3]?.headers.get("Authorization")).toBe(
       `Bearer ${session.access_token}`,
     );
-    expect(calls[3]?.init.body).toBeUndefined();
+    expect(calls[3]?.init.cache).toBe("no-store");
+
+    await api.logout(session.access_token);
+    expect(calls[4]?.url.pathname).toBe("/api/v1/auth/former-member/logout");
+    expect(calls[4]?.headers.get("Authorization")).toBe(
+      `Bearer ${session.access_token}`,
+    );
+    expect(calls[4]?.init.body).toBeUndefined();
   });
 
   it("rejects malformed explicit credentials, page cursors, and page sizes locally", async () => {
@@ -90,6 +109,9 @@ describe("former-member receipt transport", () => {
     );
     expect(() => api.readReceipts(accessToken, undefined, 101)).toThrow(
       "Invalid former member receipt page size.",
+    );
+    expect(() => api.readDispute(accessToken, "not-a-uuid")).toThrow(
+      "Invalid former member dispute reference.",
     );
     expect(() => api.completeLogin("challenge", "123456")).toThrow(
       "Invalid former member sign-in challenge.",

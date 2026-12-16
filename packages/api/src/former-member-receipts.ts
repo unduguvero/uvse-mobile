@@ -7,11 +7,13 @@ type FormerMemberLoginChallenge = OpenApiOperations["/api/v1/auth/former-member/
 type FormerMemberTotp = OpenApiOperations["/api/v1/auth/former-member/login/totp"]["post"]["requestBody"];
 type FormerMemberSession = OpenApiOperations["/api/v1/auth/former-member/login/totp"]["post"]["responses"]["200"];
 type FormerMemberReceiptPage = OpenApiOperations["/api/v1/client/former-member/receipts"]["get"]["responses"]["200"];
+type FormerMemberTransferDispute = OpenApiOperations["/api/v1/client/former-member/transfer-disputes/{dispute_id}"]["get"]["responses"]["200"];
 
 export type FormerMemberLoginCredentials = Omit<FormerMemberLogin, "audience">;
 export type FormerMemberLoginChallengeView = FormerMemberLoginChallenge;
 export type FormerMemberSessionView = FormerMemberSession;
 export type FormerMemberReceiptPageView = FormerMemberReceiptPage;
+export type FormerMemberTransferDisputeView = FormerMemberTransferDispute;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OPAQUE_CREDENTIAL = /^[A-Za-z0-9_-]{43}$/;
@@ -29,6 +31,11 @@ function assertPage(cursor: string | undefined, limit: number) {
     throw new Error("Invalid former member receipt cursor.");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
     throw new Error("Invalid former member receipt page size.");
+}
+
+function assertUuid(value: string, label: string) {
+  if (typeof value !== "string" || !UUID.test(value))
+    throw new Error(`Invalid ${label}.`);
 }
 
 /**
@@ -76,6 +83,18 @@ export function createFormerMemberReceiptsApi(publicClient: ApiClient) {
           method: "GET",
           headers: { Authorization: `Bearer ${accessToken}` },
           query: { ...(cursor ? { cursor } : {}), limit },
+          cache: "no-store",
+        },
+      );
+    },
+    readDispute(accessToken: string, disputeId: string) {
+      assertBearerToken(accessToken);
+      assertUuid(disputeId, "former member dispute reference");
+      return publicClient.request<FormerMemberTransferDispute>(
+        `/api/v1/client/former-member/transfer-disputes/${disputeId}`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${accessToken}` },
           cache: "no-store",
         },
       );
