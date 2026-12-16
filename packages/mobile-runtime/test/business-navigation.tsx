@@ -4927,11 +4927,9 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("tab", { name: "Activity" }));
     }
     expect(screen.getByLabelText("Search transactions")).toBeTruthy();
-    expect(screen.getByText(audience === "client" ? "Internal transfer" : "internal transfer settled")).toBeTruthy();
-    if (audience === "client") {
-      expect(screen.getByRole("header", { name: "Mon, 2 Nov 2026" })).toBeTruthy();
-      expect(screen.getByText("Completed")).toBeTruthy();
-    }
+    expect(screen.getByText("Internal transfer")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Mon, 2 Nov 2026" })).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Search transactions"), "transfer");
     if (audience === "admin") await fireEvent.press(screen.getByRole("button", { name: "Apply search" }));
     await waitFor(() =>
@@ -4956,11 +4954,11 @@ export function businessNavigation(
         }),
       ).toBe(true),
     );
-    await fireEvent.press(screen.getByRole("button", {
-      name: audience === "client" ? /^Internal transfer, \+ KES 23\.00, Completed/ : "Transaction details",
-    }));
-    expect(screen.getByText(audience === "client" ? "Transaction reference" : /Transaction reference:/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Internal transfer, \+ KES 23\.00, Completed/ }));
+    expect(screen.getByText("Transaction reference")).toBeTruthy();
+    expect(screen.getByText("00000000-0000-4000-8000-000000000091")).toBeTruthy();
     expect(screen.getByText("Activity: internal_transfer.settled")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     if (audience === "client") {
       expect(
         screen.getByRole("button", {
@@ -5051,12 +5049,24 @@ export function businessNavigation(
       expect(screen.getByText("Request failed (503).")).toBeTruthy(),
     );
     expect(screen.queryByLabelText("KES 200.00 available")).toBeNull();
+    expect(screen.queryByTestId("admin-posted-activity")).toBeNull();
+  });
+
+  it("hides posted activity amounts in the list and its detail sheet", async () => {
+    const { screen } = await mount("finance");
+    const visibleAmount = /^Internal transfer, \+ KES 23\.00, Completed/;
+    await waitFor(() => expect(screen.getByRole("button", { name: visibleAmount })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Hide wallet amounts" }));
+    expect(screen.queryByRole("button", { name: visibleAmount })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: /^Internal transfer, amount hidden, Completed/i }));
+    expect(screen.getByText("Transaction reference")).toBeTruthy();
+    expect(screen.queryByText(/KES 23\.00/)).toBeNull();
   });
 
   it("loads another finance activity page with its cursor and keeps existing entries once", async () => {
     const { screen, queryStrings } = await mount("finance");
     await waitFor(() =>
-      expect(screen.getByText(audience === "client" ? "Internal transfer" : "internal transfer settled")).toBeTruthy(),
+      expect(screen.getByText("Internal transfer")).toBeTruthy(),
     );
     await fireEvent.press(
       screen.getByRole("button", { name: "Load more activity" }),
@@ -5064,7 +5074,7 @@ export function businessNavigation(
     await waitFor(() =>
       expect(screen.getByText("mpesa deposit settled")).toBeTruthy(),
     );
-    expect(screen.getAllByText(audience === "client" ? "Internal transfer" : "internal transfer settled")).toHaveLength(1);
+    expect(screen.getAllByText("Internal transfer")).toHaveLength(1);
     expect(
       queryStrings.some((query) => {
         const params = new URLSearchParams(query);

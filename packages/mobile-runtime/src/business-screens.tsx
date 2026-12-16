@@ -56,7 +56,7 @@ import { useMobileAppearance, useOptionalMobileAppearance } from "./appearance";
 import { PresentationBanner } from "./presentation-banner";
 import { AdditionalAdminAssignment } from "./additional-admin-assignment";
 import { WalletHero, type WalletAction } from "./wallet-hero";
-import { ClientActivityControls, ClientActivityRow, ClientLedgerGroups, ClientWalletSummary, type ClientActivityFilter } from "./client-finance-layout";
+import { ClientActivityControls, ClientActivityRow, FinanceLedgerGroups, ClientWalletSummary, type ClientActivityFilter } from "./client-finance-layout";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import {
   MobileBusinessHome,
@@ -841,7 +841,6 @@ function FinanceContent({
   const [appliedSearch, setAppliedSearch] = useState("");
   const [direction, setDirection] = useState<"debit" | "credit" | undefined>();
   const [requestsOnly, setRequestsOnly] = useState(false);
-  const [detailId, setDetailId] = useState<string | null>(null);
   const [transferDestinationsSnapshot, setTransferDestinationsSnapshot] = useState<{
     scopeKey: string;
     value: FinanceTransferDestinations;
@@ -2559,60 +2558,32 @@ function FinanceContent({
           onGrow={() => onNavigate("grow")}
         />
       ) : null}
-      {audience === "client" && financeTab === "activity" ? (
+      {audience === "admin" || financeTab === "activity" ? (
         <ClientActivityControls
-          filter={clientActivityFilter}
+          filter={audience === "admin" ? direction ?? "all" : clientActivityFilter}
           search={search}
-          onFilter={chooseClientActivityFilter}
+          includeRequests={audience === "client"}
+          showApplyButton={audience === "admin"}
+          onFilter={audience === "admin"
+            ? (filter) => setDirection(filter === "credit" || filter === "debit" ? filter : undefined)
+            : chooseClientActivityFilter}
           onSearch={setSearch}
           onApply={() => setAppliedSearch(search.trim())}
         />
       ) : null}
-      {audience === "admin" ? (
+      {audience === "admin" || (financeTab === "activity" && !requestsOnly) ? (
         <>
-          <TextField
-            label="Search transactions"
-            aria-label="Search transactions"
-            value={search}
-            onChangeText={setSearch}
-            returnKeyType="search"
-            maxLength={64}
-            autoComplete="off"
-          />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Button variant={direction === undefined ? "primary" : "secondary"} onPress={() => setDirection(undefined)}>All</Button>
-            <Button variant={direction === "credit" ? "primary" : "secondary"} onPress={() => setDirection("credit")}>Money in</Button>
-            <Button variant={direction === "debit" ? "primary" : "secondary"} onPress={() => setDirection("debit")}>Money out</Button>
-            <Button onPress={() => setAppliedSearch(search.trim())}>Apply search</Button>
-          </View>
-        </>
-      ) : null}
-      {(audience === "admin" || (financeTab === "activity" && !requestsOnly)) ? (
-        <>
-          {overview?.items.length ? audience === "client" ? (
+          {overview?.items.length ? (
             <>
-              <BusinessSectionTitle title="Transactions" />
-              <ClientLedgerGroups items={overview.items} />
+              {audience === "client" ? <BusinessSectionTitle title="Transactions" /> : null}
+              <FinanceLedgerGroups
+                key={financeScopeKey}
+                items={overview.items}
+                hidden={appearance?.walletAmountsVisible === false || financeActionSheetOpen}
+                testID={audience === "admin" ? "admin-posted-activity" : "client-posted-activity"}
+              />
             </>
-          ) : overview.items.map((item) => {
-            const date = new Date(item.posted_at);
-            return (
-              <Surface style={{ gap: 12 }} key={item.entry_id}>
-                <NKText style={{ color: theme.colors.foreground }}>{item.operation.replaceAll(/[._]/g, " ")}</NKText>
-                <NKText style={{ color: theme.colors.foreground }}>{`${item.direction === "credit" ? "+" : "−"}${formatMinorKes(item.amount_minor)} · ${date.toLocaleDateString()}`}</NKText>
-                <Button variant="secondary" onPress={() => setDetailId(detailId === item.entry_id ? null : item.entry_id)}>
-                  {detailId === item.entry_id ? "Hide details" : "Transaction details"}
-                </Button>
-                {detailId === item.entry_id ? (
-                  <View accessibilityRole="summary" style={{ gap: 4 }}>
-                    <NKText>Transaction reference: {item.entry_id}</NKText>
-                    <NKText tone="muted">Posted {date.toLocaleString()} · {item.direction === "credit" ? "Money in" : "Money out"}</NKText>
-                    <NKText tone="muted">Activity: {item.operation}</NKText>
-                  </View>
-                ) : null}
-              </Surface>
-            );
-          }) : overview ? (
+          ) : overview ? (
             <StateCard state="empty" title={appliedSearch || direction ? "No matching transactions" : "No wallet activity yet"} message={appliedSearch || direction ? "Try another search or filter." : "Your posted transactions will appear here."} />
           ) : null}
           {financeActivityError ? <InlineAlert tone="danger" message={financeActivityError} /> : null}
@@ -3851,7 +3822,7 @@ function FinanceContent({
         <Surface style={{ gap: 12 }}>
           <BusinessSectionTitle title="Finance requests" />
           {visibleClientRequests.length ? visibleClientRequests.map((item) => (
-            <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request_id}>
+            <View key={item.request_id} style={{ gap: theme.spacing.sm }}>
               <ClientActivityRow
                 title={item.destination_account_number ?? (item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer")}
                 subtitle={item.operation === "withdrawal" ? "M-Pesa withdrawal" : "Wallet transfer"}
@@ -3859,6 +3830,7 @@ function FinanceContent({
                 incoming={false}
                 status={item.state.replaceAll("_", " ")}
                 pending={["pending_approval", "approved", "processing", "needs_reconciliation"].includes(item.state)}
+                expanded={requestDetailId === item.request_id}
                 onPress={() => setRequestDetailId(requestDetailId === item.request_id ? null : item.request_id)}
               />
               {requestDetailId === item.request_id ? (
