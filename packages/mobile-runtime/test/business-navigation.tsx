@@ -4927,6 +4927,10 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("tab", { name: "Activity" }));
     }
     expect(screen.getByLabelText("Search transactions")).toBeTruthy();
+    if (audience === "client") {
+      expect(screen.getAllByText(/^(Activity & insights|Transactions|Welfare funds)$/)
+        .map((item) => item.props.children)).toEqual(["Activity & insights", "Transactions", "Welfare funds"]);
+    }
     expect(screen.getByText("Internal transfer")).toBeTruthy();
     expect(screen.getByRole("header", { name: "Mon, 2 Nov 2026" })).toBeTruthy();
     expect(screen.getByText("Completed")).toBeTruthy();
