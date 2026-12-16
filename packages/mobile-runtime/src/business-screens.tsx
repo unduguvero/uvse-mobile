@@ -2517,9 +2517,6 @@ function FinanceContent({
           ) : null}
         </>
       ) : null}
-      {audience === "client" ? (
-        <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} />
-      ) : null}
       {loading ? <StateCard state="loading" title="Loading finance summary" /> : null}
       {error ? (
         <InlineAlert tone="danger" message={error} />
@@ -3996,7 +3993,7 @@ function FinanceContent({
       <ProviderCaseManagement />
       <ReleaseAdminCases />
       <ReleaseAdminCapital format={formatMinorKes} renderPdfPage={renderEvidencePdfPage} />
-      {audience === "admin" ? <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} /> : null}
+      <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} />
       <AdminEmergencyReviews />
       <ReleaseClientCases />
       {audience === "admin" && state.kind === "business" && state.session?.role === "cbo_admin" &&
