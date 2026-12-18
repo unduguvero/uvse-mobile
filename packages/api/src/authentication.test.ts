@@ -205,6 +205,52 @@ describe.each(["client", "admin"] as const)(
   },
 );
 
+it("sends former-member password reset through the restricted public Client routes", async () => {
+  const calls: Array<{ path: string; body: unknown; authorization: string | null }> = [];
+  const fetchImpl = vi.fn<typeof fetch>(async (input, options) => {
+    const headers = new Headers(options?.headers);
+    calls.push({
+      path: new URL(String(input)).pathname,
+      body: options?.body ? JSON.parse(String(options.body)) : null,
+      authorization: headers.get("Authorization"),
+    });
+    if (calls.length === 1)
+      return Response.json({
+        challenge_id: "00000000-0000-4000-8000-000000000020",
+        expires_at: "2099-01-01T00:10:00Z",
+      });
+    return new Response(null, { status: 204 });
+  });
+  const api = createAuthenticationApi(
+    createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+  );
+  const start = {
+    audience: "client" as const,
+    email: "former@example.test",
+  };
+  const challenge = await api.startFormerMemberPasswordReset(start);
+  expect(challenge.challenge_id).toBe("00000000-0000-4000-8000-000000000020");
+  expect(calls[0]).toEqual({
+    path: "/api/v1/auth/former-member/password-reset/start",
+    body: start,
+    authorization: null,
+  });
+
+  const confirmation = {
+    challenge_id: challenge.challenge_id,
+    code: "001234",
+    new_password: "test-only-password",
+  };
+  await expect(
+    api.confirmFormerMemberPasswordReset(confirmation),
+  ).resolves.toBeNull();
+  expect(calls[1]).toEqual({
+    path: "/api/v1/auth/former-member/password-reset/confirm",
+    body: confirmation,
+    authorization: null,
+  });
+});
+
 it("rejects a login response that does not satisfy the challenge contract", async () => {
   const api = createAuthenticationApi(
     createApiClient({

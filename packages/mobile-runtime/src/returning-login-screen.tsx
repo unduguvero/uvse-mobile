@@ -315,6 +315,7 @@ export function MobileReturningLogin({
   onRecovery,
   onAuthenticated,
   onFormerMemberReceipts,
+  onFormerMemberPasswordReset,
 }: {
   onBack: () => void;
   onJoin: () => void;
@@ -322,6 +323,7 @@ export function MobileReturningLogin({
   onRecovery: () => void;
   onAuthenticated: () => void;
   onFormerMemberReceipts?: () => void;
+  onFormerMemberPasswordReset?: () => void;
 }) {
   const session = useMobileSession();
   const audience = session.audience;
@@ -585,6 +587,17 @@ export function MobileReturningLogin({
                 variant="outline"
               >
                 Former-member receipts
+              </Button>
+            ) : null}
+            {audience === "client" && onFormerMemberPasswordReset ? (
+              <Button
+                disabled={busy}
+                fullWidth
+                onPress={onFormerMemberPasswordReset}
+                tone="neutral"
+                variant="outline"
+              >
+                Former-member password recovery
               </Button>
             ) : null}
           </>
