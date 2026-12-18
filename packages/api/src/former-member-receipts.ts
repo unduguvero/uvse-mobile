@@ -8,15 +8,20 @@ type FormerMemberTotp = OpenApiOperations["/api/v1/auth/former-member/login/totp
 type FormerMemberSession = OpenApiOperations["/api/v1/auth/former-member/login/totp"]["post"]["responses"]["200"];
 type FormerMemberReceiptPage = OpenApiOperations["/api/v1/client/former-member/receipts"]["get"]["responses"]["200"];
 type FormerMemberTransferDispute = OpenApiOperations["/api/v1/client/former-member/transfer-disputes/{dispute_id}"]["get"]["responses"]["200"];
+type FormerMemberReceiptDisputeRequest = OpenApiOperations["/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute"]["post"]["requestBody"];
+type FormerMemberReceiptDispute = OpenApiOperations["/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute"]["post"]["responses"]["201"];
 
 export type FormerMemberLoginCredentials = Omit<FormerMemberLogin, "audience">;
 export type FormerMemberLoginChallengeView = FormerMemberLoginChallenge;
 export type FormerMemberSessionView = FormerMemberSession;
 export type FormerMemberReceiptPageView = FormerMemberReceiptPage;
 export type FormerMemberTransferDisputeView = FormerMemberTransferDispute;
+export type FormerMemberReceiptDisputeReason = FormerMemberReceiptDisputeRequest["reason"];
+export type FormerMemberReceiptDisputeView = FormerMemberReceiptDispute;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OPAQUE_CREDENTIAL = /^[A-Za-z0-9_-]{43}$/;
+const DISPUTE_REASONS = ["incorrect_recipient", "incorrect_amount", "duplicate_transfer", "other"] as const satisfies readonly FormerMemberReceiptDisputeReason[];
 
 function assertBearerToken(token: string) {
   if (
@@ -95,6 +100,26 @@ export function createFormerMemberReceiptsApi(publicClient: ApiClient) {
         {
           method: "GET",
           headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+        },
+      );
+    },
+    openReceiptDispute(
+      accessToken: string,
+      entryId: string,
+      reason: FormerMemberReceiptDisputeReason,
+    ) {
+      assertBearerToken(accessToken);
+      assertUuid(entryId, "former member receipt reference");
+      if (!DISPUTE_REASONS.includes(reason))
+        throw new Error("Invalid former member transfer dispute reason.");
+      const body: FormerMemberReceiptDisputeRequest = { reason };
+      return publicClient.request<FormerMemberReceiptDispute>(
+        `/api/v1/client/former-member/receipts/${entryId}/transfer-dispute`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body,
           cache: "no-store",
         },
       );

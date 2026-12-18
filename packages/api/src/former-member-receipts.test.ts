@@ -121,4 +121,56 @@ describe("former-member receipt transport", () => {
     );
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+
+  it("submits only the selected receipt dispute reason and safely replays the exact request", async () => {
+    const calls: Array<{ url: URL; init: RequestInit; headers: Headers }> = [];
+    const response = {
+      dispute_id: "00000000-0000-4000-8000-000000000050",
+      amount_minor: "12345",
+      currency: "KES",
+      opened_at: "2026-12-16T10:30:00Z",
+      state: "submitted",
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init = {}) => {
+      calls.push({
+        url: new URL(String(input)),
+        init,
+        headers: new Headers(init.headers),
+      });
+      return Response.json(response, { status: calls.length === 1 ? 201 : 200 });
+    });
+    const api = createFormerMemberReceiptsApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+    );
+    const entryId = "00000000-0000-4000-8000-000000000020";
+
+    const first = await api.openReceiptDispute(accessToken, entryId, "incorrect_amount");
+    const replay = await api.openReceiptDispute(accessToken, entryId, "incorrect_amount");
+
+    expect(first).toEqual(response);
+    expect(replay).toEqual(first);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.url.pathname).toBe(
+        `/api/v1/client/former-member/receipts/${entryId}/transfer-dispute`,
+      );
+      expect(call.init.method).toBe("POST");
+      expect(call.init.cache).toBe("no-store");
+      expect(call.headers.get("Authorization")).toBe(`Bearer ${accessToken}`);
+      expect(call.headers.get("Idempotency-Key")).toBeNull();
+      expect(JSON.parse(String(call.init.body))).toEqual({ reason: "incorrect_amount" });
+    }
+  });
+
+  it("rejects a malformed receipt dispute reason before sending", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const api = createFormerMemberReceiptsApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+    );
+
+    expect(() =>
+      api.openReceiptDispute(accessToken, uuid, "unsupported" as never),
+    ).toThrow("Invalid former member transfer dispute reason.");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
 });

@@ -2020,6 +2020,18 @@ export type FormerMemberTransferDispute = {
   state: "pending" | "closed" | "settled";
 };
 
+export type FormerMemberReceiptDisputeRequest = {
+  reason: DisputeReason;
+};
+
+export type FormerMemberTransferDisputeIntake = {
+  amount_minor: string;
+  currency?: "KES";
+  dispute_id: string;
+  opened_at: string;
+  state?: "submitted";
+};
+
 export type FoundationEvidenceReview = {
   terms_sha256: uvse_api__api__journeys__finance_succession__Digest;
   outcome: FoundationOutcome;
@@ -8609,6 +8621,23 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute": {
+    post: {
+  operationId: "open_former_member_receipt_dispute_api_v1_client_former_member_receipts__entry_id__transfer_dispute_post";
+  requestBody: FormerMemberReceiptDisputeRequest;
+  responses: {
+    "200": FormerMemberTransferDisputeIntake;
+    "201": FormerMemberTransferDisputeIntake;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims": {
     post: {
   operationId: "file_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims_post";
@@ -13674,6 +13703,7 @@ export const openApiPaths = [
   "/api/v1/auth/former-member/logout",
   "/api/v1/client/former-member/receipts",
   "/api/v1/client/former-member/transfer-disputes/{dispute_id}",
+  "/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}/branch-verification",
@@ -14164,6 +14194,7 @@ export const openApiOperationIds = [
   "logout_former_member_api_v1_auth_former_member_logout_post",
   "read_former_member_receipts_api_v1_client_former_member_receipts_get",
   "read_former_member_transfer_dispute_api_v1_client_former_member_transfer_disputes__dispute_id__get",
+  "open_former_member_receipt_dispute_api_v1_client_former_member_receipts__entry_id__transfer_dispute_post",
   "file_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims_post",
   "list_succession_claims_api_v1_admin_finance_succession_branches__branch_id__claims_get",
   "read_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims__claim_id__get",

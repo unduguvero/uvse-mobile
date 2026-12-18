@@ -23415,6 +23415,129 @@
         }
       }
     },
+    "/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute": {
+      "post": {
+        "operationId": "open_former_member_receipt_dispute_api_v1_client_former_member_receipts__entry_id__transfer_dispute_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormerMemberReceiptDisputeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Open Former Member Receipt Dispute",
+        "tags": [
+          "Sandbox former member receipts"
+        ]
+      }
+    },
     "/api/v1/admin/finance/succession/branches/{branch_id}/claims": {
       "post": {
         "tags": [
@@ -70817,6 +70940,57 @@
           "state"
         ],
         "title": "FormerMemberTransferDispute"
+      },
+      "FormerMemberReceiptDisputeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/DisputeReason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "FormerMemberReceiptDisputeRequest",
+        "type": "object"
+      },
+      "FormerMemberTransferDisputeIntake": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "title": "Amount Minor",
+            "type": "string"
+          },
+          "currency": {
+            "const": "KES",
+            "default": "KES",
+            "title": "Currency",
+            "type": "string"
+          },
+          "dispute_id": {
+            "format": "uuid",
+            "title": "Dispute Id",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "state": {
+            "const": "submitted",
+            "default": "submitted",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dispute_id",
+          "amount_minor",
+          "opened_at"
+        ],
+        "title": "FormerMemberTransferDisputeIntake",
+        "type": "object"
       },
       "FoundationEvidenceReview": {
         "properties": {

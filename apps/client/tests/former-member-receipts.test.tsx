@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { AppState } from "react-native";
 import type { FinanceStatementItem } from "@undugu/contracts";
 import {
   formerMemberReceiptsEnabled,
@@ -20,10 +21,24 @@ const receipt: FinanceStatementItem = {
   amount_minor: "12345",
   operation: "internal_transfer.settled",
 };
+const transferReceipt: FinanceStatementItem = {
+  entry_id: "00000000-0000-4000-8000-000000000021",
+  posted_at: "2026-12-15T10:31:00Z",
+  direction: "debit",
+  amount_minor: "2500",
+  operation: "finance.transfer",
+};
 const challengeToken = "C".repeat(43);
 const accessToken = "A".repeat(43);
+const claimResult = {
+  dispute_id: "00000000-0000-4000-8000-000000000050",
+  amount_minor: "2500",
+  currency: "KES" as const,
+  opened_at: "2026-12-15T10:30:00Z",
+  state: "submitted" as const,
+};
 
-function buildSession() {
+function buildSession(sessionLifetimeMs = 60_000) {
   const api = {
     beginLogin: jest.fn(async () => ({
       challenge_id: "00000000-0000-4000-8000-000000000001",
@@ -36,9 +51,9 @@ function buildSession() {
       session_id: "00000000-0000-4000-8000-000000000002",
       purpose: "former_member" as const,
       access_token: accessToken,
-      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      expires_at: new Date(Date.now() + sessionLifetimeMs).toISOString(),
     })),
-    readReceipts: jest.fn(async () => ({ items: [receipt], next_cursor: null })),
+    readReceipts: jest.fn(async () => ({ items: [receipt, transferReceipt], next_cursor: null })),
     readDispute: jest.fn(async (_token: string, disputeId: string) => ({
       dispute_id: disputeId,
       amount_minor: "2500",
@@ -46,6 +61,7 @@ function buildSession() {
       opened_at: "2026-12-15T10:30:00Z",
       state: "pending" as const,
     })),
+    openReceiptDispute: jest.fn(async () => claimResult),
     logout: jest.fn(async () => undefined),
   };
   const sessionManager = { set: jest.fn(), clear: jest.fn() };
@@ -125,6 +141,197 @@ describe("Client former-member receipt access", () => {
     expect(view.queryByText(`Reference: ${receipt.entry_id}`)).toBeNull();
     expect(view.queryByText("Status: In review")).toBeNull();
     expect(view.queryByLabelText("Dispute reference")).toBeNull();
+  });
+
+  it("submits an explicit reason for the selected sent receipt and shows only a private reference", async () => {
+    const { api, authentication, sessionManager } = buildSession();
+    const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+    await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+    await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+    await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+    await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+    await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+    await waitFor(() => expect(view.getByText(`Reference: ${transferReceipt.entry_id}`)).toBeTruthy());
+
+    await fireEvent.press(
+      view.getByRole("button", { name: "Report a problem with this transfer" }),
+    );
+    expect(view.getByRole("button", { name: "Reason: Wrong recipient" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Reason: Wrong amount" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Reason: Duplicate transfer" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Reason: Other issue" })).toBeTruthy();
+    await fireEvent.press(view.getByRole("button", { name: "Reason: Wrong amount" }));
+    await fireEvent.press(view.getByRole("button", { name: "Submit transfer report" }));
+
+    await waitFor(() => expect(view.getByText("Status: Submitted for review")).toBeTruthy());
+    expect(api.openReceiptDispute).toHaveBeenCalledTimes(1);
+    expect(api.openReceiptDispute).toHaveBeenCalledWith(
+      accessToken,
+      transferReceipt.entry_id,
+      "incorrect_amount",
+    );
+    expect(view.getByText(`Private reference: ${claimResult.dispute_id}`)).toBeTruthy();
+    expect(view.queryByText(/source_wallet|destination_wallet|recipient name|reason:/i)).toBeNull();
+    expect(api.readDispute).not.toHaveBeenCalled();
+    expect(sessionManager.set).not.toHaveBeenCalled();
+    expect(authentication.login).not.toHaveBeenCalled();
+    expect(authentication.refresh).not.toHaveBeenCalled();
+  });
+
+  it("retries an interrupted report with the exact original reason", async () => {
+    const { api } = buildSession();
+    api.openReceiptDispute.mockRejectedValueOnce(new Error("network disconnected"));
+    const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+    await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+    await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+    await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+    await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+    await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+    await waitFor(() => expect(view.getByText(`Reference: ${transferReceipt.entry_id}`)).toBeTruthy());
+    await fireEvent.press(
+      view.getByRole("button", { name: "Report a problem with this transfer" }),
+    );
+    await fireEvent.press(view.getByRole("button", { name: "Reason: Duplicate transfer" }));
+    await fireEvent.press(view.getByRole("button", { name: "Submit transfer report" }));
+
+    await waitFor(() => expect(view.getByText("A report could not be submitted. You can retry with the same reason.")).toBeTruthy());
+    const lockedReason = view.getByRole("button", { name: "Reason: Duplicate transfer" });
+    expect(lockedReason.props.accessibilityState.disabled).toBe(true);
+    expect(view.getByRole("button", { name: "Reason: Wrong recipient" }).props.accessibilityState.disabled).toBe(true);
+    expect(view.getByRole("button", { name: "Close transfer report form" }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(view.getByRole("button", { name: "Retry transfer report" }));
+
+    await waitFor(() => expect(view.getByText("Status: Submitted for review")).toBeTruthy());
+    expect(api.openReceiptDispute).toHaveBeenNthCalledWith(
+      1,
+      accessToken,
+      transferReceipt.entry_id,
+      "duplicate_transfer",
+    );
+    expect(api.openReceiptDispute).toHaveBeenNthCalledWith(
+      2,
+      accessToken,
+      transferReceipt.entry_id,
+      "duplicate_transfer",
+    );
+  });
+
+  it("does not reveal a report result after the receipt route loses focus", async () => {
+    const { api } = buildSession();
+    const pending = deferred<Awaited<ReturnType<typeof api.openReceiptDispute>>>();
+    api.openReceiptDispute.mockImplementationOnce(() => pending.promise);
+    const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+    await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+    await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+    await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+    await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+    await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+    await waitFor(() => expect(view.getByText(`Reference: ${transferReceipt.entry_id}`)).toBeTruthy());
+    await fireEvent.press(
+      view.getByRole("button", { name: "Report a problem with this transfer" }),
+    );
+    await fireEvent.press(view.getByRole("button", { name: "Reason: Other issue" }));
+    await fireEvent.press(view.getByRole("button", { name: "Submit transfer report" }));
+    await waitFor(() =>
+      expect(api.openReceiptDispute).toHaveBeenCalledWith(
+        accessToken,
+        transferReceipt.entry_id,
+        "other",
+      ),
+    );
+
+    await view.rerender(<FormerMemberReceiptsScreen focused={false} onBack={jest.fn()} />);
+    pending.resolve(claimResult);
+    await act(async () => {
+      await pending.promise;
+    });
+
+    expect(view.queryByText("Status: Submitted for review")).toBeNull();
+    expect(view.queryByText(`Private reference: ${claimResult.dispute_id}`)).toBeNull();
+    expect(api.logout).toHaveBeenCalledWith(accessToken);
+  });
+
+  it("clears a pending report on app lock and expires its private session", async () => {
+    const { api } = buildSession();
+    const pending = deferred<Awaited<ReturnType<typeof api.openReceiptDispute>>>();
+    api.openReceiptDispute.mockImplementationOnce(() => pending.promise);
+    const listener = jest.fn();
+    const appStateSpy = jest.spyOn(AppState, "addEventListener").mockImplementation(
+      (_event, handler) => {
+        listener.mockImplementation(handler);
+        return { remove: jest.fn() };
+      },
+    );
+    try {
+      const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+      await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+      await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+      await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+      await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+      await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+      await waitFor(() => expect(view.getByText(`Reference: ${transferReceipt.entry_id}`)).toBeTruthy());
+      await fireEvent.press(
+        view.getByRole("button", { name: "Report a problem with this transfer" }),
+      );
+      await fireEvent.press(view.getByRole("button", { name: "Reason: Wrong recipient" }));
+      await fireEvent.press(view.getByRole("button", { name: "Submit transfer report" }));
+      await waitFor(() => expect(api.openReceiptDispute).toHaveBeenCalled());
+
+      await act(async () => listener("background"));
+      pending.resolve(claimResult);
+      await act(async () => {
+        await pending.promise;
+      });
+
+      expect(view.queryByText("Status: Submitted for review")).toBeNull();
+      expect(view.queryByText(`Private reference: ${claimResult.dispute_id}`)).toBeNull();
+      expect(view.queryByLabelText("Email address")).toBeTruthy();
+      expect(api.logout).toHaveBeenCalledWith(accessToken);
+    } finally {
+      appStateSpy.mockRestore();
+    }
+  });
+
+  it("drops a pending report response when the former-member session expires", async () => {
+    jest.useFakeTimers();
+    try {
+      const { api } = buildSession(2_000);
+      const pending = deferred<Awaited<ReturnType<typeof api.openReceiptDispute>>>();
+      api.openReceiptDispute.mockImplementationOnce(() => pending.promise);
+      const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+      await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+      await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+      await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+      await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+      await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+      await waitFor(() => expect(view.getByText(`Reference: ${transferReceipt.entry_id}`)).toBeTruthy());
+      await fireEvent.press(
+        view.getByRole("button", { name: "Report a problem with this transfer" }),
+      );
+      await fireEvent.press(view.getByRole("button", { name: "Reason: Wrong amount" }));
+      await fireEvent.press(view.getByRole("button", { name: "Submit transfer report" }));
+      await waitFor(() => expect(api.openReceiptDispute).toHaveBeenCalled());
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2_001);
+      });
+      expect(view.getByLabelText("Email address")).toBeTruthy();
+      pending.resolve(claimResult);
+      await act(async () => {
+        await pending.promise;
+      });
+
+      expect(view.queryByText("Status: Submitted for review")).toBeNull();
+      expect(view.queryByText(`Private reference: ${claimResult.dispute_id}`)).toBeNull();
+      expect(api.logout).toHaveBeenCalledWith(accessToken);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("logs out and removes receipt details when the route loses focus", async () => {

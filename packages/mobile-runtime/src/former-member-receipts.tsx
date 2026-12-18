@@ -1,6 +1,8 @@
 import {
   ApiError,
   type FormerMemberLoginChallengeView,
+  type FormerMemberReceiptDisputeReason,
+  type FormerMemberReceiptDisputeView,
   type FormerMemberSessionView,
   type FormerMemberTransferDisputeView,
 } from "@undugu/api";
@@ -26,6 +28,25 @@ type Stage = "credentials" | "totp" | "receipts";
 const PAGE_SIZE = 25;
 const OPAQUE_CREDENTIAL = /^[A-Za-z0-9_-]{43}$/;
 const DISPUTE_REFERENCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const TRANSFER_DISPUTE_REASONS: Array<{
+  value: FormerMemberReceiptDisputeReason;
+  label: string;
+}> = [
+  { value: "incorrect_recipient", label: "Wrong recipient" },
+  { value: "incorrect_amount", label: "Wrong amount" },
+  { value: "duplicate_transfer", label: "Duplicate transfer" },
+  { value: "other", label: "Other issue" },
+];
+
+type ReceiptTransferClaimState = {
+  active: boolean;
+  attempted: boolean;
+  busy: boolean;
+  canStart: boolean;
+  error: string | null;
+  reason: FormerMemberReceiptDisputeReason | null;
+  result: FormerMemberReceiptDisputeView | null;
+};
 
 function isOpaqueCredential(value: unknown): value is string {
   return typeof value === "string" && OPAQUE_CREDENTIAL.test(value);
@@ -81,6 +102,25 @@ function isFormerMemberDispute(value: unknown): value is FormerMemberTransferDis
   );
 }
 
+function isFormerMemberReceiptDispute(
+  value: unknown,
+  expectedAmount: string,
+): value is FormerMemberReceiptDisputeView {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const dispute = value as Record<string, unknown>;
+  return (
+    typeof dispute.dispute_id === "string" &&
+    DISPUTE_REFERENCE.test(dispute.dispute_id) &&
+    typeof dispute.amount_minor === "string" &&
+    dispute.amount_minor === expectedAmount &&
+    formatGrowKes(dispute.amount_minor) !== "KES —" &&
+    (dispute.currency === undefined || dispute.currency === "KES") &&
+    typeof dispute.opened_at === "string" &&
+    Number.isFinite(Date.parse(dispute.opened_at)) &&
+    dispute.state === "submitted"
+  );
+}
+
 export function formerMemberReceiptsEnabled() {
   return process.env.EXPO_PUBLIC_UVSE_FORMER_MEMBER_RECEIPTS === "1";
 }
@@ -123,6 +163,12 @@ function disputeStateLabel(state: FormerMemberTransferDisputeView["state"]) {
   }
 }
 
+function transferDisputeError(failure: unknown) {
+  if (failure instanceof ApiError && (failure.status === 403 || failure.status === 404))
+    return "This transfer is unavailable for a report from this receipt.";
+  return "A report could not be submitted. You can retry with the same reason.";
+}
+
 function formatOperation(value: string) {
   const formatted = value
     .replace(/[._-]+/g, " ")
@@ -131,9 +177,25 @@ function formatOperation(value: string) {
   return formatted ? formatted.replace(/^\w/, (letter) => letter.toUpperCase()) : "Wallet transaction";
 }
 
-function ReceiptRow({ item }: { item: FinanceStatementItem }) {
+function ReceiptRow({
+  item,
+  claim,
+  onStartClaim,
+  onSelectClaimReason,
+  onCloseClaim,
+  onSubmitClaim,
+}: {
+  item: FinanceStatementItem;
+  claim: ReceiptTransferClaimState;
+  onStartClaim(): void;
+  onSelectClaimReason(reason: FormerMemberReceiptDisputeReason): void;
+  onCloseClaim(): void;
+  onSubmitClaim(): void;
+}) {
   const theme = useNativeKitTheme();
   const direction = item.direction === "credit" ? "Money received" : "Money sent";
+  const canReportTransfer =
+    item.direction === "debit" && item.operation === "finance.transfer";
   return (
     <Card>
       <View style={{ gap: 8 }}>
@@ -152,6 +214,78 @@ function ReceiptRow({ item }: { item: FinanceStatementItem }) {
           </NKText>
         </View>
         <NKText selectable tone="muted">Reference: {item.entry_id}</NKText>
+        {canReportTransfer && claim.result ? (
+          <View accessibilityLabel="Transfer report status" style={{ gap: 6 }}>
+            <InlineAlert
+              message="Your report is submitted for review."
+              title="Transfer report submitted"
+              tone="success"
+            />
+            <NKText variant="label">Status: Submitted for review</NKText>
+            <NKText selectable tone="muted">Private reference: {claim.result.dispute_id}</NKText>
+          </View>
+        ) : null}
+        {canReportTransfer && claim.active && !claim.result ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ gap: 4 }}>
+              <NKText variant="label">Report a transfer problem</NKText>
+              <NKText tone="muted">Choose the reason that best describes this sent transfer.</NKText>
+            </View>
+            {TRANSFER_DISPUTE_REASONS.map((option) => (
+              <Button
+                key={option.value}
+                accessibilityLabel={`Reason: ${option.label}`}
+                accessibilityState={{
+                  selected: claim.reason === option.value,
+                  disabled: claim.busy || claim.attempted,
+                }}
+                disabled={claim.busy || claim.attempted}
+                fullWidth
+                onPress={() => onSelectClaimReason(option.value)}
+                tone={claim.reason === option.value ? "primary" : "neutral"}
+                variant="outline"
+              >
+                {option.label}
+              </Button>
+            ))}
+            {claim.attempted ? (
+              <NKText tone="muted">If the connection was interrupted, retry with the same reason.</NKText>
+            ) : null}
+            {claim.error ? (
+              <InlineAlert message={claim.error} title="Report unavailable" tone="warning" />
+            ) : null}
+            <Button
+              accessibilityLabel={claim.attempted ? "Retry transfer report" : "Submit transfer report"}
+              disabled={claim.busy || claim.reason === null}
+              fullWidth
+              loading={claim.busy}
+              onPress={onSubmitClaim}
+            >
+              {claim.attempted ? "Retry transfer report" : "Submit transfer report"}
+            </Button>
+            <Button
+              accessibilityLabel="Close transfer report form"
+              disabled={claim.busy || claim.attempted}
+              fullWidth
+              onPress={onCloseClaim}
+              tone="neutral"
+              variant="outline"
+            >
+              Close report form
+            </Button>
+          </View>
+        ) : null}
+        {canReportTransfer && claim.canStart && !claim.active && !claim.result ? (
+          <Button
+            accessibilityLabel="Report a problem with this transfer"
+            fullWidth
+            onPress={onStartClaim}
+            tone="neutral"
+            variant="outline"
+          >
+            Report a problem
+          </Button>
+        ) : null}
       </View>
     </Card>
   );
@@ -223,6 +357,9 @@ export function FormerMemberReceiptsScreen({
   const [code, setCode] = useState("");
   const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
   const [items, setItems] = useState<FinanceStatementItem[]>([]);
+  const [receiptClaims, setReceiptClaims] = useState<
+    Record<string, ReceiptTransferClaimState>
+  >({});
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -239,6 +376,7 @@ export function FormerMemberReceiptsScreen({
   const expiry = useRef(0);
   const operation = useRef(0);
   const disputeOperation = useRef(0);
+  const receiptClaimOperations = useRef(new Map<string, number>());
   const mounted = useRef(true);
   const focusedRef = useRef(focused);
   const appActive = useRef(
@@ -249,12 +387,15 @@ export function FormerMemberReceiptsScreen({
   const clearLocalState = useCallback((message: string | null = null) => {
     operation.current += 1;
     disputeOperation.current += 1;
+    for (const [entryId, ticket] of receiptClaimOperations.current)
+      receiptClaimOperations.current.set(entryId, ticket + 1);
     const formerToken = accessToken.current;
     accessToken.current = null;
     challengeToken.current = null;
     expiry.current = 0;
     setExpiresAtMs(null);
     setItems([]);
+    setReceiptClaims({});
     setNextCursor(null);
     setStage("credentials");
     setEmail("");
@@ -278,6 +419,8 @@ export function FormerMemberReceiptsScreen({
       mounted.current = false;
       operation.current += 1;
       disputeOperation.current += 1;
+      for (const [entryId, ticket] of receiptClaimOperations.current)
+        receiptClaimOperations.current.set(entryId, ticket + 1);
       const formerToken = accessToken.current;
       accessToken.current = null;
       challengeToken.current = null;
@@ -341,7 +484,7 @@ export function FormerMemberReceiptsScreen({
       else if (focusedRef.current && challengeToken.current && expiry.current <= Date.now())
         expireChallenge();
     });
-    return () => subscription.remove();
+    return () => subscription?.remove?.();
   }, [clearLocalState, expireChallenge, expireSession]);
 
   function isCurrent(ticket: number) {
@@ -363,6 +506,143 @@ export function FormerMemberReceiptsScreen({
       accessToken.current === token &&
       expiry.current > Date.now()
     );
+  }
+
+  function nextReceiptClaimTicket(entryId: string) {
+    const ticket = (receiptClaimOperations.current.get(entryId) ?? 0) + 1;
+    receiptClaimOperations.current.set(entryId, ticket);
+    return ticket;
+  }
+
+  function setReceiptClaim(
+    entryId: string,
+    update: ReceiptTransferClaimState | null,
+  ) {
+    setReceiptClaims((current) => {
+      if (update === null) {
+        const next = { ...current };
+        delete next[entryId];
+        return next;
+      }
+      return { ...current, [entryId]: update };
+    });
+  }
+
+  function startReceiptClaim(entryId: string) {
+    if (!accessToken.current || expiry.current <= Date.now()) {
+      expireSession();
+      return;
+    }
+    if (!isLiveFormerSession(accessToken.current)) return;
+    nextReceiptClaimTicket(entryId);
+    setReceiptClaim(entryId, {
+      active: true,
+      attempted: false,
+      busy: false,
+      canStart: false,
+      error: null,
+      reason: null,
+      result: null,
+    });
+  }
+
+  function selectReceiptClaimReason(
+    entryId: string,
+    reason: FormerMemberReceiptDisputeReason,
+  ) {
+    if (!accessToken.current || !isLiveFormerSession(accessToken.current)) return;
+    const current = receiptClaims[entryId];
+    if (!current?.active || current.attempted || current.busy) return;
+    setReceiptClaim(entryId, { ...current, reason, error: null });
+  }
+
+  function closeReceiptClaim(entryId: string) {
+    const current = receiptClaims[entryId];
+    if (!current?.active || current.busy || current.attempted) return;
+    nextReceiptClaimTicket(entryId);
+    setReceiptClaim(entryId, null);
+  }
+
+  async function submitReceiptClaim(item: FinanceStatementItem) {
+    const token = accessToken.current;
+    const current = receiptClaims[item.entry_id];
+    if (!token || expiry.current <= Date.now()) {
+      expireSession();
+      return;
+    }
+    if (
+      !current?.active ||
+      current.busy ||
+      current.result ||
+      !current.reason ||
+      !isLiveFormerSession(token)
+    )
+      return;
+
+    const reason = current.reason;
+    const ticket = nextReceiptClaimTicket(item.entry_id);
+    setReceiptClaim(item.entry_id, {
+      ...current,
+      attempted: true,
+      busy: true,
+      error: null,
+    });
+    const isCurrentClaim = () =>
+      receiptClaimOperations.current.get(item.entry_id) === ticket &&
+      isLiveFormerSession(token);
+
+    try {
+      const result = await api.openReceiptDispute(token, item.entry_id, reason);
+      if (!isCurrentClaim()) return;
+      if (!isFormerMemberReceiptDispute(result, item.amount_minor)) {
+        setReceiptClaim(item.entry_id, {
+          ...current,
+          active: true,
+          attempted: true,
+          busy: false,
+          canStart: false,
+          reason,
+          error: "The report response could not be verified. Retry with the same reason.",
+          result: null,
+        });
+        return;
+      }
+      setReceiptClaim(item.entry_id, {
+        ...current,
+        active: false,
+        attempted: true,
+        busy: false,
+        canStart: false,
+        reason,
+        error: null,
+        result,
+      });
+    } catch (failure) {
+      if (!isCurrentClaim()) return;
+      if (failure instanceof ApiError && failure.status === 401) {
+        expireSession();
+        return;
+      }
+      setReceiptClaim(item.entry_id, {
+        ...current,
+        active: true,
+        attempted: true,
+        busy: false,
+        canStart: false,
+        reason,
+        error: transferDisputeError(failure),
+        result: null,
+      });
+    } finally {
+      if (isCurrentClaim()) {
+        setReceiptClaims((claims) => {
+          const claim = claims[item.entry_id];
+          return claim?.busy
+            ? { ...claims, [item.entry_id]: { ...claim, busy: false } }
+            : claims;
+        });
+      }
+    }
   }
 
   async function readPage(ticket: number, cursor?: string, append = false) {
@@ -471,6 +751,7 @@ export function FormerMemberReceiptsScreen({
       setExpiresAtMs(expiry.current);
       setStage("receipts");
       setItems([]);
+      setReceiptClaims({});
       setNextCursor(null);
       await readPage(ticket);
     } catch (failure) {
@@ -650,7 +931,27 @@ export function FormerMemberReceiptsScreen({
             {!loading && items.length === 0 && !error ? (
               <StateCard state="empty" title="No receipts to show" message="No posted wallet receipts were found for this account." />
             ) : null}
-            {items.map((item) => <ReceiptRow key={item.entry_id} item={item} />)}
+            {items.map((item) => (
+              <ReceiptRow
+                key={item.entry_id}
+                item={item}
+                claim={receiptClaims[item.entry_id] ?? {
+                  active: false,
+                  attempted: false,
+                  busy: false,
+                  canStart: true,
+                  error: null,
+                  reason: null,
+                  result: null,
+                }}
+                onStartClaim={() => startReceiptClaim(item.entry_id)}
+                onSelectClaimReason={(reason) =>
+                  selectReceiptClaimReason(item.entry_id, reason)
+                }
+                onCloseClaim={() => closeReceiptClaim(item.entry_id)}
+                onSubmitClaim={() => void submitReceiptClaim(item)}
+              />
+            ))}
             {error ? (
               <Button disabled={loading} fullWidth loading={loading} onPress={() => void readPage(++operation.current)} variant="outline">
                 Retry
