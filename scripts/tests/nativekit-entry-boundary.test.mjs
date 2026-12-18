@@ -171,10 +171,11 @@ test("business home uses only public NativeKit presentation components", () => {
     "utf8",
   );
   assert.match(source, /@uvse\/nativekit\/components\/buttons/);
-  assert.match(source, /@uvse\/nativekit\/components\/data-display/);
   assert.match(source, /@uvse\/nativekit\/components\/feedback/);
   assertUsesSessionActivityInputs(source);
   assert.match(source, /@uvse\/nativekit\/components\/layouts/);
+  assert.match(source, /@uvse\/nativekit\/components\/overlays/);
+  assert.match(source, /@uvse\/nativekit\/providers/);
   assert.match(source, /ToggleGroup/);
   assert.match(source, /label="Organization type"/);
   assert.match(source, /label="Parent organization"/);
@@ -357,15 +358,32 @@ test("Client and Admin supply their app-owned logos to NativeKit branding", () =
     "utf8",
   );
   assert.match(provider, /BrandProvider identity=\{brand\}/);
-  for (const [app, variable] of [
-    ["client", "clientBrand"],
-    ["admin", "adminBrand"],
-  ]) {
-    const root = readFileSync(new URL(`../../apps/${app}/app/_layout.tsx`, import.meta.url), "utf8");
-    assert.match(root, /MobileNativeKitProvider brand=\{/);
-    assert.match(root, new RegExp(`import ${variable === "clientBrand" ? "clientBrandLogo" : "adminBrandLogo"}`));
-    assert.match(root, new RegExp(`const ${variable} =`));
-  }
+  const clientRoot = readFileSync(
+    new URL("../../apps/client/app/_layout.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(clientRoot, /import clientBrandLogo from "\.\.\/assets\/brand-light\.png"/);
+  assert.match(clientRoot, /import clientBrandLogoDark from "\.\.\/assets\/brand-dark\.png"/);
+  assert.match(clientRoot, /const clientBrand =/);
+  assert.match(clientRoot, /MobileNativeKitProvider brand=\{clientBrand\}/);
+  assert.match(clientRoot, /MobileSessionProvider audience="client"/);
+
+  const adminRoot = readFileSync(
+    new URL("../../apps/admin/app/_layout.tsx", import.meta.url),
+    "utf8",
+  );
+  const adminBrand = readFileSync(
+    new URL("../../apps/admin/src/admin-brand.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(adminRoot, /import \{ adminBrand \} from "\.\.\/src\/admin-brand"/);
+  assert.match(adminRoot, /MobileNativeKitProvider brand=\{adminBrand\}/);
+  assert.match(adminRoot, /MobileSessionProvider audience="admin"/);
+  assert.match(adminBrand, /import adminBrandLogoDark from "\.\.\/assets\/brand-dark\.png"/);
+  assert.match(adminBrand, /import adminBrandLogoLight from "\.\.\/assets\/brand-light\.png"/);
+  assert.match(adminBrand, /logoRenderer: \(\{ mode, size \}\) => <AdminBrandMark mode=\{mode\} size=\{size\} \/>/);
+  assert.match(adminBrand, /logo: adminBrandLogoLight/);
+  assert.match(adminBrand, /logoDark: adminBrandLogoDark/);
 });
 
 test("native brand labels follow Undugu names without changing app identifiers", () => {
@@ -405,16 +423,16 @@ test("native brand labels follow Undugu names without changing app identifiers",
     new URL("../../apps/client/app/_layout.tsx", import.meta.url),
     "utf8",
   );
-  const adminLayout = readFileSync(
-    new URL("../../apps/admin/app/_layout.tsx", import.meta.url),
+  const adminBrand = readFileSync(
+    new URL("../../apps/admin/src/admin-brand.tsx", import.meta.url),
     "utf8",
   );
   assert.match(clientLayout, /accessibilityLabel: "Undugu Vero logo"/);
   assert.match(clientLayout, /name: "UVSE"/);
   assert.match(clientLayout, /shortName: "UVSE"/);
-  assert.match(adminLayout, /accessibilityLabel: "UVSE Admin logo"/);
-  assert.match(adminLayout, /name: "UVSE Admin"/);
-  assert.match(adminLayout, /shortName: "UVSE Admin"/);
+  assert.match(adminBrand, /accessibilityLabel: "Undugu Admin logo"/);
+  assert.match(adminBrand, /name: "Undugu Admin"/);
+  assert.match(adminBrand, /shortName: "Undugu Admin"/);
 });
 
 test("app/runtime legacy visual imports stay within the reviewed migration allowlist", () => {
