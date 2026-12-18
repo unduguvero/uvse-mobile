@@ -5467,6 +5467,11 @@ export type LatePayoutView = {
   terms_sha256: LateExitPayoutDigest;
 };
 
+export type FormerMemberTransferDisputeRequest = {
+  destination_wallet_id: string;
+  reason: DisputeReason;
+};
+
 export interface OpenApiOperations {
   "/health/live": {
     get: {
@@ -13640,6 +13645,51 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/auth/former-member/password-reset/confirm": {
+    post: {
+  operationId: "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post";
+  requestBody: PasswordResetConfirmRequest;
+  responses: {
+    "204": void;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/password-reset/start": {
+    post: {
+  operationId: "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post";
+  requestBody: PasswordResetStartRequest;
+  responses: {
+    "202": PasswordResetStartResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/requests/{transfer_id}/disputes": {
+    post: {
+  operationId: "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post";
+  requestBody: FormerMemberTransferDisputeRequest;
+  responses: {
+    "200": FormerMemberTransferDisputeIntake;
+    "201": FormerMemberTransferDisputeIntake;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -14119,7 +14169,10 @@ export const openApiPaths = [
   "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts",
   "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts/{case_id}/review",
   "/api/v1/client/former-member/receipts/{entry_id}/late-payout",
-  "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote"
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote",
+  "/api/v1/auth/former-member/password-reset/confirm",
+  "/api/v1/auth/former-member/password-reset/start",
+  "/api/v1/client/former-member/requests/{transfer_id}/disputes"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -14647,7 +14700,10 @@ export const openApiOperationIds = [
   "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post",
   "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get",
   "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post",
-  "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post"
+  "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post",
+  "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post",
+  "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post",
+  "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];
