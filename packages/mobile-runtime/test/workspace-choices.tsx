@@ -358,7 +358,9 @@ export function workspaceChoices(audience: "admin" | "client") {
         screen.getByRole("radio", { name: "cbo", selected: true }),
       ).toBeTruthy();
       await goToParentSelection(screen, " New group ");
-      await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+      await fireEvent.press(
+        screen.getByRole("radio", { name: cbo.name }),
+      );
       await fireEvent.press(
         screen.getByRole("button", { name: "Create organization" }),
       );
@@ -380,7 +382,9 @@ export function workspaceChoices(audience: "admin" | "client") {
         ]);
         await openCreateForm(screen);
         await goToParentSelection(screen);
-        await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+        await fireEvent.press(
+          screen.getByRole("radio", { name: cbo.name }),
+        );
         expect(
           screen.getByRole("button", { name: "Create organization" }),
         ).toBeEnabled();
@@ -394,7 +398,10 @@ export function workspaceChoices(audience: "admin" | "client") {
         if (keepKind) {
           await goToParentSelection(screen);
           expect(
-            screen.queryByRole("radio", { name: "CBO", selected: true }),
+            screen.queryByRole("radio", {
+              name: cbo.name,
+              selected: true,
+            }),
           ).toBeNull();
           expect(screen.getByRole("radio", { name: "Other CBO" })).toBeTruthy();
           expect(
@@ -419,7 +426,9 @@ export function workspaceChoices(audience: "admin" | "client") {
         ]);
         await openCreateForm(screen);
         await goToParentSelection(screen);
-        await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+        await fireEvent.press(
+          screen.getByRole("radio", { name: cbo.name }),
+        );
         const submit = jest
           .mocked(Button)
           .mock.calls.slice()
@@ -448,7 +457,9 @@ export function workspaceChoices(audience: "admin" | "client") {
       await fireEvent.press(screen.getByRole("button", { name: "Next" }));
       await fireEvent.changeText(screen.getByLabelText("Organization name"), "New group");
       await fireEvent.press(screen.getByRole("button", { name: "Next" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+      await fireEvent.press(
+        screen.getByRole("radio", { name: cbo.name }),
+      );
       await fireEvent.press(
         screen.getByRole("button", { name: "Create organization" }),
       );
