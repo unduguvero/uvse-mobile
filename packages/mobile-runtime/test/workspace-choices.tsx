@@ -52,7 +52,7 @@ const branch = {
 const cbo = {
   id: "00000000-0000-4000-8000-000000000013",
   kind: "cbo",
-  name: "CBO",
+  name: "Kawangware Community CBO",
   parent_id: branch.id,
   state: "active",
   version: 1,
@@ -207,12 +207,21 @@ export function workspaceChoices(audience: "admin" | "client") {
       );
       await waitFor(() => expect(workspaceReads).toBe(1));
       const matchingOrganization = organizations.find((organization) => organization.id === business.organization_id);
+      const workspaceTypeLabels = {
+        foundation: "Foundation",
+        branch: "Branch",
+        cbo: "CBO",
+        group: "Group",
+      } as const;
       const workspaceLabel = business.organization_id
-        ? `${matchingOrganization ? `${matchingOrganization.kind} ` : ""}${business.organization_id}`
+        ? `${matchingOrganization ? `${workspaceTypeLabels[matchingOrganization.kind]} · ` : ""}${business.organization_name ?? "Organization workspace"}`
         : "Platform workspace";
       await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Open workspace switcher" }))
-          .toHaveProp("accessibilityValue", { text: workspaceLabel });
+        const workspace = screen.getByRole("button", { name: "Open workspace switcher" });
+        expect(workspace).toHaveProp("accessibilityValue", { text: workspaceLabel });
+        if (business.organization_id) {
+          expect(workspace.props.accessibilityValue.text).not.toContain(business.organization_id);
+        }
       });
       async function reload(
         next: WorkspaceView["organizations"],
