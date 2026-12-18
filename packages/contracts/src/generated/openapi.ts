@@ -5416,6 +5416,57 @@ export type uvse_api__domains__compliance__kyc__contracts__KycStatus = "not_subm
 
 export type uvse_api__domains__iam__onboarding__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
+export type LateExitPayoutDigest = string;
+
+export type LateExitPayoutState = "pending_review" | "approved_awaiting_settlement" | "declined" | "superseded";
+
+export type LatePayoutDecision = "approved" | "declined";
+
+export type LatePayoutPage = {
+  items: Array<LatePayoutView>;
+  next_after?: string | null;
+};
+
+export type LatePayoutQuoteRequest = {
+  previously_verified_phone: string;
+};
+
+export type LatePayoutReviewRequest = {
+  decision: LatePayoutDecision;
+  terms_sha256: LateExitPayoutDigest;
+};
+
+export type LatePayoutSubmission = {
+  previously_verified_phone: string;
+  terms_sha256: LateExitPayoutDigest;
+  wallet_pin: string;
+};
+
+export type LatePayoutTerms = {
+  credit_entry_id: string;
+  currency?: "KES";
+  destination_last_four: string;
+  fee_minor: string;
+  gross_minor: string;
+  principal_minor: string;
+  terms_sha256: LateExitPayoutDigest;
+};
+
+export type LatePayoutView = {
+  case_id: string;
+  credit_entry_id: string;
+  currency?: "KES";
+  decided_at?: string | null;
+  destination_last_four: string;
+  fee_minor: string;
+  gross_minor: string;
+  principal_minor: string;
+  replaces_case_id?: string | null;
+  requested_at: string;
+  state: LateExitPayoutState;
+  terms_sha256: LateExitPayoutDigest;
+};
+
 export interface OpenApiOperations {
   "/health/live": {
     get: {
@@ -13510,6 +13561,85 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts": {
+    get: {
+  operationId: "list_branch_payouts_api_v1_admin_finance_branches__branch_id__former_member_late_payouts_get";
+  requestBody: never;
+  responses: {
+    "200": LatePayoutPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts/{case_id}/review": {
+    post: {
+  operationId: "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post";
+  requestBody: LatePayoutReviewRequest;
+  responses: {
+    "200": LatePayoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout": {
+    get: {
+  operationId: "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get";
+  requestBody: never;
+  responses: {
+    "200": LatePayoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post";
+  requestBody: LatePayoutSubmission;
+  responses: {
+    "200": LatePayoutView;
+    "201": LatePayoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote": {
+    post: {
+  operationId: "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post";
+  requestBody: LatePayoutQuoteRequest;
+  responses: {
+    "200": LatePayoutTerms;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -13985,7 +14115,11 @@ export const openApiPaths = [
   "/api/v1/admin/profile/avatar",
   "/api/v1/admin/profile/avatar/{avatar_id}",
   "/api/v1/admin/profile/avatar/{avatar_id}/source",
-  "/api/v1/integrations/notifications/resend/webhook"
+  "/api/v1/integrations/notifications/resend/webhook",
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts",
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts/{case_id}/review",
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout",
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -14508,7 +14642,12 @@ export const openApiOperationIds = [
   "delete_admin_avatar_api_v1_admin_profile_avatar_delete",
   "get_admin_avatar_api_v1_admin_profile_avatar__avatar_id__get",
   "get_admin_avatar_source_api_v1_admin_profile_avatar__avatar_id__source_get",
-  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
+  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post",
+  "list_branch_payouts_api_v1_admin_finance_branches__branch_id__former_member_late_payouts_get",
+  "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post",
+  "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get",
+  "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post",
+  "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

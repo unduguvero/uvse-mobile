@@ -22,6 +22,7 @@ import { OnboardingCheckbox } from "./onboarding-chrome";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
 import { useMobileSession } from "./session";
+import { FormerMemberLatePayoutReviewQueue } from "./former-member-late-payout-review";
 
 type Decision = "approved" | "rejected";
 type TransferReview = { item: TransferView; side: "source" | "destination"; decision: Decision };
@@ -118,8 +119,11 @@ export function ReleaseAdminCases() {
       && selected.capabilities.includes("finance.contribution.manage"),
     disputes: ["branch_admin", "foundation_admin"].includes(selected.role)
       && selected.capabilities.includes("finance.contribution.manage"),
+    latePayouts: selected.role === "branch_admin"
+      && selected.capabilities.includes("finance.contribution.manage")
+      && process.env.EXPO_PUBLIC_UVSE_FORMER_MEMBER_LATE_PAYOUT === "1",
   };
-  if (!available.transfers && !available.exits && !available.succession && !available.disputes) return null;
+  if (!available.transfers && !available.exits && !available.succession && !available.disputes && !available.latePayouts) return null;
 
   return (
     <ReleaseAdminCaseWorkspace
@@ -141,13 +145,14 @@ function ReleaseAdminCaseWorkspace({
   organizationId: string;
   organizationName: string;
   role: string;
-  available: { transfers: boolean; exits: boolean; succession: boolean; disputes: boolean };
+  available: { transfers: boolean; exits: boolean; succession: boolean; disputes: boolean; latePayouts: boolean };
 }) {
   const tabs = [
     ...(available.transfers ? [{ id: "transfers", label: "Membership transfers" }] : []),
     ...(available.exits ? [{ id: "exits", label: "Member exits" }] : []),
     ...(available.succession ? [{ id: "succession", label: "Succession evidence" }] : []),
     ...(available.disputes ? [{ id: "disputes", label: "Transfer disputes" }] : []),
+    ...(available.latePayouts ? [{ id: "late-payouts", label: "Former-member payouts" }] : []),
   ];
   const [active, setActive] = useState(tabs[0]?.id ?? "");
   const activeTab = tabs.some((tab) => tab.id === active) ? active : tabs[0]?.id;
@@ -166,6 +171,7 @@ function ReleaseAdminCaseWorkspace({
       {activeTab === "exits" ? <BranchExitQueue branchId={organizationId} /> : null}
       {activeTab === "succession" ? <SuccessionQueue organizationId={organizationId} role={role} /> : null}
       {activeTab === "disputes" ? <AdminTransferDisputeQueue /> : null}
+      {activeTab === "late-payouts" ? <FormerMemberLatePayoutReviewQueue branchId={organizationId} /> : null}
     </Surface>
   );
 }

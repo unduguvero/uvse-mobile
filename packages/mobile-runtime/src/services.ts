@@ -4,6 +4,7 @@ import {
   createCapitalSettlementApi,
   createEmergencyReviewApi,
   createFormerMemberReceiptsApi,
+  createFormerMemberLatePayoutApi,
   createGrowProgramsApi,
   createInvestmentApi,
   createMgrGovernanceApi,
@@ -145,6 +146,7 @@ export function createMobileServices(
     welfareDiscovery: createReleaseWelfareApi(protectedClient),
     support: createSupportApi(protectedClient),
     formerMemberReceipts: createFormerMemberReceiptsApi(publicClient),
+    formerMemberLatePayouts: createFormerMemberLatePayoutApi(publicClient, protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }

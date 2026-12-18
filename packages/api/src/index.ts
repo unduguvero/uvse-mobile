@@ -27,3 +27,4 @@ export * from "./release-organization-savings";
 export * from "./release-welfare";
 export * from "./support";
 export * from "./former-member-receipts";
+export * from "./former-member-late-payout";

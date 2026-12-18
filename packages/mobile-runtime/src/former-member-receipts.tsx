@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMobileSession } from "./session";
 import { formatGrowKes } from "./grow-money";
+import { FormerMemberLatePayoutCard } from "./former-member-late-payout";
 
 type Stage = "credentials" | "totp" | "receipts";
 
@@ -374,6 +375,7 @@ export function FormerMemberReceiptsScreen({
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
+  const [totpProofExpiresAt, setTotpProofExpiresAt] = useState<number | null>(null);
   const [items, setItems] = useState<FinanceStatementItem[]>([]);
   const [receiptClaims, setReceiptClaims] = useState<
     Record<string, ReceiptTransferClaimState>
@@ -412,6 +414,7 @@ export function FormerMemberReceiptsScreen({
     challengeToken.current = null;
     expiry.current = 0;
     setExpiresAtMs(null);
+    setTotpProofExpiresAt(null);
     setItems([]);
     setReceiptClaims({});
     setNextCursor(null);
@@ -741,6 +744,7 @@ export function FormerMemberReceiptsScreen({
       return;
     }
     const ticket = ++operation.current;
+    const totpSubmittedAt = Date.now();
     setBusy(true);
     setError(null);
     setCode("");
@@ -769,6 +773,7 @@ export function FormerMemberReceiptsScreen({
       challengeToken.current = null;
       accessToken.current = session.access_token;
       expiry.current = Date.parse(session.expires_at);
+      setTotpProofExpiresAt(totpSubmittedAt + 5 * 60 * 1000);
       setExpiresAtMs(expiry.current);
       setStage("receipts");
       setItems([]);
@@ -953,25 +958,34 @@ export function FormerMemberReceiptsScreen({
               <StateCard state="empty" title="No receipts to show" message="No posted wallet receipts were found for this account." />
             ) : null}
             {items.map((item) => (
-              <ReceiptRow
-                key={item.entry_id}
-                item={item}
-                claim={receiptClaims[item.entry_id] ?? {
-                  active: false,
-                  attempted: false,
-                  busy: false,
-                  canStart: true,
-                  error: null,
-                  reason: null,
-                  result: null,
-                }}
-                onStartClaim={() => startReceiptClaim(item.entry_id)}
-                onSelectClaimReason={(reason) =>
-                  selectReceiptClaimReason(item.entry_id, reason)
-                }
-                onCloseClaim={() => closeReceiptClaim(item.entry_id)}
-                onSubmitClaim={() => void submitReceiptClaim(item)}
-              />
+              <View key={item.entry_id} style={{ gap: 10 }}>
+                <ReceiptRow
+                  item={item}
+                  claim={receiptClaims[item.entry_id] ?? {
+                    active: false,
+                    attempted: false,
+                    busy: false,
+                    canStart: true,
+                    error: null,
+                    reason: null,
+                    result: null,
+                  }}
+                  onStartClaim={() => startReceiptClaim(item.entry_id)}
+                  onSelectClaimReason={(reason) =>
+                    selectReceiptClaimReason(item.entry_id, reason)
+                  }
+                  onCloseClaim={() => closeReceiptClaim(item.entry_id)}
+                  onSubmitClaim={() => void submitReceiptClaim(item)}
+                />
+                {accessToken.current && totpProofExpiresAt ? (
+                  <FormerMemberLatePayoutCard
+                    item={item}
+                    accessToken={accessToken.current}
+                    proofExpiresAt={totpProofExpiresAt}
+                    onReauthenticate={() => clearLocalState("Sign in again with your authenticator to request this payout." )}
+                  />
+                ) : null}
+              </View>
             ))}
             {error ? (
               <Button disabled={loading} fullWidth loading={loading} onPress={() => void readPage(++operation.current)} variant="outline">
