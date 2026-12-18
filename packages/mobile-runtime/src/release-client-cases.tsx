@@ -1,3 +1,4 @@
+import { ApiError } from "@undugu/api";
 import type {
   ExitBlocker,
   ExitReceipt,
@@ -28,6 +29,7 @@ import { useMobileSession } from "./session";
 
 type TransferCancellation = { item: TransferView };
 type ExitWithdrawal = { item: ExitReceipt; status: OwnerExitStatus; key: string };
+type ExitCompletion = { status: OwnerExitStatus; key: string };
 type TransferLeg = {
   destination_wallet_id: string;
   account_number: string;
@@ -611,7 +613,7 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
 }
 
 function ClientExitPreflight() {
-  const { services, proveBusinessTotp } = useMobileSession();
+  const { services, proveBusinessTotp, clearLocal } = useMobileSession();
   const [inventory, setInventory] = useState<FinanceExitInventoryView | null>(null);
   const [cases, setCases] = useState<ExitReceipt[] | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -619,7 +621,9 @@ function ClientExitPreflight() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [selected, setSelected] = useState<OwnerExitStatus | null>(null);
   const [withdraw, setWithdraw] = useState<ExitWithdrawal | null>(null);
+  const [completion, setCompletion] = useState<ExitCompletion | null>(null);
   const [code, setCode] = useState("");
+  const [confirmCompletion, setConfirmCompletion] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -714,6 +718,84 @@ function ClientExitPreflight() {
     }
   }
 
+  async function beginCompletion() {
+    if (!selected || busy) return;
+    setError(null);
+    try {
+      const current = await services.releaseClientCases.readOwnExitCase(selected.case_id);
+      if (!isCompletableExit(current)) {
+        setSelected(current);
+        setError("The current Branch approval or checklist changed. Review the latest status before continuing.");
+        return;
+      }
+      setCompletion({ status: current, key: createMobileIdempotencyKey() });
+      setCode("");
+      setConfirmCompletion(false);
+      setStale(false);
+    } catch {
+      setError("The current Branch approval could not be refreshed.");
+    }
+  }
+
+  async function confirmCompletionRequest() {
+    if (!completion || busy || stale || !confirmCompletion || !/^[0-9]{6}$/.test(code)) return;
+    setBusy(true);
+    setError(null);
+    let proved = false;
+    try {
+      const current = await services.releaseClientCases.readOwnExitCase(completion.status.case_id);
+      const reviewed = completion.status.latest_review;
+      if (!isCompletableExit(current) || !reviewed || !current.latest_review
+        || current.latest_review.review_number !== reviewed.review_number
+        || current.latest_review.checklist_sha256 !== reviewed.checklist_sha256) {
+        setSelected(current);
+        setStale(true);
+        setError("The Branch approval or current checklist changed. Review the updated exit status.");
+        return;
+      }
+      await proveBusinessTotp(code);
+      proved = true;
+      await services.releaseClientCases.completeMemberExit(completion.status.case_id, {
+        expected_review_number: reviewed.review_number,
+        expected_checklist_sha256: reviewed.checklist_sha256,
+        confirm_permanent_exit: true,
+      }, completion.key);
+      setCompletion(null);
+      await clearLocal();
+    } catch (failure) {
+      if (!proved) {
+        setError("Authenticator verification could not be completed.");
+      } else if (failure instanceof ApiError
+        && (failure.status < 500 || failure.status === 503)
+        && failure.status !== 401 && failure.status !== 403) {
+        if (failure.status === 409) {
+          setStale(true);
+          void services.releaseClientCases.readOwnExitCase(completion.status.case_id)
+            .then(setSelected)
+            .catch(() => undefined);
+          setError("The case is no longer ready for permanent exit. Refresh the latest status.");
+        } else {
+          setError("Permanent exit could not be confirmed. Review the current case status before retrying.");
+        }
+      } else {
+        await clearLocal();
+      }
+    } finally {
+      setCode("");
+      setBusy(false);
+    }
+  }
+
+  function closeCompletion() {
+    if (busy) return;
+    setCompletion(null);
+    setConfirmCompletion(false);
+    setCode("");
+    setError(null);
+    if (stale) reload();
+    setStale(false);
+  }
+
   function closeWithdraw() {
     if (busy) return;
     setWithdraw(null);
@@ -734,7 +816,7 @@ function ClientExitPreflight() {
       <MemberExitRequestAction onRequested={reload} />
       <NKText variant="label">Your exit requests</NKText>
       {notice ? <InlineAlert tone="success" message={notice} /> : null}
-      {error && !withdraw ? <InlineAlert tone="danger" message={error} /> : null}
+      {error && !withdraw && !completion ? <InlineAlert tone="danger" message={error} /> : null}
       {cases?.length === 0 ? <StateCard state="empty" title="No voluntary exit requests" /> : null}
       {cases?.map((item) => (
         <Surface key={item.case_id} style={{ gap: 5 }}>
@@ -743,7 +825,8 @@ function ClientExitPreflight() {
           <Button variant="secondary" disabled={loading || busy} onPress={() => void openCase(item)}>Read current exit preflight</Button>
         </Surface>
       ))}
-      {selected ? <ExitCaseDetails status={selected} onWithdraw={() => void beginWithdraw()} disabled={busy} /> : null}
+      {selected ? <ExitCaseDetails status={selected} onWithdraw={() => void beginWithdraw()}
+        onComplete={() => void beginCompletion()} disabled={busy} /> : null}
       {withdraw ? (
         <BottomSheet visible title="Withdraw voluntary exit" size="large" dismissible={!busy} onClose={closeWithdraw}
           footer={<Button loading={busy} disabled={busy || stale || !/^\d{6}$/.test(code)} onPress={() => void confirmWithdraw()}>
@@ -756,6 +839,27 @@ function ClientExitPreflight() {
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
             {error ? <InlineAlert tone="danger" message={error} /> : null}
             {stale ? <Button variant="secondary" onPress={closeWithdraw}>Refresh exit history</Button> : null}
+          </View>
+        </BottomSheet>
+      ) : null}
+      {completion ? (
+        <BottomSheet visible title="Confirm permanent exit" size="large" dismissible={!busy} onClose={closeCompletion}
+          footer={<Button loading={busy} disabled={busy || stale || !confirmCompletion || !/^[0-9]{6}$/.test(code)}
+            onPress={() => void confirmCompletionRequest()}>
+            Confirm and close membership
+          </Button>}>
+          <View style={{ gap: 12 }}>
+            <NKText variant="label">Exit request {shortId(completion.status.case_id)}</NKText>
+            <NKText>This Branch approval recorded no known blockers at the time of review. Current checks will run again before closure.</NKText>
+            <NKText variant="caption">Approved review {completion.status.latest_review?.review_number ?? "unavailable"} · {
+              caseDate(completion.status.latest_review?.reviewed_at ?? "")
+            }</NKText>
+            <OnboardingCheckbox checked={confirmCompletion} disabled={busy || stale}
+              onChange={setConfirmCompletion}
+              label="I accept permanent closure of this membership. The API will recheck current obligations and sign me out if the closure completes." />
+            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {stale ? <Button variant="secondary" onPress={closeCompletion}>Refresh exit status</Button> : null}
           </View>
         </BottomSheet>
       ) : null}
@@ -784,7 +888,21 @@ function ExitInventorySummary({ inventory }: { inventory: FinanceExitInventoryVi
   );
 }
 
-function ExitCaseDetails({ status, onWithdraw, disabled }: { status: OwnerExitStatus; onWithdraw(): void; disabled: boolean }) {
+function isCompletableExit(status: OwnerExitStatus) {
+  return status.current_status === "no_known_blockers"
+    && status.current_blockers.length === 0
+    && status.latest_review?.outcome === "reviewed_clear"
+    && status.latest_review_blockers.length === 0
+    && status.next_review_number !== null
+    && status.completion === null;
+}
+
+function ExitCaseDetails({ status, onWithdraw, onComplete, disabled }: {
+  status: OwnerExitStatus;
+  onWithdraw(): void;
+  onComplete(): void;
+  disabled: boolean;
+}) {
   const blockers = status.current_blockers;
   return (
     <Surface style={{ gap: 6 }}>
@@ -796,6 +914,12 @@ function ExitCaseDetails({ status, onWithdraw, disabled }: { status: OwnerExitSt
       {status.latest_review ? <NKText variant="caption">
         {`Last Branch review · ${friendlyState(status.latest_review.outcome)} · ${caseDate(status.latest_review.reviewed_at)}`}
       </NKText> : <NKText variant="caption">Waiting for the first Branch review.</NKText>}
+      {status.current_status === "completed" && status.completion ? <NKText variant="caption">
+        Membership closed {caseDate(status.completion.completed_at)} after Branch review {status.completion.review_number}.
+      </NKText> : null}
+      {isCompletableExit(status) ? <Button variant="secondary" disabled={disabled} onPress={onComplete}>
+        Review and confirm permanent exit
+      </Button> : null}
       {status.next_review_number !== null && status.current_status !== "withdrawn" && status.current_status !== "scope_changed"
         ? <Button variant="secondary" disabled={disabled} onPress={onWithdraw}>Withdraw this exit request</Button> : null}
     </Surface>

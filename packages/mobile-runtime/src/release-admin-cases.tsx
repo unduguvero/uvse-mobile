@@ -27,6 +27,7 @@ import { FormerMemberLatePayoutReviewQueue } from "./former-member-late-payout-r
 type Decision = "approved" | "rejected";
 type TransferReview = { item: TransferView; side: "source" | "destination"; decision: Decision };
 type ExitReview = { item: ExitReceipt; status: ExitStatus; key: string };
+type CompletedExit = { item: ExitReceipt; status: ExitStatus };
 type SuccessionLane = "branch" | "foundation";
 type SuccessionReview = {
   item: SuccessionClaimView;
@@ -95,6 +96,7 @@ function exitStatusLabel(status: ExitStatus["current_status"]) {
     case "no_known_blockers": return "Current checks found no known blockers.";
     case "scope_changed": return "The membership or Branch scope changed.";
     case "withdrawn": return "The member withdrew this request.";
+    case "completed": return "The member confirmed permanent exit and the membership is closed.";
   }
 }
 
@@ -603,6 +605,7 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [review, setReview] = useState<ExitReview | null>(null);
+  const [completedExit, setCompletedExit] = useState<CompletedExit | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
@@ -637,6 +640,11 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
     setNotice(null);
     try {
       const status = await services.releaseAdminCases.readBranchExitCase(branchId, item.case_id);
+      if (status.branch_id === branchId && status.case_id === item.case_id
+        && status.current_status === "completed" && status.completion) {
+        setCompletedExit({ item, status });
+        return;
+      }
       if (status.branch_id !== branchId || status.case_id !== item.case_id
         || status.current_status === "withdrawn" || status.current_status === "scope_changed"
         || status.next_review_number === null || !status.checklist_sha256) {
@@ -704,7 +712,7 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
         <Surface key={item.case_id} style={{ gap: 6 }}>
           <NKText variant="label">Exit case {shortId(item.case_id)}</NKText>
           <NKText variant="caption">{`Membership ${shortId(item.membership_id)} · Requested ${caseDate(item.requested_at)}`}</NKText>
-          <Button variant="secondary" disabled={loading || busy} onPress={() => void beginReview(item)}>Load current preflight</Button>
+          <Button variant="secondary" disabled={loading || busy} onPress={() => void beginReview(item)}>Read current exit status</Button>
         </Surface>
       ))}
       {nextAfter && !loadFailed ? <Button variant="secondary" disabled={loading} onPress={() => setCursor(nextAfter)}>Load more exit requests</Button> : null}
@@ -723,6 +731,25 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
             {error ? <InlineAlert tone="danger" message={error} /> : null}
             {stale ? <Button variant="secondary" onPress={closeReview}>Refresh queue</Button> : null}
+          </View>
+        </BottomSheet>
+      ) : null}
+      {completedExit ? (
+        <BottomSheet visible title="Voluntary exit completed" size="large" dismissible onClose={() => setCompletedExit(null)}>
+          <View style={{ gap: 10 }}>
+            <NKText variant="label">The member confirmed permanent closure.</NKText>
+            <NKText>{exitStatusLabel(completedExit.status.current_status)}</NKText>
+            <NKText variant="caption">
+              Review {completedExit.status.completion?.review_number ?? "unavailable"} · completed {
+                completedExit.status.completion
+                  ? caseDate(completedExit.status.completion.completed_at)
+                  : "time unavailable"
+              }
+            </NKText>
+            {completedExit.status.latest_review ? <NKText variant="caption">
+              Branch review {completedExit.status.latest_review.review_number} · {completedExit.status.latest_review.outcome}
+            </NKText> : null}
+            <Button variant="secondary" onPress={() => setCompletedExit(null)}>Close status</Button>
           </View>
         </BottomSheet>
       ) : null}

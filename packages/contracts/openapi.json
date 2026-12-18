@@ -60461,6 +60461,130 @@
           "Sandbox former member receipts"
         ]
       }
+    },
+    "/api/v1/client/finance/exit-requests/{case_id}/complete": {
+      "post": {
+        "operationId": "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExitCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExitCompletionReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Complete Member Exit",
+        "tags": [
+          "Sandbox voluntary member exit"
+        ]
+      }
     }
   },
   "components": {
@@ -68831,26 +68955,48 @@
         "title": "ExitShareCapitalView"
       },
       "ExitStatus": {
+        "additionalProperties": false,
         "properties": {
-          "case_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Case Id"
-          },
-          "membership_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Membership Id"
-          },
           "branch_id": {
-            "type": "string",
             "format": "uuid",
-            "title": "Branch Id"
+            "title": "Branch Id",
+            "type": "string"
           },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At"
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "checklist_sha256": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_member_exit__Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExitCompletionReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_status": {
+            "enum": [
+              "resolution_required",
+              "no_known_blockers",
+              "scope_changed",
+              "withdrawn",
+              "completed"
+            ],
+            "title": "Current Status",
+            "type": "string"
           },
           "latest_review": {
             "anyOf": [
@@ -68861,6 +69007,11 @@
                 "type": "null"
               }
             ]
+          },
+          "membership_id": {
+            "format": "uuid",
+            "title": "Membership Id",
+            "type": "string"
           },
           "next_review_number": {
             "anyOf": [
@@ -68873,29 +69024,12 @@
             ],
             "title": "Next Review Number"
           },
-          "current_status": {
-            "type": "string",
-            "enum": [
-              "resolution_required",
-              "no_known_blockers",
-              "scope_changed",
-              "withdrawn"
-            ],
-            "title": "Current Status"
-          },
-          "checklist_sha256": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_member_exit__Digest"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
           }
         },
-        "additionalProperties": false,
-        "type": "object",
         "required": [
           "case_id",
           "membership_id",
@@ -68904,9 +69038,11 @@
           "latest_review",
           "next_review_number",
           "current_status",
-          "checklist_sha256"
+          "checklist_sha256",
+          "completion"
         ],
-        "title": "ExitStatus"
+        "title": "ExitStatus",
+        "type": "object"
       },
       "ExitWalletView": {
         "properties": {
@@ -82050,26 +82186,55 @@
         "title": "OwnSessionResponse"
       },
       "OwnerExitStatus": {
+        "additionalProperties": false,
         "properties": {
-          "case_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Case Id"
-          },
-          "membership_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Membership Id"
-          },
           "branch_id": {
-            "type": "string",
             "format": "uuid",
-            "title": "Branch Id"
+            "title": "Branch Id",
+            "type": "string"
           },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At"
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "checklist_sha256": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_member_exit__Digest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExitCompletionReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_blockers": {
+            "items": {
+              "$ref": "#/components/schemas/ExitBlocker"
+            },
+            "title": "Current Blockers",
+            "type": "array"
+          },
+          "current_status": {
+            "enum": [
+              "resolution_required",
+              "no_known_blockers",
+              "scope_changed",
+              "withdrawn",
+              "completed"
+            ],
+            "title": "Current Status",
+            "type": "string"
           },
           "latest_review": {
             "anyOf": [
@@ -82080,6 +82245,18 @@
                 "type": "null"
               }
             ]
+          },
+          "latest_review_blockers": {
+            "items": {
+              "$ref": "#/components/schemas/ExitBlocker"
+            },
+            "title": "Latest Review Blockers",
+            "type": "array"
+          },
+          "membership_id": {
+            "format": "uuid",
+            "title": "Membership Id",
+            "type": "string"
           },
           "next_review_number": {
             "anyOf": [
@@ -82092,43 +82269,12 @@
             ],
             "title": "Next Review Number"
           },
-          "current_status": {
-            "type": "string",
-            "enum": [
-              "resolution_required",
-              "no_known_blockers",
-              "scope_changed",
-              "withdrawn"
-            ],
-            "title": "Current Status"
-          },
-          "checklist_sha256": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_member_exit__Digest"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "current_blockers": {
-            "items": {
-              "$ref": "#/components/schemas/ExitBlocker"
-            },
-            "type": "array",
-            "title": "Current Blockers"
-          },
-          "latest_review_blockers": {
-            "items": {
-              "$ref": "#/components/schemas/ExitBlocker"
-            },
-            "type": "array",
-            "title": "Latest Review Blockers"
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
           }
         },
-        "additionalProperties": false,
-        "type": "object",
         "required": [
           "case_id",
           "membership_id",
@@ -82138,10 +82284,12 @@
           "next_review_number",
           "current_status",
           "checklist_sha256",
+          "completion",
           "current_blockers",
           "latest_review_blockers"
         ],
-        "title": "OwnerExitStatus"
+        "title": "OwnerExitStatus",
+        "type": "object"
       },
       "ParticipantTransferDisputePage": {
         "properties": {
@@ -91196,6 +91344,56 @@
           "reason"
         ],
         "title": "FormerMemberTransferDisputeRequest",
+        "type": "object"
+      },
+      "ExitCompletionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_permanent_exit": {
+            "title": "Confirm Permanent Exit",
+            "type": "boolean"
+          },
+          "expected_checklist_sha256": {
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_member_exit__Digest"
+          },
+          "expected_review_number": {
+            "minimum": 1.0,
+            "title": "Expected Review Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_review_number",
+          "expected_checklist_sha256",
+          "confirm_permanent_exit"
+        ],
+        "title": "ExitCompletionRequest",
+        "type": "object"
+      },
+      "ExitCompletionReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "review_number": {
+            "title": "Review Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "review_number",
+          "completed_at"
+        ],
+        "title": "ExitCompletionReceipt",
         "type": "object"
       }
     }

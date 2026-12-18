@@ -105,7 +105,11 @@ describe("FastAPI release Admin cases transport", () => {
       }
       if (url.pathname === `/api/v1/admin/finance/branches/${branchId}/exit-requests/${caseId}`) {
         expect(init?.method ?? "GET").toBe("GET");
-        return Response.json({ case_id: caseId, current_status: "no_known_blockers" });
+        return Response.json({
+          case_id: caseId,
+          current_status: "no_known_blockers",
+          completion: null,
+        });
       }
       expect(url.pathname).toBe(`/api/v1/admin/finance/branches/${branchId}/exit-requests/${caseId}/reviews`);
       expect(init?.method).toBe("POST");
@@ -120,6 +124,7 @@ describe("FastAPI release Admin cases transport", () => {
     await expect(api.listBranchExitCases(branchId)).resolves.toMatchObject({ items: [] });
     await expect(api.readBranchExitCase(branchId, caseId)).resolves.toMatchObject({
       current_status: "no_known_blockers",
+      completion: null,
     });
     await expect(api.reviewMemberExit(branchId, caseId, {
       expected_review_number: 2,

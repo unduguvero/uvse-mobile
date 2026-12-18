@@ -10,6 +10,8 @@ type ExitPage = OpenApiOperations["/api/v1/client/finance/exit-requests"]["get"]
 type OwnerExitStatus = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}"]["get"]["responses"]["200"];
 type ExitWithdrawal = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/withdraw"]["post"]["requestBody"];
 type ExitReviewReceipt = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/withdraw"]["post"]["responses"]["200"];
+type ExitCompletion = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/complete"]["post"]["requestBody"];
+type ExitCompletionReceipt = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/complete"]["post"]["responses"]["200"];
 type TransferDisputeRequest = OpenApiOperations["/api/v1/client/finance/requests/{transfer_id}/disputes"]["post"]["requestBody"];
 type TransferDispute = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}"]["get"]["responses"]["200"];
 type TransferDisputeReview = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}/review"]["get"]["responses"]["200"];
@@ -158,6 +160,23 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
       assertIdempotencyKey(idempotencyKey);
       return protectedClient.request<ExitReviewReceipt>(
         `/api/v1/client/finance/exit-requests/${caseId}/withdraw`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    completeMemberExit(caseId: string, body: ExitCompletion, idempotencyKey: string) {
+      assertUuid(caseId, "member exit case identifier");
+      assertPositiveInteger(body.expected_review_number, "member exit review revision");
+      assertDigest(body.expected_checklist_sha256);
+      if (body.confirm_permanent_exit !== true)
+        throw new Error("Permanent exit confirmation is required.");
+      assertIdempotencyKey(idempotencyKey);
+      return protectedClient.request<ExitCompletionReceipt>(
+        `/api/v1/client/finance/exit-requests/${caseId}/complete`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },

@@ -1508,14 +1508,15 @@ export type ExitShareCapitalView = {
 };
 
 export type ExitStatus = {
-  case_id: string;
-  membership_id: string;
   branch_id: string;
-  requested_at: string;
-  latest_review: ExitReviewReceipt | null;
-  next_review_number: number | null;
-  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn";
+  case_id: string;
   checklist_sha256: uvse_api__api__journeys__finance_member_exit__Digest | null;
+  completion: ExitCompletionReceipt | null;
+  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn" | "completed";
+  latest_review: ExitReviewReceipt | null;
+  membership_id: string;
+  next_review_number: number | null;
+  requested_at: string;
 };
 
 export type ExitWalletView = {
@@ -3808,16 +3809,17 @@ export type OwnSessionResponse = {
 };
 
 export type OwnerExitStatus = {
-  case_id: string;
-  membership_id: string;
   branch_id: string;
-  requested_at: string;
-  latest_review: ExitReviewReceipt | null;
-  next_review_number: number | null;
-  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn";
+  case_id: string;
   checklist_sha256: uvse_api__api__journeys__finance_member_exit__Digest | null;
+  completion: ExitCompletionReceipt | null;
   current_blockers: Array<ExitBlocker>;
+  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn" | "completed";
+  latest_review: ExitReviewReceipt | null;
   latest_review_blockers: Array<ExitBlocker>;
+  membership_id: string;
+  next_review_number: number | null;
+  requested_at: string;
 };
 
 export type ParticipantTransferDisputePage = {
@@ -5470,6 +5472,18 @@ export type LatePayoutView = {
 export type FormerMemberTransferDisputeRequest = {
   destination_wallet_id: string;
   reason: DisputeReason;
+};
+
+export type ExitCompletionRequest = {
+  confirm_permanent_exit: boolean;
+  expected_checklist_sha256: uvse_api__api__journeys__finance_member_exit__Digest;
+  expected_review_number: number;
+};
+
+export type ExitCompletionReceipt = {
+  case_id: string;
+  completed_at: string;
+  review_number: number;
 };
 
 export interface OpenApiOperations {
@@ -13690,6 +13704,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/finance/exit-requests/{case_id}/complete": {
+    post: {
+  operationId: "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post";
+  requestBody: ExitCompletionRequest;
+  responses: {
+    "200": ExitCompletionReceipt;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -14172,7 +14202,8 @@ export const openApiPaths = [
   "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote",
   "/api/v1/auth/former-member/password-reset/confirm",
   "/api/v1/auth/former-member/password-reset/start",
-  "/api/v1/client/former-member/requests/{transfer_id}/disputes"
+  "/api/v1/client/former-member/requests/{transfer_id}/disputes",
+  "/api/v1/client/finance/exit-requests/{case_id}/complete"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -14703,7 +14734,8 @@ export const openApiOperationIds = [
   "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post",
   "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post",
   "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post",
-  "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post"
+  "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post",
+  "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];
