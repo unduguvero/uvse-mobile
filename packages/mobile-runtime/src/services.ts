@@ -146,7 +146,14 @@ export function createMobileServices(
     welfareDiscovery: createReleaseWelfareApi(protectedClient),
     support: createSupportApi(protectedClient),
     formerMemberReceipts: createFormerMemberReceiptsApi(publicClient),
-    formerMemberLatePayouts: createFormerMemberLatePayoutApi(publicClient, protectedClient),
+    formerMemberLatePayouts: createFormerMemberLatePayoutApi(
+      publicClient,
+      (credential) => createApiClient({
+        baseUrl,
+        fetchImpl: options.fetchImpl,
+        accessTokenProvider: async () => credential,
+      }),
+    ),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }

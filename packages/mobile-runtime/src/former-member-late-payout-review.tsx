@@ -1,4 +1,4 @@
-import type { FormerMemberLatePayoutView } from "@undugu/api";
+import type { FormerMemberLatePayoutView, RequestCredential } from "@undugu/api";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -35,7 +35,22 @@ function matchesReview(current: FormerMemberLatePayoutView, original: FormerMemb
 
 /** Branch-scoped reviewer queue. API review records approval only, never payment. */
 export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: string }) {
-  const { audience, services, proveBusinessTotp } = useMobileSession();
+  const { audience, state, services, proveBusinessTotp } = useMobileSession();
+  const business = state.kind === "business" ? state.session : null;
+  const active = audience === "admin" && business?.role === "branch_admin" &&
+    business.organization_id === branchId && business.capabilities.includes("finance.contribution.manage");
+  const snapshot = active && business ? JSON.stringify([
+    audience,
+    business.session_id,
+    business.user_id,
+    business.assignment_id,
+    business.organization_id,
+    business.role,
+    [...business.capabilities].sort(),
+  ]) : "inactive";
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const mounted = useRef(false);
   const [items, setItems] = useState<FormerMemberLatePayoutView[] | null>(null);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [selected, setSelected] = useState<FormerMemberLatePayoutView | null>(null);
@@ -52,6 +67,43 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
   const cursorByCase = useRef(new Map<string, string | undefined>());
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function isCurrentIntent(expected: string) {
+    return mounted.current && expected !== "inactive" && snapshotRef.current === expected;
+  }
+
+  async function captureCredential(expected: string): Promise<RequestCredential | null> {
+    if (!isCurrentIntent(expected)) return null;
+    const credential = await services.credentialLifecycle.getRequestCredential();
+    if (!credential || !isCurrentIntent(expected)) return null;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return null;
+    if (
+      !saved || saved.purpose !== "business" ||
+      saved.session_id !== business?.session_id || saved.user_id !== business?.user_id ||
+      saved.access_token !== credential.accessToken || !isCurrentIntent(expected)
+    ) return null;
+    credential.assertCurrent();
+    return credential;
+  }
+
+  async function guardCredential(expected: string, credential: RequestCredential) {
+    if (!isCurrentIntent(expected)) return false;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return false;
+    if (
+      !saved || saved.purpose !== "business" ||
+      saved.session_id !== business?.session_id || saved.user_id !== business?.user_id ||
+      saved.access_token !== credential.accessToken
+    ) return false;
+    credential.assertCurrent();
+    return isCurrentIntent(expected);
+  }
+
+  useEffect(() => {
     setItems(null);
     setNextAfter(null);
     setSelected(null);
@@ -60,19 +112,29 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
     setReviewCode("");
     setConfirmed(false);
     setStale(false);
+    setLoading(false);
+    setReviewing(false);
     setError(null);
     setNotice(null);
     cursorByCase.current.clear();
-  }, [branchId]);
+  }, [branchId, snapshot]);
 
   async function loadPage(after?: string) {
     if (loading || reviewing || !/^\d{6}$/.test(listCode)) return;
+    const intent = snapshot;
     setLoading(true);
     setError(null);
     setNotice(null);
     try {
-      await proveBusinessTotp(listCode);
-      const page = await api.listBranch(branchId, after, 30);
+      const credential = await captureCredential(intent);
+      if (!credential || !isCurrentIntent(intent)) return;
+      const proof = await proveBusinessTotp(listCode);
+      if (proof?.verified !== true || !(await guardCredential(intent, credential))) {
+        if (isCurrentIntent(intent)) setError("The current Branch session must verify a fresh authenticator code before the queue can load.");
+        return;
+      }
+      const page = await api.listBranch(branchId, after, 30, credential);
+      if (!(await guardCredential(intent, credential))) return;
       if (!after) cursorByCase.current.clear();
       for (const item of page.items) cursorByCase.current.set(item.case_id, after);
       setItems((current) => after && current ? [...current, ...page.items] : page.items);
@@ -82,9 +144,12 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
       setDecision(null);
       setStale(false);
     } catch {
-      setError("The scoped payout queue could not be loaded. Verify your authenticator and current Branch assignment, then retry.");
+      if (isCurrentIntent(intent)) setError("The scoped payout queue could not be loaded. Verify your authenticator and current Branch assignment, then retry.");
     } finally {
-      setLoading(false);
+      if (isCurrentIntent(intent)) {
+        setListCode("");
+        setLoading(false);
+      }
     }
   }
 
@@ -101,23 +166,39 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
 
   async function confirmReview() {
     if (!selected || !decision || reviewing || stale || !confirmed || !/^\d{6}$/.test(reviewCode)) return;
+    const intent = snapshot;
+    const selectedAtStart = selected;
+    const decisionAtStart = decision;
     setReviewing(true);
     setError(null);
     setNotice(null);
     try {
-      await proveBusinessTotp(reviewCode);
-      const page = await api.listBranch(branchId, cursorByCase.current.get(selected.case_id), 100);
-      const current = page.items.find((item) => item.case_id === selected.case_id);
-      if (!current || !matchesReview(current, selected) || current.state !== "pending_review") {
+      const credential = await captureCredential(intent);
+      if (!credential || !isCurrentIntent(intent)) return;
+      const proof = await proveBusinessTotp(reviewCode);
+      if (proof?.verified !== true || !(await guardCredential(intent, credential))) {
+        if (isCurrentIntent(intent)) {
+          setReviewCode("");
+          setStale(true);
+          setError("The current Branch session must verify a fresh authenticator code before this decision.");
+        }
+        return;
+      }
+      const page = await api.listBranch(branchId, cursorByCase.current.get(selectedAtStart.case_id), 100, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      const current = page.items.find((item) => item.case_id === selectedAtStart.case_id);
+      if (!current || !matchesReview(current, selectedAtStart) || current.state !== "pending_review") {
         setStale(true);
         setError("The payout terms or review state changed. Refresh the Branch queue before deciding.");
         return;
       }
+      if (!(await guardCredential(intent, credential))) return;
       const saved = await api.reviewBranchCase(branchId, current.case_id, {
-        decision,
+        decision: decisionAtStart,
         terms_sha256: current.terms_sha256,
-      });
-      const expectedState = decision === "approved" ? "approved_awaiting_settlement" : "declined";
+      }, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      const expectedState = decisionAtStart === "approved" ? "approved_awaiting_settlement" : "declined";
       if (!matchesReview({ ...saved, state: current.state }, current) || saved.state !== expectedState) {
         setStale(true);
         setError("The decision response did not match the reviewed case. Refresh the Branch queue and verify its status.");
@@ -127,15 +208,19 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
       setSelected(saved);
       setDecision(null);
       setConfirmed(false);
-      setNotice(decision === "approved"
+      setNotice(decisionAtStart === "approved"
         ? "Independent approval recorded. The case is awaiting settlement. No payment was sent."
         : "The payout request was declined. No payment was sent.");
     } catch {
-      setStale(true);
-      setError("The decision response is uncertain. Refresh the scoped queue and check the exact case state before trying again.");
+      if (isCurrentIntent(intent)) {
+        setStale(true);
+        setError("The decision response is uncertain. Refresh the scoped queue and check the exact case state before trying again.");
+      }
     } finally {
-      setReviewCode("");
-      setReviewing(false);
+      if (isCurrentIntent(intent)) {
+        setReviewCode("");
+        setReviewing(false);
+      }
     }
   }
 
@@ -145,13 +230,11 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
     setReviewCode("");
     setConfirmed(false);
     setError(null);
-    if (stale) {
-      setSelected(null);
-      setStale(false);
-    }
+    setSelected(null);
+    setStale(false);
   }
 
-  if (audience !== "admin" || process.env.EXPO_PUBLIC_UVSE_FORMER_MEMBER_LATE_PAYOUT !== "1") return null;
+  if (!active || process.env.EXPO_PUBLIC_UVSE_FORMER_MEMBER_LATE_PAYOUT !== "1") return null;
 
   return (
     <View style={{ gap: 10 }}>

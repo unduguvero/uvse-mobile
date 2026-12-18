@@ -1,5 +1,5 @@
 import type { OpenApiOperations } from "@undugu/contracts";
-import type { createApiClient } from "./client";
+import type { RequestCredential, createApiClient } from "./client";
 
 type ApiClient = ReturnType<typeof createApiClient>;
 type QuoteRequest = OpenApiOperations["/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote"]["post"]["requestBody"];
@@ -51,8 +51,13 @@ function assertPin(pin: string) {
  */
 export function createFormerMemberLatePayoutApi(
   publicClient: ApiClient,
-  protectedClient: ApiClient,
+  bindProtectedClient: (credential: RequestCredential) => ApiClient,
 ) {
+  function clientForCredential(credential: RequestCredential) {
+    credential.assertCurrent();
+    return bindProtectedClient(credential);
+  }
+
   return {
     quote(accessToken: string, entryId: string, body: QuoteRequest) {
       assertBearerToken(accessToken);
@@ -95,23 +100,23 @@ export function createFormerMemberLatePayoutApi(
         },
       );
     },
-    listBranch(branchId: string, after?: string, limit = 30) {
+    listBranch(branchId: string, after: string | undefined, limit: number, credential: RequestCredential) {
       assertUuid(branchId, "Branch identifier");
       if (after !== undefined) assertUuid(after, "former-member payout page cursor");
       if (!Number.isInteger(limit) || limit < 1 || limit > 100)
         throw new Error("Invalid former-member payout page size.");
-      return protectedClient.request<Page>(
+      return clientForCredential(credential).request<Page>(
         `/api/v1/admin/finance/branches/${branchId}/former-member-late-payouts`,
         { query: { ...(after ? { after } : {}), limit }, cache: "no-store" },
       );
     },
-    reviewBranchCase(branchId: string, caseId: string, body: Review) {
+    reviewBranchCase(branchId: string, caseId: string, body: Review, credential: RequestCredential) {
       assertUuid(branchId, "Branch identifier");
       assertUuid(caseId, "former-member payout case identifier");
       assertDigest(body.terms_sha256);
       if (body.decision !== "approved" && body.decision !== "declined")
         throw new Error("Invalid former-member payout review decision.");
-      return protectedClient.request<Payout>(
+      return clientForCredential(credential).request<Payout>(
         `/api/v1/admin/finance/branches/${branchId}/former-member-late-payouts/${caseId}/review`,
         { method: "POST", body, cache: "no-store" },
       );

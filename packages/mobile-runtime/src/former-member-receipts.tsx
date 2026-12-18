@@ -957,7 +957,9 @@ export function FormerMemberReceiptsScreen({
             {!loading && items.length === 0 && !error ? (
               <StateCard state="empty" title="No receipts to show" message="No posted wallet receipts were found for this account." />
             ) : null}
-            {items.map((item) => (
+            {items.map((item) => {
+              const formerSessionToken = accessToken.current;
+              return (
               <View key={item.entry_id} style={{ gap: 10 }}>
                 <ReceiptRow
                   item={item}
@@ -977,16 +979,21 @@ export function FormerMemberReceiptsScreen({
                   onCloseClaim={() => closeReceiptClaim(item.entry_id)}
                   onSubmitClaim={() => void submitReceiptClaim(item)}
                 />
-                {accessToken.current && totpProofExpiresAt ? (
+                {formerSessionToken && totpProofExpiresAt ? (
                   <FormerMemberLatePayoutCard
                     item={item}
-                    accessToken={accessToken.current}
+                    accessToken={formerSessionToken}
                     proofExpiresAt={totpProofExpiresAt}
-                    onReauthenticate={() => clearLocalState("Sign in again with your authenticator to request this payout." )}
+                    isLiveSession={isLiveFormerSession}
+                    onReauthenticate={() => {
+                      if (isLiveFormerSession(formerSessionToken))
+                        clearLocalState("Sign in again with your authenticator to request this payout.");
+                    }}
                   />
                 ) : null}
               </View>
-            ))}
+              );
+            })}
             {error ? (
               <Button disabled={loading} fullWidth loading={loading} onPress={() => void readPage(++operation.current)} variant="outline">
                 Retry

@@ -35,8 +35,11 @@ describe("former-member late-credit payout transport", () => {
       return Response.json(payout);
     });
     const publicClient = createApiClient({ baseUrl: "https://api.example", fetchImpl });
-    const protectedClient = createApiClient({ baseUrl: "https://api.example", fetchImpl });
-    const api = createFormerMemberLatePayoutApi(publicClient, protectedClient);
+    const api = createFormerMemberLatePayoutApi(publicClient, (credential) => createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => credential,
+    }));
 
     await api.quote(clientToken, entryId, { previously_verified_phone: "+254712345678" });
     await api.request(clientToken, entryId, {
@@ -73,30 +76,65 @@ describe("former-member late-credit payout transport", () => {
         ? Response.json({ items: [payout], next_after: null })
         : Response.json({ ...payout, state: "approved_awaiting_settlement" });
     });
-    const protectedClient = createApiClient({
-      baseUrl: "https://api.example",
-      fetchImpl,
-      accessTokenProvider: async () => "admin-session-token",
-    });
+    let current = true;
+    const credential = {
+      accessToken: "admin-session-token",
+      revision: Symbol("admin session"),
+      assertCurrent() {
+        if (!current) throw new Error("session superseded");
+      },
+    };
     const api = createFormerMemberLatePayoutApi(
       createApiClient({ baseUrl: "https://api.example", fetchImpl }),
-      protectedClient,
+      (captured) => createApiClient({
+        baseUrl: "https://api.example",
+        fetchImpl,
+        accessTokenProvider: async () => captured,
+      }),
     );
 
-    await api.listBranch(branchId);
-    await api.reviewBranchCase(branchId, caseId, { decision: "approved", terms_sha256: digest });
+    await api.listBranch(branchId, undefined, 30, credential);
+    await api.reviewBranchCase(branchId, caseId, { decision: "approved", terms_sha256: digest }, credential);
 
     expect(calls[0]?.url.pathname).toBe(`/api/v1/admin/finance/branches/${branchId}/former-member-late-payouts`);
     expect(calls[0]?.url.searchParams.get("limit")).toBe("30");
     expect(calls[0]?.headers.get("Authorization")).toBe("Bearer admin-session-token");
     expect(calls[1]?.url.pathname).toBe(`/api/v1/admin/finance/branches/${branchId}/former-member-late-payouts/${caseId}/review`);
     expect(JSON.parse(String(calls[1]?.init.body))).toEqual({ decision: "approved", terms_sha256: digest });
+
+    current = false;
+    expect(() => api.reviewBranchCase(branchId, caseId, { decision: "approved", terms_sha256: digest }, credential)).toThrow("session superseded");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("pins each Admin request to the captured credential", async () => {
+    const calls: Array<{ headers: Headers }> = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (_input, init = {}) => {
+      calls.push({ headers: new Headers(init.headers) });
+      return Response.json({ items: [], next_after: null });
+    });
+    const credential = {
+      accessToken: "original-session-token",
+      revision: Symbol("original session"),
+      assertCurrent() {},
+    };
+    const api = createFormerMemberLatePayoutApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+      (captured) => createApiClient({
+        baseUrl: "https://api.example",
+        fetchImpl,
+        accessTokenProvider: async () => captured,
+      }),
+    );
+
+    await api.listBranch(branchId, undefined, 30, credential);
+    expect(calls[0]?.headers.get("Authorization")).toBe("Bearer original-session-token");
   });
 
   it("rejects malformed identifiers, phone, PIN, digest, and decisions before transport", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
     const publicClient = createApiClient({ baseUrl: "https://api.example", fetchImpl });
-    const api = createFormerMemberLatePayoutApi(publicClient, publicClient);
+    const api = createFormerMemberLatePayoutApi(publicClient, () => publicClient);
     expect(() => api.quote(clientToken, "bad", { previously_verified_phone: "+254712345678" })).toThrow();
     expect(() => api.quote(clientToken, entryId, { previously_verified_phone: "+254612345678" })).toThrow();
     expect(() => api.request(clientToken, entryId, {
@@ -104,6 +142,10 @@ describe("former-member late-credit payout transport", () => {
     })).toThrow();
     expect(() => api.reviewBranchCase(branchId, caseId, {
       decision: "approve" as never, terms_sha256: digest,
+    }, {
+      accessToken: "test-token",
+      revision: Symbol("test"),
+      assertCurrent() {},
     })).toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
