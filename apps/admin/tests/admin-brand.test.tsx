@@ -8,7 +8,7 @@ it("uses the light logo for a light theme with undistorted dimensions", async ()
   expect(mark.type).toBe("Image");
   expect(mark.props.source).toBe(adminBrand.logo);
   expect(mark.props.resizeMode).toBe("contain");
-  expect(mark.props.style).toEqual({ width: 40, height: 40 });
+  expect(mark.props.style).toEqual({ width: 33, height: 33 });
 });
 
 it("switches to the dark logo when the resolved theme is dark", async () => {
@@ -18,5 +18,5 @@ it("switches to the dark logo when the resolved theme is dark", async () => {
   expect(mark.type).toBe("Image");
   expect(mark.props.source).toBe(adminBrand.logoDark);
   expect(mark.props.resizeMode).toBe("contain");
-  expect(mark.props.style).toEqual({ width: 38, height: 38 });
+  expect(mark.props.style).toEqual({ width: 31, height: 31 });
 });

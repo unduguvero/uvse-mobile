@@ -158,7 +158,10 @@ export function ClientActivityRow({
           <NKText variant="caption" tone="muted">{subtitle}</NKText>
         </View>
         <View style={[styles.activityDetail, compact ? styles.activityDetailCompact : styles.activityDetailWide]}>
-          <NKText variant="numeric" style={{ color: hidden ? theme.colors.muted : amountTone }}>
+          <NKText
+            variant="numeric"
+            style={[styles.activityAmount, { color: hidden ? theme.colors.muted : amountTone }]}
+          >
             {hidden ? "••••••••" : sign + " " + currency}
           </NKText>
           <View style={[styles.activityStatus, { backgroundColor: theme.colors.inset }]}>
@@ -364,8 +367,9 @@ const styles = StyleSheet.create({
   activityContentWide: { flexDirection: "row", alignItems: "center" },
   activityDescription: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 },
   activityDetail: { flexShrink: 1, minWidth: 0, gap: 5 },
-  activityDetailCompact: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", width: "100%" },
-  activityDetailWide: { alignItems: "flex-end", maxWidth: "48%", minWidth: 98 },
+  activityDetailCompact: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", width: "100%" },
+  activityDetailWide: { alignItems: "flex-end", maxWidth: "42%" },
+  activityAmount: { flexShrink: 1, fontVariant: ["tabular-nums"], textAlign: "right" },
   activityStatus: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   activitySheetContent: { gap: 14 },
   activitySummary: { gap: 6, padding: 14, borderRadius: 16 },

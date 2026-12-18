@@ -62,6 +62,13 @@ const adminActions = [
   icon: typeof Users;
 }[];
 
+const organizationTypeLabels: Record<OrganizationKind, string> = {
+  foundation: "Foundation",
+  branch: "Branch",
+  cbo: "CBO",
+  group: "Group",
+};
+
 export function MobileBusinessShell({
   activeTab,
   audience,
@@ -75,6 +82,7 @@ export function MobileBusinessShell({
   title,
   organizationId,
   organizationKind,
+  organizationName,
   platformWorkspace,
 }: {
   activeTab: MobileTab | "action";
@@ -89,6 +97,7 @@ export function MobileBusinessShell({
   title: string;
   organizationId?: string | null;
   organizationKind?: OrganizationKind;
+  organizationName?: string | null;
   platformWorkspace?: boolean;
 }) {
   const theme = useNativeKitTheme();
@@ -100,9 +109,11 @@ export function MobileBusinessShell({
   const gutter = availableWidth < 360 ? theme.spacing.sm : theme.spacing.md;
   const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
   const [adminActionOpen, setAdminActionOpen] = useState(false);
+  const workspaceType = organizationKind ? organizationTypeLabels[organizationKind] : undefined;
   const selectedWorkspace = organizationId
-    ? `${organizationKind ? `${organizationKind} ` : ""}${organizationId}`
+    ? organizationName?.trim() || "Organization workspace"
     : platformWorkspace ? "Platform workspace" : "Choose workspace";
+  const accessibleWorkspace = workspaceType ? `${workspaceType} · ${selectedWorkspace}` : selectedWorkspace;
   const headerControl = {
     minWidth: 44,
     minHeight: 44,
@@ -183,7 +194,7 @@ export function MobileBusinessShell({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open workspace switcher"
-        accessibilityValue={{ text: selectedWorkspace }}
+        accessibilityValue={{ text: accessibleWorkspace }}
         accessibilityHint="Choose your active organization workspace"
         onPress={() => onNavigate?.("workspace-switcher")}
         style={({ pressed }) => ({
@@ -198,15 +209,14 @@ export function MobileBusinessShell({
       >
         <BrandLogo size={36} variant="rounded" />
         <View style={{ flex: 1, minWidth: 0, maxWidth: availableWidth / 2, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs }}>
-          <NKText
-            testID="business-workspace-identifier"
-            variant={organizationId ? "numeric" : "caption"}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            style={{ flexShrink: 1, minWidth: 0, fontSize: 11 }}
-          >
-            {selectedWorkspace}
-          </NKText>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <NKText testID="business-workspace-name" variant="label" numberOfLines={1} ellipsizeMode="tail">
+              {selectedWorkspace}
+            </NKText>
+            {workspaceType ? (
+              <NKText variant="caption" tone="muted" numberOfLines={1}>{workspaceType}</NKText>
+            ) : null}
+          </View>
           <Icon component={ChevronDown} size={13} color={theme.colors.muted} />
         </View>
       </Pressable>

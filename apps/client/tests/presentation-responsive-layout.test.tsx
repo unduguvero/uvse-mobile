@@ -32,6 +32,7 @@ describe("presentation layouts", () => {
         subtitle="Recent deposits, transfers and withdrawals"
         organizationId={organizationId}
         organizationKind="cbo"
+        organizationName="Undugu Kawangware Community-Based Organization"
         pageAction={<Text>Finance options</Text>}
       >
         <Text>Final transaction</Text>
@@ -41,10 +42,13 @@ describe("presentation layouts", () => {
     expect(screen.getByTestId("business-page-header")).toHaveStyle({ flexDirection: direction });
     expect(screen.getByText("Finance options")).toBeTruthy();
     expect(screen.getByText("Final transaction")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open workspace switcher" }))
-      .toHaveProp("accessibilityValue", { text: `cbo ${organizationId}` });
-    expect(screen.getByTestId("business-workspace-identifier")).toHaveProp("numberOfLines", 1);
-    expect(screen.getByTestId("business-workspace-identifier")).toHaveProp("ellipsizeMode", "tail");
+    expect(screen.getByRole("button", {
+      name: "Open workspace switcher",
+      value: { text: "CBO · Undugu Kawangware Community-Based Organization" },
+    })).toBeTruthy();
+    expect(screen.getByTestId("business-workspace-name")).toHaveProp("numberOfLines", 1);
+    expect(screen.getByTestId("business-workspace-name")).toHaveProp("ellipsizeMode", "tail");
+    expect(screen.queryByText(organizationId)).toBeNull();
     await fireEvent.press(screen.getByRole("tab", { name: "Grow" }));
     expect(onNavigate).toHaveBeenCalledWith("grow");
   });
@@ -69,6 +73,32 @@ describe("presentation layouts", () => {
       name: /Kawangware community organization transfer, \+ KES .+\.12, Completed/,
     }));
     expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates the accessible workspace name after a rename and hides identifiers while loading", async () => {
+    const shell = (organizationName?: string) => (
+      <MobileBusinessShell
+        activeTab="home"
+        audience="client"
+        title="Home"
+        subtitle=""
+        organizationId={organizationId}
+        organizationKind="group"
+        organizationName={organizationName}
+      >
+        <Text>Home content</Text>
+      </MobileBusinessShell>
+    );
+    const screen = await render(shell());
+    expect(screen.getByTestId("business-workspace-name")).toHaveTextContent("Organization workspace");
+    expect(screen.queryByText(organizationId)).toBeNull();
+    await screen.rerender(shell("Cony Day Care Center Kawangware"));
+    expect(screen.getByTestId("business-workspace-name")).toHaveTextContent("Cony Day Care Center Kawangware");
+    await screen.rerender(shell("Cony Day Care Center Imara"));
+    expect(screen.getByRole("button", {
+      name: "Open workspace switcher",
+      value: { text: "Group · Cony Day Care Center Imara" },
+    })).toBeTruthy();
   });
 
   it("gives the open keyboard the bottom dock's space", async () => {

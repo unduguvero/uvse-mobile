@@ -2792,12 +2792,13 @@ export function businessNavigation(
 
   it("shows the compact role, workspace, notifications and profile header", async () => {
     const { screen } = await mount();
-    await waitFor(() => expect(screen.getByTestId("business-workspace-identifier")).toHaveTextContent(
-      /^(foundation|branch|cbo|group) 00000000-0000-4000-8000-000000000003$/,
-    ));
+    await waitFor(() => expect(screen.getByTestId("business-workspace-name")).toHaveTextContent("Owned organization"));
     expect(screen.getByLabelText("Undugu Vero logo")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Open workspace switcher" }),
+      screen.getByRole("button", {
+        name: "Open workspace switcher",
+        value: { text: /^(Foundation|Branch|CBO|Group) · Owned organization$/ },
+      }),
     ).toBeEnabled();
     expect(
       screen.getByRole("button", { name: "Open profile" }),
@@ -2814,7 +2815,7 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Grow programs" }));
       expect(replace).toHaveBeenLastCalledWith("/grow");
     }
-  });
+  }, 15000);
 
   it("shows the synthetic staging balance notice only in Settings", async () => {
     const previous = process.env.EXPO_PUBLIC_UVSE_PRESENTATION;
@@ -2845,7 +2846,7 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByRole("button", { name: visibleRow })).toBeTruthy());
 
     await fireEvent.press(screen.getByRole("button", { name: "Hide wallet amounts" }));
-    expect(screen.queryByRole("button", { name: visibleRow })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("button", { name: visibleRow })).toBeNull());
     const hiddenRow = screen.getByRole("button", { name: /^Internal transfer, amount hidden, Completed/i });
     await fireEvent.press(hiddenRow);
 

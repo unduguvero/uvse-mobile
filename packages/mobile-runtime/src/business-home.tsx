@@ -701,6 +701,9 @@ function BusinessHomeContent({
   if (session.state.kind !== "business")
     return <LoadingScreen title="Checking authorized session" />;
   const activeSession = session.state.session;
+  const selectedOrganization = workspace?.organizations.find(
+    (organization) => organization.id === activeSession?.organization_id,
+  );
   const scopedFinanceOverview =
     session.audience === "client" ||
     (financeOrganizationId &&
@@ -713,9 +716,8 @@ function BusinessHomeContent({
       activeTab="home"
       audience={session.audience}
       organizationId={activeSession?.organization_id}
-      organizationKind={workspace?.organizations.find(
-        (organization) => organization.id === activeSession?.organization_id,
-      )?.kind}
+      organizationKind={selectedOrganization?.kind}
+      organizationName={selectedOrganization?.name ?? activeSession?.organization_name}
       platformWorkspace={Boolean(activeSession?.platform_grant_id)}
       profileName={clientProfileName || undefined}
       onNavigate={onNavigate}

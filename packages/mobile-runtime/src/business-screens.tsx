@@ -5762,6 +5762,9 @@ function BusinessPage({
           ? "Grow"
           : "Grow your community."
         : titles[screen];
+  const selectedOrganization = workspace?.organizations.find(
+    (organization) => organization.id === activeSession?.organization_id,
+  );
   return (
     <MobileBusinessShell
       pageAction={screen === "grow" && session.audience === "client" ? growActionMenu : undefined}
@@ -5783,9 +5786,8 @@ function BusinessPage({
                 : undefined
       }
       organizationId={activeSession?.organization_id}
-      organizationKind={workspace?.organizations.find(
-        (organization) => organization.id === activeSession?.organization_id,
-      )?.kind}
+      organizationKind={selectedOrganization?.kind}
+      organizationName={selectedOrganization?.name ?? activeSession?.organization_name}
       platformWorkspace={Boolean(activeSession?.platform_grant_id)}
       profileName={
         workspace?.profile

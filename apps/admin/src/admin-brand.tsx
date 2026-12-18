@@ -10,12 +10,13 @@ export function AdminBrandMark({
   mode: "light" | "dark";
   size: number;
 }) {
+  const markSize = Math.floor(size * 0.84);
   return (
     <Image
       accessibilityIgnoresInvertColors
       source={mode === "dark" ? adminBrandLogoDark : adminBrandLogoLight}
       resizeMode="contain"
-      style={{ width: size, height: size }}
+      style={{ width: markSize, height: markSize }}
       testID="admin-brand-mark"
     />
   );
