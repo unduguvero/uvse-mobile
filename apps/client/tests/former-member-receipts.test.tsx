@@ -218,6 +218,34 @@ describe("Client former-member receipt access", () => {
     );
   });
 
+  it("lets the former member dismiss a report conflict without retrying", async () => {
+    const { api } = buildSession();
+    api.openReceiptDispute.mockRejectedValueOnce(
+      new ApiError("Conflict", 409, "finance_transfer_dispute_already_open", null),
+    );
+    const view = await render(<FormerMemberReceiptsScreen focused onBack={jest.fn()} />);
+    await fireEvent.changeText(view.getByLabelText("Email address"), "former@example.test");
+    await fireEvent.changeText(view.getByLabelText("Password"), "synthetic-password");
+    await fireEvent.press(view.getByRole("button", { name: "Continue securely" }));
+    await waitFor(() => expect(view.getByLabelText("Authenticator code")).toBeTruthy());
+    await fireEvent.changeText(view.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(view.getByRole("button", { name: "Verify and view receipts" }));
+    await waitFor(() => expect(view.getByText(`Reference: ${transferReceipt.entry_id}`)).toBeTruthy());
+    await fireEvent.press(
+      view.getByRole("button", { name: "Report a problem with this transfer" }),
+    );
+    await fireEvent.press(view.getByRole("button", { name: "Reason: Wrong recipient" }));
+    await fireEvent.press(view.getByRole("button", { name: "Submit transfer report" }));
+
+    await waitFor(() => expect(view.getByText(/A report already exists for this transfer/)).toBeTruthy());
+    expect(view.queryByRole("button", { name: "Retry transfer report" })).toBeNull();
+    expect(view.queryByRole("button", { name: "Reason: Wrong recipient" })).toBeNull();
+    await fireEvent.press(view.getByRole("button", { name: "Close transfer report form" }));
+    expect(view.queryByText(/A report already exists for this transfer/)).toBeNull();
+    expect(view.getByLabelText("Dispute reference")).toBeTruthy();
+    expect(api.openReceiptDispute).toHaveBeenCalledTimes(1);
+  });
+
   it("does not reveal a report result after the receipt route loses focus", async () => {
     const { api } = buildSession();
     const pending = deferred<Awaited<ReturnType<typeof api.openReceiptDispute>>>();

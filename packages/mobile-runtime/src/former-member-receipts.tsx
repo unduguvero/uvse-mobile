@@ -44,6 +44,7 @@ type ReceiptTransferClaimState = {
   busy: boolean;
   canStart: boolean;
   error: string | null;
+  terminalError?: string;
   reason: FormerMemberReceiptDisputeReason | null;
   result: FormerMemberReceiptDisputeView | null;
 };
@@ -163,10 +164,13 @@ function disputeStateLabel(state: FormerMemberTransferDisputeView["state"]) {
   }
 }
 
-function transferDisputeError(failure: unknown) {
-  if (failure instanceof ApiError && (failure.status === 403 || failure.status === 404))
+function terminalTransferDisputeError(failure: unknown) {
+  if (!(failure instanceof ApiError)) return undefined;
+  if (failure.status === 409 && failure.code === "finance_transfer_dispute_already_open")
+    return "A report already exists for this transfer. Use the original report reference to check its status.";
+  if (failure.status === 403 || failure.status === 404 || failure.status === 422)
     return "This transfer is unavailable for a report from this receipt.";
-  return "A report could not be submitted. You can retry with the same reason.";
+  return undefined;
 }
 
 function formatOperation(value: string) {
@@ -225,7 +229,21 @@ function ReceiptRow({
             <NKText selectable tone="muted">Private reference: {claim.result.dispute_id}</NKText>
           </View>
         ) : null}
-        {canReportTransfer && claim.active && !claim.result ? (
+        {canReportTransfer && claim.active && claim.terminalError ? (
+          <View style={{ gap: 10 }}>
+            <InlineAlert message={claim.terminalError} title="Report unavailable" tone="warning" />
+            <Button
+              accessibilityLabel="Close transfer report form"
+              fullWidth
+              onPress={onCloseClaim}
+              tone="neutral"
+              variant="outline"
+            >
+              Close report form
+            </Button>
+          </View>
+        ) : null}
+        {canReportTransfer && claim.active && !claim.result && !claim.terminalError ? (
           <View style={{ gap: 10 }}>
             <View style={{ gap: 4 }}>
               <NKText variant="label">Report a transfer problem</NKText>
@@ -552,7 +570,7 @@ export function FormerMemberReceiptsScreen({
   ) {
     if (!accessToken.current || !isLiveFormerSession(accessToken.current)) return;
     const current = receiptClaims[entryId];
-    if (!current?.active || current.attempted || current.busy) return;
+    if (!current?.active || current.attempted || current.busy || current.terminalError) return;
     setReceiptClaim(entryId, { ...current, reason, error: null });
   }
 
@@ -574,6 +592,7 @@ export function FormerMemberReceiptsScreen({
       !current?.active ||
       current.busy ||
       current.result ||
+      current.terminalError ||
       !current.reason ||
       !isLiveFormerSession(token)
     )
@@ -623,14 +642,16 @@ export function FormerMemberReceiptsScreen({
         expireSession();
         return;
       }
+      const terminalError = terminalTransferDisputeError(failure);
       setReceiptClaim(item.entry_id, {
         ...current,
         active: true,
-        attempted: true,
+        attempted: !terminalError,
         busy: false,
         canStart: false,
         reason,
-        error: transferDisputeError(failure),
+        terminalError,
+        error: terminalError ? null : "A report could not be submitted. You can retry with the same reason.",
         result: null,
       });
     } finally {
