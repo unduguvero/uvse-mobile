@@ -1,7 +1,25 @@
 import {
   createApiClient,
   createAuthenticationApi,
+  createCapitalSettlementApi,
+  createEmergencyReviewApi,
+  createGrowProgramsApi,
+  createInvestmentApi,
+  createMgrGovernanceApi,
+  createMgrGuaranteeApi,
+  createMgrMemberNoticesApi,
   createOnboardingApi,
+  createReleaseAdminCasesApi,
+  createReleaseAdminCapitalApi,
+  createCapitalPrivateEvidenceApi,
+  createReleaseAdminCollectiveInstallmentsApi,
+  createReleaseClientCasesApi,
+  createReleaseClientGoalsApi,
+  createReleaseCollectiveGovernanceApi,
+  createReleaseGrowMatchingApi,
+  createGrowMatchingSponsorApi,
+  createReleaseOrganizationSavingsApi,
+  createReleaseWelfareApi,
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
 import { createFinanceApi } from "@undugu/api";
@@ -17,6 +35,9 @@ import { createCredentialLifecycle } from "./credential-lifecycle";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { resolveMobileApiBaseUrl } from "./api-url";
+
+const legacyApiOrigin = "https://uvse-production-api.hcode.site";
+
 export function createMobileServices(
   audience: MobileAudience,
   options: {
@@ -25,22 +46,6 @@ export function createMobileServices(
     storage?: MobileSessionStorage;
   } = {},
 ) {
-  const storage =
-    options.storage ??
-    (Platform.OS === "web"
-      ? createMemorySessionStorage()
-      : createSecureSessionStorage(
-          {
-            getItemAsync: (key) => SecureStore.getItemAsync(key),
-            deleteItemAsync: (key) => SecureStore.deleteItemAsync(key),
-            setItemAsync: (key, value) =>
-              SecureStore.setItemAsync(key, value, {
-                keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-              }),
-          },
-          audience,
-        ));
-  const rawSessionManager = createMobileSessionManager(storage, audience);
   const baseUrl =
     options.baseUrl ??
     resolveMobileApiBaseUrl(
@@ -48,6 +53,28 @@ export function createMobileServices(
       Platform.OS,
       __DEV__,
     );
+  const origin = new URL(baseUrl).origin;
+  // Preserve existing production keys and namespace every other backend, even
+  // when its build is installed over the production app with the same ID.
+  const originPrefix = origin === legacyApiOrigin
+    ? ""
+    : `api.${origin.replace(/[^a-z0-9.-]/g, (character) => `_${character.charCodeAt(0).toString(16)}_`)}.`;
+  const storage =
+    options.storage ??
+    (Platform.OS === "web"
+      ? createMemorySessionStorage()
+      : createSecureSessionStorage(
+          {
+            getItemAsync: (key) => SecureStore.getItemAsync(originPrefix + key),
+            deleteItemAsync: (key) => SecureStore.deleteItemAsync(originPrefix + key),
+            setItemAsync: (key, value) =>
+              SecureStore.setItemAsync(originPrefix + key, value, {
+                keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+              }),
+          },
+          audience,
+        ));
+  const rawSessionManager = createMobileSessionManager(storage, audience);
   const publicClient = createApiClient({
     baseUrl,
     fetchImpl: options.fetchImpl,
@@ -103,6 +130,24 @@ export function createMobileServices(
     authentication: createAuthenticationApi(publicClient, protectedClient),
     community: createCommunityApi(protectedClient),
     finance: createFinanceApi(protectedClient),
+    capitalSettlement: createCapitalSettlementApi(protectedClient),
+    emergencyReview: createEmergencyReviewApi(protectedClient),
+    growPrograms: createGrowProgramsApi(protectedClient),
+    investment: createInvestmentApi(protectedClient),
+    mgrGovernance: createMgrGovernanceApi(protectedClient),
+    mgrGuarantee: createMgrGuaranteeApi(protectedClient),
+    mgrMemberNotices: createMgrMemberNoticesApi(protectedClient),
+    releaseAdminCases: createReleaseAdminCasesApi(protectedClient),
+    releaseAdminCapital: createReleaseAdminCapitalApi(protectedClient),
+    capitalEvidence: createCapitalPrivateEvidenceApi(protectedClient),
+    releaseAdminCollectiveInstallments: createReleaseAdminCollectiveInstallmentsApi(protectedClient),
+    releaseClientCases: createReleaseClientCasesApi(protectedClient),
+    releaseClientGoals: createReleaseClientGoalsApi(protectedClient),
+    collectiveGovernance: createReleaseCollectiveGovernanceApi(protectedClient),
+    growMatching: createReleaseGrowMatchingApi(protectedClient),
+    matchingSponsor: createGrowMatchingSponsorApi(protectedClient),
+    organizationSavings: createReleaseOrganizationSavingsApi(protectedClient),
+    welfareDiscovery: createReleaseWelfareApi(protectedClient),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }

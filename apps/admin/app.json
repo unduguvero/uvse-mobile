@@ -15,7 +15,8 @@
       "package": "com.nanelabs.undugu.admin",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
-        "backgroundColor": "#FFFFFF"
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#14281D"
       },
       "versionCode": 12
     },
@@ -103,14 +104,33 @@
         }
       ],
       "expo-secure-store",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "largeIcon": "./assets/app-icon.png",
+          "color": "#E5AE2D"
+        }
+      ],
       [
         "expo-local-authentication",
         {
           "faceIDPermission": "Use Face ID to unlock your Undugu Admin app on this device."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-light.png",
+          "imageWidth": 240,
+          "backgroundColor": "#E8EBE4",
+          "dark": {
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#14281D"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

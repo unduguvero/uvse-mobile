@@ -127,7 +127,6 @@ function CollateralPreview({ application, format }: { application: LoanApplicati
             <NKText variant="caption">Capital toward the next share · {format(preview.residual_minor)}</NKText>
           ) : null}
           <NKText variant="label">Personal savings estimate · {format(preview.savings_principal_estimate_minor)}</NKText>
-          <NKText variant="label">Fixed deposit principal estimate · {format(preview.fixed_deposit_principal_estimate_minor)}</NKText>
           <NKText tone="muted">This estimate reserves no funds or shares.</NKText>
         </>
       ) : null}

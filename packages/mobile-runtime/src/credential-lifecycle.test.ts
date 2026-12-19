@@ -139,6 +139,69 @@ describe("native credential lifecycle", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("refreshes a short-lived Admin access token through the Admin public refresh audience", async () => {
+    const shortAdmin = {
+      ...original,
+      audience: "admin" as const,
+      expires_at: "2030-01-01T00:00:20Z",
+      refresh_expires_at: "2030-01-01T00:15:00Z",
+      refresh_absolute_expires_at: "2030-01-01T12:00:00Z",
+      role: "group_leader",
+      organization_id: id(4),
+      organization_name: "Group",
+      membership_id: null,
+      assignment_id: id(5),
+    };
+    const renewedAdmin = {
+      ...shortAdmin,
+      access_token: "C".repeat(43),
+      refresh_token: `uvr1_${"T".repeat(43)}`,
+      expires_at: "2030-01-01T00:05:00Z",
+      refresh_expires_at: "2030-01-01T00:20:00Z",
+    };
+    const initial = businessPair(
+      shortAdmin,
+      { audience: "admin", user_id: id(3) },
+      now,
+    );
+    const storage = createMemorySessionStorage(initial);
+    const manager = createMobileSessionManager(storage, "admin", () => now);
+    const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+      expect(JSON.parse(String(init?.body))).toEqual({
+        audience: "admin",
+        refresh_token: shortAdmin.refresh_token,
+      });
+      return Response.json(renewedAdmin);
+    });
+    const authentication = createAuthenticationApi(
+      createApiClient({ baseUrl: "https://api.example", fetchImpl }),
+    );
+    const lifecycle = createCredentialLifecycle({
+      audience: "admin",
+      sessionManager: manager,
+      refresh: authentication.refresh,
+      now: () => now,
+    });
+    const owner = lifecycle.attach();
+    const generation = lifecycle.beginGeneration(owner);
+    await lifecycle.restore(owner, generation);
+
+    const credential = await lifecycle.getRequestCredential();
+
+    expect(credential?.accessToken).toBe(renewedAdmin.access_token);
+    expect(lifecycle.snapshot(owner).business).toMatchObject({
+      audience: "admin",
+      role: "group_leader",
+      assignment_id: id(5),
+      expires_at: renewedAdmin.expires_at,
+    });
+    expect(await storage.get()).toEqual(
+      businessPair(renewedAdmin, { audience: "admin", user_id: id(3) }, now, initial),
+    );
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
   it("leaves no restart replay credential after dispatch and before a lost response", async () => {
     const network = deferred<Response>();
     const fetchImpl = vi.fn<typeof fetch>().mockReturnValue(network.promise);

@@ -11,16 +11,16 @@ import {
   WalletCards,
 } from "lucide-react-native";
 import { Icon } from "@uvse/nativekit-icons";
-import { UVSESymbol } from "@uvse/nativekit-brand-uvse";
-import { Button, IconButton } from "@uvse/nativekit/components/buttons";
+import type { OrganizationKind } from "@undugu/contracts";
+import { Button } from "@uvse/nativekit/components/buttons";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AdaptiveShell, NKText } from "@uvse/nativekit/components/layouts";
 import { NavigationBar } from "@uvse/nativekit/components/navigation";
 import { Avatar, BrandLogo } from "@uvse/nativekit/components/people";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
-import { useState, type ReactNode } from "react";
+import { Keyboard, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
 
 export type MobileTab = "home" | "finance" | "community" | "grow" | "settings";
 export type MobileBusinessShellDestination =
@@ -62,6 +62,13 @@ const adminActions = [
   icon: typeof Users;
 }[];
 
+const organizationTypeLabels: Record<OrganizationKind, string> = {
+  foundation: "Foundation",
+  branch: "Branch",
+  cbo: "CBO",
+  group: "Group",
+};
+
 export function MobileBusinessShell({
   activeTab,
   audience,
@@ -73,7 +80,10 @@ export function MobileBusinessShell({
   profileName,
   subtitle,
   title,
-  workspaceName,
+  organizationId,
+  organizationKind,
+  organizationName,
+  platformWorkspace,
 }: {
   activeTab: MobileTab | "action";
   audience: "admin" | "client";
@@ -85,15 +95,41 @@ export function MobileBusinessShell({
   profileName?: string;
   subtitle: string;
   title: string;
-  workspaceName?: string | null;
+  organizationId?: string | null;
+  organizationKind?: OrganizationKind;
+  organizationName?: string | null;
+  platformWorkspace?: boolean;
 }) {
   const theme = useNativeKitTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const expanded = width >= 840;
+  const availableWidth = width - insets.left - insets.right;
+  const stackPageAction = availableWidth < 370 || fontScale >= 1.3;
+  const gutter = availableWidth < 360 ? theme.spacing.sm : theme.spacing.md;
+  const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
   const [adminActionOpen, setAdminActionOpen] = useState(false);
-  const roleName = audience === "admin" ? "ADMIN" : "CLIENT";
-  const selectedWorkspace = workspaceName?.trim() || "Choose workspace";
+  const workspaceType = organizationKind ? organizationTypeLabels[organizationKind] : undefined;
+  const selectedWorkspace = organizationId
+    ? organizationName?.trim() || "Organization workspace"
+    : platformWorkspace ? "Platform workspace" : "Choose workspace";
+  const accessibleWorkspace = workspaceType ? `${workspaceType} · ${selectedWorkspace}` : selectedWorkspace;
+  const headerControl = {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  } as const;
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   const navigationItems = (audience === "admin" ? adminTabs : clientTabs).map(
     (tab) => ({
       key: tab.key,
@@ -101,13 +137,7 @@ export function MobileBusinessShell({
       icon: (selected: boolean) => (
         <Icon
           component={tab.icon}
-          color={
-            tab.key === (audience === "admin" ? "action" : "grow")
-              ? audience === "admin" ? theme.colors.onPrimary : theme.colors.onAccent
-              : selected
-                ? theme.colors.onSecondary
-                : theme.colors.muted
-          }
+          color={selected ? theme.colors.onSecondary : theme.colors.muted}
           size={20}
           strokeWidth={selected ? 2.4 : 2}
         />
@@ -129,8 +159,6 @@ export function MobileBusinessShell({
       value={activeTab}
       variant="dock"
       bottomInset={insets.bottom}
-      featuredKey={audience === "admin" ? "action" : "grow"}
-      featuredTone={audience === "admin" ? "primary" : "accent"}
     />
   );
   const navigationRail = (
@@ -142,14 +170,12 @@ export function MobileBusinessShell({
         paddingBottom: insets.bottom,
       }}
     >
-      {audience === "client" ? <BrandLogo size={36} variant="rounded" /> : <UVSESymbol size={36} tone="primary" />}
+      <BrandLogo size={36} variant="rounded" />
       <NavigationBar
         items={navigationItems}
         onChange={navigate}
         value={activeTab}
         vertical
-        featuredKey={audience === "admin" ? "action" : "grow"}
-        featuredTone={audience === "admin" ? "primary" : "accent"}
       />
     </View>
   );
@@ -158,72 +184,66 @@ export function MobileBusinessShell({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        paddingHorizontal: 20,
-        paddingTop: insets.top + 6,
-        paddingBottom: 8,
+        gap: theme.spacing.sm,
+        paddingLeft: insets.left + gutter,
+        paddingRight: insets.right + gutter,
+        paddingTop: insets.top + theme.spacing.xs,
+        paddingBottom: theme.spacing.xs,
       }}
     >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open workspace switcher"
+        accessibilityValue={{ text: accessibleWorkspace }}
         accessibilityHint="Choose your active organization workspace"
         onPress={() => onNavigate?.("workspace-switcher")}
         style={({ pressed }) => ({
-          minHeight: 48,
+          minHeight: 44,
           minWidth: 0,
           flex: 1,
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
+          gap: theme.spacing.sm,
           opacity: pressed ? 0.76 : 1,
         })}
       >
-        {audience === "client" ? (
-          <BrandLogo size={38} variant="rounded" />
-        ) : (
-          <UVSESymbol size={38} tone="primary" accessibleLabel="Undugu Vero logo" />
-        )}
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <NKText
-            variant="caption"
-            numberOfLines={1}
-            style={{
-              color: theme.colors.muted,
-              fontSize: 9,
-              fontWeight: "700",
-              letterSpacing: 1,
-              textTransform: "uppercase",
-            }}
-          >
-            {`UNDUGU VERO ${roleName}`}
-          </NKText>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-            <NKText variant="label" numberOfLines={1}>
+        <BrandLogo size={36} variant="rounded" />
+        <View style={{ flex: 1, minWidth: 0, maxWidth: availableWidth / 2, flexDirection: "row", alignItems: "center", gap: theme.spacing.xs }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <NKText testID="business-workspace-name" variant="label" numberOfLines={1} ellipsizeMode="tail">
               {selectedWorkspace}
             </NKText>
-            <Icon component={ChevronDown} size={15} color={theme.colors.muted} />
+            {workspaceType ? (
+              <NKText variant="caption" tone="muted" numberOfLines={1}>{workspaceType}</NKText>
+            ) : null}
           </View>
+          <Icon component={ChevronDown} size={13} color={theme.colors.muted} />
         </View>
       </Pressable>
-      <IconButton
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel="Open notifications"
-        icon={<Icon component={Bell} size={20} color={theme.colors.foreground} />}
         onPress={() => onNavigate?.("notifications")}
-        variant="outline"
-      />
+        style={({ pressed }) => [headerControl, { opacity: pressed ? 0.76 : 1 }]}
+      >
+        <View style={{
+          width: 40,
+          height: 40,
+          alignItems: "center",
+          justifyContent: "center",
+          borderColor: theme.colors.border,
+          borderWidth: 1,
+          borderRadius: audience === "client" ? theme.radius.full : theme.radius.md,
+        }}>
+          <Icon component={Bell} size={17} color={theme.colors.foreground} />
+        </View>
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open profile"
         accessibilityHint="Open your account and profile settings"
         onPress={() => onNavigate?.("account")}
-        style={({ pressed }) => ({
-          minWidth: 44,
-          minHeight: 44,
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: pressed ? 0.76 : 1,
-        })}
+        style={({ pressed }) => [headerControl, { opacity: pressed ? 0.76 : 1 }]}
       >
         <Avatar
           name={profileName?.trim() || (audience === "admin" ? "Admin Staff" : "Community Member")}
@@ -239,56 +259,53 @@ export function MobileBusinessShell({
   return (
     <View style={{ flex: 1, position: "relative" }}>
       <AdaptiveShell
-        navigation={navigation}
+        navigation={keyboardVisible ? null : navigation}
         navigationRail={navigationRail}
         header={header}
       >
         <ScrollView
+          testID="business-scroll"
           contentContainerStyle={{
-            gap: audience === "client" ? 16 : 20,
-            paddingHorizontal: audience === "client" ? 16 : 20,
-            paddingTop: 8,
-            paddingBottom: 24 + (expanded ? insets.bottom : 0),
+            gap: theme.spacing.lg,
+            paddingLeft: insets.left + gutter,
+            paddingRight: insets.right + gutter,
+            paddingTop: theme.spacing.sm,
+            paddingBottom: theme.spacing.xl + (expanded || keyboardVisible ? insets.bottom : 0),
             maxWidth: 1120,
             width: "100%",
             alignSelf: "center",
           }}
+          keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           style={{ flex: 1, backgroundColor: theme.colors.canvas }}
         >
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-            <View style={{ gap: 5, flex: 1, minWidth: 0 }}>
-            {eyebrow ? (
-              <NKText
-                variant="caption"
-                tone="muted"
-                style={{
-                  fontSize: 10,
-                  fontWeight: "700",
-                  letterSpacing: 0.8,
-                  textTransform: "uppercase",
-                }}
-              >
-                {eyebrow}
+          <View testID="business-page-header" style={{
+            flexDirection: stackPageAction ? "column" : "row",
+            gap: theme.spacing.sm,
+            alignItems: "flex-start",
+            width: "100%",
+          }}>
+            <View style={{ gap: theme.spacing.xs, flex: stackPageAction ? undefined : 1, minWidth: 0 }}>
+              {eyebrow ? (
+                <NKText variant="caption" tone="muted" style={{ fontWeight: "700" }}>
+                  {eyebrow}
+                </NKText>
+              ) : null}
+              <NKText accessibilityRole="header" variant="heading">
+                {title}
               </NKText>
-            ) : null}
-            <NKText
-              accessibilityRole="header"
-              variant="heading"
-              style={audience === "client" ? { fontSize: activeTab === "home" ? 24 : 22, lineHeight: 28 } : { fontSize: 26, lineHeight: 31 }}
-            >
-              {title}
-            </NKText>
-            <NKText tone="muted" style={audience === "client" ? { fontSize: 12, lineHeight: 17 } : { lineHeight: 20 }}>
-              {subtitle}
-            </NKText>
+              {subtitle ? <NKText tone="muted">{subtitle}</NKText> : null}
             </View>
-            {pageAction}
+            {pageAction ? (
+              <View style={{ maxWidth: "100%", flexShrink: 1 }}>
+                {pageAction}
+              </View>
+            ) : null}
           </View>
           {children}
         </ScrollView>
       </AdaptiveShell>
-      {floatingAction ? (
+      {floatingAction && !keyboardVisible ? (
         <View
           pointerEvents="box-none"
           style={{
@@ -307,11 +324,8 @@ export function MobileBusinessShell({
         visible={adminActionOpen}
         title="Quick actions"
         onClose={() => setAdminActionOpen(false)}
-        size="half"
+        size="auto"
       >
-        <NKText tone="muted">
-          Choose a scoped task. Each destination checks your current role.
-        </NKText>
         {adminActions.map((action) => (
           <Button
             key={action.label}

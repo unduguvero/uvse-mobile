@@ -172,6 +172,17 @@ export async function pickPrivateDocument(): Promise<PrivateImage | null> {
   }
 }
 
+export async function pickCapitalEvidenceDocument(): Promise<PrivateKycDocument | null> {
+  try {
+    const document = await readDocumentPicker(true);
+    if (document && (document.body instanceof ArrayBuffer ? document.body.byteLength : document.body.size) > maxImageBytes)
+      throw new PrivateDocumentError("Choose a JPEG, PNG or PDF up to 4 MiB.");
+    return document;
+  } catch {
+    throw new PrivateDocumentError("Choose a valid JPEG, PNG or PDF up to 4 MiB.");
+  }
+}
+
 /** Pick private KYC image evidence from camera/gallery or select an image/PDF file. */
 export async function pickKycDocument(
   source: KycImageSource | "file",

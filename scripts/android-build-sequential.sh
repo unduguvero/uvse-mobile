@@ -100,12 +100,15 @@ for app in "${apps[@]}"; do
   workers=2
   if [[ "${mode}" == "debug-arm64" ]]; then
     task=assembleDebug
+    gradle_tasks=(":app:${task}")
     variant=debug
     abi=arm64-v8a
     abi_args=(-PreactNativeArchitectures=arm64-v8a)
     apk="${android_root}/app/build/outputs/apk/debug/app-debug.apk"
   else
     task=assembleRelease
+    # Gradle can miss Metro sources in sibling workspace packages.
+    gradle_tasks=(:app:createBundleReleaseJsAndAssets --rerun ":app:${task}")
     variant=release
     abi=armeabi-v7a,arm64-v8a,x86,x86_64
     abi_args=(-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64)
@@ -127,7 +130,7 @@ for app in "${apps[@]}"; do
 
   (
     cd "${android_root}"
-    "${wrapper}" ":app:${task}" "${abi_args[@]}" \
+    "${wrapper}" "${gradle_tasks[@]}" "${abi_args[@]}" \
       "--max-workers=${workers}" --no-parallel --no-daemon --console=plain
   ) 2>&1 | tee -a "${log}" &
   gradle_pid=$!
@@ -148,6 +151,18 @@ for app in "${apps[@]}"; do
   cat "${resources}" >> "${log}"
   ((status == 0)) || { printf 'Gradle failed for %s; see %s\n' "${app}" "${log}" >&2; exit "${status}"; }
   [[ -f "${apk}" ]] || { printf 'Gradle reported success but APK is missing: %s\n' "${apk}" >&2; exit 1; }
+
+  if [[ "${variant}" == "release" ]]; then
+    bundle="${android_root}/app/build/generated/assets/react/release/index.android.bundle"
+    [[ -s "${bundle}" ]] || { printf 'Fresh release bundle is missing: %s\n' "${bundle}" >&2; exit 1; }
+    built_bundle_sha="$(sha256sum "${bundle}" | awk '{print $1}')"
+    packaged_bundle_sha="$(unzip -p "${apk}" assets/index.android.bundle | sha256sum | awk '{print $1}')"
+    [[ "${built_bundle_sha}" == "${packaged_bundle_sha}" ]] || {
+      printf 'The signed APK does not contain the freshly generated bundle for %s.\n' "${app}" >&2
+      exit 1
+    }
+    printf 'Embedded bundle SHA-256: %s\n' "${packaged_bundle_sha}" | tee -a "${log}"
+  fi
 
   cp --update=none "${apk}" "${artifact}"
   apk_sha="$(sha256sum "${artifact}" | awk '{print $1}')"
