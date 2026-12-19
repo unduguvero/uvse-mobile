@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.11.tgz",
+    "@uvse/nativekit": "file:../../vendor/uvse-nativekit-0.2.0-alpha.12.tgz",
     "@uvse/nativekit-brand-uvse": "file:../../vendor/uvse-nativekit-brand-uvse-0.2.0-alpha.1.tgz",
     "@uvse/nativekit-charts": "file:../../vendor/uvse-nativekit-charts-0.2.0-alpha.1.tgz",
     "@uvse/nativekit-icons": "file:../../vendor/uvse-nativekit-icons-0.2.0-alpha.1.tgz",

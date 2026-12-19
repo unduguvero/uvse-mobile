@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import * as SecureStore from "expo-secure-store";
 import { businessPair, createMemorySessionStorage } from "@undugu/auth";
 import type { BusinessSessionResponse } from "@undugu/contracts";
 
@@ -20,6 +21,32 @@ const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 describe("mobile protected transport", () => {
+  it("keeps native staging credentials separate when installed over production", async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    const production = createMobileServices("client", {
+      baseUrl: "https://uvse-production-api.hcode.site",
+    });
+    await production.sessionManager.get();
+    expect(SecureStore.getItemAsync).toHaveBeenLastCalledWith(
+      "uvse.continuation.v1.client",
+    );
+
+    vi.mocked(SecureStore.deleteItemAsync).mockClear();
+    const staging = createMobileServices("client", {
+      baseUrl: "https://uvse-staging-api.hcode.site",
+    });
+    await staging.sessionManager.get();
+    const scopedKey = "api.https_3a__2f__2f_uvse-staging-api.hcode.site.uvse.continuation.v1.client";
+    expect(SecureStore.getItemAsync).toHaveBeenLastCalledWith(scopedKey);
+    await staging.sessionManager.clear();
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(scopedKey);
+    expect(
+      vi.mocked(SecureStore.deleteItemAsync).mock.calls.every(([key]) =>
+        key.startsWith("api.https_3a__2f__2f_uvse-staging-api.hcode.site."),
+      ),
+    ).toBe(true);
+  });
+
   it("rotates a nearly expired business pair before protected requests", async () => {
     const now = Date.now();
     const deadline = (offset: number) => new Date(now + offset).toISOString();

@@ -6,6 +6,7 @@ export * from "./returning-login-screen";
 export * from "./factor-recovery-screen";
 export * from "./appearance";
 export * from "./onboarding-chrome";
+export * from "./presentation-banner";
 
 export * from "./business-home";
 export * from "./business-screens";

@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { pickProviderStatementFile } from "./provider-statement-file";
+import { ProviderPayoutCosts } from "./provider-payout-costs";
 import { useMobileSession } from "./session";
 
 const JOB_STATE: Record<ProviderStatementBatchView["job_status"], string> = {
@@ -73,6 +74,7 @@ function StatementPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [costBatch, setCostBatch] = useState<string>();
 
   useEffect(() => {
     let current = true;
@@ -109,7 +111,10 @@ function StatementPanel() {
     setError(null);
     let sent = false;
     try {
-      await proveBusinessTotp(code);
+      if ((await proveBusinessTotp(code))?.verified !== true) {
+        setError("Authenticator verification could not be completed.");
+        return;
+      }
       sent = true;
       const receipt = await services.finance.importProviderStatement(draft.statement, draft.key);
       setNotice("Statement accepted. Open its comparison to check progress.");
@@ -147,7 +152,8 @@ function StatementPanel() {
       {history && history.items.length === 0 ? (
         <StateCard state="empty" title="No imported statements" message="Import a normalized sandbox statement to start reconciliation." />
       ) : null}
-      {history?.items.map((batch) => (
+      {costBatch ? <ProviderPayoutCosts key={costBatch} batchId={costBatch} close={() => setCostBatch(undefined)} /> : null}
+      {!costBatch ? history?.items.map((batch) => (
         <View key={batch.batch_id} style={{ gap: 4 }}>
           <NKText variant="label">{batch.statement_reference}</NKText>
           <NKText variant="caption">{providerName(batch.provider_key)} · {lineCountLabel(batch.line_count)}</NKText>
@@ -155,9 +161,12 @@ function StatementPanel() {
           <Button variant="secondary" onPress={() => setSelected(batch.batch_id)}>
             View comparison
           </Button>
+          {batch.provider_key === "mpesa_daraja_b2c" ? (
+            <Button variant="secondary" onPress={() => setCostBatch(batch.batch_id)}>Review payout costs</Button>
+          ) : null}
         </View>
-      ))}
-      {history?.next_before && !loadFailed ? (
+      )) : null}
+      {!costBatch && history?.next_before && !loadFailed ? (
         <Button variant="secondary" disabled={loading} onPress={() => setCursor(history.next_before ?? undefined)}>
           Load earlier statements
         </Button>
@@ -185,6 +194,9 @@ function StatementPanel() {
           <View style={{ gap: 10 }}>
             <NKText variant="label">{draft.statement.statement_reference}</NKText>
             <NKText>{providerName(draft.statement.provider_key)} · {lineCountLabel(draft.statement.records.length)}</NKText>
+            {draft.statement.records.some((record) => record.provider_charge) ? (
+              <NKText>Provider charges require a separate independent expense review.</NKText>
+            ) : null}
             <NKText>{windowLabel(draft.statement.window_start, draft.statement.window_end)}</NKText>
             <NKText tone="muted">This comparison only records findings for review.</NKText>
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />

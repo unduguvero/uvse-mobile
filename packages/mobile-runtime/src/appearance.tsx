@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Appearance } from "react-native";
+import { Appearance, Platform } from "react-native";
 import {
   createContext,
   useCallback,
@@ -25,7 +25,9 @@ const MobileAppearanceContext =
   createContext<MobileAppearanceContextValue | null>(null);
 
 function applyNativeScheme(mode: MobileAppearanceMode) {
-  Appearance.setColorScheme(mode === "system" ? "auto" : mode);
+  if (Platform.OS !== "web") {
+    Appearance.setColorScheme(mode === "system" ? "auto" : mode);
+  }
 }
 
 function isAppearanceMode(value: string): value is MobileAppearanceMode {

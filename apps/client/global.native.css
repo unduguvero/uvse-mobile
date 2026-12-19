@@ -9,3 +9,5 @@
 @source "../../packages/mobile-runtime/src/**/*.{js,jsx,ts,tsx}";
 
 @source not inline("cursor-pointer");
+/* The repayment model's ordinal is a data field, not a native utility. */
+@source not inline("ordinal");

@@ -1051,7 +1051,9 @@ describe("FastAPI finance overview transport", () => {
       created_at: "2026-11-12T10:00:00Z",
       expires_at: "2026-11-13T10:00:00Z",
       settled_at: null,
+      revision: 3,
     };
+    const adminCursors: (string | null)[] = [];
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));
       const headers = new Headers(init?.headers);
@@ -1064,9 +1066,20 @@ describe("FastAPI finance overview transport", () => {
         expect(JSON.parse(String(init.body))).toEqual({ quote_id: id, wallet_pin: "123456", justification: "Group transfer" });
         return Response.json(payload, { status: 201 });
       }
+      if (url.pathname === "/api/v1/client/finance/requests" && init?.method === "GET") {
+        return Response.json({
+          items: [{ ...payload, emergency_priority: true }],
+          next_cursor: null,
+        });
+      }
       if (url.pathname === "/api/v1/admin/finance/requests") {
         expect(url.searchParams.get("organization_id")).toBe(id);
-        return Response.json({ items: [payload], next_cursor: null });
+        const requestedCursor = url.searchParams.get("cursor");
+        adminCursors.push(requestedCursor);
+        return Response.json({
+          items: [{ ...payload, emergency_priority: true }],
+          next_cursor: requestedCursor === requestId ? requestId : `1.${requestId}`,
+        });
       }
       expect(url.pathname).toBe(`/api/v1/admin/finance/requests/${requestId}/decision`);
       expect(headers.get("Idempotency-Key")).toBe("finance-request-decision-key");
@@ -1086,11 +1099,30 @@ describe("FastAPI finance overview transport", () => {
     expect(destinations).toMatchObject({
       items: [{ organization_name: "Athena Group", can_initiate: true }],
     });
-    await expect(api.createClientFinanceRequest({ quote_id: id, wallet_pin: "123456", justification: "Group transfer" }, "finance-request-create-key")).resolves.toMatchObject({ request_id: requestId, state: "pending_approval" });
-    await expect(api.readAdminFinanceRequests(id)).resolves.toMatchObject({ items: [{ request_id: requestId }] });
-    await expect(api.decideAdminFinanceRequest(requestId, { approve: true }, "finance-request-decision-key")).resolves.toMatchObject({ request: { state: "posted" }, completed_approvals: 1 });
+    await expect(api.createClientFinanceRequest({ quote_id: id, wallet_pin: "123456", justification: "Group transfer" }, "finance-request-create-key")).resolves.toMatchObject({ request_id: requestId, state: "pending_approval", revision: 3 });
+    await expect(api.readAdminFinanceRequests(id, `1.${requestId}`)).resolves.toMatchObject({
+      items: [{ request_id: requestId, emergency_priority: true, revision: 3 }],
+      next_cursor: `1.${requestId}`,
+    });
+    await expect(api.readAdminFinanceRequests(id, requestId)).resolves.toMatchObject({
+      items: [{ request_id: requestId, emergency_priority: true }],
+      next_cursor: requestId,
+    });
+    expect(adminCursors).toEqual([`1.${requestId}`, requestId]);
+    expect(() => api.readAdminFinanceRequests(id, `2.${requestId}`)).toThrow("Invalid finance page cursor.");
+    await expect(api.readClientFinanceRequests()).rejects.toMatchObject({ code: "response_invalid" });
+    await expect(api.decideAdminFinanceRequest(requestId, { approve: true }, "finance-request-decision-key")).resolves.toMatchObject({ request: { state: "posted", revision: 3 }, completed_approvals: 1 });
     expect(() => api.createClientFinanceRequest({ quote_id: id, wallet_pin: "bad", justification: null }, "finance-request-create-key")).toThrow("Enter your six-digit Wallet PIN.");
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+
+    const missingPriorityApi = createFinanceApi(createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl: async () => Response.json({ items: [payload], next_cursor: null }),
+      accessTokenProvider: async () => "a".repeat(43),
+    }));
+    await expect(missingPriorityApi.readAdminFinanceRequests(id)).rejects.toMatchObject({
+      code: "response_invalid",
+    });
   });
 
   it("quotes exact split allocations and reads privacy-filtered recipients", async () => {

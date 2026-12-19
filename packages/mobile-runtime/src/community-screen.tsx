@@ -14,7 +14,7 @@ import type {
   OpenApiOperations,
   ExecutiveOffice,
 } from "@undugu/contracts";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, UserRound } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
@@ -716,6 +716,9 @@ function AdminCommunityContent({
   const [peoplePage, setPeoplePage] = useState<AdminPeopleResponse | null>(null);
   const [peopleBusy, setPeopleBusy] = useState(false);
   const [peopleFailure, setPeopleFailure] = useState<string | null>(null);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const peopleRequestGeneration = useRef(0);
+  const activePeopleOrganization = useRef(peopleOrganizationId);
   const [peopleSearch, setPeopleSearch] = useState("");
   const [peopleAppliedSearch, setPeopleAppliedSearch] = useState("");
   const [endingMembership, setEndingMembership] = useState<string | null>(null);
@@ -724,11 +727,15 @@ function AdminCommunityContent({
   const [membershipLifecycleNotice, setMembershipLifecycleNotice] = useState<string | null>(null);
   const [groupTransferDraft, setGroupTransferDraft] = useState<{
     membership: AdminPeopleResponse["memberships"][number];
+    organizationId: string;
     destinationGroupId: string | null;
   } | null>(null);
   const [groupTransferBusy, setGroupTransferBusy] = useState(false);
   const [groupTransferFailure, setGroupTransferFailure] = useState<string | null>(null);
-  const [groupTransferNotice, setGroupTransferNotice] = useState<string | null>(null);
+  const [groupTransferNotice, setGroupTransferNotice] = useState<{
+    organizationId: string;
+    message: string;
+  } | null>(null);
   const [changingExecutive, setChangingExecutive] = useState<string | null>(null);
   const [executiveFailure, setExecutiveFailure] = useState<string | null>(null);
   const [executiveNotice, setExecutiveNotice] = useState<string | null>(null);
@@ -795,6 +802,15 @@ function AdminCommunityContent({
     ...(data.scope ? [data.scope] : []),
     ...data.organizations,
   ].find((item) => item.id === peopleOrganizationId) ?? null;
+  const scopedPeoplePage = peoplePage?.organization_id === peopleOrganizationId ? peoplePage : null;
+  const selectedPerson = scopedPeoplePage?.memberships.find(
+    (membership) => membership.membership_id === selectedPersonId,
+  ) ?? null;
+  const personActionBusy = selectedPerson !== null && (
+    endingMembership === selectedPerson.membership_id ||
+    changingMembershipLifecycle === selectedPerson.membership_id ||
+    changingExecutive === selectedPerson.membership_id
+  );
   const transferDestinationOptions: Choice[] = groupTransferDraft
     ? data.organizations
         .filter((organization) =>
@@ -808,6 +824,22 @@ function AdminCommunityContent({
   const canManageExecutives =
     (data.role === "cbo_admin" && peopleOrganization?.kind === "cbo") ||
     (data.role === "group_leader" && peopleOrganization?.kind === "group");
+  const canTransferSelectedPerson = Boolean(
+    selectedPerson &&
+    canManageGroupTransfers &&
+    data.role !== "group_leader" &&
+    peopleOrganization?.kind === "cbo" &&
+    peopleOrganization.id === selectedPerson.cbo_id &&
+    selectedPerson.state === "active" &&
+    selectedPerson.group_id !== null,
+  );
+  const hasSelectedPersonUpdates = Boolean(
+    selectedPerson && (
+      (canManageExecutives && selectedPerson.state === "active") ||
+      canTransferSelectedPerson ||
+      (data.role !== "group_leader" && selectedPerson.state !== "revoked")
+    ),
+  );
 
   useEffect(() => {
     if (!staffOrganizationId)
@@ -903,26 +935,34 @@ function AdminCommunityContent({
   }
 
   async function loadPeople(cursor?: string, search = peopleAppliedSearch) {
-    if (!peopleOrganizationId) return;
+    const organizationId = peopleOrganizationId;
+    if (!organizationId || organizationId !== activePeopleOrganization.current) return;
+    const ticket = ++peopleRequestGeneration.current;
     setPeopleBusy(true);
     setPeopleFailure(null);
     try {
-      const result = await readPeople(peopleOrganizationId, cursor, 50, search || undefined);
-      if (!result) return;
+      const result = await readPeople(organizationId, cursor, 50, search || undefined);
+      if (ticket !== peopleRequestGeneration.current || !result || result.organization_id !== organizationId) return;
       setPeoplePage((previous) =>
         cursor && previous
           ? { ...result, memberships: [...previous.memberships, ...result.memberships] }
           : result,
       );
     } catch (error) {
-      setPeopleFailure(error instanceof Error ? error.message : "Unable to load scoped people.");
+      if (ticket === peopleRequestGeneration.current)
+        setPeopleFailure(error instanceof Error ? error.message : "Unable to load scoped people.");
     } finally {
-      setPeopleBusy(false);
+      if (ticket === peopleRequestGeneration.current) setPeopleBusy(false);
     }
   }
 
   function searchPeople() {
     const search = peopleSearch.trim();
+    peopleRequestGeneration.current++;
+    setSelectedPersonId(null);
+    setPendingMembershipEnd(null);
+    setPendingMembershipLifecycle(null);
+    setPendingExecutiveChange(null);
     setPeopleAppliedSearch(search);
     setPeoplePage(null);
     void loadPeople(undefined, search);
@@ -1041,7 +1081,10 @@ function AdminCommunityContent({
   }
 
   async function submitGroupTransfer() {
-    if (!groupTransferDraft?.destinationGroupId) return;
+    if (
+      !groupTransferDraft?.destinationGroupId ||
+      groupTransferDraft.organizationId !== activePeopleOrganization.current
+    ) return;
     const destination = data.organizations.find(
       (organization) => organization.id === groupTransferDraft.destinationGroupId,
     );
@@ -1049,7 +1092,7 @@ function AdminCommunityContent({
       setGroupTransferFailure("Choose an active Group in this member's CBO.");
       return;
     }
-    const { membership } = groupTransferDraft;
+    const { membership, organizationId } = groupTransferDraft;
     setGroupTransferBusy(true);
     setGroupTransferFailure(null);
     setGroupTransferNotice(null);
@@ -1062,9 +1105,10 @@ function AdminCommunityContent({
       );
       if (!result) throw new Error("The transfer request could not be confirmed. Retry from People.");
       setGroupTransferDraft(null);
-      setGroupTransferNotice(
-        `Transfer request sent to ${destination.name} for Group Leader review. ${membership.display_name} remains in ${membership.organization_name} until approval.`,
-      );
+      setGroupTransferNotice({
+        organizationId,
+        message: `Transfer request sent to ${destination.name} for Group Leader review. ${membership.display_name} remains in ${membership.organization_name} until approval.`,
+      });
       await loadPeople();
     } catch (error) {
       setGroupTransferFailure(error instanceof Error ? error.message : "The Group transfer request could not be saved.");
@@ -1159,9 +1203,13 @@ function AdminCommunityContent({
   }, [tab, recoveryOrganizationId]);
 
   useEffect(() => {
+    activePeopleOrganization.current = peopleOrganizationId;
     if (tab === "People" || tab === "Members") {
       setPeoplePage(null);
       void loadPeople();
+    } else {
+      peopleRequestGeneration.current++;
+      setSelectedPersonId(null);
     }
   }, [tab, peopleOrganizationId]);
 
@@ -1583,7 +1631,9 @@ function AdminCommunityContent({
         {peopleFailure ? <CommunityState kind="error" title="People could not load" description={peopleFailure} onRetry={() => void loadPeople()} /> : null}
         {membershipLifecycleFailure ? <CommunityState kind="error" title="Membership access could not change" description={membershipLifecycleFailure} /> : null}
         {membershipLifecycleNotice ? <CommunityCard>{label(membershipLifecycleNotice)}</CommunityCard> : null}
-        {groupTransferNotice ? <CommunityCard>{label(groupTransferNotice)}</CommunityCard> : null}
+        {groupTransferNotice?.organizationId === peopleOrganizationId ? (
+          <CommunityCard>{label(groupTransferNotice.message)}</CommunityCard>
+        ) : null}
         {executiveNotice ? <CommunityCard>{label(executiveNotice)}</CommunityCard> : null}
         {executiveFailure ? <CommunityState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
         {data.organizations.length ? (
@@ -1596,6 +1646,13 @@ function AdminCommunityContent({
             variant="capsule"
             size="sm"
             onChange={(organizationId) => {
+              if (organizationId === peopleOrganizationId) return;
+              activePeopleOrganization.current = organizationId;
+              peopleRequestGeneration.current++;
+              setSelectedPersonId(null);
+              setPendingMembershipEnd(null);
+              setPendingMembershipLifecycle(null);
+              setPendingExecutiveChange(null);
               setPeopleOrganizationId(organizationId);
               setPeoplePage(null);
             }}
@@ -1625,56 +1682,168 @@ function AdminCommunityContent({
             Search
           </Button>
         </View>
-        {peopleBusy && !peoplePage ? <CommunityState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
-        {peoplePage?.memberships.length ? (
+        {peopleBusy && !scopedPeoplePage ? <CommunityState kind="loading" title="Loading people" description="Reading membership records in the selected authorized organization scope." /> : null}
+        {scopedPeoplePage?.memberships.length ? (
           <View style={{ gap: 12 }}>
-            {peoplePage.memberships.map((membership) => (
-              <CommunityCard key={membership.membership_id}>
-                <PersonCard
-                  person={{
-                    id: membership.membership_id,
-                    name: membership.display_name,
-                    subtitle: `${membership.state} · ${membership.organization_name}`,
-                    roleLabel: membership.executive_office
+            {scopedPeoplePage.memberships.map((membership) => (
+              <Card
+                key={membership.membership_id}
+                variant="interactive"
+                padding="md"
+                accessibilityRole="button"
+                accessibilityLabel={`Open details for ${membership.display_name}`}
+                accessibilityHint={`${membership.executive_office ? `Executive, ${officeLabel(membership.executive_office)}` : "Member"}; ${membership.state} membership in ${membership.organization_name}. View details and available updates.`}
+                testID={`admin-person-row-${membership.membership_id}`}
+                onPress={() => {
+                  setPendingMembershipEnd(null);
+                  setPendingMembershipLifecycle(null);
+                  setPendingExecutiveChange(null);
+                  setPeopleFailure(null);
+                  setMembershipLifecycleFailure(null);
+                  setMembershipLifecycleNotice(null);
+                  setExecutiveFailure(null);
+                  setExecutiveNotice(null);
+                  setSelectedPersonId(membership.membership_id);
+                }}
+                style={{ gap: 12 }}
+              >
+                <View style={{ alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: theme.colors.inset }}>
+                  <NKText variant="label" style={{ color: theme.colors.primary }}>
+                    {membership.executive_office
                       ? `Executive · ${officeLabel(membership.executive_office)}`
-                      : "Member",
-                  }}
-                />
-                {canManageExecutives && membership.state === "active" ? (
+                      : "Member"}
+                  </NKText>
+                </View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.inset }}>
+                    <Icon component={UserRound} color={theme.colors.primary} size={20} />
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <NKText variant="label">{membership.display_name}</NKText>
+                    <NKText tone="muted">{`${membership.state} · ${membership.organization_name}`}</NKText>
+                  </View>
+                  <Icon component={ChevronRight} color={theme.colors.muted} size={18} />
+                </View>
+              </Card>
+            ))}
+            {scopedPeoplePage.next_cursor ? <CommunityButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(scopedPeoplePage.next_cursor ?? undefined)} /> : null}
+          </View>
+        ) : scopedPeoplePage ? (
+          <CommunityState
+            kind="empty"
+            title={peopleAppliedSearch ? "No matching people" : "No people in this scope"}
+            description={peopleAppliedSearch
+              ? "No member names match this search in the selected organization."
+              : "No membership records are visible in this selected organization."}
+          />
+        ) : null}
+        <BottomSheet
+          visible={selectedPerson !== null && (tab === "People" || tab === "Members")}
+          title="Membership details"
+          onClose={() => {
+            if (personActionBusy) return;
+            setSelectedPersonId(null);
+            setPendingMembershipEnd(null);
+            setPendingMembershipLifecycle(null);
+            setPendingExecutiveChange(null);
+          }}
+          size="large"
+          dismissible={!personActionBusy}
+        >
+          {selectedPerson ? (
+            <View style={{ gap: 16 }}>
+              <View style={{ gap: 4 }}>
+                <NKText variant="heading">{selectedPerson.display_name}</NKText>
+                <View style={{ alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: theme.colors.inset }}>
+                  <NKText variant="label" style={{ color: theme.colors.primary }}>
+                    {selectedPerson.executive_office
+                      ? `Executive · ${officeLabel(selectedPerson.executive_office)}`
+                      : "Member"}
+                  </NKText>
+                </View>
+                <CommunityHeading title="Membership details" />
+              </View>
+              {peopleFailure ? <CommunityState kind="error" title="Membership update failed" description={peopleFailure} /> : null}
+              {membershipLifecycleFailure ? <CommunityState kind="error" title="Membership access could not change" description={membershipLifecycleFailure} /> : null}
+              {membershipLifecycleNotice ? <CommunityCard>{label(membershipLifecycleNotice)}</CommunityCard> : null}
+              {executiveNotice ? <CommunityCard>{label(executiveNotice)}</CommunityCard> : null}
+              {executiveFailure ? <CommunityState kind="error" title="Executive update failed" description={executiveFailure} /> : null}
+              <CommunityCard>
+                <View style={{ gap: 12 }}>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">Membership ID</NKText>
+                    <NKText>{selectedPerson.membership_id}</NKText>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">Status</NKText>
+                    <NKText>{selectedPerson.state}</NKText>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">Organization</NKText>
+                    <NKText>{selectedPerson.organization_name}</NKText>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">CBO ID</NKText>
+                    <NKText>{selectedPerson.cbo_id}</NKText>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">Group</NKText>
+                    <NKText>{selectedPerson.group_id ?? "No Group placement"}</NKText>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">Member since</NKText>
+                    <NKText>{selectedPerson.starts_at ? new Date(selectedPerson.starts_at).toLocaleDateString() : "Not recorded"}</NKText>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">Membership expiry</NKText>
+                    <NKText>{selectedPerson.expires_at ? new Date(selectedPerson.expires_at).toLocaleDateString() : "No expiry recorded"}</NKText>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <NKText variant="caption" tone="muted">Executive office</NKText>
+                    <NKText>{selectedPerson.executive_office ? officeLabel(selectedPerson.executive_office) : "Ordinary member"}</NKText>
+                  </View>
+                </View>
+              </CommunityCard>
+              {hasSelectedPersonUpdates ? (
+                <CommunityHeading title="Available updates" />
+              ) : (
+                <NKText tone="muted">No updates are available for this membership in your current role.</NKText>
+              )}
+              {canManageExecutives && selectedPerson.state === "active" ? (
                   <View style={{ gap: 8 }}>
                     <NKText tone="muted">
-                      {membership.executive_office ? "Change executive office" : "Assign an executive office"}
+                      {selectedPerson.executive_office ? "Change executive office" : "Assign an executive office"}
                     </NKText>
-                    {EXECUTIVE_OFFICES.filter((office) => office !== membership.executive_office).map((office) => (
+                    {EXECUTIVE_OFFICES.filter((office) => office !== selectedPerson.executive_office).map((office) => (
                       <CommunityButton
                         key={office}
-                        label={`${membership.executive_office ? "Make" : "Appoint"} ${officeLabel(office)}`}
+                        label={`${selectedPerson.executive_office ? "Make" : "Appoint"} ${officeLabel(office)}`}
                         variant="secondary"
-                        loading={changingExecutive === membership.membership_id}
+                        loading={changingExecutive === selectedPerson.membership_id}
                         disabled={changingExecutive !== null}
                         onPress={() => setPendingExecutiveChange({
-                          membershipId: membership.membership_id,
-                          appointmentId: membership.executive_appointment_id,
+                          membershipId: selectedPerson.membership_id,
+                          appointmentId: selectedPerson.executive_appointment_id,
                           office,
-                          version: membership.executive_version,
+                          version: selectedPerson.executive_version,
                         })}
                       />
                     ))}
-                    {membership.executive_appointment_id && membership.executive_version ? (
+                    {selectedPerson.executive_appointment_id && selectedPerson.executive_version ? (
                       <CommunityButton
                         label="Demote to ordinary member"
                         variant="secondary"
-                        loading={changingExecutive === membership.membership_id}
+                        loading={changingExecutive === selectedPerson.membership_id}
                         disabled={changingExecutive !== null}
                         onPress={() => setPendingExecutiveChange({
-                          membershipId: membership.membership_id,
-                          appointmentId: membership.executive_appointment_id,
+                          membershipId: selectedPerson.membership_id,
+                          appointmentId: selectedPerson.executive_appointment_id,
                           office: null,
-                          version: membership.executive_version,
+                          version: selectedPerson.executive_version,
                         })}
                       />
                     ) : null}
-                    {pendingExecutiveChange?.membershipId === membership.membership_id ? (
+                    {pendingExecutiveChange?.membershipId === selectedPerson.membership_id ? (
                       <View style={{ gap: 8 }}>
                         {label(
                           pendingExecutiveChange.office
@@ -1684,7 +1853,7 @@ function AdminCommunityContent({
                         )}
                         <CommunityButton
                           label={pendingExecutiveChange.office ? "Confirm appointment" : "Confirm demotion"}
-                          loading={changingExecutive === membership.membership_id}
+                          loading={changingExecutive === selectedPerson.membership_id}
                           disabled={changingExecutive !== null}
                           onPress={() => void confirmExecutiveChange()}
                         />
@@ -1698,67 +1867,67 @@ function AdminCommunityContent({
                     ) : null}
                   </View>
                 ) : null}
-                {canManageGroupTransfers &&
-                data.role !== "group_leader" &&
-                peopleOrganization?.kind === "cbo" &&
-                peopleOrganization.id === membership.cbo_id &&
-                membership.state === "active" &&
-                membership.group_id !== null ? (
+                {canTransferSelectedPerson ? (
                   <CommunityButton
                     label="Transfer to another Group"
                     variant="secondary"
                     disabled={groupTransferBusy}
                     onPress={() => {
                       setGroupTransferFailure(null);
-                      setGroupTransferDraft({ membership, destinationGroupId: null });
+                      setSelectedPersonId(null);
+                      setGroupTransferDraft({
+                        membership: selectedPerson,
+                        organizationId: selectedPerson.cbo_id,
+                        destinationGroupId: null,
+                      });
                     }}
                   />
                 ) : null}
-                {data.role !== "group_leader" && membership.state === "active" ? (
+                {data.role !== "group_leader" && selectedPerson.state === "active" ? (
                   <CommunityButton
                     label="Suspend membership"
                     variant="secondary"
-                    loading={changingMembershipLifecycle === membership.membership_id}
+                    loading={changingMembershipLifecycle === selectedPerson.membership_id}
                     disabled={changingMembershipLifecycle !== null || endingMembership !== null}
                     onPress={() => {
                       setPendingMembershipEnd(null);
                       setPendingMembershipLifecycle({
-                        membershipId: membership.membership_id,
-                        version: membership.version,
+                        membershipId: selectedPerson.membership_id,
+                        version: selectedPerson.version,
                         action: "suspend",
                       });
                     }}
                   />
                 ) : null}
-                {data.role !== "group_leader" && membership.state === "suspended" ? (
+                {data.role !== "group_leader" && selectedPerson.state === "suspended" ? (
                   <CommunityButton
                     label="Reactivate membership"
                     variant="secondary"
-                    loading={changingMembershipLifecycle === membership.membership_id}
+                    loading={changingMembershipLifecycle === selectedPerson.membership_id}
                     disabled={changingMembershipLifecycle !== null || endingMembership !== null}
                     onPress={() => {
                       setPendingMembershipEnd(null);
                       setPendingMembershipLifecycle({
-                        membershipId: membership.membership_id,
-                        version: membership.version,
+                        membershipId: selectedPerson.membership_id,
+                        version: selectedPerson.version,
                         action: "reactivate",
                       });
                     }}
                   />
                 ) : null}
-                {data.role !== "group_leader" && membership.state !== "revoked" ? (
+                {data.role !== "group_leader" && selectedPerson.state !== "revoked" ? (
                   <CommunityButton
                     label="End membership"
                     variant="secondary"
-                    loading={endingMembership === membership.membership_id}
+                    loading={endingMembership === selectedPerson.membership_id}
                     disabled={endingMembership !== null || changingMembershipLifecycle !== null}
                     onPress={() => {
                       setPendingMembershipLifecycle(null);
-                      setPendingMembershipEnd({ membershipId: membership.membership_id, version: membership.version });
+                      setPendingMembershipEnd({ membershipId: selectedPerson.membership_id, version: selectedPerson.version });
                     }}
                   />
                 ) : null}
-                {pendingMembershipLifecycle?.membershipId === membership.membership_id ? (
+                {pendingMembershipLifecycle?.membershipId === selectedPerson.membership_id ? (
                   <View style={{ gap: 8 }}>
                     {label(
                       pendingMembershipLifecycle.action === "suspend"
@@ -1768,10 +1937,10 @@ function AdminCommunityContent({
                     )}
                     <CommunityButton
                       label={pendingMembershipLifecycle.action === "suspend" ? "Confirm suspension" : "Confirm reactivation"}
-                      loading={changingMembershipLifecycle === membership.membership_id}
+                      loading={changingMembershipLifecycle === selectedPerson.membership_id}
                       disabled={changingMembershipLifecycle !== null}
                       onPress={() => void changeMembershipLifecycle(
-                        membership.membership_id,
+                        selectedPerson.membership_id,
                         pendingMembershipLifecycle.version,
                         pendingMembershipLifecycle.action,
                       )}
@@ -1784,14 +1953,14 @@ function AdminCommunityContent({
                     />
                   </View>
                 ) : null}
-                {pendingMembershipEnd?.membershipId === membership.membership_id ? (
+                {pendingMembershipEnd?.membershipId === selectedPerson.membership_id ? (
                   <View style={{ gap: 8 }}>
                     {label("This ends the current CBO membership and removes any Group placement.", true)}
                     <CommunityButton
                       label="Confirm end membership"
-                      loading={endingMembership === membership.membership_id}
+                      loading={endingMembership === selectedPerson.membership_id}
                       disabled={endingMembership !== null}
-                      onPress={() => void endMembership(membership.membership_id, pendingMembershipEnd.version)}
+                      onPress={() => void endMembership(selectedPerson.membership_id, pendingMembershipEnd.version)}
                     />
                     <CommunityButton
                       label="Cancel"
@@ -1801,19 +1970,9 @@ function AdminCommunityContent({
                     />
                   </View>
                 ) : null}
-              </CommunityCard>
-            ))}
-            {peoplePage.next_cursor ? <CommunityButton label="Load more people" variant="secondary" loading={peopleBusy} onPress={() => void loadPeople(peoplePage.next_cursor ?? undefined)} /> : null}
-          </View>
-        ) : peoplePage ? (
-          <CommunityState
-            kind="empty"
-            title={peopleAppliedSearch ? "No matching people" : "No people in this scope"}
-            description={peopleAppliedSearch
-              ? "No member names match this search in the selected organization."
-              : "No membership records are visible in this selected organization."}
-          />
-        ) : null}
+            </View>
+          ) : null}
+        </BottomSheet>
         <BottomSheet
           visible={groupTransferDraft !== null}
           title="Transfer member to another Group"
