@@ -28,6 +28,7 @@ import {
 import { createCommunityApi } from "@undugu/api";
 import { createFinanceApi } from "@undugu/api";
 import { createIdentityLinksApi } from "@undugu/api";
+import type { RequestCredential } from "@undugu/api";
 import {
   createMobileSessionManager,
   createMemorySessionStorage,
@@ -86,6 +87,11 @@ export function createMobileServices(
     fetchImpl: options.fetchImpl,
     accessTokenProvider: () => credentialLifecycle.getRequestCredential(),
   });
+  const bindProtectedClient = (credential: RequestCredential) => createApiClient({
+    baseUrl,
+    fetchImpl: options.fetchImpl,
+    accessTokenProvider: async () => credential,
+  });
   const sessionManager = {
     ...rawSessionManager,
     async set(...args: Parameters<typeof rawSessionManager.set>) {
@@ -133,11 +139,11 @@ export function createMobileServices(
     mgrGovernance: createMgrGovernanceApi(protectedClient),
     mgrGuarantee: createMgrGuaranteeApi(protectedClient),
     mgrMemberNotices: createMgrMemberNoticesApi(protectedClient),
-    releaseAdminCases: createReleaseAdminCasesApi(protectedClient),
+    releaseAdminCases: createReleaseAdminCasesApi(protectedClient, bindProtectedClient),
     releaseAdminCapital: createReleaseAdminCapitalApi(protectedClient),
     capitalEvidence: createCapitalPrivateEvidenceApi(protectedClient),
     releaseAdminCollectiveInstallments: createReleaseAdminCollectiveInstallmentsApi(protectedClient),
-    releaseClientCases: createReleaseClientCasesApi(protectedClient),
+    releaseClientCases: createReleaseClientCasesApi(protectedClient, bindProtectedClient),
     releaseClientGoals: createReleaseClientGoalsApi(protectedClient),
     collectiveGovernance: createReleaseCollectiveGovernanceApi(protectedClient),
     growMatching: createReleaseGrowMatchingApi(protectedClient),
@@ -148,11 +154,7 @@ export function createMobileServices(
     formerMemberReceipts: createFormerMemberReceiptsApi(publicClient),
     formerMemberLatePayouts: createFormerMemberLatePayoutApi(
       publicClient,
-      (credential) => createApiClient({
-        baseUrl,
-        fetchImpl: options.fetchImpl,
-        accessTokenProvider: async () => credential,
-      }),
+      bindProtectedClient,
     ),
     identityLinks: createIdentityLinksApi(protectedClient),
   };

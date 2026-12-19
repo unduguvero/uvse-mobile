@@ -1,7 +1,9 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import type {
+  ExitReceipt,
   FinanceExitInventoryView,
   FinanceRequestView,
+  OwnerExitStatus,
   TransferView,
 } from "@undugu/contracts";
 import { MobileAppearanceProvider } from "../../../packages/mobile-runtime/src/appearance";
@@ -146,9 +148,10 @@ function sessionFor({
       branch_id: "00000000-0000-4000-8000-000000000051",
       requested_at: "2026-12-14T10:00:00Z",
     })),
-    listOwnExitCases: jest.fn(async () => ({ items: [], next_after: null })),
+    listOwnExitCases: jest.fn(async (): Promise<{ items: ExitReceipt[]; next_after: string | null }> => ({ items: [], next_after: null })),
     readOwnExitCase: jest.fn(),
     withdrawMemberExit: jest.fn(),
+    completeMemberExit: jest.fn(),
     openTransferDispute: jest.fn(async () => ({
       dispute_id: "00000000-0000-4000-8000-000000000020",
       transfer_id: financeRequest.request_id,
@@ -180,14 +183,24 @@ function sessionFor({
       return { ...reviewView, state: reviewState };
     }),
   };
+  const sessionId = "00000000-0000-4000-8000-000000000030";
+  const userId = "00000000-0000-4000-8000-000000000031";
+  const accessToken = "test-client-access-token";
+  const credential = { accessToken, revision: Symbol("client-test"), assertCurrent: jest.fn() };
+  const proveBusinessTotp = jest.fn(async (): Promise<{ verified: boolean } | undefined> => ({ verified: true }));
+  const sessionManager = { get: jest.fn(async () => ({
+    audience: "client", purpose: "business", session_id: sessionId, user_id: userId,
+    access_token: accessToken,
+  })) };
+  const clearLocal = jest.fn(async () => undefined);
   mockSession.current = {
     audience: "client",
     state: {
       kind: "business",
       audience: "client",
       session: {
-        session_id: "00000000-0000-4000-8000-000000000030",
-        user_id: "00000000-0000-4000-8000-000000000031",
+        session_id: sessionId,
+        user_id: userId,
         audience: "client",
         purpose: "business",
         expires_at: "2099-01-01T00:00:00Z",
@@ -200,15 +213,18 @@ function sessionFor({
         capabilities: [],
       },
     },
-    proveBusinessTotp: jest.fn(async () => undefined),
+    proveBusinessTotp,
+    clearLocal,
     services: {
+      credentialLifecycle: { getRequestCredential: jest.fn(async () => credential) },
+      sessionManager,
       releaseClientCases: api,
       finance: {
         readClientFinanceRequests: jest.fn(async () => ({ items: requests, next_cursor: null })),
       },
     },
   };
-  return api;
+  return Object.assign(api, { sessionManager, clearLocal, credential, proveBusinessTotp });
 }
 
 describe("Release Client case workflows", () => {
@@ -282,6 +298,101 @@ describe("Release Client case workflows", () => {
       expected_membership_version: 7,
       confirm_voluntary_exit: true,
     }, expect.any(String)));
+  });
+
+  it("does not complete permanent exit when a stale TOTP proof returns undefined", async () => {
+    const api = sessionFor({ transfers: [] });
+    const exitCase: ExitReceipt = {
+      case_id: "00000000-0000-4000-8000-000000000060",
+      membership_id: membershipId,
+      branch_id: "00000000-0000-4000-8000-000000000061",
+      requested_at: "2026-12-18T10:00:00Z",
+    };
+    const status: OwnerExitStatus = {
+      ...exitCase,
+      checklist_sha256: digest,
+      completion: null,
+      current_blockers: [],
+      current_status: "no_known_blockers",
+      latest_review: {
+        case_id: exitCase.case_id,
+        review_number: 1,
+        outcome: "reviewed_clear",
+        checklist_sha256: digest,
+        reviewed_at: "2026-12-18T11:00:00Z",
+      },
+      latest_review_blockers: [],
+      next_review_number: 2,
+    };
+    api.listOwnExitCases.mockResolvedValue({ items: [exitCase], next_after: null });
+    api.readOwnExitCase.mockResolvedValue(status);
+    api.completeMemberExit = jest.fn();
+    api.proveBusinessTotp.mockResolvedValueOnce(undefined);
+    const screen = await render(<MobileAppearanceProvider><ReleaseClientCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Read current exit preflight" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Read current exit preflight" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review and confirm permanent exit" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review and confirm permanent exit" }));
+    await waitFor(() => expect(screen.getByLabelText(/I accept permanent closure/)).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText(/I accept permanent closure/));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm and close membership" }));
+    await waitFor(() => expect(api.proveBusinessTotp).toHaveBeenCalled());
+    expect(api.completeMemberExit).not.toHaveBeenCalled();
+    expect(screen.getByText("Authenticator verification could not be completed.")).toBeTruthy();
+    expect(api.clearLocal).not.toHaveBeenCalled();
+  });
+
+  it("cancels permanent exit when the Client session is replaced during TOTP verification", async () => {
+    const api = sessionFor({ transfers: [] });
+    const exitCase: ExitReceipt = {
+      case_id: "00000000-0000-4000-8000-000000000062",
+      membership_id: membershipId,
+      branch_id: "00000000-0000-4000-8000-000000000063",
+      requested_at: "2026-12-18T10:00:00Z",
+    };
+    const status: OwnerExitStatus = {
+      ...exitCase,
+      checklist_sha256: digest,
+      completion: null,
+      current_blockers: [],
+      current_status: "no_known_blockers",
+      latest_review: {
+        case_id: exitCase.case_id,
+        review_number: 1,
+        outcome: "reviewed_clear",
+        checklist_sha256: digest,
+        reviewed_at: "2026-12-18T11:00:00Z",
+      },
+      latest_review_blockers: [],
+      next_review_number: 2,
+    };
+    api.listOwnExitCases.mockResolvedValue({ items: [exitCase], next_after: null });
+    api.readOwnExitCase.mockResolvedValue(status);
+    api.completeMemberExit = jest.fn();
+    let finishProof!: (value: { verified: boolean }) => void;
+    api.proveBusinessTotp.mockImplementationOnce(() => new Promise((resolve) => { finishProof = resolve; }));
+    const screen = await render(<MobileAppearanceProvider><ReleaseClientCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Read current exit preflight" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Read current exit preflight" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review and confirm permanent exit" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Review and confirm permanent exit" }));
+    await waitFor(() => expect(screen.getByLabelText(/I accept permanent closure/)).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText(/I accept permanent closure/));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm and close membership" }));
+    await waitFor(() => expect(api.proveBusinessTotp).toHaveBeenCalled());
+    const previous = mockSession.current as { state: { session: Record<string, unknown> } };
+    mockSession.current = {
+      ...(mockSession.current as object),
+      state: { ...previous.state, session: { ...previous.state.session, session_id: "00000000-0000-4000-8000-000000000099" } },
+    };
+    screen.rerender(<MobileAppearanceProvider><ReleaseClientCases /></MobileAppearanceProvider>);
+    finishProof({ verified: true });
+    await waitFor(() => expect(api.completeMemberExit).not.toHaveBeenCalled());
+    expect(api.clearLocal).not.toHaveBeenCalled();
   });
 
   it("reopens the server-discovered recipient case and authorizes only its exact offer with PIN and fresh TOTP", async () => {

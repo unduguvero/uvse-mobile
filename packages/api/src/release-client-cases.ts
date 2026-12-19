@@ -1,5 +1,5 @@
 import type { OpenApiOperations } from "@undugu/contracts";
-import type { createApiClient } from "./client";
+import type { RequestCredential, createApiClient } from "./client";
 
 type ApiClient = ReturnType<typeof createApiClient>;
 type TransferPage = OpenApiOperations["/api/v1/client/community/membership-transfers"]["get"]["responses"]["200"];
@@ -64,7 +64,15 @@ function assertRecipientTerms(body: RecipientAuthorizationTerms) {
 }
 
 /** Protected Client transport for owner-scoped membership, exit, and transfer dispute cases. */
-export function createReleaseClientCasesApi(protectedClient: ApiClient) {
+export function createReleaseClientCasesApi(
+  protectedClient: ApiClient,
+  bindProtectedClient: (credential: RequestCredential) => ApiClient = () => protectedClient,
+) {
+  function clientForCredential(credential?: RequestCredential) {
+    if (!credential) return protectedClient;
+    credential.assertCurrent();
+    return bindProtectedClient(credential);
+  }
   return {
     readMembershipContext(destinationName?: string, after?: string, limit = 20) {
       if (after !== undefined) assertUuid(after, "release case page cursor");
@@ -118,8 +126,8 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
         { method: "POST", body, cache: "no-store" },
       );
     },
-    readExitInventory() {
-      return protectedClient.request<ExitInventory>(
+    readExitInventory(credential?: RequestCredential) {
+      return clientForCredential(credential).request<ExitInventory>(
         "/api/v1/client/finance/exit-inventory",
         { cache: "no-store" },
       );
@@ -139,26 +147,26 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
         },
       );
     },
-    listOwnExitCases(after?: string, limit = 20) {
+    listOwnExitCases(after?: string, limit = 20, credential?: RequestCredential) {
       assertPage(after, limit);
-      return protectedClient.request<ExitPage>(
+      return clientForCredential(credential).request<ExitPage>(
         "/api/v1/client/finance/exit-requests",
         { query: { ...(after ? { after } : {}), limit }, cache: "no-store" },
       );
     },
-    readOwnExitCase(caseId: string) {
+    readOwnExitCase(caseId: string, credential?: RequestCredential) {
       assertUuid(caseId, "member exit case identifier");
-      return protectedClient.request<OwnerExitStatus>(
+      return clientForCredential(credential).request<OwnerExitStatus>(
         `/api/v1/client/finance/exit-requests/${caseId}`,
         { cache: "no-store" },
       );
     },
-    withdrawMemberExit(caseId: string, body: ExitWithdrawal, idempotencyKey: string) {
+    withdrawMemberExit(caseId: string, body: ExitWithdrawal, idempotencyKey: string, credential?: RequestCredential) {
       assertUuid(caseId, "member exit case identifier");
       if (!Number.isInteger(body.expected_review_number) || body.expected_review_number < 1)
         throw new Error("Invalid member exit review number.");
       assertIdempotencyKey(idempotencyKey);
-      return protectedClient.request<ExitReviewReceipt>(
+      return clientForCredential(credential).request<ExitReviewReceipt>(
         `/api/v1/client/finance/exit-requests/${caseId}/withdraw`,
         {
           method: "POST",
@@ -168,14 +176,14 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
         },
       );
     },
-    completeMemberExit(caseId: string, body: ExitCompletion, idempotencyKey: string) {
+    completeMemberExit(caseId: string, body: ExitCompletion, idempotencyKey: string, credential?: RequestCredential) {
       assertUuid(caseId, "member exit case identifier");
       assertPositiveInteger(body.expected_review_number, "member exit review revision");
       assertDigest(body.expected_checklist_sha256);
       if (body.confirm_permanent_exit !== true)
         throw new Error("Permanent exit confirmation is required.");
       assertIdempotencyKey(idempotencyKey);
-      return protectedClient.request<ExitCompletionReceipt>(
+      return clientForCredential(credential).request<ExitCompletionReceipt>(
         `/api/v1/client/finance/exit-requests/${caseId}/complete`,
         {
           method: "POST",

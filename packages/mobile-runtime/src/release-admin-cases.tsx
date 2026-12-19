@@ -11,7 +11,7 @@ import type {
   TransferDisputeReviewView,
   TransferView,
 } from "@undugu/contracts";
-import type { AdminTransferDisputeSummary } from "@undugu/api";
+import type { AdminTransferDisputeSummary, RequestCredential } from "@undugu/api";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -597,12 +597,26 @@ function MembershipTransferQueue({ organizationId, role }: { organizationId: str
 }
 
 function BranchExitQueue({ branchId }: { branchId: string }) {
-  const { services, proveBusinessTotp } = useMobileSession();
+  const { audience, state, services, proveBusinessTotp } = useMobileSession();
+  const business = state.kind === "business" ? state.session : null;
+  const active = audience === "admin" && business?.purpose === "business"
+    && business.role === "branch_admin" && business.organization_id === branchId
+    && business.capabilities.includes("finance.contribution.manage");
+  const snapshot = active && business ? JSON.stringify([
+    audience, business.session_id, business.user_id, business.assignment_id,
+    business.membership_id, business.organization_id, business.role,
+    [...business.capabilities].sort(),
+  ]) : "inactive";
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const mounted = useRef(false);
+  const operationLock = useRef<symbol | null>(null);
   const [items, setItems] = useState<ExitReceipt[] | null>(null);
   const [cursor, setCursor] = useState<string>();
   const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [review, setReview] = useState<ExitReview | null>(null);
   const [completedExit, setCompletedExit] = useState<CompletedExit | null>(null);
@@ -613,20 +627,95 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function isCurrentIntent(expected: string) {
+    return mounted.current && expected !== "inactive" && snapshotRef.current === expected;
+  }
+
+  async function captureCredential(expected: string): Promise<RequestCredential | null> {
+    if (!isCurrentIntent(expected)) return null;
+    const credential = await services.credentialLifecycle.getRequestCredential();
+    if (!credential || !isCurrentIntent(expected)) return null;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return null;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "admin"
+      || saved.session_id !== business?.session_id || saved.user_id !== business?.user_id
+      || saved.access_token !== credential.accessToken) return null;
+    credential.assertCurrent();
+    return credential;
+  }
+
+  async function guardCredential(expected: string, credential: RequestCredential) {
+    if (!isCurrentIntent(expected)) return false;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return false;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "admin"
+      || saved.session_id !== business?.session_id || saved.user_id !== business?.user_id
+      || saved.access_token !== credential.accessToken) return false;
+    try { credential.assertCurrent(); } catch { return false; }
+    return isCurrentIntent(expected);
+  }
+
+  function acquireOperation() {
+    if (operationLock.current) return null;
+    const token = Symbol("branch-exit-operation");
+    operationLock.current = token;
+    return token;
+  }
+
+  function releaseOperation(token: symbol, isOpening: boolean) {
+    if (operationLock.current !== token) return;
+    operationLock.current = null;
+    if (!mounted.current) return;
+    if (isOpening) setOpening(false);
+    else setBusy(false);
+  }
+
+  useEffect(() => {
+    operationLock.current = null;
+    setItems(null);
+    setCursor(undefined);
+    setNextAfter(null);
+    setLoading(true);
+    setLoadFailed(false);
+    setReview(null);
+    setCompletedExit(null);
+    setCode("");
+    setBusy(false);
+    setOpening(false);
+    setStale(false);
+    setError(null);
+    setNotice(null);
+  }, [snapshot]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadFailed(false);
-    void services.releaseAdminCases.listBranchExitCases(branchId, cursor).then((page) => {
-      if (!active) return;
-      setItems((current) => cursor && current ? [...current, ...page.items] : page.items);
-      setNextAfter(page.next_after);
-    }).catch(() => {
-      if (active) setLoadFailed(true);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
+    const intent = snapshot;
+    void (async () => {
+      try {
+        const credential = await captureCredential(intent);
+        if (!credential || !(await guardCredential(intent, credential))) return;
+        const page = await services.releaseAdminCases.listBranchExitCases(branchId, cursor, 20, credential);
+        if (!active || !(await guardCredential(intent, credential))) return;
+        if (page.items.some((item) => item.branch_id !== branchId)) {
+          setLoadFailed(true);
+          return;
+        }
+        setItems((current) => cursor && current ? [...current, ...page.items] : page.items);
+        setNextAfter(page.next_after);
+      } catch {
+        if (active && isCurrentIntent(intent)) setLoadFailed(true);
+      } finally {
+        if (active && isCurrentIntent(intent)) setLoading(false);
+      }
+    })();
     return () => { active = false; };
-  }, [branchId, cursor, refresh, services]);
+  }, [branchId, cursor, refresh, services, snapshot]);
 
   function reload() {
     setItems(null);
@@ -636,16 +725,29 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
   }
 
   async function beginReview(item: ExitReceipt) {
+    const operation = acquireOperation();
+    if (!operation) return;
+    const intent = snapshot;
+    setOpening(true);
     setError(null);
     setNotice(null);
     try {
-      const status = await services.releaseAdminCases.readBranchExitCase(branchId, item.case_id);
+      const credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      if (!active || branchId !== business?.organization_id || item.branch_id !== branchId) {
+        setError("This exit case is outside your current Branch assignment.");
+        return;
+      }
+      const status = await services.releaseAdminCases.readBranchExitCase(branchId, item.case_id, credential);
+      if (!(await guardCredential(intent, credential))) return;
       if (status.branch_id === branchId && status.case_id === item.case_id
+        && status.membership_id === item.membership_id && status.requested_at === item.requested_at
         && status.current_status === "completed" && status.completion) {
         setCompletedExit({ item, status });
         return;
       }
       if (status.branch_id !== branchId || status.case_id !== item.case_id
+        || status.membership_id !== item.membership_id || status.requested_at !== item.requested_at
         || status.current_status === "withdrawn" || status.current_status === "scope_changed"
         || status.next_review_number === null || !status.checklist_sha256) {
         setError("This case is not reviewable in its current Branch scope. Refresh the queue.");
@@ -656,36 +758,89 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
       setStale(false);
       setCode("");
     } catch {
-      setError("The current exit preflight could not be loaded. Refresh the queue before reviewing.");
+      if (isCurrentIntent(intent)) setError("The current exit preflight could not be loaded. Refresh the queue before reviewing.");
+    } finally {
+      releaseOperation(operation, true);
     }
   }
 
   async function confirmReview() {
-    if (!review || busy || stale || !/^[0-9]{6}$/.test(code)) return;
+    const action = review;
+    const codeAtStart = code;
+    const operation = acquireOperation();
+    if (!action || !operation || busy || stale || !/^[0-9]{6}$/.test(codeAtStart)) {
+      if (operation) releaseOperation(operation, false);
+      return;
+    }
+    const intent = snapshot;
     setBusy(true);
     setError(null);
     let proved = false;
     try {
-      await proveBusinessTotp(code);
+      const credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      const current = await services.releaseAdminCases.readBranchExitCase(branchId, action.item.case_id, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (current.branch_id !== branchId || current.case_id !== action.item.case_id
+        || current.membership_id !== action.item.membership_id
+        || current.requested_at !== action.item.requested_at
+        || current.branch_id !== business?.organization_id
+        || current.next_review_number !== action.status.next_review_number
+        || current.checklist_sha256 !== action.status.checklist_sha256
+        || current.current_status === "completed" || current.current_status === "withdrawn"
+        || current.current_status === "scope_changed") {
+        setStale(true);
+        setError("The case, membership scope, review revision, or checklist changed. Refresh before reviewing.");
+        return;
+      }
+      const proof = await proveBusinessTotp(codeAtStart);
+      if (proof?.verified !== true || !(await guardCredential(intent, credential))) {
+        if (proof?.verified !== true && await guardCredential(intent, credential))
+          setError("Authenticator verification could not be completed.");
+        return;
+      }
       proved = true;
-      const result = await services.releaseAdminCases.reviewMemberExit(review.status.branch_id, review.item.case_id, {
-        expected_review_number: review.status.next_review_number!,
-        expected_checklist_sha256: review.status.checklist_sha256!,
-      }, review.key);
+      const result = await services.releaseAdminCases.reviewMemberExit(action.status.branch_id, action.item.case_id, {
+        expected_review_number: action.status.next_review_number!,
+        expected_checklist_sha256: action.status.checklist_sha256!,
+      }, action.key, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (result.case_id !== action.item.case_id
+        || result.review_number !== action.status.next_review_number
+        || result.checklist_sha256 !== action.status.checklist_sha256
+        || (result.outcome !== "reviewed_clear" && result.outcome !== "resolution_required")) {
+        setStale(true);
+        setError("The review receipt did not match this case, Branch assignment, revision, or checklist. Refresh the queue.");
+        return;
+      }
+      const saved = await services.releaseAdminCases.readBranchExitCase(branchId, action.item.case_id, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      const expectedStatus = result.outcome === "reviewed_clear" ? "no_known_blockers" : "resolution_required";
+      if (saved.case_id !== action.item.case_id || saved.branch_id !== branchId
+        || saved.membership_id !== action.item.membership_id || saved.requested_at !== action.item.requested_at
+        || saved.latest_review?.case_id !== result.case_id
+        || saved.latest_review.review_number !== result.review_number
+        || saved.latest_review.checklist_sha256 !== result.checklist_sha256
+        || saved.latest_review.outcome !== result.outcome || saved.current_status !== expectedStatus) {
+        setStale(true);
+        setError("The saved review did not match this Branch case. Refresh the queue and check its current status.");
+        return;
+      }
       setNotice(result.outcome === "reviewed_clear"
         ? "The Branch preflight recorded no known blockers at review time."
         : "The Branch preflight recorded that the member has items needing resolution.");
       setReview(null);
       reload();
     } catch (failure) {
+      if (!isCurrentIntent(intent)) return;
       if (!proved) setError("Authenticator verification could not be completed.");
       else if (requestChanged(failure)) {
         setStale(true);
         setError("The case, checklist, or Branch scope changed. Refresh and review the current preflight.");
       } else setError("The preflight result could not be confirmed. Refresh the queue to check its current state.");
     } finally {
-      setCode("");
-      setBusy(false);
+      if (isCurrentIntent(intent)) setCode("");
+      releaseOperation(operation, false);
     }
   }
 
@@ -702,7 +857,7 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
     <View style={{ gap: 10 }}>
       <NKText variant="label">Branch exit preflight</NKText>
       <NKText variant="caption">The review records a current checklist result. It does not settle or pay out funds.</NKText>
-      <Button variant="secondary" disabled={loading} onPress={reload}>Refresh exit requests</Button>
+      <Button variant="secondary" disabled={loading || opening || busy} onPress={reload}>Refresh exit requests</Button>
       {loading ? <NKText tone="muted">Loading exit requests…</NKText> : null}
       {loadFailed ? <InlineAlert tone="danger" message="Exit requests could not be loaded for this Branch." /> : null}
       {notice ? <InlineAlert tone="success" message={notice} /> : null}
@@ -712,13 +867,13 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
         <Surface key={item.case_id} style={{ gap: 6 }}>
           <NKText variant="label">Exit case {shortId(item.case_id)}</NKText>
           <NKText variant="caption">{`Membership ${shortId(item.membership_id)} · Requested ${caseDate(item.requested_at)}`}</NKText>
-          <Button variant="secondary" disabled={loading || busy} onPress={() => void beginReview(item)}>Read current exit status</Button>
+          <Button variant="secondary" disabled={loading || opening || busy} onPress={() => void beginReview(item)}>Read current exit status</Button>
         </Surface>
       ))}
-      {nextAfter && !loadFailed ? <Button variant="secondary" disabled={loading} onPress={() => setCursor(nextAfter)}>Load more exit requests</Button> : null}
+      {nextAfter && !loadFailed ? <Button variant="secondary" disabled={loading || opening || busy} onPress={() => setCursor(nextAfter)}>Load more exit requests</Button> : null}
       {review ? (
-        <BottomSheet visible title="Branch exit preflight" size="large" dismissible={!busy} onClose={closeReview}
-          footer={<Button loading={busy} disabled={busy || stale || !/^[0-9]{6}$/.test(code)} onPress={() => void confirmReview()}>
+        <BottomSheet visible title="Branch exit preflight" size="large" dismissible={!busy && !opening} onClose={closeReview}
+          footer={<Button loading={busy} disabled={busy || opening || stale || !/^[0-9]{6}$/.test(code)} onPress={() => void confirmReview()}>
             Record preflight review
           </Button>}>
           <View style={{ gap: 12 }}>
@@ -728,7 +883,7 @@ function BranchExitQueue({ branchId }: { branchId: string }) {
               {`Last reviewed ${caseDate(review.status.latest_review.reviewed_at)} · ${review.status.latest_review.outcome === "reviewed_clear" ? "no known blockers then" : "resolution required then"}`}
             </NKText> : null}
             <NKText variant="caption">The API checks current financial obligations when this review is recorded.</NKText>
-            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
+            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || opening || stale} />
             {error ? <InlineAlert tone="danger" message={error} /> : null}
             {stale ? <Button variant="secondary" onPress={closeReview}>Refresh queue</Button> : null}
           </View>
