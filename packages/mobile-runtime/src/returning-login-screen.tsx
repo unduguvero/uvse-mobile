@@ -314,12 +314,16 @@ export function MobileReturningLogin({
   onResumeSetup,
   onRecovery,
   onAuthenticated,
+  onFormerMemberReceipts,
+  onFormerMemberPasswordReset,
 }: {
   onBack: () => void;
   onJoin: () => void;
   onResumeSetup: () => void;
   onRecovery: () => void;
   onAuthenticated: () => void;
+  onFormerMemberReceipts?: () => void;
+  onFormerMemberPasswordReset?: () => void;
 }) {
   const session = useMobileSession();
   const audience = session.audience;
@@ -574,6 +578,28 @@ export function MobileReturningLogin({
                 </NKText>
               </Pressable>
             </View>
+            {audience === "client" && onFormerMemberReceipts ? (
+              <Button
+                disabled={busy}
+                fullWidth
+                onPress={onFormerMemberReceipts}
+                tone="neutral"
+                variant="outline"
+              >
+                Former-member receipts
+              </Button>
+            ) : null}
+            {audience === "client" && onFormerMemberPasswordReset ? (
+              <Button
+                disabled={busy}
+                fullWidth
+                onPress={onFormerMemberPasswordReset}
+                tone="neutral"
+                variant="outline"
+              >
+                Former-member password recovery
+              </Button>
+            ) : null}
           </>
         ) : null}
 

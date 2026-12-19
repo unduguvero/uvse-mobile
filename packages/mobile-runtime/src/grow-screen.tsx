@@ -27,7 +27,8 @@ import type {
 } from "@undugu/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { AppState, Platform, Pressable, ScrollView, View } from "react-native";
+import * as SecureStore from "expo-secure-store";
 import { Ionicons } from "@expo/vector-icons";
 import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, Target, TrendingUp, WalletCards } from "lucide-react-native";
 import { Button } from "@uvse/nativekit/components/buttons";
@@ -50,6 +51,7 @@ import { GradientBackground } from "@uvse/nativekit-charts";
 import { Icon } from "@uvse/nativekit-icons";
 import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { createMobileIdempotencyKey } from "./idempotency";
+import { resolveMobileApiBaseUrl } from "./api-url";
 import {
   contributionPayoutStatusCopy,
   formatGrowKes,
@@ -101,6 +103,183 @@ const clientGrowTabIcons = {
 };
 
 type ContributionObligation = ContributionObligationPage["items"][number];
+type PendingGoalPaymentIntent = {
+  version: 1;
+  status: "pending" | "confirmed";
+  key: string;
+  user_id: string;
+  membership_id: string;
+  active_organization_id: string;
+  session_organization_id: string | null;
+  program_scope_organization_id: string;
+  program_id: string;
+  program_type: "personal_goal" | "organization_goal";
+  cycle_id: string;
+  participation_id: string;
+  amount_minor: string;
+};
+type GoalPaymentIntentBinding = Omit<PendingGoalPaymentIntent, "key">;
+type GoalPaymentContext = {
+  session_id: string | null;
+  user_id: string | null;
+  membership_id: string | null;
+  selected_organization_id: string | null;
+  active_scope_organization_id: string | null;
+};
+
+const mobileUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const goalPaymentStorageQueues = new Map<string, Promise<void>>();
+
+function goalPaymentIntentStorageKey(userId: string) {
+  try {
+    const apiOrigin = resolveMobileApiBaseUrl(
+      process.env.EXPO_PUBLIC_API_URL,
+      Platform.OS,
+      __DEV__,
+    );
+    const originNamespace = [...apiOrigin]
+      .map((character) => character.charCodeAt(0).toString(16).padStart(2, "0"))
+      .join("");
+    return `undugu.grow.goal-payment.v1.${originNamespace}.${userId.toLowerCase()}`;
+  } catch {
+    return null;
+  }
+}
+
+function parsePendingGoalPaymentIntent(value: string): PendingGoalPaymentIntent | null {
+  try {
+    const record = JSON.parse(value) as Partial<PendingGoalPaymentIntent>;
+    if (
+      record.version !== 1 ||
+      (record.status !== "pending" && record.status !== "confirmed") ||
+      typeof record.key !== "string" || !mobileUuid.test(record.key) ||
+      typeof record.user_id !== "string" || !mobileUuid.test(record.user_id) ||
+      typeof record.membership_id !== "string" || !mobileUuid.test(record.membership_id) ||
+      typeof record.active_organization_id !== "string" || !mobileUuid.test(record.active_organization_id) ||
+      !(record.session_organization_id === null ||
+        (typeof record.session_organization_id === "string" && mobileUuid.test(record.session_organization_id))) ||
+      typeof record.program_scope_organization_id !== "string" || !mobileUuid.test(record.program_scope_organization_id) ||
+      typeof record.program_id !== "string" || !mobileUuid.test(record.program_id) ||
+      (record.program_type !== "personal_goal" && record.program_type !== "organization_goal") ||
+      typeof record.cycle_id !== "string" || !mobileUuid.test(record.cycle_id) ||
+      typeof record.participation_id !== "string" || !mobileUuid.test(record.participation_id) ||
+      typeof record.amount_minor !== "string" || !/^[1-9][0-9]{0,14}$/.test(record.amount_minor)
+    ) return null;
+    return record as PendingGoalPaymentIntent;
+  } catch {
+    return null;
+  }
+}
+
+function sameGoalPaymentBinding(
+  intent: PendingGoalPaymentIntent,
+  binding: GoalPaymentIntentBinding,
+) {
+  return intent.user_id === binding.user_id &&
+    intent.membership_id === binding.membership_id &&
+    intent.active_organization_id === binding.active_organization_id &&
+    intent.session_organization_id === binding.session_organization_id &&
+    intent.program_scope_organization_id === binding.program_scope_organization_id &&
+    intent.program_id === binding.program_id &&
+    intent.program_type === binding.program_type &&
+    intent.cycle_id === binding.cycle_id &&
+    intent.participation_id === binding.participation_id &&
+    intent.amount_minor === binding.amount_minor;
+}
+
+function sameGoalPaymentContext(left: GoalPaymentContext, right: GoalPaymentContext) {
+  return left.session_id === right.session_id &&
+    left.user_id === right.user_id &&
+    left.membership_id === right.membership_id &&
+    left.selected_organization_id === right.selected_organization_id &&
+    left.active_scope_organization_id === right.active_scope_organization_id;
+}
+
+async function serializeGoalPaymentStorage<T>(storageKey: string, operation: () => Promise<T>): Promise<T> {
+  const previous = goalPaymentStorageQueues.get(storageKey) ?? Promise.resolve();
+  let release!: () => void;
+  const queued = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  goalPaymentStorageQueues.set(storageKey, queued);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (goalPaymentStorageQueues.get(storageKey) === queued) {
+      goalPaymentStorageQueues.delete(storageKey);
+    }
+  }
+}
+
+function parseStoredGoalPaymentIntent(stored: string | null): PendingGoalPaymentIntent | null {
+  if (stored === null) return null;
+  const intent = parsePendingGoalPaymentIntent(stored);
+  if (!intent) throw new Error("Saved payment recovery data is invalid.");
+  return intent;
+}
+
+async function readStoredGoalPaymentIntent(storageKey: string) {
+  return serializeGoalPaymentStorage(storageKey, async () =>
+    parseStoredGoalPaymentIntent(await SecureStore.getItemAsync(storageKey)),
+  );
+}
+
+async function saveGoalPaymentIntent(storageKey: string, candidate: PendingGoalPaymentIntent) {
+  return serializeGoalPaymentStorage(storageKey, async () => {
+    const existing = parseStoredGoalPaymentIntent(await SecureStore.getItemAsync(storageKey));
+    if (existing) {
+      if (!sameGoalPaymentBinding(existing, candidate)) {
+        throw new Error("Another goal payment is still awaiting confirmation.");
+      }
+      return { intent: existing, existed: true };
+    }
+    await SecureStore.setItemAsync(
+      storageKey,
+      JSON.stringify(candidate),
+      { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY },
+    );
+    return { intent: candidate, existed: false };
+  });
+}
+
+async function markGoalPaymentIntentConfirmed(
+  storageKey: string,
+  expected: PendingGoalPaymentIntent,
+) {
+  return serializeGoalPaymentStorage(storageKey, async () => {
+    const existing = parseStoredGoalPaymentIntent(await SecureStore.getItemAsync(storageKey));
+    if (!existing) return null;
+    if (existing.key !== expected.key || !sameGoalPaymentBinding(existing, expected)) {
+      return existing;
+    }
+    if (existing.status === "confirmed") return existing;
+    const confirmed = { ...existing, status: "confirmed" as const };
+    await SecureStore.setItemAsync(
+      storageKey,
+      JSON.stringify(confirmed),
+      { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY },
+    );
+    return confirmed;
+  });
+}
+
+async function clearGoalPaymentIntentIfCurrent(
+  storageKey: string,
+  expected: PendingGoalPaymentIntent,
+) {
+  return serializeGoalPaymentStorage(storageKey, async () => {
+    const existing = parseStoredGoalPaymentIntent(await SecureStore.getItemAsync(storageKey));
+    if (!existing) return null;
+    if (existing.key !== expected.key || !sameGoalPaymentBinding(existing, expected)) {
+      return existing;
+    }
+    await SecureStore.deleteItemAsync(storageKey);
+    return null;
+  });
+}
+
 type ObligationPaymentHistory = {
   items: Array<{
     payment_id: string;
@@ -207,6 +386,12 @@ export function MobileGrowScreen({
   onFloatingActionChange?: (action: ReactNode | null) => void;
 }) {
   const session = useMobileSession();
+  const goalPaymentOwner = session.audience === "client" && session.state.kind === "business"
+    ? session.state.session
+    : null;
+  const pendingGoalPaymentStorageKey = goalPaymentOwner?.user_id
+    ? goalPaymentIntentStorageKey(goalPaymentOwner.user_id)
+    : null;
   const theme = useNativeKitTheme();
   const appearance = useOptionalMobileAppearance();
   const [items, setItems] = useState<ProgramPage["items"]>([]);
@@ -291,6 +476,13 @@ export function MobileGrowScreen({
   const [proposalType, setProposalType] = useState<"personal_goal" | "organization_goal" | "merry_go_round">("personal_goal");
   const [fundingMode, setFundingMode] = useState<"fixed_total" | "matched_per_participant">("fixed_total");
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
+  const [goalPaymentPin, setGoalPaymentPin] = useState("");
+  const [goalPaymentTotp, setGoalPaymentTotp] = useState("");
+  const [goalPaymentRetryLocked, setGoalPaymentRetryLocked] = useState(false);
+  const [goalPaymentCleanupOnly, setGoalPaymentCleanupOnly] = useState(false);
+  const [pendingGoalPaymentIntent, setPendingGoalPaymentIntent] = useState<PendingGoalPaymentIntent | null>(null);
+  const [pendingGoalPaymentReady, setPendingGoalPaymentReady] = useState(false);
+  const [pendingGoalPaymentStoreFailed, setPendingGoalPaymentStoreFailed] = useState(false);
   const [assignmentAmounts, setAssignmentAmounts] = useState<Record<string, string>>({});
   const [extensionDates, setExtensionDates] = useState<Record<string, string>>({});
   const [extensionReasons, setExtensionReasons] = useState<Record<string, string>>({});
@@ -312,12 +504,126 @@ export function MobileGrowScreen({
   const cycleScheduleIntents = useRef<Record<string, string>>({});
   const cycleOptOutIntents = useRef<Record<string, string>>({});
   const organizationInviteIntents = useRef<Record<string, string>>({});
+  const goalPaymentPinRef = useRef("");
+  const goalPaymentGeneration = useRef(0);
+  const goalPaymentMounted = useRef(true);
+  const pendingGoalPaymentReadGeneration = useRef(0);
+  const goalPaymentForeground = useRef(
+    AppState.currentState !== "background" && AppState.currentState !== "inactive",
+  );
   const obligationCreateIntent = useRef<{ body: string; key: string } | null>(null);
   const obligationPaymentIntent = useRef<{ body: string; key: string } | null>(null);
   const obligationJoinIntents = useRef<Record<string, string>>({});
   const obligationInvitationIntents = useRef<Record<string, { accept: boolean; key: string }>>({});
   const obligationInviteIntents = useRef<Record<string, string>>({});
   const obligationDecisionIntents = useRef<Record<string, { body: string; key: string }>>({});
+  const renderedGoalPaymentContext: GoalPaymentContext = {
+    session_id: goalPaymentOwner?.session_id ?? null,
+    user_id: goalPaymentOwner?.user_id ?? null,
+    membership_id: goalPaymentOwner?.membership_id ?? null,
+    selected_organization_id: goalPaymentOwner?.organization_id ?? null,
+    active_scope_organization_id: scopeId,
+  };
+  const goalPaymentContextRef = useRef(renderedGoalPaymentContext);
+  const previousGoalPaymentContextRef = useRef(renderedGoalPaymentContext);
+  goalPaymentContextRef.current = renderedGoalPaymentContext;
+
+  function clearGoalPaymentSecrets() {
+    goalPaymentPinRef.current = "";
+    if (goalPaymentMounted.current) {
+      setGoalPaymentPin("");
+      setGoalPaymentTotp("");
+    }
+  }
+
+  useEffect(() => {
+    const generation = ++pendingGoalPaymentReadGeneration.current;
+    setPendingGoalPaymentIntent(null);
+    setPendingGoalPaymentStoreFailed(false);
+    if (!pendingGoalPaymentStorageKey) {
+      setPendingGoalPaymentReady(true);
+      return () => {
+        pendingGoalPaymentReadGeneration.current += 1;
+      };
+    }
+    setPendingGoalPaymentReady(false);
+    void readStoredGoalPaymentIntent(pendingGoalPaymentStorageKey)
+      .then((pending) => {
+        if (pendingGoalPaymentReadGeneration.current !== generation) return;
+        if (pending === null) {
+          setPendingGoalPaymentIntent(null);
+          setGoalPaymentCleanupOnly(false);
+          setPendingGoalPaymentReady(true);
+          return;
+        }
+        if (pending.user_id !== goalPaymentOwner?.user_id) {
+          setPendingGoalPaymentStoreFailed(true);
+        } else {
+          setPendingGoalPaymentIntent(pending);
+          setGoalPaymentCleanupOnly(pending.status === "confirmed");
+        }
+        setPendingGoalPaymentReady(true);
+      })
+      .catch(() => {
+        if (pendingGoalPaymentReadGeneration.current !== generation) return;
+        setPendingGoalPaymentStoreFailed(true);
+        setPendingGoalPaymentReady(true);
+      });
+    return () => {
+      pendingGoalPaymentReadGeneration.current += 1;
+    };
+  }, [pendingGoalPaymentStorageKey, goalPaymentOwner?.user_id]);
+
+  useEffect(() => {
+    const previous = previousGoalPaymentContextRef.current;
+    const current = goalPaymentContextRef.current;
+    previousGoalPaymentContextRef.current = current;
+    goalPaymentGeneration.current += 1;
+    clearGoalPaymentSecrets();
+    if (
+      previous.user_id !== current.user_id ||
+      previous.membership_id !== current.membership_id ||
+      previous.selected_organization_id !== current.selected_organization_id ||
+      previous.active_scope_organization_id !== current.active_scope_organization_id
+    ) {
+      setGrowFormAction((action) => action?.kind === "contribution" ? null : action);
+      setGrowFormStep(1);
+      setGoalPaymentRetryLocked(false);
+    }
+    return () => {
+      goalPaymentGeneration.current += 1;
+    };
+  }, [
+    goalPaymentOwner?.session_id,
+    goalPaymentOwner?.user_id,
+    goalPaymentOwner?.membership_id,
+    goalPaymentOwner?.organization_id,
+    scopeId,
+  ]);
+
+  useEffect(() => {
+    goalPaymentMounted.current = true;
+    return () => {
+      goalPaymentMounted.current = false;
+      goalPaymentGeneration.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const foreground = nextState === "active";
+      goalPaymentForeground.current = foreground;
+      if (!foreground) {
+        goalPaymentGeneration.current += 1;
+        clearGoalPaymentSecrets();
+      }
+    });
+    return () => {
+      goalPaymentGeneration.current += 1;
+      subscription.remove();
+    };
+  }, []);
+
   const growActionMenu = useMemo(() => session.audience === "client" ? (
     <Pressable
       accessibilityRole="button"
@@ -1396,12 +1702,74 @@ export function MobileGrowScreen({
     }
   }
 
+  function currentGoalPaymentBinding(
+    program: ProgramView,
+    amountMinor: string,
+  ): GoalPaymentIntentBinding | null {
+    if (
+      !goalPaymentOwner?.user_id || !goalPaymentOwner.membership_id || !scopeId ||
+      !program.scope_organization_id || !program.cycle_id || !program.participation_id ||
+      (program.program_type !== "personal_goal" && program.program_type !== "organization_goal")
+    ) return null;
+    return {
+      version: 1,
+      status: "pending",
+      user_id: goalPaymentOwner.user_id,
+      membership_id: goalPaymentOwner.membership_id,
+      active_organization_id: scopeId,
+      session_organization_id: goalPaymentOwner.organization_id,
+      program_scope_organization_id: program.scope_organization_id,
+      program_id: program.program_id,
+      program_type: program.program_type,
+      cycle_id: program.cycle_id,
+      participation_id: program.participation_id,
+      amount_minor: amountMinor,
+    };
+  }
+
+  function pendingGoalPaymentMatchesProgram(
+    pending: PendingGoalPaymentIntent,
+    program: ProgramView,
+  ) {
+    const binding = currentGoalPaymentBinding(program, pending.amount_minor);
+    return binding !== null && sameGoalPaymentBinding(pending, binding);
+  }
+
   async function payProgram(program: ProgramView) {
     if (!program.cycle_id || !program.participation_id) return;
+    const requiresGoalStepUp =
+      program.program_type === "personal_goal" || program.program_type === "organization_goal";
     const amount = parseGrowKesMinor(paymentAmounts[program.program_id] ?? "");
     if (!amount) {
       setError("Enter a contribution amount in KES (up to two decimal places).");
       return;
+    }
+    if (requiresGoalStepUp) {
+      if (Platform.OS === "web") {
+        setError("Goal payments are available in the mobile app with secure recovery enabled.");
+        return;
+      }
+      if (!pendingGoalPaymentReady || pendingGoalPaymentStoreFailed || !pendingGoalPaymentStorageKey) {
+        setError("Secure payment recovery is unavailable. No payment was sent.");
+        return;
+      }
+      if (
+        !goalPaymentOwner?.user_id ||
+        !goalPaymentOwner.membership_id ||
+        !scopeId ||
+        !program.scope_organization_id
+      ) {
+        setError("Refresh your active membership before paying this goal.");
+        return;
+      }
+      if (!/^[0-9]{6}$/.test(goalPaymentPinRef.current)) {
+        setError("Enter your six-digit Wallet PIN.");
+        return;
+      }
+      if (!/^[0-9]{6}$/.test(goalPaymentTotp)) {
+        setError("Enter the current six-digit authenticator code.");
+        return;
+      }
     }
     if (program.program_type === "merry_go_round") {
       const currentProgram = items.find((item) => item.program_id === program.program_id);
@@ -1410,6 +1778,7 @@ export function MobileGrowScreen({
       if (
         currentProgram?.cycle_id !== program.cycle_id ||
         currentProgram.participation_id !== program.participation_id ||
+        currentRound?.is_overdue === true ||
         !isClientMgrPaymentEligible(currentProgram, currentRound) ||
         !remaining
       ) {
@@ -1422,42 +1791,246 @@ export function MobileGrowScreen({
         return;
       }
     }
-    setBusyId(program.program_id);
-    setError(null);
-    setNotice(null);
+    const binding = requiresGoalStepUp
+      ? currentGoalPaymentBinding(program, amount)
+      : null;
+    if (requiresGoalStepUp && !binding) {
+      setError("Refresh your active membership before paying this goal.");
+      return;
+    }
+    const pendingAtStart = pendingGoalPaymentIntent;
+    if (requiresGoalStepUp && pendingAtStart?.status === "confirmed") {
+      setGoalPaymentCleanupOnly(true);
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setError("This payment was already accepted. Clear its saved confirmation without sending another payment.");
+      return;
+    }
+    if (requiresGoalStepUp && pendingAtStart && !sameGoalPaymentBinding(pendingAtStart, binding!)) {
+      setError("A previous goal payment is still awaiting confirmation. Resume that exact payment before starting another.");
+      return;
+    }
     const body = {
       participation_id: program.participation_id,
       amount_minor: amount,
     };
-    const bodyKey = JSON.stringify(body);
+    const bodyKey = requiresGoalStepUp
+      ? JSON.stringify(binding)
+      : JSON.stringify({ cycle_id: program.cycle_id, ...body });
     const priorIntent = paymentIntents.current[program.program_id];
-    const intentKey =
-      priorIntent?.body === bodyKey ? priorIntent.key : createMobileIdempotencyKey();
+    let intentKey = requiresGoalStepUp && pendingAtStart
+      ? pendingAtStart.key
+      : priorIntent?.body === bodyKey ? priorIntent.key : createMobileIdempotencyKey();
+    let goalIntent: PendingGoalPaymentIntent | null = binding
+      ? { ...binding, key: intentKey }
+      : null;
     paymentIntents.current[program.program_id] = { body: bodyKey, key: intentKey };
+    let hadPendingAtStart = requiresGoalStepUp && pendingAtStart !== null;
+    let totpCode = requiresGoalStepUp ? goalPaymentTotp : "";
+    let intentPersisted = false;
+    let requestAttempted = false;
+    let paymentPosted = false;
+    const paymentGeneration = goalPaymentGeneration.current;
+    const paymentContext = { ...goalPaymentContextRef.current };
+    setBusyId(program.program_id);
+    setError(null);
+    setNotice(null);
+    if (requiresGoalStepUp) setGoalPaymentTotp("");
     try {
-      await session.services.finance.payClientGrowCycle(
-        program.cycle_id,
-        body,
-        intentKey,
-      );
+      if (requiresGoalStepUp) {
+        setGoalPaymentRetryLocked(true);
+        const saved = await saveGoalPaymentIntent(
+          pendingGoalPaymentStorageKey!,
+          goalIntent!,
+        );
+        intentPersisted = true;
+        intentKey = saved.intent.key;
+        goalIntent = saved.intent;
+        hadPendingAtStart ||= saved.existed;
+        paymentIntents.current[program.program_id] = { body: bodyKey, key: intentKey };
+        setPendingGoalPaymentIntent(saved.intent);
+        setPendingGoalPaymentStoreFailed(false);
+        if (saved.intent.status === "confirmed") {
+          setGoalPaymentCleanupOnly(true);
+          setGrowFormAction(null);
+          setGrowFormStep(1);
+          setGoalPaymentRetryLocked(false);
+          setError("This payment was already accepted. Clear its saved confirmation without sending another payment.");
+          return;
+        }
+        if (
+          !goalPaymentMounted.current ||
+          !goalPaymentForeground.current ||
+          paymentGeneration !== goalPaymentGeneration.current ||
+          !sameGoalPaymentContext(paymentContext, goalPaymentContextRef.current)
+        ) return;
+        const proof = await session.proveBusinessTotp(totpCode);
+        totpCode = "";
+        setGoalPaymentTotp("");
+        if (proof?.verified !== true) {
+          throw new Error("Authenticator code could not be verified. Enter a fresh code and try again.");
+        }
+        if (
+          !goalPaymentForeground.current ||
+          paymentGeneration !== goalPaymentGeneration.current ||
+          !sameGoalPaymentContext(paymentContext, goalPaymentContextRef.current)
+        ) {
+          return;
+        }
+        const walletPin = goalPaymentPinRef.current;
+        if (!/^[0-9]{6}$/.test(walletPin)) {
+          setError("The Wallet PIN was cleared. Enter it again to retry this exact payment.");
+          return;
+        }
+        requestAttempted = true;
+        const paymentPromise = session.services.finance.payClientGrowCycle(
+          program.cycle_id,
+          { ...body, wallet_pin: walletPin },
+          intentKey,
+        );
+        clearGoalPaymentSecrets();
+        const response = await paymentPromise;
+        if (
+          typeof response?.cycle_id !== "string" ||
+          response.cycle_id.toLowerCase() !== program.cycle_id.toLowerCase()
+        ) {
+          throw new Error("The payment response did not match the reviewed goal cycle.");
+        }
+        paymentPosted = true;
+        if (paymentIntents.current[program.program_id]?.key === intentKey) {
+          delete paymentIntents.current[program.program_id];
+        }
+        try {
+          const confirmedIntent = await markGoalPaymentIntentConfirmed(
+            pendingGoalPaymentStorageKey!,
+            goalIntent!,
+          );
+          if (
+            confirmedIntent &&
+            confirmedIntent.key === goalIntent!.key &&
+            sameGoalPaymentBinding(confirmedIntent, goalIntent!)
+          ) {
+            const remainingIntent = await clearGoalPaymentIntentIfCurrent(
+              pendingGoalPaymentStorageKey!,
+              confirmedIntent,
+            );
+            if (goalPaymentMounted.current) {
+              setPendingGoalPaymentIntent(remainingIntent);
+              setPendingGoalPaymentStoreFailed(false);
+              setGoalPaymentCleanupOnly(remainingIntent?.status === "confirmed");
+            }
+          } else if (goalPaymentMounted.current) {
+            setPendingGoalPaymentIntent(confirmedIntent);
+            setPendingGoalPaymentStoreFailed(false);
+            setGoalPaymentCleanupOnly(confirmedIntent?.status === "confirmed");
+          }
+        } catch {
+          holdConfirmedGoalPaymentMarker(
+            { ...goalIntent!, status: "confirmed" },
+            true,
+          );
+          return;
+        }
+        if (goalPaymentMounted.current) {
+          setGoalPaymentRetryLocked(false);
+        }
+      } else {
+        requestAttempted = true;
+        const response = await session.services.finance.payClientGrowCycle(
+          program.cycle_id,
+          body,
+          intentKey,
+        );
+        if (
+          typeof response?.cycle_id !== "string" ||
+          response.cycle_id.toLowerCase() !== program.cycle_id.toLowerCase()
+        ) {
+          throw new Error("The payment response did not match the reviewed goal cycle.");
+        }
+        paymentPosted = true;
+      }
+      if (!goalPaymentMounted.current && requiresGoalStepUp) return;
       delete paymentIntents.current[program.program_id];
-      setGrowFormAction(null);
-      setGrowFormStep(1);
-      setPaymentAmounts((current) => {
-        const next = { ...current };
-        delete next[program.program_id];
-        return next;
-      });
-      setNotice("Your contribution payment was posted.");
-      await load();
+      if (goalPaymentMounted.current) {
+        setGoalPaymentRetryLocked(false);
+        clearGoalPaymentSecrets();
+        setGrowFormAction(null);
+        setGrowFormStep(1);
+        setPaymentAmounts((current) => {
+          const next = { ...current };
+          delete next[program.program_id];
+          return next;
+        });
+        setNotice("Your contribution payment was posted.");
+        await load();
+      }
     } catch (failure) {
-      setError(
-        failure instanceof ApiError
+      if (
+        requiresGoalStepUp &&
+        (!goalPaymentMounted.current || (!requestAttempted && paymentGeneration !== goalPaymentGeneration.current))
+      ) return;
+      const definiteRejection = isDefiniteApiRejection(failure);
+      if (requiresGoalStepUp && intentPersisted && !paymentPosted &&
+        !hadPendingAtStart && (!requestAttempted || definiteRejection)) {
+        try {
+          const remainingIntent = await clearGoalPaymentIntentIfCurrent(
+            pendingGoalPaymentStorageKey!,
+            goalIntent!,
+          );
+          if (goalPaymentMounted.current) {
+            setPendingGoalPaymentIntent(remainingIntent);
+            setPendingGoalPaymentStoreFailed(false);
+            setGoalPaymentCleanupOnly(remainingIntent?.status === "confirmed");
+            setGoalPaymentRetryLocked(remainingIntent?.status === "pending");
+            if (remainingIntent) {
+              setGrowFormAction(null);
+              setGrowFormStep(1);
+            }
+          }
+          if (paymentIntents.current[program.program_id]?.key === intentKey) {
+            delete paymentIntents.current[program.program_id];
+          }
+        } catch {
+          if (goalPaymentMounted.current) {
+            setPendingGoalPaymentIntent(goalIntent);
+            setGoalPaymentRetryLocked(true);
+            setError("The payment status could not be safely cleared. Retry the same payment with fresh credentials.");
+          }
+          return;
+        }
+      }
+      if (requiresGoalStepUp && !intentPersisted && !hadPendingAtStart) {
+        try {
+          const stored = await readStoredGoalPaymentIntent(pendingGoalPaymentStorageKey!);
+          setPendingGoalPaymentIntent(stored);
+          setPendingGoalPaymentStoreFailed(false);
+          setGoalPaymentRetryLocked(stored !== null);
+        } catch {
+          setPendingGoalPaymentStoreFailed(true);
+          setGoalPaymentRetryLocked(true);
+        }
+      }
+      if (!goalPaymentMounted.current) return;
+      if (
+        requiresGoalStepUp && requestAttempted && !paymentPosted &&
+        (!definiteRejection || hadPendingAtStart)
+      ) {
+        setGoalPaymentRetryLocked(true);
+        setError(hadPendingAtStart && definiteRejection
+          ? "The latest attempt was rejected, but the original payment is still unresolved. Retry the same amount and cycle with fresh credentials."
+          : "We could not confirm whether this payment was accepted. Retry the same amount and cycle with a fresh Wallet PIN and authenticator code.");
+      } else if (requiresGoalStepUp && hadPendingAtStart) {
+        setGoalPaymentRetryLocked(true);
+        setError("The authenticator check did not complete. The original payment remains saved; enter fresh credentials to retry it.");
+      } else {
+        setError(failure instanceof ApiError
           ? failure.message
-          : "The payment could not be posted. Check your wallet and retry.",
-      );
+          : "The payment could not be completed. Check the details and retry.");
+      }
     } finally {
-      setBusyId(null);
+      totpCode = "";
+      clearGoalPaymentSecrets();
+      if (goalPaymentMounted.current) setBusyId(null);
     }
   }
 
@@ -1946,22 +2519,130 @@ export function MobileGrowScreen({
   }
 
   function openGrowForm(action: GrowFormAction) {
+    if (
+      action.kind === "contribution" &&
+      (action.program.program_type === "personal_goal" || action.program.program_type === "organization_goal")
+    ) {
+      if (
+        Platform.OS === "web" || !pendingGoalPaymentReady || pendingGoalPaymentStoreFailed ||
+        pendingGoalPaymentIntent !== null
+      ) {
+        setError("A goal payment is unavailable until secure recovery is ready and any earlier payment is resolved.");
+        return;
+      }
+    }
     setGrowFormAction(action);
     setGrowFormStep(1);
+    setGoalPaymentPin("");
+    goalPaymentPinRef.current = "";
+    setGoalPaymentTotp("");
+    setGoalPaymentRetryLocked(false);
     setError(null);
     setNotice(null);
   }
 
-  function closeGrowForm() {
-    if (busyId !== null) return;
+  function openPendingGoalPayment(program: ProgramView) {
+    const pending = pendingGoalPaymentIntent;
+    if (pending?.status === "confirmed") {
+      setGoalPaymentCleanupOnly(true);
+      setError("This payment was already accepted. Clear its saved confirmation without sending another payment.");
+      return;
+    }
+    if (
+      !pending || !pendingGoalPaymentReady || pendingGoalPaymentStoreFailed ||
+      Platform.OS === "web" || !pendingGoalPaymentMatchesProgram(pending, program)
+    ) {
+      setError("The saved goal payment cannot be resumed in this membership scope. Contact support to reconcile it.");
+      return;
+    }
+    setPaymentAmounts((current) => ({
+      ...current,
+      [program.program_id]: minorToGrowInput(pending.amount_minor),
+    }));
+    setGrowFormAction({ kind: "contribution", program });
+    setGrowFormStep(2);
+    setGoalPaymentPin("");
+    goalPaymentPinRef.current = "";
+    setGoalPaymentTotp("");
+    setGoalPaymentRetryLocked(true);
+    setError(null);
+    setNotice(null);
+  }
+
+  async function clearConfirmedPendingGoalPayment() {
+    const pending = pendingGoalPaymentIntent;
+    if (
+      !pending ||
+      (!goalPaymentCleanupOnly && pending.status !== "confirmed") ||
+      !pendingGoalPaymentStorageKey
+    ) return;
+    setBusyId("goal-payment-cleanup");
+    setError(null);
+    setNotice(null);
+    try {
+      const remaining = await clearGoalPaymentIntentIfCurrent(
+        pendingGoalPaymentStorageKey,
+        pending,
+      );
+      if (paymentIntents.current[pending.program_id]?.key === pending.key) {
+        delete paymentIntents.current[pending.program_id];
+      }
+      if (!goalPaymentMounted.current) return;
+      setPendingGoalPaymentIntent(remaining);
+      setPendingGoalPaymentStoreFailed(false);
+      setGoalPaymentCleanupOnly(remaining?.status === "confirmed");
+      setGoalPaymentRetryLocked(false);
+      setGrowFormAction(null);
+      setGrowFormStep(1);
+      setNotice(remaining
+        ? "The confirmed payment marker was cleared. Another saved goal payment still needs review."
+        : "The payment was already accepted. Its saved confirmation was cleared without sending another payment.");
+    } catch {
+      if (!goalPaymentMounted.current) return;
+      setPendingGoalPaymentStoreFailed(true);
+      setGoalPaymentCleanupOnly(true);
+      setError("The payment was already accepted, but its saved confirmation could not be cleared. Contact support; no payment will be sent again from this screen.");
+    } finally {
+      if (goalPaymentMounted.current) setBusyId(null);
+    }
+  }
+
+  function holdConfirmedGoalPaymentMarker(
+    intent: PendingGoalPaymentIntent,
+    storageUnavailable: boolean,
+  ) {
+    if (!goalPaymentMounted.current) return;
+    setPendingGoalPaymentIntent(intent);
+    setPendingGoalPaymentStoreFailed(storageUnavailable);
+    setGoalPaymentCleanupOnly(true);
+    setGoalPaymentRetryLocked(false);
     setGrowFormAction(null);
     setGrowFormStep(1);
+    clearGoalPaymentSecrets();
+    setError(null);
+    setNotice("Payment accepted. The saved confirmation needs cleanup; no further payment will be sent from this screen.");
+  }
+
+  function closeGrowForm() {
+    if (busyId !== null || (goalPaymentRetryLocked && !goalPaymentCleanupOnly)) return;
+    setGrowFormAction(null);
+    setGrowFormStep(1);
+    setGoalPaymentPin("");
+    goalPaymentPinRef.current = "";
+    setGoalPaymentTotp("");
     setError(null);
   }
 
   function growFormReady() {
     if (!growFormAction) return false;
     if (growFormStep === 2) {
+      if (
+        growFormAction.kind === "contribution" &&
+        (growFormAction.program.program_type === "personal_goal" ||
+          growFormAction.program.program_type === "organization_goal")
+      ) {
+        return /^[0-9]{6}$/.test(goalPaymentPin) && /^[0-9]{6}$/.test(goalPaymentTotp);
+      }
       if (
         growFormAction.kind === "participant_approval" &&
         growFormAction.program.funding_mode === "matched_per_participant"
@@ -2018,6 +2699,32 @@ export function MobileGrowScreen({
             ? "Select at least two eligible members and enter the amount per member."
             : "Enter a valid amount in KES.");
         return;
+      }
+      if (
+        growFormAction.kind === "contribution" &&
+        growFormAction.program.program_type === "merry_go_round"
+      ) {
+        const program = growFormAction.program;
+        const currentProgram = items.find((item) => item.program_id === program.program_id);
+        const currentRound = clientRounds[program.program_id];
+        const remaining = currentRound?.remaining_minor;
+        const amount = parseGrowKesMinor(paymentAmounts[program.program_id] ?? "");
+        if (
+          !currentProgram ||
+          currentProgram.cycle_id !== program.cycle_id ||
+          currentProgram.participation_id !== program.participation_id ||
+          currentRound?.is_overdue === true ||
+          !isClientMgrPaymentEligible(currentProgram, currentRound) ||
+          !remaining ||
+          !amount
+        ) {
+          setError("This rotation changed. Close the payment and review the current round.");
+          return;
+        }
+        if (BigInt(amount) > BigInt(remaining)) {
+          setError(`Enter up to ${formatGrowKes(remaining)} for this round.`);
+          return;
+        }
       }
       setError(null);
       setGrowFormStep(2);
@@ -2141,11 +2848,65 @@ export function MobileGrowScreen({
     { id: "contributions", title: "Contributions", description: "Community commitments", glyph: "people-outline", newLabel: null, proposal: null },
     { id: "investments", title: "Investments", description: "Financial products", glyph: "trending-up-outline", newLabel: null, proposal: null },
   ] as const;
+  const pendingGoalPaymentScopeMatches = Boolean(
+    pendingGoalPaymentIntent &&
+    goalPaymentOwner?.user_id === pendingGoalPaymentIntent.user_id &&
+    goalPaymentOwner.membership_id === pendingGoalPaymentIntent.membership_id &&
+    scopeId === pendingGoalPaymentIntent.active_organization_id &&
+    goalPaymentOwner.organization_id === pendingGoalPaymentIntent.session_organization_id,
+  );
+  const pendingGoalBaseProgram = pendingGoalPaymentIntent
+    ? items.find((program) =>
+        program.program_id === pendingGoalPaymentIntent.program_id &&
+        program.program_type === pendingGoalPaymentIntent.program_type,
+      )
+    : null;
+  const pendingGoalRetryProgram = pendingGoalPaymentIntent && pendingGoalBaseProgram &&
+    pendingGoalPaymentMatchesProgram(pendingGoalPaymentIntent, pendingGoalBaseProgram)
+    ? pendingGoalBaseProgram
+    : null;
+  const canResumePendingGoalPayment = Boolean(
+    pendingGoalPaymentIntent && pendingGoalPaymentReady && !pendingGoalPaymentStoreFailed &&
+    pendingGoalPaymentIntent.status === "pending" &&
+    Platform.OS !== "web" && pendingGoalPaymentScopeMatches && pendingGoalRetryProgram,
+  );
+  const pendingGoalPaymentConfirmed = Boolean(
+    goalPaymentCleanupOnly || pendingGoalPaymentIntent?.status === "confirmed",
+  );
 
   return (
     <View style={{ gap: 20 }}>
       {error ? <InlineAlert message={error} tone="danger" /> : null}
       {notice ? <InlineAlert message={notice} tone="success" /> : null}
+      {session.audience === "client" && pendingGoalPaymentStoreFailed ? (
+        <InlineAlert tone="warning" message="Secure payment recovery could not be read. Goal payments are paused. Contact support to reconcile any saved request." />
+      ) : null}
+      {session.audience === "client" && Platform.OS === "web" ? (
+        <InlineAlert message="Goal payments are available in the mobile app with secure recovery enabled." />
+      ) : null}
+      {session.audience === "client" && pendingGoalPaymentIntent ? (
+        <Surface style={{ gap: theme.spacing.md }}>
+          <NKText variant="label">{pendingGoalPaymentConfirmed ? "Goal payment already accepted" : "Goal payment confirmation needed"}</NKText>
+          <NKText variant="body" tone="muted">{!pendingGoalPaymentScopeMatches
+            ? pendingGoalPaymentConfirmed
+              ? "A saved confirmation marker from another membership scope can be cleared without sending a payment."
+              : "A saved goal payment from another membership scope is awaiting reconciliation. New goal payments are paused."
+            : pendingGoalPaymentConfirmed
+              ? `${appearance?.walletAmountsVisible === false ? "Amounts hidden" : formatGrowKes(pendingGoalPaymentIntent.amount_minor)} was already accepted. Its saved confirmation can be cleared without sending another payment.`
+              : `${appearance?.walletAmountsVisible === false ? "Amounts hidden" : formatGrowKes(pendingGoalPaymentIntent.amount_minor)} for this goal is saved with its original cycle and request key. New goal payments are paused until it is resolved.`}</NKText>
+          {pendingGoalPaymentConfirmed ? (
+            <Button disabled={busyId !== null} onPress={() => void clearConfirmedPendingGoalPayment()}>
+              Clear saved confirmation
+            </Button>
+          ) : canResumePendingGoalPayment && pendingGoalRetryProgram ? (
+            <Button disabled={busyId !== null} onPress={() => openPendingGoalPayment(pendingGoalRetryProgram)}>
+              Review and retry the same payment
+            </Button>
+          ) : (
+            <InlineAlert tone="warning" message={pendingGoalPaymentScopeMatches ? "The saved goal is not available in this workspace. Contact support to reconcile it." : "This payment belongs to a different membership scope. Switch back to that scope or contact support before making another goal payment."} />
+          )}
+        </Surface>
+      ) : null}
       {session.audience === "client" && hasLoadedOnce.current ? (
         <GradientBackground colors={["#174D3F", "#09332C"]} radius={22} style={{ gap: 10, padding: 17, overflow: "hidden" }}>
           <PatternBackdrop pattern="topographic" intensity="ambient" opacity={0.035} colors={["#D1E7DD"]} mode="inherit" />
@@ -2574,7 +3335,14 @@ export function MobileGrowScreen({
           {displayedPrograms.map((program) => {
             const clientRound = clientRounds[program.program_id];
             const merryGoRound = program.program_type === "merry_go_round";
+            const requiresGoalStepUp = program.program_type === "personal_goal" ||
+              program.program_type === "organization_goal";
+            const goalPaymentBlocked = requiresGoalStepUp && (
+              Platform.OS === "web" || !pendingGoalPaymentReady || pendingGoalPaymentStoreFailed ||
+              pendingGoalPaymentIntent !== null
+            );
             const canPayCurrentRound = session.audience === "client" &&
+              clientRound?.is_overdue !== true &&
               isClientMgrPaymentEligible(program, clientRound);
             const matchesClientCurrentRound = session.audience === "client" &&
               isClientMgrCurrentCycle(program, clientRound);
@@ -3266,7 +4034,7 @@ export function MobileGrowScreen({
                 <>
                   {program.cycle_assigned_minor ?? program.assigned_minor ? <NKText variant="body" tone="muted">Assigned amount: {formatGrowKes(program.cycle_assigned_minor ?? program.assigned_minor!)}</NKText> : null}
                   <Button
-                    disabled={busyId !== null}
+                    disabled={busyId !== null || goalPaymentBlocked}
                     onPress={() => openGrowForm({ kind: "contribution", program })}>Contribute from my wallet</Button>
                 </>
               ) : null}
@@ -3645,7 +4413,7 @@ export function MobileGrowScreen({
                   ? growFormAction.decision === "approve" ? "Approve closeout request" : "Decline closeout request"
               : "Request more time"}
         onClose={closeGrowForm}
-        dismissible={busyId === null}
+        dismissible={busyId === null && !goalPaymentRetryLocked}
         size="large"
         footer={growFormAction ? (
           <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
@@ -3653,10 +4421,15 @@ export function MobileGrowScreen({
               <Button
                 fullWidth
                 variant="secondary"
-                disabled={busyId !== null}
+                disabled={busyId !== null || goalPaymentRetryLocked}
                 leading={<Icon component={ChevronLeft} color={theme.colors.primary} size={16} />}
                 onPress={() => {
-                  if (growFormStep > 1) setGrowFormStep(1);
+                  if (growFormStep > 1) {
+                    setGoalPaymentPin("");
+                    goalPaymentPinRef.current = "";
+                    setGoalPaymentTotp("");
+                    setGrowFormStep(1);
+                  }
                   else closeGrowForm();
                 }}
               >{growFormStep > 1 ? "Back" : "Close"}</Button>
@@ -3675,7 +4448,7 @@ export function MobileGrowScreen({
                   : growFormAction.kind === "participant_approval"
                     ? "Approve amount"
                     : growFormAction.kind === "contribution"
-                      ? "Pay from my wallet"
+                      ? goalPaymentRetryLocked ? "Retry same payment" : "Pay from my wallet"
                       : growFormAction.kind === "extension"
                         ? "Send extension request"
                         : growFormAction.kind === "closeout"
@@ -3783,7 +4556,20 @@ export function MobileGrowScreen({
                   </>
                 ) : null}
                 {growFormAction.kind === "contribution" ? (
-                  <NKText variant="body">{`Pay ${formatGrowKes(parseGrowKesMinor(paymentAmounts[growFormAction.program.program_id] ?? "") ?? "0")} from your wallet toward ${growFormAction.program.title}?`}</NKText>
+                  <>
+                    <NKText variant="body">{`Pay ${formatGrowKes(parseGrowKesMinor(paymentAmounts[growFormAction.program.program_id] ?? "") ?? "0")} from your wallet toward ${growFormAction.program.title}?`}</NKText>
+                    {growFormAction.program.program_type === "personal_goal" || growFormAction.program.program_type === "organization_goal" ? (
+                      <>
+                        <PasswordField label="Wallet PIN" value={goalPaymentPin} onChangeText={(value) => {
+                          const normalized = value.replace(/[^0-9]/g, "").slice(0, 6);
+                          goalPaymentPinRef.current = normalized;
+                          setGoalPaymentPin(normalized);
+                        }} keyboardType="number-pad" maxLength={6} autoComplete="off" editable={busyId === null} />
+                        <TOTPInput label="Authenticator code" value={goalPaymentTotp} onChange={(value) => setGoalPaymentTotp(value.replace(/[^0-9]/g, "").slice(0, 6))} length={6} disabled={busyId !== null} />
+                        {goalPaymentRetryLocked ? <InlineAlert tone="warning" message="The payment result is unknown. The amount and request key are locked; enter fresh credentials to retry safely." /> : null}
+                      </>
+                    ) : null}
+                  </>
                 ) : null}
                 {growFormAction.kind === "extension" && growFormAction.program.cycle_id ? (
                   <>

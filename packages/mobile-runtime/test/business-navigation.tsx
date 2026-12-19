@@ -1,6 +1,7 @@
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import type { ComponentType } from "react";
 import * as LocalAuthentication from "expo-local-authentication";
+import * as SecureStore from "expo-secure-store";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { AppState, Platform } from "react-native";
@@ -97,6 +98,15 @@ export function businessNavigation(
   replace: jest.Mock,
   setRouteParams?: (params: Record<string, string>) => void,
 ) {
+  const secureStoreItems = new Map<string, string>();
+  let secureStoreDeleteFailure = false;
+  let goalPaymentIntentOnNextPost: Record<string, unknown> | null = null;
+  let goalPaymentIntentOnNextRead: Record<string, unknown> | null = null;
+  const secureStoreMock = SecureStore as unknown as {
+    getItemAsync: { mockImplementation: (implementation: (key: string) => Promise<string | null>) => void };
+    setItemAsync: { mockImplementation: (implementation: (key: string, value: string) => Promise<void>) => void };
+    deleteItemAsync: { mockImplementation: (implementation: (key: string) => Promise<void>) => void };
+  };
   let seedSubscriptionApproval = false;
   let seedGroupPenalty = false;
   let seedActivationFee = false;
@@ -109,6 +119,28 @@ export function businessNavigation(
   let seedKraPinReview = false;
   let sharePurchaseFixture = false;
   beforeEach(() => {
+    jest.mocked(randomUUID).mockReset().mockReturnValue("10000000-0000-4000-8000-000000000001");
+    secureStoreItems.clear();
+    secureStoreDeleteFailure = false;
+    goalPaymentIntentOnNextPost = null;
+    goalPaymentIntentOnNextRead = null;
+    secureStoreMock.getItemAsync.mockImplementation(async (key) => {
+      expect(key).toMatch(/^[A-Za-z0-9._-]+$/);
+      if (goalPaymentIntentOnNextRead) {
+        secureStoreItems.set(key, JSON.stringify(goalPaymentIntentOnNextRead));
+        goalPaymentIntentOnNextRead = null;
+      }
+      return secureStoreItems.get(key) ?? null;
+    });
+    secureStoreMock.setItemAsync.mockImplementation(async (key, value) => {
+      expect(key).toMatch(/^[A-Za-z0-9._-]+$/);
+      secureStoreItems.set(key, value);
+    });
+    secureStoreMock.deleteItemAsync.mockImplementation(async (key) => {
+      expect(key).toMatch(/^[A-Za-z0-9._-]+$/);
+      if (secureStoreDeleteFailure) throw new Error("Synthetic secure-store deletion failure.");
+      secureStoreItems.delete(key);
+    });
     seedSubscriptionApproval = false;
     seedGroupPenalty = false;
     seedActivationFee = false;
@@ -140,6 +172,7 @@ export function businessNavigation(
     adminCommunityOrganizationsSeed: WorkspaceView["organizations"] | null = null,
     paginateAdminCommunity = false,
     clientFinanceRequestsLoading = false,
+    clientGrowRoundOverdue = true,
   ) {
     const platformAdmin =
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
@@ -314,6 +347,10 @@ export function businessNavigation(
     let growOrganizationParticipations: ParticipationPage["items"] = [];
     const growPrograms = growProgramSeed;
     const growProgramProposals: Record<string, unknown>[] = [];
+    const growPaymentRequests: Array<{ body: Record<string, unknown>; key: string; cycle_id: string }> = [];
+    const growPaymentEvents: string[] = [];
+    const acceptedGrowPaymentKeys = new Set<string>();
+    let growPaymentResponseStatuses: number[] = [];
     let remoteRevoked = false;
     let logoutFailure = false;
     let financeUnavailableNow = financeUnavailable;
@@ -994,8 +1031,11 @@ export function businessNavigation(
           }
           return Response.json({ items: growPrograms });
         }
-        if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
-          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000", due_at: "2026-11-20T00:00:00Z", is_overdue: true });
+        if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path)) {
+          const programId = path.split("/").at(-1);
+          const program = growPrograms.find((item) => item.program_id === programId);
+          return Response.json({ program_id: programId, title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000", due_at: program?.due_at ?? "2026-11-20T00:00:00Z", is_overdue: clientGrowRoundOverdue });
+        }
         if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+\/cycles$/.test(path)) {
           const pageNumber = new URL(String(input)).searchParams.has("before_cycle_number") ? 1 : 2;
           return Response.json({
@@ -1078,6 +1118,35 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
+        if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/payments$/.test(path) && init?.method === "POST") {
+          const key = new Headers(init.headers).get("Idempotency-Key") ?? "";
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          const cycleId = path.split("/").at(-2)!;
+          expect(key).toMatch(/^[0-9a-f-]{36}$/i);
+          growPaymentRequests.push({ body, key, cycle_id: cycleId });
+          growPaymentEvents.push("payment");
+          const status = growPaymentResponseStatuses.shift();
+          if (status === 401) {
+            return Response.json(
+              { error: { code: "wallet_pin_invalid", message: "The Wallet PIN was rejected." } },
+              { status },
+            );
+          }
+          if (status === 503) {
+            acceptedGrowPaymentKeys.add(key);
+            return Response.json(
+              { error: { code: "temporarily_unavailable", message: "The payment result is unknown." } },
+              { status },
+            );
+          }
+          acceptedGrowPaymentKeys.add(key);
+          if (goalPaymentIntentOnNextPost) {
+            const storageKey = [...secureStoreItems.keys()].find((candidate) => candidate.includes("goal-payment.v1"));
+            if (storageKey) secureStoreItems.set(storageKey, JSON.stringify(goalPaymentIntentOnNextPost));
+            goalPaymentIntentOnNextPost = null;
+          }
+          return Response.json({ cycle_id: cycleId, state: "posted", collected_minor: "1000", target_minor: "10000" });
+        }
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/closeout$/.test(path) && init?.method === "POST") {
           expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
           const body = JSON.parse(String(init.body)) as { request_type: "completion" | "end"; expected_cycle_version: number; reason: string };
@@ -1796,8 +1865,13 @@ export function businessNavigation(
           adminFinanceRequest = { ...adminFinanceRequest!, state: "approved", completed_approvals: 1 };
           return Response.json({ request: adminFinanceRequest, completed_approvals: 1 });
         }
-        if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
+        if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST") {
+          if (path === "/api/v1/security/client/totp/prove") {
+            const body = JSON.parse(String(init?.body)) as { code: string };
+            growPaymentEvents.push(`proof:${body.code}`);
+          }
           return Response.json({ verified: true });
+        }
         const branchEligibilityPath = `/api/v1/admin/finance/branches/${business.organization_id}/eligibility-policies`;
         if (path === branchEligibilityPath) {
           expect(adminRoleOverride).toBe("branch_admin");
@@ -2647,6 +2721,22 @@ export function businessNavigation(
       queryStrings,
       recipientLookupRequests,
       growProgramProposals,
+      growPaymentRequests,
+      growPaymentEvents,
+      acceptedGrowPaymentCount: () => acceptedGrowPaymentKeys.size,
+      readGrowPaymentIntent: () => [...secureStoreItems.entries()].find(([key]) => key.includes("goal-payment.v1"))?.[1] ?? null,
+      setSecureStoreDeleteFailure: (failure: boolean) => {
+        secureStoreDeleteFailure = failure;
+      },
+      setIdempotencyKey: (key: string) => {
+        jest.mocked(randomUUID).mockImplementation(() => key);
+      },
+      setGoalPaymentIntentOnNextPost: (intent: Record<string, unknown>) => {
+        goalPaymentIntentOnNextPost = intent;
+      },
+      setGoalPaymentIntentOnNextRead: (intent: Record<string, unknown>) => {
+        goalPaymentIntentOnNextRead = intent;
+      },
       depositRequestKeys,
       acceptedDepositCount: () => acceptedDeposits.size,
       financeMutationKeys,
@@ -2669,6 +2759,12 @@ export function businessNavigation(
       setFinanceTimeoutAfterAcceptance: (operation: "deposit" | "branch_transfer" | "client_request" | "contribution_request" | "grow_release") => {
         financeTimeoutAfterAcceptance = operation;
       },
+      setGrowPaymentTimeoutAfterAcceptance: () => {
+        growPaymentResponseStatuses = [503];
+      },
+      setGrowPaymentResponseStatuses: (statuses: number[]) => {
+        growPaymentResponseStatuses = [...statuses];
+      },
       setClientTransferPosted: (posted: boolean) => {
         clientTransferPosted = posted;
       },
@@ -2690,6 +2786,10 @@ export function businessNavigation(
         await act(async () => {
           screen.rerender(content(name));
         });
+      },
+      remount: async () => {
+        screen.unmount();
+        return await render(content(destination));
       },
     };
   }
@@ -3238,7 +3338,259 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
     });
 
-    it("reviews an overdue rotation contribution in shillings and preserves the exact amount", async () => {
+    it.each(["personal_goal", "organization_goal"] as const)(
+      "requires PIN and recent authenticator proof before paying a %s",
+      async (programType) => {
+        if (audience !== "client") return;
+        const program: ProgramView = {
+          program_id: "00000000-0000-4000-8000-000000000281",
+          scope_organization_id: "00000000-0000-4000-8000-000000000003",
+          program_type: programType,
+          funding_mode: "fixed_total",
+          title: programType === "personal_goal" ? "School fees" : "Community roof",
+          target_minor: "10000",
+          collected_minor: "0",
+          due_at: "2026-12-31T20:59:59Z",
+          state: "active",
+          version: 2,
+          cycle_id: "00000000-0000-4000-8000-000000000282",
+          cycle_state: "active",
+          participation_id: "00000000-0000-4000-8000-000000000283",
+          participation_state: "approved",
+          cycle_participation_state: "enrolled",
+        };
+        const { screen, requests, growPaymentRequests, growPaymentEvents } = await mount(
+          "grow",
+          "client",
+          false,
+          programType === "organization_goal" ? "cbo_admin" : "foundation_admin",
+          programType === "organization_goal" ? "chairperson" : null,
+          false,
+          false,
+          [],
+          [],
+          [program],
+        );
+        if (programType === "organization_goal") {
+          await fireEvent.press(screen.getByRole("tab", { name: "Programs" }));
+        }
+        await waitFor(() => expect(screen.getByText(program.title)).toBeTruthy());
+        await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+        await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+        await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+        expect(screen.getByText(`Pay KES 10.00 from your wallet toward ${program.title}?`)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Pay from my wallet" })).toBeDisabled();
+        await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+        await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+        await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+        await waitFor(() => expect(screen.getByText("Your contribution payment was posted.")).toBeTruthy());
+
+        expect(requests).toContain("/api/v1/security/client/totp/prove");
+        expect(growPaymentEvents).toEqual(["proof:654321", "payment"]);
+        expect(growPaymentRequests).toHaveLength(1);
+        expect(growPaymentRequests[0]?.body).toEqual({
+          participation_id: program.participation_id,
+          amount_minor: "1000",
+          wallet_pin: "123456",
+        });
+        expect(JSON.stringify(growPaymentRequests[0])).not.toContain("654321");
+      },
+    );
+
+    it("retries an ambiguous goal payment with a fresh PIN and proof but the same idempotency key", async () => {
+      if (audience !== "client") return;
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        title: "School fees",
+        target_minor: "10000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_state: "active",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+        cycle_participation_state: "enrolled",
+      };
+      const app = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program],
+      );
+      let screen = app.screen;
+      await fireEvent.press(await screen.findByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "111111");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      app.setGrowPaymentResponseStatuses([503, 401]);
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await waitFor(() => expect(screen.getByText(/could not confirm whether this payment was accepted/i)).toBeTruthy());
+      expect(screen.getByLabelText("Wallet PIN").props.value).toBe("");
+      expect(screen.getByLabelText("Authenticator code").props.value).toBe("");
+      expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+      const pendingRecord = JSON.parse(app.readGrowPaymentIntent() ?? "null") as Record<string, unknown>;
+      expect(pendingRecord).toMatchObject({
+        version: 1,
+        status: "pending",
+        user_id: "00000000-0000-4000-8000-000000000002",
+        membership_id: "00000000-0000-4000-8000-000000000004",
+        active_organization_id: "00000000-0000-4000-8000-000000000003",
+        session_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_scope_organization_id: program.scope_organization_id,
+        program_id: program.program_id,
+        program_type: "personal_goal",
+        cycle_id: program.cycle_id,
+        participation_id: program.participation_id,
+        amount_minor: "1000",
+      });
+      expect(JSON.stringify(pendingRecord)).not.toContain("111111");
+      expect(JSON.stringify(pendingRecord)).not.toContain("123456");
+
+      await app.navigate("home");
+      await app.navigate("grow");
+      screen = app.screen;
+      await fireEvent.press(await screen.findByRole("button", { name: "Review and retry the same payment" }));
+      expect(screen.getByText(`Pay KES 10.00 from your wallet toward ${program.title}?`)).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "222222");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Retry same payment" }));
+      await waitFor(() => expect(screen.getByText(/original payment is still unresolved/i)).toBeTruthy());
+      expect(screen.getByLabelText("Wallet PIN").props.value).toBe("");
+      expect(screen.getByLabelText("Authenticator code").props.value).toBe("");
+      expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "333333");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "765432");
+      app.setSecureStoreDeleteFailure(true);
+      await fireEvent.press(screen.getByRole("button", { name: "Retry same payment" }));
+      await waitFor(() => expect(screen.getByText(/payment accepted\. the saved confirmation needs cleanup/i)).toBeTruthy());
+
+      expect(app.growPaymentRequests).toHaveLength(3);
+      expect(app.growPaymentRequests.map((request) => request.key)).toEqual([
+        pendingRecord.key,
+        pendingRecord.key,
+        pendingRecord.key,
+      ]);
+      expect(app.growPaymentRequests.map((request) => request.cycle_id)).toEqual([
+        program.cycle_id,
+        program.cycle_id,
+        program.cycle_id,
+      ]);
+      expect(app.growPaymentRequests.map((request) => request.body)).toEqual([
+        { participation_id: program.participation_id, amount_minor: "1000", wallet_pin: "111111" },
+        { participation_id: program.participation_id, amount_minor: "1000", wallet_pin: "222222" },
+        { participation_id: program.participation_id, amount_minor: "1000", wallet_pin: "333333" },
+      ]);
+      expect(app.growPaymentEvents).toEqual([
+        "proof:123456", "payment", "proof:654321", "payment", "proof:765432", "payment",
+      ]);
+      expect(app.acceptedGrowPaymentCount()).toBe(1);
+      expect(JSON.stringify(app.growPaymentRequests)).not.toContain("123456");
+      expect(JSON.stringify(app.growPaymentRequests)).not.toContain("654321");
+      expect(JSON.stringify(app.growPaymentRequests)).not.toContain("765432");
+      expect(JSON.parse(app.readGrowPaymentIntent() ?? "null")).toMatchObject({ status: "confirmed", key: pendingRecord.key });
+      app.setSecureStoreDeleteFailure(false);
+      await fireEvent.press(screen.getByRole("button", { name: "Clear saved confirmation" }));
+      await waitFor(() => expect(app.readGrowPaymentIntent()).toBeNull());
+      expect(app.growPaymentRequests).toHaveLength(3);
+
+      app.setIdempotencyKey("10000000-0000-4000-8000-000000000002");
+      await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "444444");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "876543");
+      app.setGoalPaymentIntentOnNextPost({
+        ...pendingRecord,
+        key: "10000000-0000-4000-8000-000000000003",
+        amount_minor: "2000",
+      });
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await waitFor(() => expect(screen.getByText("Your contribution payment was posted.")).toBeTruthy());
+      expect(app.growPaymentRequests).toHaveLength(4);
+      expect(app.growPaymentRequests[3]?.key).not.toBe(pendingRecord.key);
+      expect(app.growPaymentRequests[3]?.body.amount_minor).toBe("1000");
+      expect(app.acceptedGrowPaymentCount()).toBe(2);
+      expect(JSON.parse(app.readGrowPaymentIntent() ?? "null")).toMatchObject({
+        status: "pending",
+        key: "10000000-0000-4000-8000-000000000003",
+        amount_minor: "2000",
+      });
+      expect(screen.getByRole("button", { name: "Review and retry the same payment" })).toBeTruthy();
+    });
+
+    it("retires a confirmed goal key after cleanup before another same-amount payment", async () => {
+      if (audience !== "client") return;
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        title: "School fees",
+        target_minor: "10000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_state: "active",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+        cycle_participation_state: "enrolled",
+      };
+      const app = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program],
+      );
+      const screen = app.screen;
+      await screen.findByRole("button", { name: "Contribute from my wallet" });
+      const acceptedKey = "10000000-0000-4000-8000-000000000009";
+      app.setGoalPaymentIntentOnNextRead({
+        version: 1,
+        status: "confirmed",
+        key: acceptedKey,
+        user_id: "00000000-0000-4000-8000-000000000002",
+        membership_id: "00000000-0000-4000-8000-000000000004",
+        active_organization_id: "00000000-0000-4000-8000-000000000003",
+        session_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_scope_organization_id: program.scope_organization_id,
+        program_id: program.program_id,
+        program_type: "personal_goal",
+        cycle_id: program.cycle_id,
+        participation_id: program.participation_id,
+        amount_minor: "1000",
+      });
+      await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "111111");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await screen.findByRole("button", { name: "Clear saved confirmation" });
+      expect(app.growPaymentRequests).toHaveLength(0);
+      expect(JSON.parse(app.readGrowPaymentIntent() ?? "null")).toMatchObject({
+        status: "confirmed",
+        key: acceptedKey,
+      });
+
+      await fireEvent.press(screen.getByRole("button", { name: "Clear saved confirmation" }));
+      await waitFor(() => expect(app.readGrowPaymentIntent()).toBeNull());
+      app.setIdempotencyKey("10000000-0000-4000-8000-000000000002");
+      await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "222222");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await waitFor(() => expect(screen.getByText("Your contribution payment was posted.")).toBeTruthy());
+      expect(app.growPaymentRequests).toHaveLength(1);
+      expect(app.growPaymentRequests[0]?.key).toBe("10000000-0000-4000-8000-000000000002");
+      expect(app.growPaymentRequests[0]?.key).not.toBe(acceptedKey);
+    });
+
+    it("keeps overdue rotation status and history visible without offering payment", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000281",
         scope_organization_id: "00000000-0000-4000-8000-000000000003",
@@ -3273,6 +3625,40 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
       await waitFor(() => expect(screen.getByText("Your rotation contribution is past due.")).toBeTruthy());
       expect(screen.getByText(/remaining KES 40.00/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Pay current rotation contribution" })).toBeNull();
+      expect(screen.queryByLabelText("Wallet PIN")).toBeNull();
+      expect(screen.getByRole("button", { name: "View cycle history" })).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "View cycle history" }));
+      await waitFor(() => expect(screen.getByText("Cycle 2 · completed")).toBeTruthy());
+      expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
+    });
+
+    it("reviews the exact in-window MGR balance and rejects an excessive amount before review", async () => {
+      const cycleDueAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "6000",
+        due_at: cycleDueAt,
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_number: 1,
+        cycle_state: "active",
+        cycle_participation_state: "enrolled",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+      };
+      const { screen, requests } = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program], [], false, null, false, false, false,
+      );
+      await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Pay current rotation contribution" })).toBeTruthy());
       await fireEvent.press(screen.getByRole("button", { name: "Pay current rotation contribution" }));
       expect(screen.getByLabelText("Contribution amount (KES)")).toHaveProp("value", "40.00");
       await fireEvent.press(screen.getByRole("button", { name: "Review" }));
@@ -3280,8 +3666,9 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Back" }));
       await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "4000.00");
       await fireEvent.press(screen.getByRole("button", { name: "Review" }));
-      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
       expect(screen.getByText("Enter up to KES 40.00 for this round.")).toBeTruthy();
+      expect(screen.queryByText("Pay KES 4,000.00 from your wallet toward Group rotation?")).toBeNull();
+      expect(screen.getByLabelText("Contribution amount (KES)").props.value).toBe("4000.00");
       expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
     });
 
@@ -6113,6 +6500,9 @@ export function businessNavigation(
       expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
     );
     await waitFor(() => expect(screen.getByText("Grace Kamau")).toBeTruthy());
+    expect(
+      screen.getByRole("button", { name: "Open profile for Grace Kamau" }),
+    ).toBeTruthy();
     expect(screen.getByText("Workspace")).toBeTruthy();
     expect(screen.getByText("Account & security")).toBeTruthy();
     expect(screen.getByText("Appearance")).toBeTruthy();
@@ -6466,8 +6856,17 @@ export function businessNavigation(
         expect(screen.getByText("3 unread notifications")).toBeTruthy(),
       );
       expect(screen.getByText("Your authenticator was enabled.")).toBeTruthy();
+      expect(
+        screen.getByRole("header", {
+          name: "Authenticator enabled",
+        }),
+      ).toBeTruthy();
       expect(requests).toContain(`/api/v1/${audience}/notifications`);
-      await fireEvent.press(screen.getAllByRole("button", { name: "Mark as read" })[0]!);
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Mark Authenticator enabled as read",
+        }),
+      );
       await waitFor(() =>
         expect(screen.getByText("2 unread notifications")).toBeTruthy(),
       );
@@ -6475,9 +6874,17 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getByText("0 unread notifications")).toBeTruthy(),
       );
-      expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "Mark Authenticator enabled as read",
+        }),
+      ).toBeNull();
       expect(requests).toContain(`/api/v1/${audience}/notifications/read-all`);
-      await fireEvent.press(screen.getAllByRole("button", { name: "Archive" })[0]!);
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Archive Authenticator enabled",
+        }),
+      );
       await waitFor(() =>
         expect(screen.queryByText("Your authenticator was enabled.")).toBeNull(),
       );

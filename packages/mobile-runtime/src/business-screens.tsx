@@ -98,6 +98,7 @@ import { OnboardingCheckbox } from "./onboarding-chrome";
 import { MgrMemberNotice, mgrMemberNoticeKind } from "./mgr-member-notice";
 import { MgrDisciplineQueue } from "./mgr-governance";
 import { MgrCboGuaranteeWork } from "./mgr-cbo-guarantee-work";
+import { MobileSupportScreen } from "./support-screen";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
 const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
@@ -426,11 +427,19 @@ function SettingsContent({
     audience === "admin" &&
     state.kind === "business" &&
     state.session?.capabilities.includes("invitations.create") === true;
+  const canUseSupport =
+    audience === "client" ||
+    (state.kind === "business" &&
+      state.session?.role === "platform_admin" &&
+      Boolean(state.session.platform_grant_id) &&
+      state.session.capabilities.includes("support.case.read"));
   return (
     <>
       <PresentationBanner />
       <Card
         variant="outlined"
+        accessibilityLabel={`Open profile for ${profileName}`}
+        accessibilityHint="View your personal information and profile photo"
         onPress={() => onNavigate("account")}
         style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
       >
@@ -562,12 +571,15 @@ function SettingsContent({
             icon: "notifications-outline",
             onPress: () => onNavigate("notifications"),
           },
-          {
+          ...(canUseSupport ? [{
             label: "Help & support",
-            description: "Support guides are not available in this app yet",
+            description:
+              audience === "client"
+                ? "Open and follow your support cases"
+                : "Review the scoped support queue",
             icon: "help-circle-outline",
-            disabled: true,
-          },
+            onPress: () => onNavigate("support"),
+          } as const] : []),
         ]}
       />
 
@@ -5317,7 +5329,7 @@ function MobileNotificationInbox() {
           const kind = session.audience === "client" ? mgrMemberNoticeKind(item.notice_kind) : undefined;
           return (
           <Surface key={item.id} style={{ gap: 12 }}>
-            <NKText variant="heading">
+            <NKText variant="heading" accessibilityRole="header">
               {item.title}
             </NKText>
             <NKText variant="caption">
@@ -5330,12 +5342,14 @@ function MobileNotificationInbox() {
             {kind ? <Button variant="secondary" onPress={() => setMgrNotice({ id: item.id, kind })}>Review notice</Button> : null}
             {!item.read_at ? (
               <Button
+                accessibilityLabel={`Mark ${item.title} as read`}
                 disabled={busyId !== null}
                 loading={busyId === item.id}
                 variant="secondary"
                 onPress={() => void markOneRead(item.id)}>{"Mark as read"}</Button>
             ) : null}
             <Button
+              accessibilityLabel={`Archive ${item.title}`}
               disabled={busyId !== null}
               loading={busyId === item.id}
               variant="secondary"
@@ -5709,6 +5723,7 @@ function BusinessPage({
     audit: "Audit trail",
     "invite-member": "Invitation management",
     "workspace-switcher": "Switch workspace",
+    support: "Help & support",
   };
   const subtitles = {
     finance:
@@ -5735,6 +5750,10 @@ function BusinessPage({
     audit: "Review actions recorded across your assigned scope.",
     "invite-member": "Invite people into an organization you manage.",
     "workspace-switcher": "Choose an active workspace for this sign-in.",
+    support:
+      session.audience === "client"
+        ? "Open a private case or continue a conversation with support."
+        : "Review and respond to cases in your authorized platform scope.",
   };
   const activeSession =
     session.state.kind === "business" ? session.state.session : null;
@@ -5746,10 +5765,10 @@ function BusinessPage({
           ? "community"
           : screen === "grow"
             ? "action"
-            : screen === "settings" || screen === "notifications" || screen === "account" || screen === "wallet-pin" || screen === "security" || screen === "kyc-review" || screen === "audit" || screen === "invite-member" || screen === "workspace-switcher"
+            : screen === "settings" || screen === "notifications" || screen === "account" || screen === "wallet-pin" || screen === "security" || screen === "kyc-review" || screen === "audit" || screen === "invite-member" || screen === "workspace-switcher" || screen === "support"
               ? "settings"
               : "home"
-      : screen === "notifications" || screen === "account" || screen === "wallet-pin" || screen === "security" || screen === "kyc-review" || screen === "audit" || screen === "invite-member" || screen === "workspace-switcher"
+      : screen === "notifications" || screen === "account" || screen === "wallet-pin" || screen === "security" || screen === "kyc-review" || screen === "audit" || screen === "invite-member" || screen === "workspace-switcher" || screen === "support"
         ? "settings"
         : screen;
   const pageTitle =
@@ -5804,7 +5823,8 @@ function BusinessPage({
       screen === "security" ||
       screen === "kyc-review" ||
       screen === "audit" ||
-      screen === "workspace-switcher" ? (
+      screen === "workspace-switcher" ||
+      screen === "support" ? (
         <View style={{ alignItems: "flex-start" }}>
           <Button accessibilityLabel="Back to Settings" leading={<Ionicons name={"arrow-back-outline"} size={18} color={theme.colors.primary} />} variant="ghost" onPress={() => onNavigate("settings")}>Back</Button>
         </View>
@@ -5818,6 +5838,9 @@ function BusinessPage({
       ) : null}
       {screen === "settings" ? (
         <SettingsContent onNavigate={onNavigate} workspace={workspace} />
+      ) : null}
+      {screen === "support" ? (
+        <MobileSupportScreen audience={session.audience} />
       ) : null}
       {screen === "grow" ? (
         <>
