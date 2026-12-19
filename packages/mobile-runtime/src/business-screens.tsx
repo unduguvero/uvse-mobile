@@ -48,16 +48,15 @@ import {
   PersonCard,
   type PersonDisplay,
 } from "@uvse/nativekit/components/people";
-import { GradientBackground } from "@uvse/nativekit-charts";
-import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import { Tabs } from "@uvse/nativekit/components/navigation";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { AnimatedProgressBar, SlideIn } from "@uvse/nativekit/components/motion";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { useMobileAppearance, useOptionalMobileAppearance } from "./appearance";
+import { PresentationBanner } from "./presentation-banner";
 import { AdditionalAdminAssignment } from "./additional-admin-assignment";
-import { ClientWalletHero, type ClientWalletAction } from "./client-wallet-hero";
-import { ClientActivityControls, ClientActivityRow, ClientLedgerGroups, ClientWalletSummary, type ClientActivityFilter } from "./client-finance-layout";
+import { WalletHero, type WalletAction } from "./wallet-hero";
+import { ClientActivityControls, ClientActivityRow, FinanceLedgerGroups, ClientWalletSummary, type ClientActivityFilter } from "./client-finance-layout";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
 import {
   MobileBusinessHome,
@@ -70,6 +69,12 @@ import {
 import { MobileKycSetup } from "./kyc-setup";
 import { MobileInvitationManagement } from "./invitation-management";
 import { ProviderCaseManagement } from "./provider-case-management";
+import { ReleaseAdminCases } from "./release-admin-cases";
+import { ReleaseAdminCapital } from "./release-admin-capital";
+import { ReleaseWelfare } from "./release-welfare";
+import { ReleaseClientCases } from "./release-client-cases";
+import { AdminEmergencyReviews, ClientEmergencyReview } from "./emergency-review";
+import { AdminOrganizationSavings, ClientOrganizationSavings } from "./release-organization-savings";
 import { ProviderStatementManagement } from "./provider-statement-management";
 import { DebitLimitPolicyManagement } from "./debit-limit-policy-management";
 import { CboSubscriptionSchedule } from "./cbo-subscription-schedule";
@@ -80,15 +85,19 @@ import { GroupPenaltyManagement } from "./group-penalty-management";
 import { FixedDeposits } from "./fixed-deposits";
 import { PersonalSavings } from "./personal-savings";
 import { ShareCapital } from "./share-capital";
-import { LoanApplications } from "./loan-applications";
-import { LoanGuaranteeOffers } from "./loan-guarantee-offers";
+import { ClientCapitalSettlement } from "./capital-settlement";
 import { CboSubscriptionPolicyManagement } from "./cbo-subscription-policy-management";
 import { MobileCommunityScreen } from "./community-screen";
 import { MobileGrowScreen } from "./grow-screen";
+import { GrowMatchingSponsor } from "./grow-matching-sponsor";
 import { useMobileSession } from "./session";
 import { createMobileIdempotencyKey } from "./idempotency";
+import { createDepositRetryState } from "./finance-deposit-retry";
 import { pickPrivateDocument, PrivateDocumentError } from "./private-document";
 import { OnboardingCheckbox } from "./onboarding-chrome";
+import { MgrMemberNotice, mgrMemberNoticeKind } from "./mgr-member-notice";
+import { MgrDisciplineQueue } from "./mgr-governance";
+import { MgrCboGuaranteeWork } from "./mgr-cbo-guarantee-work";
 
 const EMPTY_FINANCE_REQUESTS: FinanceRequestView[] = [];
 const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
@@ -98,7 +107,6 @@ const DEBIT_LIMIT_MESSAGES = new Map<string, string>([
   ["finance_debit_limit_policy_unavailable", "Wallet debit limits are unavailable. Contact Finance support before trying again."],
 ]);
 type FinanceMutationKind =
-  | "client_deposit"
   | "client_transfer"
   | "client_withdrawal"
   | "branch_transfer";
@@ -216,6 +224,56 @@ function FinanceActionStepper({
   );
 }
 
+function AdminFinanceApprovalSummary({
+  request,
+  sourceName,
+}: {
+  request: FinanceRequestView;
+  sourceName: string;
+}) {
+  const requestType = request.operation === "withdrawal" ? "Withdrawal" : "Internal transfer";
+  const detail = (label: string, value: string) => (
+    <View key={label} style={{ gap: 2 }}>
+      <NKText variant="caption" tone="muted">{label}</NKText>
+      <NKText>{value}</NKText>
+    </View>
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 3 }}>
+        <NKText variant="caption" tone="muted">{requestType}</NKText>
+        <NKText accessibilityRole="header" variant="title" numberOfLines={2} adjustsFontSizeToFit>
+          {formatMinorKes(request.amount_minor)}
+        </NKText>
+        <NKText variant="label">{request.state.replaceAll("_", " ")}</NKText>
+      </View>
+      <View style={{ gap: 8 }}>
+        {detail("Source wallet", sourceName)}
+        {request.destination_account_number
+          ? detail("Destination account", request.destination_account_number)
+          : null}
+        {request.allocations?.map((allocation, index) => (
+          <View key={`${allocation.destination_wallet_id}:${index}`} style={{ gap: 2 }}>
+            <NKText variant="caption" tone="muted">{`Destination ${index + 1}`}</NKText>
+            <NKText>{`${allocation.account_number} · ${formatMinorKes(allocation.amount_minor)}`}</NKText>
+          </View>
+        ))}
+        {detail("Service fee", formatMinorKes(request.platform_fee_minor))}
+        {detail("Total source debit", formatMinorKes(request.total_debit_minor))}
+        {detail("Approval progress", `${request.completed_approvals} of ${request.required_approvals}`)}
+        {detail("Expires", new Date(request.expires_at).toLocaleString())}
+        {detail("Request reference", request.request_id)}
+      </View>
+      {request.justification ? (
+        <View style={{ gap: 3 }}>
+          <NKText variant="caption" tone="muted">Reason provided</NKText>
+          <NKText>{request.justification}</NKText>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function SettingsNavigationItem({
   description,
   disabled = false,
@@ -261,24 +319,21 @@ function SettingsNavigationItem({
 
 function FinanceActionCard({
   description,
-  disabled,
   icon,
   label,
   onPress,
 }: {
   description: string;
-  disabled: boolean;
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
-  onPress?: () => void;
+  onPress: () => void;
 }) {
   const theme = useNativeKitTheme();
   return (
     <Card
       accessibilityLabel={`${label}. ${description}`}
       variant="interactive"
-      disabled={disabled}
-      onPress={() => onPress?.()}
+      onPress={onPress}
       style={{ flex: 1, minHeight: 120 }}
     >
       <View style={{ flex: 1, gap: 8 }}>
@@ -307,16 +362,15 @@ function SettingsRowsGroup({
   title: string;
   items: SettingsLink[];
 }) {
+  const theme = useNativeKitTheme();
   return (
     <View style={{ gap: 6 }}>
       <BusinessSectionTitle title={title} />
-      <Surface padding={0} style={{ gap: 0, overflow: "hidden" }}>
+      <Surface padding={0} style={{ paddingHorizontal: theme.spacing.md }}>
         {items.map((item, index) => (
           <View key={item.label}>
             <SettingsNavigationItem {...item} />
-            {index < items.length - 1 ? (
-              <Divider style={{ marginHorizontal: 14 }} />
-            ) : null}
+            {index < items.length - 1 ? <Divider /> : null}
           </View>
         ))}
       </Surface>
@@ -374,6 +428,7 @@ function SettingsContent({
     state.session?.capabilities.includes("invitations.create") === true;
   return (
     <>
+      <PresentationBanner />
       <Card
         variant="outlined"
         onPress={() => onNavigate("account")}
@@ -764,9 +819,11 @@ function IdentityLinksSettings() {
 function FinanceContent({
   initialAction,
   onNavigate,
+  renderEvidencePdfPage,
 }: {
   initialAction?: MobileFinanceAction;
   onNavigate: MobileBusinessNavigation;
+  renderEvidencePdfPage?: PrivateKycPdfRenderer;
 }) {
   const { audience, state } = useMobileSession();
   const session = useMobileSession();
@@ -778,14 +835,12 @@ function FinanceContent({
   const [loading, setLoading] = useState(true);
   const [financeActivityLoadingMore, setFinanceActivityLoadingMore] = useState(false);
   const [financeActivityError, setFinanceActivityError] = useState<string | null>(null);
-  const [balanceVisible, setBalanceVisible] = useState(true);
   const appearance = useOptionalMobileAppearance();
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [direction, setDirection] = useState<"debit" | "credit" | undefined>();
   const [requestsOnly, setRequestsOnly] = useState(false);
-  const [detailId, setDetailId] = useState<string | null>(null);
   const [transferDestinationsSnapshot, setTransferDestinationsSnapshot] = useState<{
     scopeKey: string;
     value: FinanceTransferDestinations;
@@ -829,7 +884,15 @@ function FinanceContent({
   const [depositPhone, setDepositPhone] = useState("");
   const [depositPhoneConfirmation, setDepositPhoneConfirmation] = useState("");
   const [depositIntent, setDepositIntent] = useState<DepositView | null>(null);
+  const [depositRetry] = useState(() => createDepositRetryState(createMobileIdempotencyKey));
+  const [depositNeedsRetry, setDepositNeedsRetry] = useState(false);
+  const [depositStatusCheck, setDepositStatusCheck] = useState(0);
+  const [depositStatusPaused, setDepositStatusPaused] = useState(false);
   const [approvalInboxOpen, setApprovalInboxOpen] = useState(false);
+  const [approvalInboxError, setApprovalInboxError] = useState<{
+    scopeKey: string;
+    message: string;
+  } | null>(null);
   const [approvalInboxReturn, setApprovalInboxReturn] = useState(false);
   const [approvalDialogRequestId, setApprovalDialogRequestId] = useState<string | null>(null);
   const [approvalStep, setApprovalStep] = useState(1);
@@ -982,7 +1045,7 @@ function FinanceContent({
     setWithdrawalTotp("");
   }
   function closeDeposit() {
-    if (financeActionBusy || financeRetryLocked) return;
+    if (financeActionBusy) return;
     setDepositOpen(false);
   }
   function closeApprovalDialog() {
@@ -1137,6 +1200,11 @@ function FinanceContent({
     financeRequestsSnapshot?.scopeKey === financeScopeKey
       ? financeRequestsSnapshot.value
       : EMPTY_FINANCE_REQUESTS;
+  const approvalLoadError =
+    approvalInboxError?.scopeKey === financeScopeKey
+      ? approvalInboxError.message
+      : null;
+  const approvalInboxLoaded = financeRequestsSnapshot?.scopeKey === financeScopeKey;
   const financeReconciliations =
     financeReconciliationsSnapshot?.scopeKey === financeScopeKey
       ? financeReconciliationsSnapshot.value
@@ -1407,6 +1475,7 @@ function FinanceContent({
       organizationChoiceId &&
       (role === "group_leader" || role === "cbo_admin")
     ) {
+      setApprovalInboxError(null);
       void Promise.all([
         session.services.finance.readAdminFinanceRequests(organizationChoiceId),
         session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
@@ -1418,12 +1487,14 @@ function FinanceContent({
           }
         })
         .catch((failure: unknown) => {
-          if (active)
-            setFinanceActionError(
-              failure instanceof ApiError
+          if (active) {
+            setApprovalInboxError({
+              scopeKey: financeScopeKey,
+              message: failure instanceof ApiError
                 ? failure.message
                 : "Finance approvals could not be loaded.",
-            );
+            });
+          }
         });
     } else {
       setTransferDestinations(null);
@@ -2194,6 +2265,7 @@ function FinanceContent({
   }
 
   async function submitClientDeposit() {
+    if (financeActionBusy) return;
     const amountMinor = parseFinanceMinorUnits(depositAmount);
     const normalizePhone = (value: string) => {
       const compact = value.replace(/[\s()-]/g, "");
@@ -2203,8 +2275,8 @@ function FinanceContent({
       return compact;
     };
     const phone = normalizePhone(depositPhone);
-    if (!amountMinor || amountMinor < 100) {
-      setFinanceActionError("Enter a deposit amount of at least KES 1.00.");
+    if (!amountMinor || amountMinor < 100 || amountMinor % 100 !== 0) {
+      setFinanceActionError("Enter a whole-shilling deposit of at least KES 1.");
       return;
     }
     if (!/^\+254[17][0-9]{8}$/.test(phone)) {
@@ -2217,96 +2289,132 @@ function FinanceContent({
     }
     setFinanceActionBusy(true);
     setFinanceActionError(null);
+    setFinanceActionNotice(null);
     setDepositIntent(null);
-    let requestKey: string | null = null;
-    let requestAccepted = false;
+    setDepositStatusPaused(false);
+    const operation = depositRetry.begin({ amount_minor: String(amountMinor), payer_phone: phone });
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 20_000);
     try {
-      requestKey = financeMutationKey("client_deposit");
       const result = await session.services.finance.createClientFinanceDeposit(
-        { amount_minor: String(amountMinor), payer_phone: phone },
-        requestKey,
+        operation.body,
+        operation.key,
+        controller.signal,
       );
-      requestAccepted = true;
-      clearFinanceMutation("client_deposit");
+      depositRetry.accepted(operation.key);
+      setDepositNeedsRetry(false);
       setDepositIntent(result);
-      setFinanceActionNotice(
-        result.state === "settled"
-          ? "Deposit received and added to your wallet."
-          : "M-Pesa prompt sent. Approve it on your phone to finish the deposit.",
-      );
-      if (result.state === "settled") await loadFinanceOverview();
       if (result.state === "settled") {
+        setFinanceActionNotice("Deposit received and added to your wallet.");
         setDepositOpen(false);
         setDepositReview(false);
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("The deposit settled. The wallet summary could not refresh.");
+        });
+      } else if (result.state === "failed") {
+        setDepositReview(false);
+        setFinanceActionError("M-Pesa did not complete the deposit. No funds were added.");
       }
     } catch (failure) {
-      if (requestAccepted)
-        setFinanceActionError("The deposit request was accepted, but its status could not refresh. Keep this request open and review its status before creating another deposit.");
-      else if (requestKey) {
-        const retryLocked = failFinanceMutation("client_deposit", failure, "deposit request");
-        if (!retryLocked) setDepositReview(false);
-      } else {
-        setFinanceActionError(
-          failure instanceof ApiError ? failure.message : "The M-Pesa deposit prompt could not be sent.",
-        );
-      }
+      const needsRetry = depositRetry.failed(operation.key, failure);
+      setDepositNeedsRetry(needsRetry);
+      if (!needsRetry) setDepositReview(false);
+      setFinanceActionError(needsRetry
+        ? "We could not confirm this deposit. Retry this request to check the same deposit."
+        : failure instanceof ApiError && failure.code === "provider_unavailable"
+          ? "M-Pesa deposits are currently unavailable. Try again later."
+          : failure instanceof ApiError
+            ? failure.message
+            : "The M-Pesa deposit could not be submitted.");
     } finally {
+      clearTimeout(deadline);
       setFinanceActionBusy(false);
     }
   }
 
   useEffect(() => {
-    if (!depositIntent || !["ready", "dispatching", "processing"].includes(depositIntent.state))
+    if (!depositOpen || !depositIntent || !["ready", "dispatching", "processing"].includes(depositIntent.state))
       return;
     let active = true;
+    let attempts = 0;
     let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | undefined;
+    function schedule(delay: number) {
+      if (attempts >= 12) {
+        setDepositStatusPaused(true);
+        return;
+      }
+      timer = setTimeout(() => void poll(), delay);
+    }
     const poll = async () => {
+      attempts += 1;
+      controller = new AbortController();
+      const requestController = controller;
+      const deadline = setTimeout(() => requestController.abort(), 10_000);
       try {
         const latest = await session.services.finance.readClientFinanceDeposit(
           depositIntent.deposit_id,
+          requestController.signal,
         );
         if (!active) return;
         setDepositIntent(latest);
         if (["ready", "dispatching", "processing"].includes(latest.state)) {
-          timer = setTimeout(() => void poll(), 3_000);
+          schedule(3_000);
         } else if (latest.state === "settled") {
           setFinanceActionNotice("Deposit received and added to your wallet.");
           setDepositOpen(false);
           setDepositReview(false);
-          await loadFinanceOverview();
+          void loadFinanceOverview().catch(() => {
+            if (active) setFinanceActionError("The deposit settled. The wallet summary could not refresh.");
+          });
         } else if (latest.state === "failed") {
+          setDepositReview(false);
           setFinanceActionError("M-Pesa did not complete the deposit. No funds were added.");
-        } else if (latest.state === "needs_reconciliation") {
-          setFinanceActionNotice(
-            "We are checking the M-Pesa result. Do not retry this deposit until its status is resolved.",
-          );
         }
       } catch {
-        if (active) timer = setTimeout(() => void poll(), 5_000);
+        if (active) schedule(5_000);
+      } finally {
+        clearTimeout(deadline);
       }
     };
-    timer = setTimeout(() => void poll(), 2_000);
+    setDepositStatusPaused(false);
+    schedule(2_000);
     return () => {
       active = false;
       clearTimeout(timer);
+      controller?.abort();
     };
-  }, [depositIntent?.deposit_id, session.services.finance]);
+  }, [depositOpen, depositIntent?.deposit_id, depositStatusCheck, session.services.finance]);
 
-  const actions = [
-    ...(branchWallet && branchTransferDestinations
-      ? ([{ label: "Transfer", icon: "arrow-up-outline" }] as const)
-      : []),
-    ...(canApproveFinance
-      ? ([{ label: "Approvals", icon: "checkmark-circle-outline" }] as const)
-      : []),
-  ];
-  const clientActions: ClientWalletAction[] = [
+  const adminActions: WalletAction[] = [];
+  if (audience === "admin" && branchWallet && branchTransferDestinations) {
+    adminActions.push({
+      label: "Transfer",
+      icon: "arrow-up-outline",
+      description: "Transfer funds within your assigned Branch scope.",
+      onPress: () => openFinanceAction("Transfer"),
+    });
+  }
+  if (audience === "admin" && canApproveFinance) {
+    adminActions.push({
+      label: "Approvals",
+      icon: "checkmark-circle-outline",
+      description: "Review transfer and withdrawal requests in your assigned scope.",
+      onPress: () => openFinanceAction("Approvals"),
+    });
+  }
+  const clientActions: WalletAction[] = [
     { label: "Deposit", icon: "add-outline", description: "Top up your personal wallet with a secure M-Pesa prompt.", onPress: () => openFinanceAction("Deposit") },
     { label: "Send", icon: "paper-plane-outline", description: "Transfer to your CBO or Group, or request organization approval.", onPress: () => openFinanceAction("Send") },
     { label: "Withdraw", icon: "arrow-up-outline", description: "Send money to an M-Pesa number after fee, number and security checks.", onPress: () => openFinanceAction("Withdraw") },
   ];
   const financeActionSheetOpen =
-    branchTransferOpen || depositOpen || transferOpen || withdrawalOpen;
+    branchTransferOpen || depositOpen || transferOpen || withdrawalOpen || approvalInboxOpen;
+  function refreshWelfareContribution() {
+    void loadFinanceOverview().catch(() => {
+      setFinanceActionError("Welfare contribution posted. Refresh Finance to update your wallet balance.");
+    });
+  }
   const visibleClientRequests = appliedSearch
     ? financeRequests.filter((item) => [item.operation, item.state, item.request_id, item.destination_account_number]
         .some((value) => value?.replaceAll("_", " ").toLowerCase().includes(appliedSearch.toLowerCase())))
@@ -2321,7 +2429,7 @@ function FinanceContent({
       setTransferOpen(true);
     }
     if (label === "Deposit") {
-      setDepositReview(false);
+      setDepositReview(depositRetry.current() !== null);
       setDepositOpen(true);
     }
     if (label === "Withdraw") {
@@ -2401,130 +2509,20 @@ function FinanceContent({
       {error ? (
         <InlineAlert tone="danger" message={error} />
       ) : null}
-      {overview && audience === "client" ? (
-        <ClientWalletHero
+      {overview ? (
+        <WalletHero
           key={overview.wallet.account_number}
           overview={overview}
-          actions={clientActions}
+          heading={audience === "admin" ? "Funds across your scope" : undefined}
+          organizationName={audience === "admin" ? overview.wallet.organization_name : undefined}
+          actions={audience === "admin" ? adminActions : clientActions}
           hideForSheet={financeActionSheetOpen}
         />
-      ) : overview ? (
-        <GradientBackground
-          colors={["#194F42", "#123A34"]}
-          radius={24}
-          style={{ minHeight: 168, padding: 18, overflow: "hidden" }}
-        >
-          <PatternBackdrop
-            pattern="topographic"
-            intensity="ambient"
-            opacity={0.035}
-            colors={["#7FAF9D"]}
-            mode="inherit"
-            style={{ borderRadius: 24 }}
-          />
-          <View style={{ gap: 14 }}>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Ionicons color="#E5F2EB" name="wallet-outline" size={17} />
-                <NKText variant="label" style={{ color: "#E5F2EB", fontSize: 12 }}>
-                  Funds across your scope
-                </NKText>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={balanceVisible ? "Hide wallet balance" : "Show wallet balance"}
-                onPress={() => setBalanceVisible((current) => !current)}
-                style={{
-                  width: 40,
-                  height: 40,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 12,
-                  backgroundColor: "#FFFFFF20",
-                }}
-              >
-                <Ionicons
-                  color="#F1FBF5"
-                  name={balanceVisible ? "eye-outline" : "eye-off-outline"}
-                  size={18}
-                />
-              </Pressable>
-            </View>
-            <View style={{ gap: 4 }}>
-              <NKText
-                testID="finance-overview-available-balance"
-                accessibilityRole="header"
-                variant="display"
-                style={{ color: "#FFFFFF", fontSize: 31 }}
-              >
-                {balanceVisible && !financeActionSheetOpen
-                  ? formatMinorKes(overview.wallet.available_minor)
-                  : "••••••••"}
-              </NKText>
-              <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                {`${overview.wallet.organization_name ?? "Authorized organization wallet"} · KES`}
-              </NKText>
-              <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                Account number · {overview.wallet.account_number}
-              </NKText>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Ionicons color="#D5E9DD" name="shield-checkmark-outline" size={14} />
-              <NKText testID="finance-overview-held-balance" variant="caption" style={{ color: "#D5E9DD" }}>
-                Protected · {financeActionSheetOpen ? "••••••••" : formatMinorKes(overview.wallet.held_minor)} reserved
-              </NKText>
-            </View>
-          </View>
-        </GradientBackground>
-      ) : null}
-      {overview && audience === "admin" ? (
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <Surface style={{ flex: 1, gap: 3, padding: 12 }}>
-            <NKText variant="caption" tone="muted">
-              Incoming
-            </NKText>
-            <NKText variant="label">+ {formatMinorKes(overview.metrics.inflow_minor)}</NKText>
-          </Surface>
-          <Surface style={{ flex: 1, gap: 3, padding: 12 }}>
-            <NKText variant="caption" tone="muted">
-              Outgoing
-            </NKText>
-            <NKText variant="label">− {formatMinorKes(overview.metrics.outflow_minor)}</NKText>
-          </Surface>
-        </View>
-      ) : null}
-      {audience === "admin" && actions.length ? (
+      ) : adminActions.length ? (
         <View style={{ gap: 12 }}>
           <BusinessSectionTitle title="Financial actions" />
           <View style={{ flexDirection: "row", gap: 12 }}>
-            {actions.map((action) => {
-              const enabled =
-                action.label === "Approvals"
-                  ? canApproveFinance
-                  : action.label === "Transfer" &&
-                    branchWallet !== null &&
-                    branchTransferDestinations !== null;
-              return (
-                <FinanceActionCard
-                  key={action.label}
-                  {...action}
-                  description={
-                    action.label === "Approvals"
-                      ? "Review transfer and withdrawal requests in your assigned scope."
-                      : "Transfer funds within your assigned Branch scope."
-                  }
-                  disabled={!enabled}
-                  onPress={() => openFinanceAction(action.label)}
-                />
-              );
-            })}
+            {adminActions.map((action) => <FinanceActionCard key={action.label} {...action} />)}
           </View>
         </View>
       ) : null}
@@ -2557,52 +2555,32 @@ function FinanceContent({
           onGrow={() => onNavigate("grow")}
         />
       ) : null}
-      {audience === "client" && financeTab === "activity" ? (
+      {audience === "admin" || financeTab === "activity" ? (
         <ClientActivityControls
-          filter={clientActivityFilter}
+          filter={audience === "admin" ? direction ?? "all" : clientActivityFilter}
           search={search}
-          onFilter={chooseClientActivityFilter}
+          includeRequests={audience === "client"}
+          showApplyButton={audience === "admin"}
+          onFilter={audience === "admin"
+            ? (filter) => setDirection(filter === "credit" || filter === "debit" ? filter : undefined)
+            : chooseClientActivityFilter}
           onSearch={setSearch}
           onApply={() => setAppliedSearch(search.trim())}
         />
       ) : null}
-      {audience === "admin" ? (
+      {audience === "admin" || (financeTab === "activity" && !requestsOnly) ? (
         <>
-          <TextField label="Search transactions" value={search} onChangeText={setSearch} returnKeyType="search" maxLength={64} autoComplete="off" />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Button variant={direction === undefined ? "primary" : "secondary"} onPress={() => setDirection(undefined)}>All</Button>
-            <Button variant={direction === "credit" ? "primary" : "secondary"} onPress={() => setDirection("credit")}>Money in</Button>
-            <Button variant={direction === "debit" ? "primary" : "secondary"} onPress={() => setDirection("debit")}>Money out</Button>
-            <Button onPress={() => setAppliedSearch(search.trim())}>Apply search</Button>
-          </View>
-        </>
-      ) : null}
-      {(audience === "admin" || (financeTab === "activity" && !requestsOnly)) ? (
-        <>
-          {overview?.items.length ? audience === "client" ? (
+          {overview?.items.length ? (
             <>
-              <BusinessSectionTitle title="Transactions" />
-              <ClientLedgerGroups items={overview.items} />
+              {audience === "client" ? <BusinessSectionTitle title="Transactions" /> : null}
+              <FinanceLedgerGroups
+                key={financeScopeKey}
+                items={overview.items}
+                hidden={appearance?.walletAmountsVisible === false || financeActionSheetOpen}
+                testID={audience === "admin" ? "admin-posted-activity" : "client-posted-activity"}
+              />
             </>
-          ) : overview.items.map((item) => {
-            const date = new Date(item.posted_at);
-            return (
-              <Surface style={{ gap: 12 }} key={item.entry_id}>
-                <NKText style={{ color: theme.colors.foreground }}>{item.operation.replaceAll(/[._]/g, " ")}</NKText>
-                <NKText style={{ color: theme.colors.foreground }}>{`${item.direction === "credit" ? "+" : "−"}${formatMinorKes(item.amount_minor)} · ${date.toLocaleDateString()}`}</NKText>
-                <Button variant="secondary" onPress={() => setDetailId(detailId === item.entry_id ? null : item.entry_id)}>
-                  {detailId === item.entry_id ? "Hide details" : "Transaction details"}
-                </Button>
-                {detailId === item.entry_id ? (
-                  <View accessibilityRole="summary" style={{ gap: 4 }}>
-                    <NKText>Transaction reference: {item.entry_id}</NKText>
-                    <NKText tone="muted">Posted {date.toLocaleString()} · {item.direction === "credit" ? "Money in" : "Money out"}</NKText>
-                    <NKText tone="muted">Activity: {item.operation}</NKText>
-                  </View>
-                ) : null}
-              </Surface>
-            );
-          }) : overview ? (
+          ) : overview ? (
             <StateCard state="empty" title={appliedSearch || direction ? "No matching transactions" : "No wallet activity yet"} message={appliedSearch || direction ? "Try another search or filter." : "Your posted transactions will appear here."} />
           ) : null}
           {financeActivityError ? <InlineAlert tone="danger" message={financeActivityError} /> : null}
@@ -2842,7 +2820,16 @@ function FinanceContent({
                 }}>Start another deposit</Button></View>
               </View>
             ) : (
-              <Button fullWidth variant="secondary" disabled={financeActionBusy || financeRetryLocked} onPress={closeDeposit}>Close</Button>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Button fullWidth variant="secondary" disabled={financeActionBusy} onPress={closeDeposit}>Close</Button>
+                </View>
+                {depositStatusPaused ? (
+                  <View style={{ flex: 2 }}>
+                    <Button fullWidth onPress={() => setDepositStatusCheck((check) => check + 1)}>Check status</Button>
+                  </View>
+                ) : null}
+              </View>
             )
           ) : (
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -2850,27 +2837,25 @@ function FinanceContent({
                 <Button
                   fullWidth
                   variant="secondary"
-                  disabled={financeActionBusy || financeRetryLocked}
+                  disabled={financeActionBusy}
                   leading={<Ionicons name="chevron-back" size={16} color={theme.colors.primary} />}
                   onPress={() => {
-                    if (depositReview) setDepositReview(false);
-                    else setDepositOpen(false);
+                    if (depositReview && !depositNeedsRetry) setDepositReview(false);
+                    else closeDeposit();
                   }}
-                >Back</Button>
+                >{depositNeedsRetry ? "Close" : "Back"}</Button>
               </View>
               <View style={{ flex: 2 }}>
                 <Button
                   fullWidth
                   loading={financeActionBusy}
-                  disabled={financeActionBusy || (!financeRetryLocked && (depositReview
-                    ? !depositAmount.trim() || !depositPhone || depositPhone !== depositPhoneConfirmation
-                    : !depositAmount.trim() || !depositPhone || !depositPhoneConfirmation))}
+                  disabled={financeActionBusy || (!depositNeedsRetry && (!depositAmount.trim() || !depositPhone || !depositPhoneConfirmation))}
                   trailing={<Ionicons name="chevron-forward" size={16} color={theme.colors.onPrimary} />}
                   onPress={() => {
                     if (depositReview) void submitClientDeposit();
                     else setDepositReview(true);
                   }}
-                >{financeRetryLocked ? "Retry M-Pesa prompt" : depositReview ? "Request M-Pesa prompt" : "Review deposit"}</Button>
+                >{depositNeedsRetry ? "Retry this deposit" : depositReview ? "Request M-Pesa prompt" : "Review deposit"}</Button>
               </View>
             </View>
           )}
@@ -2905,7 +2890,7 @@ function FinanceContent({
                         onChangeText={setDepositAmount}
                         keyboardType="decimal-pad"
                         placeholder="0.00"
-                        editable={!financeActionBusy && !financeRetryLocked}
+                        editable={!financeActionBusy && !depositNeedsRetry}
                       />
                       <TextField
                         label="M-Pesa number"
@@ -2916,7 +2901,7 @@ function FinanceContent({
                         }}
                         keyboardType="phone-pad"
                         placeholder="+254712345678"
-                        editable={!financeActionBusy && !financeRetryLocked}
+                        editable={!financeActionBusy && !depositNeedsRetry}
                       />
                       <TextField
                         label="Confirm M-Pesa number"
@@ -2924,7 +2909,7 @@ function FinanceContent({
                         onChangeText={setDepositPhoneConfirmation}
                         keyboardType="phone-pad"
                         placeholder="Re-enter your number"
-                        editable={!financeActionBusy && !financeRetryLocked}
+                        editable={!financeActionBusy && !depositNeedsRetry}
                       />
                     </>
                   )
@@ -2935,17 +2920,20 @@ function FinanceContent({
                         ? `Deposit received · ${formatMinorKes(depositIntent.amount_minor)}`
                         : depositIntent.state === "needs_reconciliation"
                           ? "M-Pesa is checking this payment."
-                          : `Waiting for M-Pesa approval · ${formatMinorKes(depositIntent.amount_minor)}`}
+                          : `Waiting for M-Pesa · ${formatMinorKes(depositIntent.amount_minor)}`}
                     </NKText>
                     {depositIntent.state === "processing" || depositIntent.state === "ready" || depositIntent.state === "dispatching" ? (
                       <NKText tone="muted">
-                        Approve the prompt on your phone. Keep this request open while we confirm the result.
+                        Approve the prompt if it appears on your phone. You can close this sheet and open Deposit again to check the same request.
                       </NKText>
                     ) : null}
                     {depositIntent.state === "needs_reconciliation" ? (
                       <NKText tone="muted">
                         Do not submit another deposit until this one has a final result.
                       </NKText>
+                    ) : null}
+                    {depositStatusPaused ? (
+                      <NKText tone="muted">Automatic status checks paused. Check status to see whether this deposit has settled.</NKText>
                     ) : null}
                   </View>
                 )}
@@ -3624,28 +3612,28 @@ function FinanceContent({
           title="Finance approvals"
           onClose={() => setApprovalInboxOpen(false)}
           size="large"
-          footer={<Button fullWidth variant="secondary" onPress={() => setApprovalInboxOpen(false)}>Close approvals</Button>}
+          footer={<Button fullWidth variant="secondary" accessibilityLabel="Close finance approvals" onPress={() => setApprovalInboxOpen(false)}>Close approvals</Button>}
         >
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: "65%" }} contentContainerStyle={{ gap: 12, paddingBottom: 8 }}>
+          <View style={{ gap: 16, paddingBottom: 8 }}>
             {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
+            {approvalLoadError ? <InlineAlert tone="danger" message={approvalLoadError} /> : null}
             {financeActionNotice ? <InlineAlert tone="success" message={financeActionNotice} /> : null}
-            <BusinessSectionTitle title="Source wallet approvals" />
+            <View style={{ gap: 4 }}>
+              <BusinessSectionTitle title="Requests needing review" />
+              <NKText tone="muted">Confirm the amount, source wallet, fees and reason before recording a decision.</NKText>
+            </View>
             {financeRequests.length ? financeRequests.map((item) => (
-              <Surface key={item.request_id} style={{ gap: 8 }}>
-                <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-                  {item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · {formatMinorKes(item.amount_minor)} · {item.state.replaceAll("_", " ")}
-                </NKText>
-                <NKText tone="muted">
-                  Source {item.source_organization_id === organizationChoiceId ? state.kind === "business" ? state.session?.organization_name : "assigned organization" : "assigned organization"} · Fee {formatMinorKes(item.platform_fee_minor)} · total {formatMinorKes(item.total_debit_minor)} · {item.completed_approvals}/{item.required_approvals} approvals · expires {new Date(item.expires_at).toLocaleString()}
-                </NKText>
-                {item.allocations?.map((leg, index) => (
-                  <NKText key={`${leg.destination_wallet_id}:${index}`} tone="muted">
-                    Destination {index + 1} · {formatMinorKes(leg.amount_minor)}
-                  </NKText>
-                ))}
-                {item.justification ? <NKText>{item.justification}</NKText> : null}
+              <Surface key={item.request_id} padding="md" style={{ gap: 12 }}>
+                <AdminFinanceApprovalSummary
+                  request={item}
+                  sourceName={item.source_organization_id === organizationChoiceId
+                    ? state.kind === "business" ? state.session?.organization_name ?? "Assigned organization" : "Assigned organization"
+                    : "Assigned organization"}
+                />
                 <Button
                   fullWidth
+                  accessibilityHint="Open the request details and choose whether to approve or reject it."
+                  accessibilityLabel={`Review ${item.operation === "withdrawal" ? "withdrawal" : "internal transfer"} for ${formatMinorKes(item.amount_minor)}`}
                   disabled={financeActionBusy}
                   onPress={() => {
                     setApprovalInboxReturn(true);
@@ -3657,23 +3645,32 @@ function FinanceContent({
                     setDecisionTotp("");
                     setFinanceActionError(null);
                   }}
-                >Review request</Button>
+                >Review this request</Button>
               </Surface>
-            )) : (
+            )) : approvalInboxLoaded && !approvalLoadError ? (
               <StateCard state="offline" title="No pending finance requests" message="Requests from this source wallet will appear here." />
-            )}
-            <BusinessSectionTitle title="Payout reconciliation" />
+            ) : !approvalLoadError ? <StateCard state="loading" title="Loading finance approvals" /> : null}
+            <View style={{ gap: 4 }}>
+              <BusinessSectionTitle title="Payout reconciliation" />
+              <NKText tone="muted">Check a timed out or unclear withdrawal against M-Pesa.</NKText>
+            </View>
             {financeReconciliations.length ? financeReconciliations.map((item) => (
-              <Surface key={item.request.request_id} style={{ gap: 8 }}>
-                <NKText style={{ color: theme.colors.foreground, fontWeight: "700" }}>
-                  Withdrawal · {formatMinorKes(item.request.amount_minor)} · {item.provider_state.replaceAll("_", " ")}
+              <Surface key={item.request.request_id} padding="md" style={{ gap: 12 }}>
+                <NKText accessibilityRole="header" variant="label">
+                  Withdrawal · {formatMinorKes(item.request.amount_minor)}
                 </NKText>
                 <NKText tone="muted">
-                  Fee {formatMinorKes(item.request.platform_fee_minor)} · total {formatMinorKes(item.request.total_debit_minor)} · latest query {item.latest_query_state?.replaceAll("_", " ") ?? "not queried"}
+                  {`Provider status · ${item.provider_state.replaceAll("_", " ")}`}
+                </NKText>
+                <NKText tone="muted">
+                  {`Fee ${formatMinorKes(item.request.platform_fee_minor)} · total debit ${formatMinorKes(item.request.total_debit_minor)} · latest query ${item.latest_query_state?.replaceAll("_", " ") ?? "not queried"}`}
                 </NKText>
                 {item.latest_query_at ? <NKText tone="muted">Checked {new Date(item.latest_query_at).toLocaleString()}</NKText> : null}
                 <Button
                   fullWidth
+                  accessibilityLabel={item.query_pending
+                    ? `Status query in progress for withdrawal ${formatMinorKes(item.request.amount_minor)}`
+                    : `Query M-Pesa status for withdrawal ${formatMinorKes(item.request.amount_minor)}`}
                   variant="secondary"
                   loading={financeActionBusy}
                   disabled={financeActionBusy || item.query_pending}
@@ -3699,6 +3696,7 @@ function FinanceContent({
                 if (!organizationChoiceId) return;
                 setFinanceActionBusy(true);
                 setFinanceActionError(null);
+                setApprovalInboxError(null);
                 void Promise.all([
                   session.services.finance.readAdminFinanceRequests(organizationChoiceId),
                   session.services.finance.readAdminFinanceReconciliation(organizationChoiceId),
@@ -3707,11 +3705,14 @@ function FinanceContent({
                     setFinanceRequests(requests.items);
                     setFinanceReconciliations(reconciliations.items);
                   })
-                  .catch((failure: unknown) => setFinanceActionError(failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed."))
+                  .catch((failure: unknown) => setApprovalInboxError({
+                    scopeKey: financeScopeKey,
+                    message: failure instanceof ApiError ? failure.message : "Finance approvals could not be refreshed.",
+                  }))
                   .finally(() => setFinanceActionBusy(false));
               }}
             >Refresh approvals</Button>
-          </ScrollView>
+          </View>
         </BottomSheet>
       ) : null}
       {approvalDialogRequestId ? (() => {
@@ -3752,17 +3753,29 @@ function FinanceContent({
               {financeActionError ? <InlineAlert tone="danger" message={financeActionError} /> : null}
               {approvalStep === 1 ? (
                 <>
-                  <NKText variant="label">{`${item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer"} · ${formatMinorKes(item.amount_minor)}`}</NKText>
-                  <NKText tone="muted">{`Source ${state.kind === "business" ? state.session?.organization_name ?? "assigned organization" : "assigned organization"} · Fee ${formatMinorKes(item.platform_fee_minor)} · Total debit ${formatMinorKes(item.total_debit_minor)}`}</NKText>
-                  {item.allocations?.map((leg, index) => <NKText key={`${leg.destination_wallet_id}:${index}`} tone="muted">{`Destination ${index + 1} · ${formatMinorKes(leg.amount_minor)}`}</NKText>)}
-                  {item.justification ? <NKText>{item.justification}</NKText> : null}
+                  <AdminFinanceApprovalSummary
+                    request={item}
+                    sourceName={item.source_organization_id === organizationChoiceId
+                      ? state.kind === "business" ? state.session?.organization_name ?? "Assigned organization" : "Assigned organization"
+                      : "Assigned organization"}
+                  />
                   <View style={{ flexDirection: "row", gap: 8 }}>
-                    <View style={{ flex: 1 }}><Button fullWidth variant={approvalDecision === true ? "primary" : "secondary"} onPress={() => setApprovalDecision(true)}>Approve</Button></View>
-                    <View style={{ flex: 1 }}><Button fullWidth variant={approvalDecision === false ? "primary" : "secondary"} onPress={() => setApprovalDecision(false)}>Reject</Button></View>
+                    <View style={{ flex: 1, minWidth: 128 }}><Button fullWidth accessibilityLabel="Approve this finance request" variant={approvalDecision === true ? "primary" : "secondary"} onPress={() => setApprovalDecision(true)}>Approve</Button></View>
+                    <View style={{ flex: 1, minWidth: 128 }}><Button fullWidth accessibilityLabel="Reject this finance request" variant={approvalDecision === false ? "primary" : "secondary"} onPress={() => setApprovalDecision(false)}>Reject</Button></View>
                   </View>
                 </>
               ) : (
                 <>
+                  <Surface padding="md" style={{ gap: 8 }}>
+                    <NKText variant="label">
+                      {`${approvalDecision ? "Approve" : "Reject"} ${item.operation === "withdrawal" ? "withdrawal" : "internal transfer"}`}
+                    </NKText>
+                    <NKText accessibilityRole="header" variant="title" numberOfLines={2} adjustsFontSizeToFit>
+                      {formatMinorKes(item.amount_minor)}
+                    </NKText>
+                    <NKText tone="muted">{`Total source debit · ${formatMinorKes(item.total_debit_minor)}`}</NKText>
+                    {item.justification ? <NKText tone="muted">{`Reason · ${item.justification}`}</NKText> : null}
+                  </Surface>
                   {approvalDecision === false ? <TextField label="Reason for rejection" value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!financeActionBusy} /> : null}
                   <TOTPInput label="Authenticator code" value={decisionTotp} onChange={setDecisionTotp} length={6} disabled={financeActionBusy} />
                 </>
@@ -3806,7 +3819,7 @@ function FinanceContent({
         <Surface style={{ gap: 12 }}>
           <BusinessSectionTitle title="Finance requests" />
           {visibleClientRequests.length ? visibleClientRequests.map((item) => (
-            <View style={{ gap: 8, borderBottomWidth: 1, borderColor: theme.colors.border, paddingVertical: 12 }} key={item.request_id}>
+            <View key={item.request_id} style={{ gap: theme.spacing.sm }}>
               <ClientActivityRow
                 title={item.destination_account_number ?? (item.operation === "withdrawal" ? "Withdrawal" : "Internal transfer")}
                 subtitle={item.operation === "withdrawal" ? "M-Pesa withdrawal" : "Wallet transfer"}
@@ -3814,6 +3827,7 @@ function FinanceContent({
                 incoming={false}
                 status={item.state.replaceAll("_", " ")}
                 pending={["pending_approval", "approved", "processing", "needs_reconciliation"].includes(item.state)}
+                expanded={requestDetailId === item.request_id}
                 onPress={() => setRequestDetailId(requestDetailId === item.request_id ? null : item.request_id)}
               />
               {requestDetailId === item.request_id ? (
@@ -3830,6 +3844,7 @@ function FinanceContent({
                   <NKText style={{ color: theme.colors.muted, }}>
                     Reference {item.request_id} · created {new Date(item.created_at).toLocaleString()}
                   </NKText>
+                  <ClientEmergencyReview key={item.request_id} payment={item} />
                   {item.operation === "withdrawal" && item.state === "posted" ? (() => {
                     const eligibility = reversalEligibility[item.request_id];
                     if (eligibility?.reversal) {
@@ -3964,6 +3979,18 @@ function FinanceContent({
       <DebitLimitPolicyManagement format={formatMinorKes} />
       <ProviderStatementManagement />
       <ProviderCaseManagement />
+      <ReleaseAdminCases />
+      <ReleaseAdminCapital format={formatMinorKes} renderPdfPage={renderEvidencePdfPage} />
+      <ReleaseWelfare format={formatMinorKes} onContributed={refreshWelfareContribution} />
+      <AdminEmergencyReviews />
+      <ReleaseClientCases />
+      {audience === "admin" && state.kind === "business" && state.session?.role === "cbo_admin" &&
+        state.session.organization_id && state.session.capabilities.includes("finance.contribution.manage") ? (
+          <>
+            <MgrDisciplineQueue key={state.session.organization_id} audience="admin" organizationId={state.session.organization_id} />
+            <MgrCboGuaranteeWork />
+          </>
+        ) : null}
       <CboSubscriptionSchedule format={formatMinorKes} />
       <CboSubscriptionApprovals format={formatMinorKes} />
       <ActivationFeeManagement format={formatMinorKes} parse={parseFinanceMinorUnits} onPaid={() => {
@@ -3976,6 +4003,12 @@ function FinanceContent({
           setFinanceActionError("Savings funding posted. Refresh Finance to update your wallet balance.");
         });
       }} />
+      <ClientOrganizationSavings format={formatMinorKes} parse={parseFinanceMinorUnits} onContributed={() => {
+        void loadFinanceOverview().catch(() => {
+          setFinanceActionError("The contribution posted. Refresh Finance to update your wallet balance.");
+        });
+      }} />
+      <AdminOrganizationSavings format={formatMinorKes} />
       <ShareCapital format={formatMinorKes}
         availableMinor={overview?.wallet.owner_kind === "personal" ? overview.wallet.available_minor : undefined}
         onPosted={() => {
@@ -3983,13 +4016,12 @@ function FinanceContent({
             setFinanceActionError("Share purchase posted. Refresh Finance to update your wallet balance.");
           });
         }} />
+      <ClientCapitalSettlement format={formatMinorKes} />
       <FixedDeposits format={formatMinorKes} parse={parseFinanceMinorUnits} onPosted={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Fixed deposit funded. Refresh Finance to update your wallet balance.");
         });
       }} />
-      <LoanApplications format={formatMinorKes} />
-      <LoanGuaranteeOffers format={formatMinorKes} />
       <GroupPenaltyManagement format={formatMinorKes} onPaid={() => {
         void loadFinanceOverview().catch(() => {
           setFinanceActionError("Payment posted. Refresh Finance to update your wallet balance.");
@@ -5118,6 +5150,7 @@ function MobileAuditTrail() {
 function MobileNotificationInbox() {
   const session = useMobileSession();
   const [inbox, setInbox] = useState<NotificationInboxResponse | null>(null);
+  const [mgrNotice, setMgrNotice] = useState<{ id: string; kind: NonNullable<ReturnType<typeof mgrMemberNoticeKind>> }>();
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -5280,7 +5313,9 @@ function MobileNotificationInbox() {
           message="Account updates and security notices will appear here."
         />
       ) : (
-        inbox?.items.map((item) => (
+        inbox?.items.map((item) => {
+          const kind = session.audience === "client" ? mgrMemberNoticeKind(item.notice_kind) : undefined;
+          return (
           <Surface key={item.id} style={{ gap: 12 }}>
             <NKText variant="heading">
               {item.title}
@@ -5292,6 +5327,7 @@ function MobileNotificationInbox() {
             <NKText variant="caption">
               {`${new Date(item.created_at).toLocaleString()} · ${item.read_at ? "Read" : "Unread"}`}
             </NKText>
+            {kind ? <Button variant="secondary" onPress={() => setMgrNotice({ id: item.id, kind })}>Review notice</Button> : null}
             {!item.read_at ? (
               <Button
                 disabled={busyId !== null}
@@ -5305,9 +5341,11 @@ function MobileNotificationInbox() {
               variant="secondary"
               onPress={() => void archiveOne(item.id)}>{"Archive"}</Button>
           </Surface>
-        ))
+          );
+        })
       )}
       {error && inbox ? <InlineAlert message={error} tone="danger" /> : null}
+      {mgrNotice ? <MgrMemberNotice key={mgrNotice.id} {...mgrNotice} close={() => setMgrNotice(undefined)} /> : null}
     </View>
   );
 }
@@ -5724,6 +5762,9 @@ function BusinessPage({
           ? "Grow"
           : "Grow your community."
         : titles[screen];
+  const selectedOrganization = workspace?.organizations.find(
+    (organization) => organization.id === activeSession?.organization_id,
+  );
   return (
     <MobileBusinessShell
       pageAction={screen === "grow" && session.audience === "client" ? growActionMenu : undefined}
@@ -5744,7 +5785,10 @@ function BusinessPage({
                 ? "YOUR COMMUNITY"
                 : undefined
       }
-      workspaceName={activeSession?.platform_grant_id ? "Platform workspace" : activeSession?.organization_name}
+      organizationId={activeSession?.organization_id}
+      organizationKind={selectedOrganization?.kind}
+      organizationName={selectedOrganization?.name ?? activeSession?.organization_name}
+      platformWorkspace={Boolean(activeSession?.platform_grant_id)}
       profileName={
         workspace?.profile
           ? [workspace.profile.first_name, workspace.profile.middle_name, workspace.profile.last_name]
@@ -5769,13 +5813,17 @@ function BusinessPage({
         <FinanceContent
           initialAction={initialFinanceAction}
           onNavigate={onNavigate}
+          renderEvidencePdfPage={renderKycPdfPage}
         />
       ) : null}
       {screen === "settings" ? (
         <SettingsContent onNavigate={onNavigate} workspace={workspace} />
       ) : null}
       {screen === "grow" ? (
-        <MobileGrowScreen initialCategory={initialGrowCategory} onFloatingActionChange={setGrowActionMenu} openFinance={() => onNavigate("finance")} />
+        <>
+          <GrowMatchingSponsor />
+          <MobileGrowScreen initialCategory={initialGrowCategory} onFloatingActionChange={setGrowActionMenu} />
+        </>
       ) : null}
       {screen === "community" ? (
         <MobileCommunityScreen onNavigate={onNavigate} />

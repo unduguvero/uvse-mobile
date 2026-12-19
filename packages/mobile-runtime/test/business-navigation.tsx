@@ -1773,8 +1773,12 @@ export function businessNavigation(
             created_at: "2026-11-02T00:00:00Z",
             expires_at: "2026-11-02T01:00:00Z",
             settled_at: null,
+            revision: 1,
           };
-          return Response.json({ items: adminFinanceRequest ? [adminFinanceRequest] : [], next_cursor: null });
+          return Response.json({
+            items: adminFinanceRequest ? [{ ...adminFinanceRequest, emergency_priority: false }] : [],
+            next_cursor: null,
+          });
         }
         if (path === "/api/v1/admin/finance/reconciliation" && (!init?.method || init.method === "GET"))
           return Response.json({ items: [adminReconciliation] });
@@ -1923,6 +1927,10 @@ export function businessNavigation(
           return Response.json({
             ...returnedPersonalSavings, principal_minor: "15000", currency: "KES",
           }, { status: 201 });
+        }
+        if (path === "/api/v1/client/grow/investment-opportunities") {
+          expect(providerAudience).toBe("client");
+          return Response.json({ items: [], next_after: null, member_financial_blockers: [], investment_actions_enabled: false });
         }
         if (path === "/api/v1/client/finance/loan-applications") {
           expect(providerAudience).toBe("client");
@@ -2784,13 +2792,13 @@ export function businessNavigation(
 
   it("shows the compact role, workspace, notifications and profile header", async () => {
     const { screen } = await mount();
-    await waitFor(() =>
-      expect(screen.getByText(`UNDUGU VERO ${audience.toUpperCase()}`)).toBeTruthy(),
-    );
-    expect(screen.getAllByText("Owned organization").length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByTestId("business-workspace-name")).toHaveTextContent("Owned organization"));
     expect(screen.getByLabelText("Undugu Vero logo")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Open workspace switcher" }),
+      screen.getByRole("button", {
+        name: "Open workspace switcher",
+        value: { text: /^(Foundation|Branch|CBO|Group) · Owned organization$/ },
+      }),
     ).toBeEnabled();
     expect(
       screen.getByRole("button", { name: "Open profile" }),
@@ -2807,18 +2815,48 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Grow programs" }));
       expect(replace).toHaveBeenLastCalledWith("/grow");
     }
+  }, 15000);
+
+  it("shows the synthetic staging balance notice only in Settings", async () => {
+    const previous = process.env.EXPO_PUBLIC_UVSE_PRESENTATION;
+    process.env.EXPO_PUBLIC_UVSE_PRESENTATION = "1";
+    try {
+      const { screen, navigate } = await mount("home");
+      await waitFor(() => expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy());
+      expect(screen.queryByText("Staging demo · Synthetic balances")).toBeNull();
+      await navigate("settings");
+      await waitFor(() => expect(screen.getByText("Staging demo · Synthetic balances")).toBeTruthy());
+    } finally {
+      if (previous === undefined) delete process.env.EXPO_PUBLIC_UVSE_PRESENTATION;
+      else process.env.EXPO_PUBLIC_UVSE_PRESENTATION = previous;
+    }
   });
 
-  it("uses the reference feature color for the audience's featured tab", async () => {
+  it("uses the same treatment for secondary navigation tabs", async () => {
     const { screen } = await mount();
-    const featured = screen.getByTestId(
-      `navigation-feature-${audience === "client" ? "accent" : "primary"}`,
-    );
-    expect(
-      within(featured).getByTestId(
-        `nativekit-icon-${audience === "client" ? "0d3f33" : "ffffff"}`,
-      ),
-    ).toBeTruthy();
+    expect(screen.queryByTestId(/navigation-feature-/)).toBeNull();
+    for (const label of ["Finance", "Settings", audience === "client" ? "Grow" : "Action"]) {
+      expect(within(screen.getByRole("tab", { name: label })).getByTestId("nativekit-icon-666666")).toBeTruthy();
+    }
+  });
+
+  it("applies wallet amount privacy to Home activity rows and details", async () => {
+    const { screen } = await mount("home", audience, false, audience === "admin" ? "cbo_admin" : "foundation_admin");
+    const visibleRow = /^Internal transfer, \+ KES 23\.00, Completed/;
+    await waitFor(() => expect(screen.getByRole("button", { name: visibleRow })).toBeTruthy());
+
+    await fireEvent.press(screen.getByRole("button", { name: "Hide wallet amounts" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: visibleRow })).toBeNull());
+    const hiddenRow = screen.getByRole("button", { name: /^Internal transfer, amount hidden, Completed/i });
+    await fireEvent.press(hiddenRow);
+
+    expect(screen.getByText("Transaction reference")).toBeTruthy();
+    expect(screen.getByText("Recorded timestamp")).toBeTruthy();
+    expect(screen.getByText("Activity: internal_transfer.settled")).toBeTruthy();
+    expect(screen.getByText("2026-11-02T00:00:00Z")).toBeTruthy();
+    expect(screen.getByText("00000000-0000-4000-8000-000000000091")).toBeTruthy();
+    expect(screen.getByText("Amount hidden")).toBeTruthy();
+    expect(screen.queryByText(/KES 23\.00/)).toBeNull();
   });
 
   if (audience === "client") {
@@ -2932,7 +2970,7 @@ export function businessNavigation(
       expect(grow.screen.queryByText("Step 1 of 3")).toBeNull();
     });
 
-    it("matches the five Client Grow tabs and explains unavailable investments", async () => {
+    it("matches the five Client Grow tabs and opens the read-only investment catalogue", async () => {
       const { screen } = await mount("grow");
       await waitFor(() => expect(screen.getByText("Your personal goals")).toBeTruthy());
 
@@ -2945,7 +2983,9 @@ export function businessNavigation(
 
       await fireEvent.press(screen.getByRole("button", { name: "Open Grow actions" }));
       await fireEvent.press(screen.getByRole("button", { name: "Browse Investments" }));
-      expect(screen.getByText(/Investment features are not available yet/)).toBeTruthy();
+      expect(screen.getByText("Investment catalogue")).toBeTruthy();
+      expect(screen.getByText(/investment transactions are unavailable/i)).toBeTruthy();
+      expect(await screen.findByText("No published opportunities")).toBeTruthy();
       expect(screen.getByRole("tab", { name: "Investments" }).props.accessibilityState.selected).toBe(true);
 
       await fireEvent.press(screen.getByRole("tab", { name: "Programs" }));
@@ -3198,7 +3238,7 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
     });
 
-    it("shows when the Client has an unpaid overdue rotation contribution", async () => {
+    it("reviews an overdue rotation contribution in shillings and preserves the exact amount", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000281",
         scope_organization_id: "00000000-0000-4000-8000-000000000003",
@@ -3212,6 +3252,9 @@ export function businessNavigation(
         state: "active",
         version: 2,
         cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_number: 1,
+        cycle_state: "active",
+        cycle_participation_state: "enrolled",
         participation_id: "00000000-0000-4000-8000-000000000283",
         participation_state: "approved",
       };
@@ -3230,6 +3273,16 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
       await waitFor(() => expect(screen.getByText("Your rotation contribution is past due.")).toBeTruthy());
       expect(screen.getByText(/remaining KES 40.00/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Pay current rotation contribution" }));
+      expect(screen.getByLabelText("Contribution amount (KES)")).toHaveProp("value", "40.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      expect(screen.getByText("Pay KES 40.00 from your wallet toward Group rotation?")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "4000.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      expect(screen.getByText("Enter up to KES 40.00 for this round.")).toBeTruthy();
+      expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
     });
 
     it("shows Client merry-go-round statements and loads older cycles", async () => {
@@ -3878,18 +3931,29 @@ export function businessNavigation(
     });
 
     it("shows a scoped wallet summary and approval shortcut for CBO Admin", async () => {
-      const { screen, queryStrings } = await mount("home", "admin", false, "cbo_admin");
-      await waitFor(() =>
-        expect(screen.getAllByText("KES 200.00")).toHaveLength(1),
-      );
+      const { screen, navigate, queryStrings } = await mount("home", "admin", false, "cbo_admin");
+      await waitFor(() => expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Copy account number" }));
+      expect(setStringAsync).toHaveBeenCalledWith("A1B2-C3D4-E5F6-G7H8");
+      expect(screen.getByText("Account number copied")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Hide wallet amounts" }));
+      expect(screen.getAllByLabelText("Amount hidden")).toHaveLength(4);
+      await navigate("finance");
+      await waitFor(() => expect(screen.getAllByLabelText("Amount hidden")).toHaveLength(4));
+      expect(screen.getByRole("button", { name: /^Approvals\./ })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: /^Deposit\./ })).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Show wallet amounts" }));
+      expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy();
+      await navigate("home");
+      expect(await screen.findByText("1 request needs your review.")).toBeTruthy();
       expect(
-        screen.getByRole("button", { name: /Finance approvals/ }),
+        screen.getByRole("button", { name: "Review 1 pending finance request" }),
       ).toBeEnabled();
       expect(queryStrings).toContain(
         "?organization_id=00000000-0000-4000-8000-000000000003&limit=3",
       );
       await fireEvent.press(
-        screen.getByRole("button", { name: /Finance approvals/ }),
+        screen.getByRole("button", { name: "Review 1 pending finance request" }),
       );
       expect(replace).toHaveBeenLastCalledWith({
         pathname: "/finance",
@@ -3907,10 +3971,15 @@ export function businessNavigation(
       );
       await waitFor(() =>
         expect(
-          screen.getByText(/Withdrawal · KES 250.00 · pending approval/),
+          screen.getByText("Requests needing review"),
         ).toBeTruthy(),
       );
-      expect(screen.getByText("Source wallet approvals")).toBeTruthy();
+      expect(screen.getByText("Withdrawal")).toBeTruthy();
+      expect(screen.getByText("KES 250.00")).toBeTruthy();
+      expect(screen.getByText("pending approval")).toBeTruthy();
+      expect(screen.getByText("Source wallet")).toBeTruthy();
+      expect(screen.getByText("Total source debit")).toBeTruthy();
+      expect(screen.getByText("KES 255.00")).toBeTruthy();
       expect(requests).toContain("/api/v1/admin/finance/requests");
       expect(queryStrings).toContain(
         "?organization_id=00000000-0000-4000-8000-000000000003&limit=50",
@@ -3946,10 +4015,10 @@ export function businessNavigation(
         screen.queryByRole("button", { name: /Finance approvals/ }),
       ).toBeNull();
       expect(screen.getByText("You're making an impact, Grace.")).toBeTruthy();
-      expect(screen.getByText("Community overview")).toBeTruthy();
+      expect(screen.getByText("Workspace overview")).toBeTruthy();
       expect(screen.getByText("2")).toBeTruthy();
       expect(screen.getByText("organizations")).toBeTruthy();
-      expect(screen.getByText("in your authorized scope")).toBeTruthy();
+      expect(screen.getByText("In your authorized scope")).toBeTruthy();
       expect(screen.getByRole("button", { name: /People and groups/ })).toBeEnabled();
       expect(screen.getByRole("button", { name: /Invite staff/ })).toBeEnabled();
       expect(screen.getByRole("button", { name: /KYC review/ })).toBeEnabled();
@@ -4127,54 +4196,23 @@ export function businessNavigation(
     expect(screen.getByText("KES 100.00 · Returned to your wallet")).toBeTruthy();
   });
 
-  it("opens the borrower's own draft and shows its scoped collateral estimate", async () => {
+  it("keeps lending applications out of the first Client release", async () => {
     if (audience !== "client") return;
     seedBorrowerApplications = true;
     const { screen, requests } = await mount("finance", "client");
     const applicationsRoute = "/api/v1/client/finance/loan-applications";
+    await waitFor(() => expect(screen.getByText("My wallet")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "View loan applications" })).toBeNull();
     expect(requests).not.toContain(applicationsRoute);
-    await fireEvent.press(await screen.findByRole("button", { name: "View loan applications" }));
-    await waitFor(() => expect(screen.getByText("KES 900.00 · Draft")).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Preview share collateral" }));
-    expect(await screen.findByText("Estimated share collateral · KES 500.00")).toBeTruthy();
-    expect(screen.getByText("Branch share capital · KES 1,025.00")).toBeTruthy();
-    expect(screen.getByText("Capital toward the next share · KES 25.00")).toBeTruthy();
-    expect(screen.getByText("Personal savings estimate · KES 200.00")).toBeTruthy();
-    expect(screen.getByText("Fixed deposit principal estimate · KES 1,000.00")).toBeTruthy();
-    expect(screen.getByText("This estimate reserves no funds or shares.")).toBeTruthy();
-    expect(requests).toContain(applicationsRoute + "/00000000-0000-4000-8000-000000000729/collateral-preview");
-    await fireEvent.press(screen.getByRole("button", { name: "Back to applications" }));
-    expect(screen.getByText("KES 900.00 · Draft")).toBeTruthy();
   });
 
-  it("shows a received guarantee offer and its capped disclosure in the selected Client workspace", async () => {
+  it("keeps loan guarantee invitations out of the first Client release", async () => {
     if (audience !== "client") return;
     seedLoanGuaranteeOffers = true;
     const { screen, requests } = await mount("finance", "client");
-    await waitFor(() => expect(screen.getByText("KES 200.00 · Guarantee offer")).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
-    expect(screen.getByText("The offer expires after seven days and reserves no assets.")).toBeTruthy();
-    expect(screen.getByText("Maximum guarantee · KES 200.00")).toBeTruthy();
-    expect(requests).toContain("/api/v1/client/finance/loan-guarantee-offers");
-    await waitFor(() => expect(screen.getByText("Interest · 3%")).toBeTruthy());
-    expect(screen.getByText("Term · 90 days")).toBeTruthy();
-    const accept = await screen.findByRole("button", { name: "Review consent" });
-    await fireEvent.press(accept);
-    expect(screen.getByRole("button", { name: "Confirm guarantee response" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
-    await fireEvent.press(screen.getByRole("button", { name: "Confirm guarantee response" }));
-    await waitFor(() => expect(screen.getByText("Consent recorded")).toBeTruthy());
-    expect(requests).toContain("/api/v1/security/client/totp/prove");
-    await fireEvent.press(screen.getByRole("button", { name: "Close offer" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Review guarantee offer" }));
-    await waitFor(() => expect(screen.getByText("Consent recorded")).toBeTruthy());
-    expect(screen.queryByRole("button", { name: "Review consent" })).toBeNull();
-    await fireEvent.press(await screen.findByRole("button", { name: "Review withdrawal" }));
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "765432");
-    await fireEvent.press(screen.getByRole("button", { name: "Confirm guarantee response" }));
-    await waitFor(() => expect(screen.getByText("Consent withdrawn")).toBeTruthy());
-    expect(requests.filter((path) => path === "/api/v1/security/client/totp/prove")).toHaveLength(2);
-
+    await waitFor(() => expect(screen.getByText("My wallet")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Review guarantee offer" })).toBeNull();
+    expect(requests).not.toContain("/api/v1/client/finance/loan-guarantee-offers");
   });
 
   it("shows prior activation refunds when the current Branch fee is off and keeps earlier reviews", async () => {
@@ -4663,9 +4701,15 @@ export function businessNavigation(
         "?organization_id=00000000-0000-4000-8000-000000000003&limit=50&search=Nia",
       ),
     );
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
+    expect(screen.getByText("Membership ID")).toBeTruthy();
+    expect(screen.getByText("00000000-0000-4000-8000-000000000070")).toBeTruthy();
+    expect(screen.getByText("Available updates")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "End membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm end membership" }));
-    await waitFor(() => expect(screen.getByText("revoked · Owned organization")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("revoked")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Close bottom sheet" }));
+    expect(screen.queryByText("Membership ID")).toBeNull();
   });
 
   it("suspends and reactivates a member while preserving access guidance", async () => {
@@ -4681,19 +4725,20 @@ export function businessNavigation(
     await fireEvent.press(peopleTab!);
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
 
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Suspend membership" }));
     expect(
       screen.getByText(/Financial obligations and schedules stay in place/),
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Confirm suspension" }));
-    await waitFor(() => expect(screen.getByText("suspended · Owned organization")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("suspended")).toBeTruthy());
     expect(requests).toContain(
       "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/suspend",
     );
 
     await fireEvent.press(screen.getByRole("button", { name: "Reactivate membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm reactivation" }));
-    await waitFor(() => expect(screen.getByText("active · Owned organization")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("active")).toBeTruthy());
     expect(screen.getByText(/must sign in again to regain access/)).toBeTruthy();
     expect(requests).toContain(
       "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/reactivate",
@@ -4706,6 +4751,7 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByRole("tab", { name: "Members" })).toBeTruthy());
     await fireEvent.press(screen.getByRole("tab", { name: "Members" }));
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Transfer to another Group" }));
     const destination = screen.getByRole("button", {
       name: "Destination Group: Select a Group in this CBO",
@@ -4719,6 +4765,8 @@ export function businessNavigation(
     expect(requests).toContain(
       "/api/v1/admin/community/people/00000000-0000-4000-8000-000000000070/group-transfers",
     );
+    await fireEvent.press(screen.getByRole("tab", { name: "QA Group" }));
+    expect(screen.queryByText(/Transfer request sent to QA Group for Group Leader review/)).toBeNull();
   });
 
   it("does not offer a CBO Group transfer to a Group Leader", async () => {
@@ -4820,10 +4868,11 @@ export function businessNavigation(
     await waitFor(() => expect(screen.getByRole("tab", { name: "Members" })).toBeTruthy());
     await fireEvent.press(screen.getByRole("tab", { name: "Members" }));
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Appoint Chairperson" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm appointment" }));
     await waitFor(() => expect(screen.getByText("Chairperson appointment saved.")).toBeTruthy());
-    expect(screen.getByText("Executive · Chairperson")).toBeTruthy();
+    expect(screen.getAllByText("Executive · Chairperson").length).toBeGreaterThan(0);
     await fireEvent.press(screen.getByRole("button", { name: "Demote to ordinary member" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm demotion" }));
     await waitFor(() => expect(screen.getByText("Executive office removed. The member remains an ordinary member.")).toBeTruthy());
@@ -4865,6 +4914,7 @@ export function businessNavigation(
     );
     expect(screen.queryByRole("tab", { name: "Branches" })).toBeNull();
     await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     expect(screen.queryByRole("button", { name: "End membership" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Suspend membership" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Reactivate membership" })).toBeNull();
@@ -4887,26 +4937,23 @@ export function businessNavigation(
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: "Finance" })).toBeTruthy(),
     );
-    await waitFor(() => expect(
-      audience === "client" ? screen.getByLabelText("KES 200.00 available") : screen.getByText("KES 200.00"),
-    ).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy());
     expect(screen.queryByText("Contribution obligations")).toBeNull();
+    expect(screen.getAllByText("Money in").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Money out").length).toBeGreaterThan(0);
     if (audience === "client") {
-      expect(screen.getAllByText("Money in").length).toBeGreaterThan(0);
-      expect(screen.getAllByText("Money out").length).toBeGreaterThan(0);
       await fireEvent.press(screen.getByRole("tab", { name: "Insights" }));
       expect(screen.getByText(/Past 30 days/)).toBeTruthy();
       await fireEvent.press(screen.getByRole("tab", { name: "Activity" }));
-    } else {
-      expect(screen.getByText("Incoming")).toBeTruthy();
-      expect(screen.getByText("Outgoing")).toBeTruthy();
     }
     expect(screen.getByLabelText("Search transactions")).toBeTruthy();
-    expect(screen.getByText(audience === "client" ? "Internal transfer" : "internal transfer settled")).toBeTruthy();
     if (audience === "client") {
-      expect(screen.getByRole("header", { name: "Mon, 2 Nov 2026" })).toBeTruthy();
-      expect(screen.getByText("Completed")).toBeTruthy();
+      expect(screen.getAllByText(/^(Activity & insights|Transactions|Welfare funds)$/)
+        .map((item) => item.props.children)).toEqual(["Activity & insights", "Transactions", "Welfare funds"]);
     }
+    expect(screen.getByText("Internal transfer")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Mon, 2 Nov 2026" })).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Search transactions"), "transfer");
     if (audience === "admin") await fireEvent.press(screen.getByRole("button", { name: "Apply search" }));
     await waitFor(() =>
@@ -4931,11 +4978,11 @@ export function businessNavigation(
         }),
       ).toBe(true),
     );
-    await fireEvent.press(screen.getByRole("button", {
-      name: audience === "client" ? /^Internal transfer, \+ KES 23\.00, Completed/ : "Transaction details",
-    }));
-    expect(screen.getByText(/Transaction reference:/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^Internal transfer, \+ KES 23\.00, Completed/ }));
+    expect(screen.getByText("Transaction reference")).toBeTruthy();
+    expect(screen.getByText("00000000-0000-4000-8000-000000000091")).toBeTruthy();
     expect(screen.getByText("Activity: internal_transfer.settled")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
     if (audience === "client") {
       expect(
         screen.getByRole("button", {
@@ -5018,20 +5065,32 @@ export function businessNavigation(
     await waitFor(() =>
       expect(screen.getAllByRole("button", { name: "View wallet" })).toHaveLength(1),
     );
-    await waitFor(() => expect(screen.getByText("KES 200.00")).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("KES 200.00 available")).toBeTruthy());
 
     setFinanceUnavailable(true);
     await fireEvent.press(screen.getByRole("button", { name: "View wallet" }));
     await waitFor(() =>
       expect(screen.getByText("Request failed (503).")).toBeTruthy(),
     );
-    expect(screen.queryByText("KES 200.00")).toBeNull();
+    expect(screen.queryByLabelText("KES 200.00 available")).toBeNull();
+    expect(screen.queryByTestId("admin-posted-activity")).toBeNull();
+  });
+
+  it("hides posted activity amounts in the list and its detail sheet", async () => {
+    const { screen } = await mount("finance");
+    const visibleAmount = /^Internal transfer, \+ KES 23\.00, Completed/;
+    await waitFor(() => expect(screen.getByRole("button", { name: visibleAmount })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Hide wallet amounts" }));
+    expect(screen.queryByRole("button", { name: visibleAmount })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: /^Internal transfer, amount hidden, Completed/i }));
+    expect(screen.getByText("Transaction reference")).toBeTruthy();
+    expect(screen.queryByText(/KES 23\.00/)).toBeNull();
   });
 
   it("loads another finance activity page with its cursor and keeps existing entries once", async () => {
     const { screen, queryStrings } = await mount("finance");
     await waitFor(() =>
-      expect(screen.getByText(audience === "client" ? "Internal transfer" : "internal transfer settled")).toBeTruthy(),
+      expect(screen.getByText("Internal transfer")).toBeTruthy(),
     );
     await fireEvent.press(
       screen.getByRole("button", { name: "Load more activity" }),
@@ -5039,7 +5098,7 @@ export function businessNavigation(
     await waitFor(() =>
       expect(screen.getByText("mpesa deposit settled")).toBeTruthy(),
     );
-    expect(screen.getAllByText(audience === "client" ? "Internal transfer" : "internal transfer settled")).toHaveLength(1);
+    expect(screen.getAllByText("Internal transfer")).toHaveLength(1);
     expect(
       queryStrings.some((query) => {
         const params = new URLSearchParams(query);
@@ -5091,7 +5150,7 @@ export function businessNavigation(
 
     await fireEvent.press(screen.getByRole("button", { name: "Request M-Pesa prompt" }));
     await waitFor(() =>
-      expect(screen.getByText("M-Pesa prompt sent. Approve it on your phone to finish the deposit.")).toBeTruthy(),
+      expect(screen.getByText(/Approve the prompt if it appears on your phone/)).toBeTruthy(),
     );
     expect(requests).toContain("/api/v1/client/finance/deposits");
     expect(screen.getByText("Step 3 of 3 · M-Pesa confirmation")).toBeTruthy();
@@ -5139,13 +5198,13 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Request M-Pesa prompt" }));
     await waitFor(() =>
       expect(
-        screen.getByText(/couldn't confirm whether the deposit request was accepted/i),
+        screen.getByText(/we could not confirm this deposit/i),
       ).toBeTruthy(),
     );
 
-    await fireEvent.press(screen.getByRole("button", { name: "Retry M-Pesa prompt" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Retry this deposit" }));
     await waitFor(() =>
-      expect(screen.getByText("M-Pesa prompt sent. Approve it on your phone to finish the deposit.")).toBeTruthy(),
+      expect(screen.getByText(/Approve the prompt if it appears on your phone/)).toBeTruthy(),
     );
     expect(depositRequestKeys).toHaveLength(2);
     expect(depositRequestKeys[1]).toBe(depositRequestKeys[0]);
@@ -5557,12 +5616,18 @@ export function businessNavigation(
       expect(screen.getAllByText("Funds across your scope").length).toBeGreaterThan(0),
     );
     await fireEvent.press(screen.getByRole("button", { name: /Approvals\./ }));
-    await waitFor(() => expect(screen.getByText(/Withdrawal · KES 250.00 · pending approval/)).toBeTruthy());
-    expect(screen.getAllByText(/Fee KES 5.00 · total KES 255.00/)).toHaveLength(2);
+    await waitFor(() => expect(screen.getByText("Requests needing review")).toBeTruthy());
+    expect(screen.getByText("Withdrawal")).toBeTruthy();
+    expect(screen.getByText("KES 250.00")).toBeTruthy();
+    expect(screen.getByText("pending approval")).toBeTruthy();
+    expect(screen.getByText("Service fee")).toBeTruthy();
+    expect(screen.getByText("KES 5.00")).toBeTruthy();
+    expect(screen.getByText("Total source debit")).toBeTruthy();
+    expect(screen.getByText("KES 255.00")).toBeTruthy();
     expect(screen.queryByText(/254712345612/)).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Review request" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review withdrawal for KES 250.00" }));
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Approve this finance request" }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("button", { name: "Approve request" })).toBeDisabled();
     await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
@@ -5902,7 +5967,7 @@ export function businessNavigation(
     const action = "Transfer. Transfer funds within your assigned Branch scope.";
     await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());
     await fireEvent.press(screen.getAllByRole("button", { name: "View wallet" })[0]!);
-    await waitFor(() => expect(screen.getByText("Descendant Group · KES")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("header", { name: "Descendant Group" })).toBeTruthy());
     expect(screen.queryByRole("button", { name: action })).toBeNull();
     await fireEvent.press(screen.getAllByRole("button", { name: "View wallet" })[0]!);
     await waitFor(() => expect(screen.getByRole("button", { name: action })).toBeEnabled());
@@ -6026,10 +6091,11 @@ export function businessNavigation(
     );
     await fireEvent.press(screen.getByRole("button", { name: /Approvals\./ }));
     await waitFor(() =>
-      expect(screen.getByText(/Withdrawal · KES 250.00 · needs reconciliation/)).toBeTruthy(),
+      expect(screen.getByText("Provider status · needs reconciliation")).toBeTruthy(),
     );
+    expect(screen.getByText("Withdrawal · KES 250.00")).toBeTruthy();
     expect(screen.queryByText(/254712345612/)).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status for withdrawal KES 250.00" }));
     await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
     await fireEvent.changeText(screen.getByLabelText("Authenticator code for status query"), "123456");
     await fireEvent.press(screen.getByRole("button", { name: "Query M-Pesa status" }));

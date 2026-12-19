@@ -153,9 +153,15 @@ import {
   ProviderStatementBatchSchema,
   ProviderStatementFindingsSchema,
   ProviderStatementImportSchema,
+  ProviderPayoutCostSchema,
+  ProviderPayoutCostsSchema,
+  type ProviderPayoutCost,
   DebitLimitPolicyHistorySchema,
   DebitLimitPolicyViewSchema,
+  FinanceAdminRequestCursorSchema,
+  FinanceAdminRequestPageSchema,
   FinanceDecisionViewSchema,
+  FinanceDepositSchema,
   FinanceOverviewResponseSchema,
   FinanceQuoteResponseSchema,
   FinanceQuoteValidationSchema,
@@ -164,6 +170,7 @@ import {
   FinanceRequestPageSchema,
   FinanceRequestViewSchema,
   FinanceTransferDestinationsSchema,
+  type FinanceAdminRequestPage,
 } from "./runtime-schemas";
 
 type ApiClient = ReturnType<typeof createApiClient>;
@@ -200,6 +207,16 @@ function validatePage(cursor: string | undefined, limit: number) {
     throw new Error("Invalid finance page cursor.");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100)
     throw new Error("Invalid finance page size.");
+}
+
+function validateAdminFinanceRequestPage(cursor: string | undefined, limit: number) {
+  if (
+    cursor !== undefined &&
+    !FinanceAdminRequestCursorSchema.safeParse(cursor).success
+  )
+    throw new Error("Invalid finance page cursor.");
+  validatePage(undefined, Math.min(limit, 50));
+  if (limit > 50) throw new Error("Invalid finance request page size.");
 }
 
 function validateMerryGoRoundHistoryPage(
@@ -1567,6 +1584,24 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
       );
     },
+    readProviderPayoutCosts(batchId: string, signal: AbortSignal) {
+      if (!isUuid(batchId)) throw new Error("Invalid provider statement.");
+      return protectedClient.requestValidated(`${PROVIDER_STATEMENTS}/${batchId}/payout-costs`,
+        ProviderPayoutCostsSchema, { signal, cache: "no-store" });
+    },
+    postProviderPayoutCost(batchId: string, cost: ProviderPayoutCost, key: string) {
+      if (!isUuid(batchId)) throw new Error("Invalid provider statement.");
+      const exact = ProviderPayoutCostSchema.parse(cost);
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated(
+        `${PROVIDER_STATEMENTS}/${batchId}/payout-costs/${exact.statement_line_id}/post`,
+        ProviderPayoutCostSchema.refine((value) =>
+          value.statement_line_id === exact.statement_line_id && value.evidence_sha256 === exact.evidence_sha256 &&
+          value.amount_minor === exact.amount_minor && value.state === "posted" && value.journal_batch_id !== null),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key },
+          body: { evidence_sha256: exact.evidence_sha256 } },
+      );
+    },
     readAdminDebitLimitPolicies() {
       return protectedClient.requestValidated<DebitLimitPolicyHistory>(
         DEBIT_LIMIT_POLICIES,
@@ -1840,11 +1875,10 @@ export function createFinanceApi(protectedClient: ApiClient) {
     },
     readAdminFinanceRequests(organizationId: string, cursor?: string, limit = 20) {
       if (!isUuid(organizationId)) throw new Error("Invalid finance organization scope.");
-      validatePage(cursor, Math.min(limit, 50));
-      if (limit > 50) throw new Error("Invalid finance request page size.");
-      return protectedClient.requestValidated<FinanceRequestPage>(
+      validateAdminFinanceRequestPage(cursor, limit);
+      return protectedClient.requestValidated<FinanceAdminRequestPage>(
         "/api/v1/admin/finance/requests",
-        FinanceRequestPageSchema,
+        FinanceAdminRequestPageSchema,
         {
           method: "GET",
           query: { organization_id: organizationId, ...(cursor ? { cursor } : {}), limit },
@@ -1921,7 +1955,7 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { method: "GET", query, cache: "no-store" },
       );
     },
-    createClientFinanceDeposit(body: DepositCreate, idempotencyKey: string) {
+    createClientFinanceDeposit(body: DepositCreate, idempotencyKey: string, signal?: AbortSignal) {
       if (!/^[1-9][0-9]{0,8}$/.test(body.amount_minor))
         throw new Error("Invalid finance amount.");
       if (!/^\+254[17][0-9]{8}$/.test(body.payer_phone))
@@ -1933,13 +1967,15 @@ export function createFinanceApi(protectedClient: ApiClient) {
         headers: { "Idempotency-Key": idempotencyKey },
         body,
         cache: "no-store",
-      });
+        signal,
+      }, FinanceDepositSchema);
     },
-    readClientFinanceDeposit(depositId: string) {
+    readClientFinanceDeposit(depositId: string, signal?: AbortSignal) {
       if (!isUuid(depositId)) throw new Error("Invalid finance deposit.");
       return protectedClient.request<DepositView>(
         `/api/v1/client/finance/deposits/${depositId}`,
-        { cache: "no-store" },
+        { cache: "no-store", signal },
+        FinanceDepositSchema,
       );
     },
     readAdminFinance(

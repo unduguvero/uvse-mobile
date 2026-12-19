@@ -1,5 +1,6 @@
 import type {
   AdditionalAdminAssignmentResponse,
+  DepositView,
   FixedDepositPage,
   FixedDepositTermsView,
   FixedDepositView,
@@ -22,6 +23,7 @@ import type {
   ActivationFeeRecoveryPage,
   ActivationFeeRecoveryView,
   ProviderStatementCasePage,
+  ProviderPayoutCostView,
   ProviderStatementCaseView,
   ProviderStatementFindingView,
   EligibilityPolicyHistoryResponse,
@@ -647,6 +649,17 @@ export const FactorRecoverySubmissionResponseSchema = z.strictObject({
 }) satisfies z.ZodType<FactorRecoverySubmissionResponse>;
 
 const positiveMinorAmountSchema = z.string().regex(/^[1-9][0-9]{0,18}$/);
+
+export const FinanceDepositSchema = z.strictObject({
+  deposit_id: uuidSchema,
+  wallet_id: uuidSchema,
+  amount_minor: positiveMinorAmountSchema,
+  currency: z.literal("KES").optional(),
+  state: z.enum(["ready", "dispatching", "processing", "needs_reconciliation", "settled", "failed"]),
+  provider_receipt_id: z.string().nullable(),
+  created_at: dateTimeSchema,
+  settled_at: dateTimeSchema.nullable(),
+}) satisfies z.ZodType<DepositView>;
 const debitCeilingsSchema = z.strictObject({
   transaction_minor: positiveMinorAmountSchema,
   daily_minor: positiveMinorAmountSchema,
@@ -1020,6 +1033,11 @@ export const ProviderStatementImportSchema = z.strictObject({
     amount_minor: minorStatementAmount,
     currency: providerStatementCurrency,
     occurred_at: dateTimeSchema,
+    provider_charge: z.strictObject({
+      amount_minor: minorStatementAmount,
+      currency: z.literal("KES"),
+      debited_from: z.literal("b2c_clearing"),
+    }).nullable().optional(),
   })).max(128),
 }).refine(({ provider_key, window_start, window_end, records }) => {
   const start = Date.parse(window_start);
@@ -1029,9 +1047,26 @@ export const ProviderStatementImportSchema = z.strictObject({
     records.every((row) => {
       const date = Date.parse(row.occurred_at);
       return date >= start && date < end &&
-        (row.record_kind === "deposit") === (provider_key === "mpesa_daraja_stk");
+        (row.record_kind === "deposit") === (provider_key === "mpesa_daraja_stk") &&
+        (!row.provider_charge || (provider_key === "mpesa_daraja_b2c" && row.record_kind === "payout"
+          && row.direction === "debit" && row.currency === "KES"));
     });
 }) satisfies z.ZodType<ProviderStatementImport>;
+
+export const ProviderPayoutCostSchema = z.object({
+  statement_line_id: uuidSchema,
+  line_number: z.number().int().positive(),
+  receipt_suffix: z.string().min(1).max(40),
+  evidence_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  amount_minor: minorStatementAmount,
+  currency: z.literal("KES"),
+  state: z.enum(["unreconciled", "pending_review", "posted"]),
+  can_post: z.boolean(),
+  journal_batch_id: uuidSchema.nullable(),
+}).refine((entry) => (entry.state === "posted") === (entry.journal_batch_id !== null)
+  && (!entry.can_post || entry.state === "pending_review")) satisfies z.ZodType<ProviderPayoutCostView>;
+export const ProviderPayoutCostsSchema = z.array(ProviderPayoutCostSchema).max(128);
+export type ProviderPayoutCost = z.infer<typeof ProviderPayoutCostSchema>;
 
 export const ProviderStatementBatchSchema = z.strictObject({
   batch_id: uuidSchema,
@@ -1261,12 +1296,37 @@ export const FinanceRequestViewSchema = z.strictObject({
   created_at: dateTimeSchema,
   expires_at: dateTimeSchema,
   settled_at: dateTimeSchema.nullable(),
+  revision: z.number().int().nullable().optional(),
 }) satisfies z.ZodType<FinanceRequestView>;
 
 export const FinanceRequestPageSchema = z.strictObject({
   items: z.array(FinanceRequestViewSchema),
   next_cursor: uuidSchema.nullable(),
 }) satisfies z.ZodType<FinanceRequestPage>;
+
+export type FinanceAdminRequestView = FinanceRequestView & {
+  emergency_priority: boolean;
+};
+
+export type FinanceAdminRequestPage = Omit<FinanceRequestPage, "items"> & {
+  items: FinanceAdminRequestView[];
+};
+
+export const FinanceAdminRequestCursorSchema = z.union([
+  uuidSchema,
+  z.string().regex(/^[01]\./).refine((cursor) =>
+    uuidSchema.safeParse(cursor.slice(2)).success,
+  ),
+]);
+
+export const FinanceAdminRequestViewSchema = FinanceRequestViewSchema.extend({
+  emergency_priority: z.boolean(),
+}) satisfies z.ZodType<FinanceAdminRequestView>;
+
+export const FinanceAdminRequestPageSchema = z.strictObject({
+  items: z.array(FinanceAdminRequestViewSchema),
+  next_cursor: FinanceAdminRequestCursorSchema.nullable(),
+}) satisfies z.ZodType<FinanceAdminRequestPage>;
 
 export const FinanceDecisionViewSchema = z.strictObject({
   request: FinanceRequestViewSchema,

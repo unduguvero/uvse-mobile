@@ -7,13 +7,10 @@ import type {
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { GradientBackground } from "@uvse/nativekit-charts";
-import { PatternBackdrop } from "@uvse/nativekit-patterns";
 import {
   Button,
   ToggleGroup,
 } from "@uvse/nativekit/components/buttons";
-import { MetricCard } from "@uvse/nativekit/components/data-display";
 import {
   InlineAlert,
   LoadingScreen,
@@ -28,8 +25,9 @@ import { Card, NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { MobileBusinessShell, type MobileTab } from "./business-shell";
-import { ClientWalletHero, type ClientWalletAction } from "./client-wallet-hero";
+import { WalletHero, WorkspaceOverviewCard, type WalletAction } from "./wallet-hero";
 import { ClientLedgerGroups } from "./client-finance-layout";
+import { useOptionalMobileAppearance } from "./appearance";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
@@ -306,18 +304,23 @@ function BusinessHomeContent({
 }) {
   const session = useMobileSession();
   const theme = useNativeKitTheme();
+  const appearance = useOptionalMobileAppearance();
+  const hideWalletAmounts = appearance?.walletAmountsVisible === false;
   const [workspace, setWorkspace] = useState<WorkspaceView | null>(null);
   const [financeOverview, setFinanceOverview] =
     useState<FinanceOverviewResponse | null>(null);
   const [financeLoading, setFinanceLoading] = useState(false);
   const [financeUnavailable, setFinanceUnavailable] = useState(false);
   const [financeRetry, setFinanceRetry] = useState(0);
+  const [pendingFinanceApprovals, setPendingFinanceApprovals] = useState<number | null>(null);
+  const [financeApprovalsHaveMore, setFinanceApprovalsHaveMore] = useState(false);
+  const [financeApprovalsUnavailable, setFinanceApprovalsUnavailable] = useState(false);
+  const [financeApprovalsRetry, setFinanceApprovalsRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showSecurity, setShowSecurity] = useState(false);
   const [createOrganizationOpen, setCreateOrganizationOpen] = useState(false);
   const [createOrganizationStep, setCreateOrganizationStep] = useState<1 | 2 | 3>(1);
-  const [showBalance, setShowBalance] = useState(true);
   const [kind, setKind] = useState<OrganizationKind>("foundation");
   const [name, setName] = useState("");
   const [parent, setParent] = useState<string | null>(null);
@@ -416,6 +419,7 @@ function BusinessHomeContent({
     (financeRole === "cbo_admin" || financeRole === "group_leader")
       ? workspace?.session.organization_id ?? undefined
       : undefined;
+  const canReviewFinance = Boolean(financeOrganizationId);
   const canReadHomeFinance =
     session.audience === "client" || Boolean(financeOrganizationId);
   useEffect(() => {
@@ -464,6 +468,36 @@ function BusinessHomeContent({
     sessionId,
     workspace,
   ]);
+  useEffect(() => {
+    if (!financeOrganizationId || !sessionId) {
+      setPendingFinanceApprovals(null);
+      setFinanceApprovalsHaveMore(false);
+      setFinanceApprovalsUnavailable(false);
+      return;
+    }
+    let active = true;
+    setPendingFinanceApprovals(null);
+    setFinanceApprovalsUnavailable(false);
+    void session.services.finance.readAdminFinanceRequests(financeOrganizationId)
+      .then((page) => {
+        if (active) {
+          setPendingFinanceApprovals(
+            page.items.filter((item) => item.state === "pending_approval").length,
+          );
+          setFinanceApprovalsHaveMore(page.next_cursor !== null);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setPendingFinanceApprovals(null);
+          setFinanceApprovalsHaveMore(false);
+          setFinanceApprovalsUnavailable(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [financeApprovalsRetry, financeOrganizationId, session.services.finance, sessionId]);
   const parentKind: Record<OrganizationKind, OrganizationKind | null> = {
     foundation: null,
     branch: "foundation",
@@ -563,20 +597,14 @@ function BusinessHomeContent({
     { label: "Send money", description: "Choose a recipient for a wallet transfer", destination: "finance", financeAction: "transfer", icon: "arrow-forward-outline" },
     { label: "My goals", description: "View your savings goals", destination: "grow", icon: "radio-button-on-outline" },
     { label: "Contribute", description: "View your authorized contributions", destination: "grow", growCategory: "contributions", icon: "people-outline" },
-  ] : homeActions.filter((action) => action.financeAction === undefined || action.financeAction === "approvals");
-  const clientFinanceActions = homeActions.flatMap((action): ClientWalletAction[] => {
+  ] : homeActions.filter((action) => action.financeAction === undefined);
+  const clientFinanceActions = homeActions.flatMap((action): WalletAction[] => {
     const financeAction = action.financeAction;
     if (!financeAction || financeAction === "approvals") return [];
     return [{ ...action, onPress: () => onNavigate?.("finance", { financeAction }) }];
   });
   const clientFirstName = workspace?.profile?.first_name?.trim();
   const adminFirstName = workspace?.profile?.first_name?.trim();
-  const adminWorkspaceKind = workspace?.organizations.find(
-    (organization) => organization.id === workspace.session.organization_id,
-  )?.kind ?? workspace?.organizations[0]?.kind;
-  const adminWorkspaceEyebrow = workspace
-    ? `${workspace.session.organization_name?.toUpperCase() ?? "YOUR ORGANIZATION"} · ${adminWorkspaceKind?.toUpperCase() ?? "PLATFORM"} WORKSPACE`
-    : "HOME · WORKSPACE";
   const clientProfileName = [
     workspace?.profile?.first_name,
     workspace?.profile?.middle_name,
@@ -584,6 +612,39 @@ function BusinessHomeContent({
   ]
     .filter((name): name is string => Boolean(name?.trim()))
     .join(" ");
+  const financeApprovalsStatusMessage = financeApprovalsUnavailable
+    ? "The approval queue could not be checked."
+    : pendingFinanceApprovals === null
+      ? "Checking your assigned approval queue…"
+      : financeApprovalsHaveMore && pendingFinanceApprovals === 0
+        ? "More finance requests are available in your approval queue."
+        : financeApprovalsHaveMore
+          ? `${pendingFinanceApprovals}+ pending requests are listed. Open the queue to review them.`
+          : pendingFinanceApprovals === 0
+            ? "No finance requests are waiting in this workspace."
+            : `${pendingFinanceApprovals} ${pendingFinanceApprovals === 1 ? "request needs" : "requests need"} your review.`;
+  const financeApprovalsCountText = pendingFinanceApprovals === null
+    ? "—"
+    : financeApprovalsHaveMore && pendingFinanceApprovals === 0
+      ? "+"
+      : `${pendingFinanceApprovals}${financeApprovalsHaveMore ? "+" : ""}`;
+  const financeApprovalsCountAccessibilityLabel = pendingFinanceApprovals === null
+    ? "Approval count loading"
+    : financeApprovalsHaveMore && pendingFinanceApprovals === 0
+      ? "More finance requests are available"
+      : financeApprovalsHaveMore
+        ? `${pendingFinanceApprovals} or more finance requests listed`
+        : `${pendingFinanceApprovals} pending finance approvals`;
+  const financeApprovalsButtonLabel = pendingFinanceApprovals && !financeApprovalsHaveMore
+    ? `Review ${pendingFinanceApprovals} pending finance ${pendingFinanceApprovals === 1 ? "request" : "requests"}`
+    : financeApprovalsHaveMore
+      ? "Review finance approval queue"
+      : "Open finance approvals";
+  const financeApprovalsButtonText = pendingFinanceApprovals && !financeApprovalsHaveMore
+    ? `Review ${pendingFinanceApprovals} ${pendingFinanceApprovals === 1 ? "request" : "requests"}`
+    : financeApprovalsHaveMore
+      ? "Review finance approvals"
+      : "Open finance approvals";
   async function create() {
     if (
       !mounted.current ||
@@ -639,14 +700,25 @@ function BusinessHomeContent({
   }
   if (session.state.kind !== "business")
     return <LoadingScreen title="Checking authorized session" />;
+  const activeSession = session.state.session;
+  const selectedOrganization = workspace?.organizations.find(
+    (organization) => organization.id === activeSession?.organization_id,
+  );
+  const scopedFinanceOverview =
+    session.audience === "client" ||
+    (financeOrganizationId &&
+      financeOrganizationId === activeSession?.organization_id &&
+      financeOverview?.wallet.organization_id === financeOrganizationId)
+      ? financeOverview
+      : null;
   return (
     <MobileBusinessShell
       activeTab="home"
       audience={session.audience}
-      workspaceName={
-        workspace?.session.organization_name ??
-        session.state.session?.organization_name
-      }
+      organizationId={activeSession?.organization_id}
+      organizationKind={selectedOrganization?.kind}
+      organizationName={selectedOrganization?.name ?? activeSession?.organization_name}
+      platformWorkspace={Boolean(activeSession?.platform_grant_id)}
       profileName={clientProfileName || undefined}
       onNavigate={onNavigate}
       title={
@@ -659,7 +731,7 @@ function BusinessHomeContent({
           ? `${workspace?.session.organization_name ?? "Your workspace"} · Member overview`
           : "An at-a-glance view of your people, funds and approvals."
       }
-      eyebrow={session.audience === "client" ? "Welcome back" : adminWorkspaceEyebrow}
+      eyebrow={session.audience === "client" ? "Welcome back" : undefined}
       pageAction={session.audience === "client" && workspace?.profile?.username && onNavigate ? (
         <Button variant="secondary" size="sm" onPress={() => onNavigate("account")}>{`@${workspace.profile.username}`}</Button>
       ) : undefined}
@@ -667,47 +739,18 @@ function BusinessHomeContent({
       {workspace ? (
         <>
           {session.audience === "client" ? (
-            financeOverview ? (
-              <ClientWalletHero
-                key={financeOverview.wallet.account_number}
-                overview={financeOverview}
+            scopedFinanceOverview ? (
+              <WalletHero
+                key={scopedFinanceOverview.wallet.account_number}
+                overview={scopedFinanceOverview}
                 actions={clientFinanceActions}
               />
             ) : null
           ) : (
-            <GradientBackground
-              colors={["#194F42", "#123A34"]}
-              radius={24}
-              style={{ minHeight: 168, padding: 18, overflow: "hidden" }}
-            >
-              <PatternBackdrop
-                pattern="topographic"
-                intensity="ambient"
-                opacity={0.035}
-                colors={["#7FAF9D"]}
-                mode="inherit"
-                style={{ borderRadius: 24 }}
-              />
-              <View style={{ gap: 6 }}>
-                <NKText
-                  variant="label"
-                  style={{ color: "#D5E9DD", letterSpacing: 1, textTransform: "uppercase" }}
-                >
-                  Community overview
-                </NKText>
-                <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-                  <NKText variant="title" style={{ color: "#FFFFFF", fontSize: 34, lineHeight: 40 }}>
-                    {workspace.organizations.length}
-                  </NKText>
-                  <NKText variant="label" style={{ color: "#E5F2EB" }}>
-                    {workspace.organizations.length === 1 ? "organization" : "organizations"}
-                  </NKText>
-                </View>
-                <NKText variant="caption" style={{ color: "#D5E9DD" }}>
-                  in your authorized scope
-                </NKText>
-              </View>
-            </GradientBackground>
+            <WorkspaceOverviewCard
+              organizationCount={workspace.organizations.length}
+              role={workspace.session.role}
+            />
           )}
 
           {canReadHomeFinance ? (
@@ -715,22 +758,13 @@ function BusinessHomeContent({
               {session.audience === "admin" ? (
                 <HomeSectionTitle title="Organization finances" />
               ) : null}
-              {financeOverview ? (
+              {scopedFinanceOverview ? (
                 session.audience === "admin" ? (
-                  <View style={{ gap: 12 }}>
-                    <MetricCard
-                      label="Available balance"
-                      value={formatHomeKes(financeOverview.wallet.available_minor)}
-                    />
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      <View style={{ flex: 1 }}>
-                        <MetricCard label="Money in" value={`+ ${formatHomeKes(financeOverview.metrics.inflow_minor)}`} helper="Received" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <MetricCard label="Money out" value={`− ${formatHomeKes(financeOverview.metrics.outflow_minor)}`} helper="Spent" />
-                      </View>
-                    </View>
-                  </View>
+                  <WalletHero
+                    key={scopedFinanceOverview.wallet.account_number}
+                    overview={scopedFinanceOverview}
+                    organizationName={scopedFinanceOverview.wallet.organization_name}
+                  />
                 ) : null
               ) : financeUnavailable ? (
                 <StateCard
@@ -756,18 +790,61 @@ function BusinessHomeContent({
             </View>
           ) : null}
 
+          {session.audience === "admin" && canReviewFinance ? (
+            <View style={{ gap: 12 }}>
+              <HomeSectionTitle title="Pending work" />
+              <Surface padding="md" style={{ gap: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+                  <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.inset }}>
+                    <Ionicons name="checkmark-circle-outline" size={22} color={theme.colors.primary} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <NKText variant="label">Finance approvals</NKText>
+                    <NKText tone="muted">{financeApprovalsStatusMessage}</NKText>
+                  </View>
+                  <View
+                    accessible
+                    accessibilityRole="text"
+                    accessibilityLabel={financeApprovalsCountAccessibilityLabel}
+                    style={{ minWidth: 42, minHeight: 42, paddingHorizontal: 8, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.inset }}
+                  >
+                    <NKText variant="label">{financeApprovalsCountText}</NKText>
+                  </View>
+                </View>
+                {financeApprovalsUnavailable ? (
+                  <InlineAlert tone="danger" message="Refresh the queue to check current requests before making a decision." />
+                ) : null}
+                <Button
+                  fullWidth
+                  accessibilityHint="Open the finance request queue for your active organization."
+                  accessibilityLabel={financeApprovalsButtonLabel}
+                  onPress={() => onNavigate?.("finance", { financeAction: "approvals" })}
+                >
+                  {financeApprovalsButtonText}
+                </Button>
+                {financeApprovalsUnavailable ? (
+                  <Button
+                    fullWidth
+                    variant="outline"
+                    onPress={() => setFinanceApprovalsRetry((current) => current + 1)}
+                  >Retry approval queue</Button>
+                ) : null}
+              </Surface>
+            </View>
+          ) : null}
+
           <View accessibilityLabel={session.audience === "client" ? "Quick access" : undefined} style={{ gap: 12 }}>
             {session.audience === "admin" ? <HomeSectionTitle title="Quick actions" /> : null}
             <HomeActionGrid actions={quickAccessActions} onNavigate={onNavigate} compact={session.audience === "client"} />
           </View>
 
-          {session.audience === "client" && canReadHomeFinance && financeOverview ? (
+          {session.audience === "client" && canReadHomeFinance && scopedFinanceOverview ? (
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                 <HomeSectionTitle title="Recent activity" />
                 <Button variant="ghost" size="sm" onPress={() => onNavigate?.("finance")}>See all</Button>
               </View>
-              {financeOverview.items.length ? <ClientLedgerGroups items={financeOverview.items.slice(0, 3)} /> : (
+              {scopedFinanceOverview.items.length ? <ClientLedgerGroups items={scopedFinanceOverview.items.slice(0, 3)} hidden={hideWalletAmounts} testID="client-home-posted-activity" /> : (
                 <StateCard state="empty" title="No recent activity" message="Posted wallet activity will appear here." />
               )}
             </View>
@@ -775,27 +852,35 @@ function BusinessHomeContent({
 
           {session.audience === "admin" ? (
             <>
-              {canReadHomeFinance && financeOverview ? (
+              {canReadHomeFinance && scopedFinanceOverview ? (
                 <View style={{ gap: 12 }}>
                   <HomeSectionTitle title="Recent activity" />
-                  {financeOverview.items.slice(0, 3).map((item) => (
-                    <Card key={item.entry_id} variant="flat" padding="md">
-                      <NKText variant="label">{item.operation.replaceAll(/[._]/g, " ")}</NKText>
-                      <NKText variant="caption" tone="muted">{`${item.direction === "credit" ? "+" : "−"}${formatHomeKes(item.amount_minor)}`}</NKText>
-                    </Card>
-                  ))}
+                  {scopedFinanceOverview.items.length ? (
+                    <ClientLedgerGroups
+                      items={scopedFinanceOverview.items.slice(0, 3)}
+                      hidden={hideWalletAmounts}
+                      testID="admin-home-posted-activity"
+                    />
+                  ) : (
+                    <StateCard state="empty" title="No recent activity" message="Posted wallet activity will appear here." />
+                  )}
                   <Button variant="secondary" onPress={() => onNavigate?.("finance")}>View all finance activity</Button>
                 </View>
               ) : null}
               <View style={{ gap: 12 }}>
                 <HomeSectionTitle title="Organizations in your scope" />
                 <Surface padding="md">
-                  {workspace.organizations.length ? workspace.organizations.map((org) => (
+                  {workspace.organizations.length ? workspace.organizations.slice(0, 4).map((org) => (
                     <View key={org.id} style={{ paddingVertical: 6 }}>
                       <NKText variant="label">{org.name}</NKText>
                       <NKText variant="caption" tone="muted">{org.kind}</NKText>
                     </View>
                   )) : <NKText tone="muted">No organizations are available in this workspace.</NKText>}
+                  {workspace.organizations.length > 4 ? (
+                    <NKText variant="caption" tone="muted">
+                      {`Showing 4 of ${workspace.organizations.length}. Open People and groups to browse your full scope.`}
+                    </NKText>
+                  ) : null}
                 </Surface>
               </View>
               <View style={{ gap: 12 }}>
@@ -1031,11 +1116,4 @@ function HomeSectionHeader({
       {description ? <NKText tone="muted">{description}</NKText> : null}
     </View>
   );
-}
-
-function formatHomeKes(value: string): string {
-  const amount = BigInt(value);
-  const whole = (amount / 100n).toLocaleString("en-KE");
-  const fraction = String(amount % 100n).padStart(2, "0");
-  return `KES ${whole}.${fraction}`;
 }

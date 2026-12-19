@@ -71,7 +71,7 @@ export function BusinessRoute({
       screen={screen}
       initialFinanceAction={screen === "finance" ? initialFinanceAction : undefined}
       onNavigate={navigate}
-      renderKycPdfPage={screen === "kyc-review" && Platform.OS === "android" ? renderPrivatePdfPage : undefined}
+      renderKycPdfPage={Platform.OS === "android" ? renderPrivatePdfPage : undefined}
     />
   );
 }

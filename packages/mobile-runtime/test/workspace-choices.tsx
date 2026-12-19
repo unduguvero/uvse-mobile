@@ -52,7 +52,7 @@ const branch = {
 const cbo = {
   id: "00000000-0000-4000-8000-000000000013",
   kind: "cbo",
-  name: "CBO",
+  name: "Kawangware Community CBO",
   parent_id: branch.id,
   state: "active",
   version: 1,
@@ -206,13 +206,22 @@ export function workspaceChoices(audience: "admin" | "client") {
         </MobileSessionProvider>,
       );
       await waitFor(() => expect(workspaceReads).toBe(1));
+      const matchingOrganization = organizations.find((organization) => organization.id === business.organization_id);
+      const workspaceTypeLabels = {
+        foundation: "Foundation",
+        branch: "Branch",
+        cbo: "CBO",
+        group: "Group",
+      } as const;
+      const workspaceLabel = business.organization_id
+        ? `${matchingOrganization ? `${workspaceTypeLabels[matchingOrganization.kind]} · ` : ""}${business.organization_name ?? "Organization workspace"}`
+        : "Platform workspace";
       await waitFor(() => {
-        expect(
-          screen.getAllByText(
-            business.organization_name ?? "Choose workspace",
-            { exact: true },
-          ).length,
-        ).toBeGreaterThan(0);
+        const workspace = screen.getByRole("button", { name: "Open workspace switcher" });
+        expect(workspace).toHaveProp("accessibilityValue", { text: workspaceLabel });
+        if (business.organization_id) {
+          expect(workspace.props.accessibilityValue.text).not.toContain(business.organization_id);
+        }
       });
       async function reload(
         next: WorkspaceView["organizations"],
@@ -349,7 +358,9 @@ export function workspaceChoices(audience: "admin" | "client") {
         screen.getByRole("radio", { name: "cbo", selected: true }),
       ).toBeTruthy();
       await goToParentSelection(screen, " New group ");
-      await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+      await fireEvent.press(
+        screen.getByRole("radio", { name: cbo.name }),
+      );
       await fireEvent.press(
         screen.getByRole("button", { name: "Create organization" }),
       );
@@ -371,7 +382,9 @@ export function workspaceChoices(audience: "admin" | "client") {
         ]);
         await openCreateForm(screen);
         await goToParentSelection(screen);
-        await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+        await fireEvent.press(
+          screen.getByRole("radio", { name: cbo.name }),
+        );
         expect(
           screen.getByRole("button", { name: "Create organization" }),
         ).toBeEnabled();
@@ -385,7 +398,10 @@ export function workspaceChoices(audience: "admin" | "client") {
         if (keepKind) {
           await goToParentSelection(screen);
           expect(
-            screen.queryByRole("radio", { name: "CBO", selected: true }),
+            screen.queryByRole("radio", {
+              name: cbo.name,
+              selected: true,
+            }),
           ).toBeNull();
           expect(screen.getByRole("radio", { name: "Other CBO" })).toBeTruthy();
           expect(
@@ -410,7 +426,9 @@ export function workspaceChoices(audience: "admin" | "client") {
         ]);
         await openCreateForm(screen);
         await goToParentSelection(screen);
-        await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+        await fireEvent.press(
+          screen.getByRole("radio", { name: cbo.name }),
+        );
         const submit = jest
           .mocked(Button)
           .mock.calls.slice()
@@ -439,7 +457,9 @@ export function workspaceChoices(audience: "admin" | "client") {
       await fireEvent.press(screen.getByRole("button", { name: "Next" }));
       await fireEvent.changeText(screen.getByLabelText("Organization name"), "New group");
       await fireEvent.press(screen.getByRole("button", { name: "Next" }));
-      await fireEvent.press(screen.getByRole("radio", { name: "CBO" }));
+      await fireEvent.press(
+        screen.getByRole("radio", { name: cbo.name }),
+      );
       await fireEvent.press(
         screen.getByRole("button", { name: "Create organization" }),
       );
