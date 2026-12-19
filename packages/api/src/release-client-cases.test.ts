@@ -210,6 +210,53 @@ describe("FastAPI release Client cases transport", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("pins voluntary-exit membership reads and creation to the captured credential", async () => {
+    const capturedToken = "captured-client-session-token";
+    const credential = { accessToken: capturedToken, revision: Symbol("captured"), assertCurrent: vi.fn() };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${capturedToken}`);
+      const url = new URL(String(input));
+      if (url.pathname === "/api/v1/client/community/membership-context") {
+        return Response.json({
+          membership_id: id,
+          membership_version: 7,
+          source_cbo_id: "00000000-0000-4000-8000-000000000003",
+          destinations: [],
+          next_destination_after: null,
+        });
+      }
+      expect(url.pathname).toBe("/api/v1/client/finance/exit-requests");
+      expect(init?.method).toBe("POST");
+      return Response.json({
+        case_id: "00000000-0000-4000-8000-000000000004",
+        membership_id: id,
+        branch_id: "00000000-0000-4000-8000-000000000005",
+        requested_at: "2026-12-19T12:00:00Z",
+      }, { status: 201 });
+    });
+    const boundClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => credential,
+    });
+    const dynamicClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "replacement-session-token",
+    });
+    const api = createReleaseClientCasesApi(dynamicClient, () => boundClient);
+    await expect(api.readMembershipContext(undefined, undefined, 20, credential)).resolves.toMatchObject({
+      membership_id: id,
+      membership_version: 7,
+    });
+    await expect(api.requestMemberExit({
+      expected_membership_version: 7,
+      confirm_voluntary_exit: true,
+    }, "voluntary-exit-key-123456", credential)).resolves.toMatchObject({ membership_id: id });
+    expect(credential.assertCurrent).toHaveBeenCalledTimes(4);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects invalid case references, exact terms, keys, and incomplete private evidence before transport", () => {
     const fetchImpl = vi.fn<typeof fetch>();
     const api = createApi(fetchImpl);

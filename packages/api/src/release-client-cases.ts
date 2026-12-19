@@ -74,7 +74,7 @@ export function createReleaseClientCasesApi(
     return bindProtectedClient(credential);
   }
   return {
-    readMembershipContext(destinationName?: string, after?: string, limit = 20) {
+    readMembershipContext(destinationName?: string, after?: string, limit = 20, credential?: RequestCredential) {
       if (after !== undefined) assertUuid(after, "release case page cursor");
       if (!Number.isInteger(limit) || limit < 1 || limit > 25)
         throw new Error("Invalid membership destination page size.");
@@ -83,7 +83,7 @@ export function createReleaseClientCasesApi(
         if (!trimmed || trimmed.length > 160) throw new Error("Invalid destination CBO name.");
         destinationName = trimmed;
       }
-      return protectedClient.request<MembershipActionContext>(
+      return clientForCredential(credential).request<MembershipActionContext>(
         "/api/v1/client/community/membership-context",
         {
           query: {
@@ -132,12 +132,12 @@ export function createReleaseClientCasesApi(
         { cache: "no-store" },
       );
     },
-    requestMemberExit(body: MemberExitRequest, idempotencyKey: string) {
+    requestMemberExit(body: MemberExitRequest, idempotencyKey: string, credential?: RequestCredential) {
       assertPositiveInteger(body.expected_membership_version, "membership revision");
       if (body.confirm_voluntary_exit !== true)
         throw new Error("Voluntary exit confirmation is required.");
       assertIdempotencyKey(idempotencyKey);
-      return protectedClient.request<MemberExitReceipt>(
+      return clientForCredential(credential).request<MemberExitReceipt>(
         "/api/v1/client/finance/exit-requests",
         {
           method: "POST",

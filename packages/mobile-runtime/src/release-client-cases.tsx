@@ -486,8 +486,16 @@ function MembershipTransferHistory() {
 }
 
 function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
-  const { services, proveBusinessTotp, state } = useMobileSession();
+  const { audience, services, proveBusinessTotp, state } = useMobileSession();
   const session = state.kind === "business" ? state.session : null;
+  const snapshot = audience === "client" && session?.purpose === "business" ? JSON.stringify([
+    audience, session.session_id, session.user_id, session.assignment_id, session.membership_id,
+    session.organization_id, session.role, [...session.capabilities].sort(),
+  ]) : "inactive";
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const mounted = useRef(false);
+  const operationLock = useRef<symbol | null>(null);
   const [context, setContext] = useState<MembershipActionContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -501,25 +509,93 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function isCurrentIntent(expected: string) {
+    return mounted.current && expected !== "inactive" && snapshotRef.current === expected;
+  }
+
+  async function captureCredential(expected: string): Promise<RequestCredential | null> {
+    if (!isCurrentIntent(expected)) return null;
+    const credential = await services.credentialLifecycle.getRequestCredential();
+    if (!credential || !isCurrentIntent(expected)) return null;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return null;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "client"
+      || saved.session_id !== session?.session_id || saved.user_id !== session?.user_id
+      || saved.access_token !== credential.accessToken) return null;
+    credential.assertCurrent();
+    return credential;
+  }
+
+  async function guardCredential(expected: string, credential: RequestCredential) {
+    if (!isCurrentIntent(expected)) return false;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return false;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "client"
+      || saved.session_id !== session?.session_id || saved.user_id !== session?.user_id
+      || saved.access_token !== credential.accessToken) return false;
+    try { credential.assertCurrent(); } catch { return false; }
+    return isCurrentIntent(expected);
+  }
+
+  function acquireOperation() {
+    if (operationLock.current) return null;
+    const token = Symbol("member-exit-request");
+    operationLock.current = token;
+    return token;
+  }
+
+  function releaseOperation(token: symbol) {
+    if (operationLock.current !== token) return;
+    operationLock.current = null;
+    if (mounted.current) setBusy(false);
+  }
+
+  useEffect(() => {
+    operationLock.current = null;
+    setContext(null);
+    setLoading(true);
+    setLoadFailed(false);
+    setOpen(false);
+    setKey(null);
+    setConfirmed(false);
+    setCode("");
+    setBusy(false);
+    setStale(false);
+    setError(null);
+    setNotice(null);
+  }, [snapshot]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadFailed(false);
-    void services.releaseClientCases.readMembershipContext().then((current) => {
-      if (!active) return;
-      if (current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
-        setLoadFailed(true);
-        return;
+    const intent = snapshot;
+    void (async () => {
+      try {
+        const credential = await captureCredential(intent);
+        if (!credential || !isCurrentIntent(intent)) return;
+        const current = await services.releaseClientCases.readMembershipContext(undefined, undefined, 20, credential);
+        if (!active || !(await guardCredential(intent, credential))) return;
+        if (current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
+          setLoadFailed(true);
+          return;
+        }
+        setContext(current);
+      } catch {
+        if (active && isCurrentIntent(intent)) setLoadFailed(true);
+      } finally {
+        if (active && isCurrentIntent(intent)) setLoading(false);
       }
-      setContext(current);
-    }).catch(() => {
-      if (active) setLoadFailed(true);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
+    })();
     return () => { active = false; };
-  }, [services, session?.membership_id, session?.organization_id]);
+  }, [services, session?.membership_id, session?.organization_id, snapshot]);
 
   function beginRequest() {
+    if (!isCurrentIntent(snapshot) || operationLock.current) return;
     setKey(createMobileIdempotencyKey());
     setConfirmed(false);
     setCode("");
@@ -529,25 +605,57 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
   }
 
   async function submitRequest() {
-    if (!context || !key || !confirmed || busy || stale || !/^\d{6}$/.test(code)) return;
+    const actionContext = context;
+    const actionKey = key;
+    const codeAtStart = code;
+    const operation = acquireOperation();
+    if (!actionContext || !actionKey || !confirmed || !operation || busy || stale || !/^\d{6}$/.test(codeAtStart)) {
+      if (operation) releaseOperation(operation);
+      return;
+    }
+    const intent = snapshot;
     setBusy(true);
     setError(null);
     let proved = false;
+    let credential: RequestCredential | null = null;
     try {
-      const current = await services.releaseClientCases.readMembershipContext();
-      if (!sameMembershipRevision(current, context)
+      credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      const current = await services.releaseClientCases.readMembershipContext(undefined, undefined, 20, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (!sameMembershipRevision(current, actionContext)
         || current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
-        setContext(current);
+        const sameOwnerScope = current.membership_id === session?.membership_id
+          && current.source_cbo_id === session?.organization_id;
+        if (sameOwnerScope)
+          setContext(current);
+        else {
+          setContext(null);
+          setOpen(false);
+          setLoadFailed(true);
+        }
         setStale(true);
         setError("Your membership revision changed. Refresh your exit preflight and review the request again.");
         return;
       }
-      await proveBusinessTotp(code);
+      const proof = await proveBusinessTotp(codeAtStart);
+      if (proof?.verified !== true || !(await guardCredential(intent, credential))) {
+        if (proof?.verified !== true && await guardCredential(intent, credential))
+          setError("Authenticator verification could not be completed.");
+        return;
+      }
       proved = true;
       const receipt = await services.releaseClientCases.requestMemberExit({
-        expected_membership_version: context.membership_version,
+        expected_membership_version: actionContext.membership_version,
         confirm_voluntary_exit: true,
-      }, key);
+      }, actionKey, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (receipt.membership_id !== actionContext.membership_id
+        || !receipt.case_id || !Number.isFinite(Date.parse(receipt.requested_at))) {
+        setStale(true);
+        setError("The exit request receipt did not match your current membership. Refresh exit history before continuing.");
+        return;
+      }
       setNotice(`Exit request ${shortId(receipt.case_id)} sent for Branch preflight. This starts review; it does not settle or pay out funds.`);
       setOpen(false);
       setKey(null);
@@ -555,14 +663,15 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
       setCode("");
       onRequested();
     } catch (failure) {
+      if (!isCurrentIntent(intent)) return;
       if (!proved) setError("Authenticator verification could not be completed.");
       else if (isCurrentRevisionConflict(failure)) {
         setStale(true);
         setError("The membership revision or exit scope changed. Refresh and review the request again.");
       } else setError("The request could not be confirmed. Retry this exact membership revision, or refresh exit history to check its status.");
     } finally {
-      setCode("");
-      setBusy(false);
+      if (isCurrentIntent(intent)) setCode("");
+      releaseOperation(operation);
     }
   }
 
@@ -576,10 +685,24 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
       setContext(null);
       setLoading(true);
       setLoadFailed(false);
-      void services.releaseClientCases.readMembershipContext().then((current) => {
-        if (current.membership_id === session?.membership_id && current.source_cbo_id === session?.organization_id) setContext(current);
-        else setLoadFailed(true);
-      }).catch(() => setLoadFailed(true)).finally(() => setLoading(false));
+      const intent = snapshot;
+      void (async () => {
+        try {
+          const credential = await captureCredential(intent);
+          if (!credential || !(await guardCredential(intent, credential))) return;
+          const current = await services.releaseClientCases.readMembershipContext(undefined, undefined, 20, credential);
+          if (!(await guardCredential(intent, credential))) return;
+          if (current.membership_id === session?.membership_id && current.source_cbo_id === session?.organization_id) {
+            setContext(current);
+            setStale(false);
+            setError(null);
+          } else setLoadFailed(true);
+        } catch {
+          if (isCurrentIntent(intent)) setLoadFailed(true);
+        } finally {
+          if (isCurrentIntent(intent)) setLoading(false);
+        }
+      })();
     }
   }
 
@@ -591,7 +714,7 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
       {loadFailed ? <InlineAlert tone="danger" message="A fresh active membership revision could not be verified." /> : null}
       {notice ? <InlineAlert tone="success" message={notice} /> : null}
       {error && !open ? <InlineAlert tone="danger" message={error} /> : null}
-      <Button variant="secondary" disabled={!context || loading || busy} onPress={beginRequest}>Request voluntary exit</Button>
+      <Button variant="secondary" disabled={!context || loading || busy || stale} onPress={beginRequest}>Request voluntary exit</Button>
       {open && context ? (
         <BottomSheet visible title="Request voluntary exit" size="large" dismissible={!busy} onClose={close}
           footer={<Button loading={busy} disabled={busy || stale || !confirmed || !/^\d{6}$/.test(code)} onPress={() => void submitRequest()}>
@@ -1103,6 +1226,7 @@ function ExitInventorySummary({ inventory }: { inventory: FinanceExitInventoryVi
 
 function isCompletableExit(status: OwnerExitStatus) {
   return status.current_status === "no_known_blockers"
+    && status.latest_review?.case_id === status.case_id
     && status.current_blockers.length === 0
     && status.latest_review?.outcome === "reviewed_clear"
     && status.latest_review_blockers.length === 0

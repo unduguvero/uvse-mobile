@@ -297,7 +297,77 @@ describe("Release Client case workflows", () => {
     await waitFor(() => expect(api.requestMemberExit).toHaveBeenCalledWith({
       expected_membership_version: 7,
       confirm_voluntary_exit: true,
-    }, expect.any(String)));
+    }, expect.any(String), api.credential));
+    expect(api.readMembershipContext).toHaveBeenCalledWith(undefined, undefined, 20, api.credential);
+  });
+
+  it("does not create a voluntary exit when TOTP proof is stale", async () => {
+    const api = sessionFor({ transfers: [] });
+    api.proveBusinessTotp.mockResolvedValueOnce(undefined);
+    const screen = await render(<MobileAppearanceProvider><ReleaseClientCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Request voluntary exit" }));
+    await fireEvent.press(screen.getByLabelText(/I confirm that I am requesting voluntary exit/));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Submit exit request" }));
+    await waitFor(() => expect(api.proveBusinessTotp).toHaveBeenCalled());
+    expect(api.requestMemberExit).not.toHaveBeenCalled();
+    expect(screen.getByText("Authenticator verification could not be completed.")).toBeTruthy();
+  });
+
+  it("does not offer completion when the clear review belongs to another exit case", async () => {
+    const api = sessionFor({ transfers: [] });
+    const exitCase: ExitReceipt = {
+      case_id: "00000000-0000-4000-8000-000000000064",
+      membership_id: membershipId,
+      branch_id: "00000000-0000-4000-8000-000000000065",
+      requested_at: "2026-12-18T10:00:00Z",
+    };
+    const status: OwnerExitStatus = {
+      ...exitCase,
+      checklist_sha256: digest,
+      completion: null,
+      current_blockers: [],
+      current_status: "no_known_blockers",
+      latest_review: {
+        case_id: "00000000-0000-4000-8000-000000000066",
+        review_number: 1,
+        outcome: "reviewed_clear",
+        checklist_sha256: digest,
+        reviewed_at: "2026-12-18T11:00:00Z",
+      },
+      latest_review_blockers: [],
+      next_review_number: 2,
+    };
+    api.listOwnExitCases.mockResolvedValue({ items: [exitCase], next_after: null });
+    api.readOwnExitCase.mockResolvedValue(status);
+    const screen = await render(<MobileAppearanceProvider><ReleaseClientCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Read current exit preflight" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Read current exit preflight" }));
+    await waitFor(() => expect(screen.getByText("Current status · No known blockers")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Review and confirm permanent exit" })).toBeNull();
+  });
+
+  it("cancels a voluntary exit when the Client session changes during TOTP verification", async () => {
+    const api = sessionFor({ transfers: [] });
+    let finishProof!: (value: { verified: boolean }) => void;
+    api.proveBusinessTotp.mockImplementationOnce(() => new Promise((resolve) => { finishProof = resolve; }));
+    const screen = await render(<MobileAppearanceProvider><ReleaseClientCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "View your cases" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Request voluntary exit" }));
+    await fireEvent.press(screen.getByLabelText(/I confirm that I am requesting voluntary exit/));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Submit exit request" }));
+    await waitFor(() => expect(api.proveBusinessTotp).toHaveBeenCalled());
+    const previous = mockSession.current as { state: { session: Record<string, unknown> } };
+    mockSession.current = {
+      ...(mockSession.current as object),
+      state: { ...previous.state, session: { ...previous.state.session, session_id: "00000000-0000-4000-8000-000000000098" } },
+    };
+    screen.rerender(<MobileAppearanceProvider><ReleaseClientCases /></MobileAppearanceProvider>);
+    finishProof({ verified: true });
+    await waitFor(() => expect(api.requestMemberExit).not.toHaveBeenCalled());
   });
 
   it("does not complete permanent exit when a stale TOTP proof returns undefined", async () => {
