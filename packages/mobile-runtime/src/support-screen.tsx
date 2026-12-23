@@ -54,9 +54,22 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     Boolean(currentSession.platform_grant_id) &&
     currentSession.capabilities.includes("support.case.read")
   );
+  const scopeKey = JSON.stringify([
+    audience,
+    currentSession?.session_id ?? null,
+    currentSession?.user_id ?? null,
+    currentSession?.organization_id ?? null,
+    currentSession?.membership_id ?? null,
+    currentSession?.assignment_id ?? null,
+    currentSession?.platform_grant_id ?? null,
+    currentSession?.role ?? null,
+    [...(currentSession?.capabilities ?? [])].sort(),
+    adminCanUseSupport,
+  ]);
   const adminCanReply = audience === "client" || currentSession?.capabilities.includes("support.case.reply") === true;
   const adminCanChangeStatus = audience === "admin" && currentSession?.capabilities.includes("support.case.status") === true;
   const [adminVerified, setAdminVerified] = useState(false);
+  const [verifiedScopeKey, setVerifiedScopeKey] = useState<string | null>(null);
   const [totp, setTotp] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [queueState, setQueueState] = useState<QueueState>("open");
@@ -74,6 +87,9 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const generation = useRef(0);
+  const scopeKeyRef = useRef(scopeKey);
+  scopeKeyRef.current = scopeKey;
+  const previousScopeKey = useRef(scopeKey);
   const backgrounded = useRef(false);
   const createKey = useRef<RetryKey>(null);
   const replyKey = useRef<RetryKey>(null);
@@ -100,17 +116,29 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     setVerifying(false);
     if (audience === "admin") {
       setAdminVerified(false);
+      setVerifiedScopeKey(null);
       setTotp("");
     }
   }
 
-  async function loadQueue(nextCursor?: string) {
-    if (audience === "admin" && !adminVerified) return;
+  function isCurrent(ticket: number, expectedScopeKey: string) {
+    return ticket === generation.current && expectedScopeKey === scopeKeyRef.current;
+  }
+
+  function requireAdminVerification(message: string) {
+    clearPrivateState();
+    setQueueError(message);
+  }
+
+  async function loadQueue(nextCursor?: string, preserveCurrent = false) {
+    if (!adminCanUseSupport) return;
+    if (audience === "admin" && (!adminVerified || verifiedScopeKey !== scopeKey)) return;
+    const intent = scopeKey;
     const ticket = ++generation.current;
     const append = Boolean(nextCursor);
     setQueueLoading(true);
     setQueueError(null);
-    if (!append) {
+    if (!append && !preserveCurrent) {
       setCases([]);
       setCursor(null);
     }
@@ -120,26 +148,25 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
         ...(audience === "admin" ? { state: queueState } : {}),
         limit: 25,
       });
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       setCases((current) => append ? [...current, ...page.items] : page.items);
       setCursor(page.next_cursor);
     } catch (error) {
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       if (audience === "admin" && error instanceof ApiError && error.code === "mfa_recent_proof_required") {
-        setAdminVerified(false);
-        setTotp("");
-        setCases([]);
-        setCursor(null);
-        setDetail(null);
-        setQueueError("Verify your authenticator again to access the support queue.");
+        requireAdminVerification("Verify your authenticator again to access the support queue.");
+      } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        requireAdminVerification(failureMessage(error));
       } else setQueueError(failureMessage(error));
     } finally {
-      if (ticket === generation.current) setQueueLoading(false);
+      if (isCurrent(ticket, intent)) setQueueLoading(false);
     }
   }
 
   async function openCase(caseId: string) {
+    const intent = scopeKey;
     const ticket = ++generation.current;
+    setQueueLoading(false);
     setDetail(null);
     setCreating(false);
     setSubject("");
@@ -149,36 +176,36 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     setActionError(null);
     try {
       const loaded = await session.services.support.readCase(audience, caseId, { messagesLimit: 50 });
-      if (ticket === generation.current) setDetail(loaded);
+      if (isCurrent(ticket, intent)) setDetail(loaded);
     } catch (error) {
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       if (audience === "admin" && error instanceof ApiError && error.code === "mfa_recent_proof_required") {
-        setAdminVerified(false);
-        setTotp("");
-        setCases([]);
-        setDetail(null);
-        setQueueError("Verify your authenticator again to access this case.");
+        requireAdminVerification("Verify your authenticator again to access this case.");
+      } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        requireAdminVerification(failureMessage(error));
       } else setDetailError(failureMessage(error));
     } finally {
-      if (ticket === generation.current) setDetailLoading(false);
+      if (isCurrent(ticket, intent)) setDetailLoading(false);
     }
   }
 
   async function verifyAdmin() {
     if (verifying || !/^\d{6}$/.test(totp)) return;
+    const intent = scopeKey;
     const ticket = ++generation.current;
     setVerifying(true);
     setQueueError(null);
     try {
       const proof = await session.proveBusinessTotp(totp);
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       if (!proof?.verified) throw new Error("Authenticator verification failed.");
       setTotp("");
+      setVerifiedScopeKey(intent);
       setAdminVerified(true);
     } catch (error) {
-      if (ticket === generation.current) setQueueError(failureMessage(error));
+      if (isCurrent(ticket, intent)) setQueueError(failureMessage(error));
     } finally {
-      if (ticket === generation.current) {
+      if (isCurrent(ticket, intent)) {
         setTotp("");
         setVerifying(false);
       }
@@ -187,6 +214,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
 
   async function loadOlderMessages() {
     if (!detail?.messages_next_cursor || olderMessagesLoading) return;
+    const intent = scopeKey;
     const caseAtStart = detail;
     const cursorAtStart = detail.messages_next_cursor;
     const ticket = generation.current;
@@ -197,7 +225,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
         messagesCursor: cursorAtStart,
         messagesLimit: 50,
       });
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       setDetail((current) => current?.case_id === caseAtStart.case_id
         && current.version === caseAtStart.version
         && current.messages_next_cursor === cursorAtStart
@@ -208,16 +236,14 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
           }
         : current);
     } catch (error) {
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       if (audience === "admin" && error instanceof ApiError && error.code === "mfa_recent_proof_required") {
-        setAdminVerified(false);
-        setCases([]);
-        setDetail(null);
-        setTotp("");
-        setQueueError("Verify your authenticator again to continue.");
+        requireAdminVerification("Verify your authenticator again to continue.");
+      } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        requireAdminVerification(failureMessage(error));
       } else setActionError(failureMessage(error));
     } finally {
-      if (ticket === generation.current) setOlderMessagesLoading(false);
+      if (isCurrent(ticket, intent)) setOlderMessagesLoading(false);
     }
   }
 
@@ -227,6 +253,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     if (busy || !cleanSubject || !cleanBody) return;
     const fingerprint = JSON.stringify([cleanSubject, cleanBody]);
     const key = stableKey(createKey, fingerprint);
+    const intent = scopeKey;
     const ticket = ++generation.current;
     setBusy(true);
     setActionError(null);
@@ -235,7 +262,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
         { subject: cleanSubject, body: cleanBody },
         key,
       );
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       createKey.current = null;
       setCases((current) => upsertCase(current, created));
       setDetail(created);
@@ -243,9 +270,9 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
       setSubject("");
       setDraft("");
     } catch (error) {
-      if (ticket === generation.current) setActionError(failureMessage(error));
+      if (isCurrent(ticket, intent)) setActionError(failureMessage(error));
     } finally {
-      if (ticket === generation.current) setBusy(false);
+      if (isCurrent(ticket, intent)) setBusy(false);
     }
   }
 
@@ -253,27 +280,26 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     if (!detail || busy || !draft.trim() || detail.state !== "open" || !adminCanReply) return;
     const body = { body: draft.trim(), expected_version: detail.version };
     const key = stableKey(replyKey, JSON.stringify([detail.case_id, body]));
+    const intent = scopeKey;
     const ticket = ++generation.current;
     setBusy(true);
     setActionError(null);
     try {
       const updated = await session.services.support.reply(audience, detail.case_id, body, key);
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       replyKey.current = null;
       setDetail(updated);
       setCases((current) => upsertCase(current, updated));
       setDraft("");
     } catch (error) {
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       if (audience === "admin" && error instanceof ApiError && error.code === "mfa_recent_proof_required") {
-        setAdminVerified(false);
-        setCases([]);
-        setDetail(null);
-        setTotp("");
-        setQueueError("Verify your authenticator again to continue.");
+        requireAdminVerification("Verify your authenticator again to continue.");
+      } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        requireAdminVerification(failureMessage(error));
       } else setActionError(failureMessage(error));
     } finally {
-      if (ticket === generation.current) setBusy(false);
+      if (isCurrent(ticket, intent)) setBusy(false);
     }
   }
 
@@ -281,32 +307,37 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     if (!detail || busy || detail.state !== "open" || !adminCanChangeStatus) return;
     const body = { state: "closed" as const, expected_version: detail.version };
     const key = stableKey(closeKey, JSON.stringify([detail.case_id, body]));
+    const intent = scopeKey;
     const ticket = ++generation.current;
     setBusy(true);
     setActionError(null);
     try {
       const updated = await session.services.support.changeAdminCaseState(detail.case_id, body, key);
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       closeKey.current = null;
       setDetail(updated);
       setCases((current) => upsertCase(current, updated));
     } catch (error) {
-      if (ticket !== generation.current) return;
+      if (!isCurrent(ticket, intent)) return;
       if (error instanceof ApiError && error.code === "mfa_recent_proof_required") {
-        setAdminVerified(false);
-        setCases([]);
-        setDetail(null);
-        setTotp("");
-        setQueueError("Verify your authenticator again to continue.");
+        requireAdminVerification("Verify your authenticator again to continue.");
+      } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        requireAdminVerification(failureMessage(error));
       } else setActionError(failureMessage(error));
     } finally {
-      if (ticket === generation.current) setBusy(false);
+      if (isCurrent(ticket, intent)) setBusy(false);
     }
   }
 
   useEffect(() => {
-    if (audience === "client" || adminVerified) void loadQueue();
-  }, [audience, adminVerified, queueState]);
+    if (previousScopeKey.current === scopeKey) return;
+    previousScopeKey.current = scopeKey;
+    clearPrivateState();
+  }, [scopeKey]);
+
+  useEffect(() => {
+    if (audience === "client" || (adminVerified && verifiedScopeKey === scopeKey)) void loadQueue();
+  }, [audience, adminVerified, verifiedScopeKey, queueState, scopeKey]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
@@ -325,10 +356,11 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
       replyKey.current = null;
       closeKey.current = null;
     };
-  }, [audience]);
+  }, [audience, queueState, scopeKey]);
 
   function backToQueue() {
     generation.current += 1;
+    setQueueLoading(false);
     setDetail(null);
     setCreating(false);
     setSubject("");
@@ -351,7 +383,11 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     );
   }
 
-  if (audience === "admin" && !adminVerified) {
+  if (previousScopeKey.current !== scopeKey) {
+    return <StateCard state="loading" title="Checking authorized session" message="Updating the support queue scope." />;
+  }
+
+  if (audience === "admin" && (!adminVerified || verifiedScopeKey !== scopeKey)) {
     return (
       <View style={{ gap: 14 }}>
         {queueError ? <InlineAlert tone="danger" message={queueError} /> : null}
@@ -407,6 +443,11 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
             />
           ) : (
             <View style={{ gap: 10 }}>
+              {audience === "admin" ? (
+                <Button variant="secondary" loading={queueLoading} disabled={queueLoading} onPress={() => void loadQueue(undefined, true)}>
+                  Refresh support queue
+                </Button>
+              ) : null}
               {cases.map((item) => (
                 <Pressable key={item.case_id} accessibilityRole="button" accessibilityLabel={audience === "client" ? item.subject ?? "Support case" : `Support case updated ${dateLabel(item.updated_at)}`} onPress={() => void openCase(item.case_id)}>
                   <Card variant="outlined" style={{ gap: 6 }}>

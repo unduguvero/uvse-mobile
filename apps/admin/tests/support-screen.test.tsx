@@ -1,0 +1,200 @@
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { AppState, type AppStateStatus } from "react-native";
+import type { SupportCaseDetail, SupportCasePage, SupportCaseSummary } from "../../../packages/api/src/support";
+import { MobileSupportScreen } from "../../../packages/mobile-runtime/src/support-screen";
+
+const mockListCases = jest.fn();
+const mockReadCase = jest.fn();
+const mockCreateClientCase = jest.fn();
+const mockReply = jest.fn();
+const mockChangeAdminCaseState = jest.fn();
+const mockProveBusinessTotp = jest.fn();
+const mockSession = {
+  audience: "admin",
+  state: {
+    kind: "business",
+    audience: "admin",
+    session: {
+      audience: "admin",
+      session_id: "00000000-0000-4000-8000-000000000001",
+      user_id: "00000000-0000-4000-8000-000000000002",
+      role: "platform_admin",
+      organization_id: null,
+      membership_id: null,
+      assignment_id: "00000000-0000-4000-8000-000000000003",
+      platform_grant_id: "00000000-0000-4000-8000-000000000004",
+      capabilities: ["support.case.read", "support.case.reply", "support.case.status"],
+    },
+  },
+  services: {
+    support: {
+      listCases: mockListCases,
+      readCase: mockReadCase,
+      createClientCase: mockCreateClientCase,
+      reply: mockReply,
+      changeAdminCaseState: mockChangeAdminCaseState,
+    },
+  },
+  proveBusinessTotp: mockProveBusinessTotp,
+};
+
+jest.mock("../../../packages/mobile-runtime/src/session", () => ({
+  useMobileSession: () => mockSession,
+}));
+
+const caseId = (value: number) => `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
+
+function summary(value: number, date: string): SupportCaseSummary {
+  return {
+    case_id: caseId(value),
+    state: "open",
+    version: 1,
+    created_at: date,
+    updated_at: date,
+  };
+}
+
+function detail(item: SupportCaseSummary): SupportCaseDetail {
+  return {
+    ...item,
+    subject: `Case ${item.case_id.slice(-4)}`,
+    messages: [{
+      message_id: caseId(Number(item.case_id.slice(-1)) + 100),
+      sender: "member",
+      body: "Synthetic support request",
+      created_at: item.created_at,
+    }],
+    messages_next_cursor: null,
+  };
+}
+
+const page = (items: SupportCaseSummary[], next_cursor: string | null = null): SupportCasePage => ({ items, next_cursor });
+
+let appStateListener: ((state: AppStateStatus) => void) | undefined;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  appStateListener = undefined;
+  mockSession.state = {
+    kind: "business",
+    audience: "admin",
+    session: {
+      audience: "admin",
+      session_id: caseId(1),
+      user_id: caseId(2),
+      role: "platform_admin",
+      organization_id: null,
+      membership_id: null,
+      assignment_id: caseId(3),
+      platform_grant_id: caseId(4),
+      capabilities: ["support.case.read", "support.case.reply", "support.case.status"],
+    },
+  };
+  mockProveBusinessTotp.mockResolvedValue({ verified: true });
+  mockReadCase.mockImplementation(async (_audience: string, id: string) => {
+    const item = summary(Number(id.slice(-1)), "2026-12-22T12:00:00Z");
+    return detail(item);
+  });
+  mockListCases.mockResolvedValue(page([summary(10, "2026-12-22T12:00:00Z")]));
+  jest.spyOn(AppState, "addEventListener").mockImplementation((event, listener) => {
+    if (event === "change") appStateListener = listener as (state: AppStateStatus) => void;
+    return { remove: jest.fn() };
+  });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+async function verifyAndLoad() {
+  const screen = await render(<MobileSupportScreen audience="admin" />);
+  expect(mockListCases).not.toHaveBeenCalled();
+  await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+  await fireEvent.press(screen.getByRole("button", { name: "Verify and open support queue" }));
+  await screen.findByRole("button", { name: /Support case updated/ });
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+  return screen;
+}
+
+it("refreshes the first page so a newly opened case becomes reachable from a populated queue", async () => {
+  const existing = summary(10, "2026-12-22T12:00:00Z");
+  const newlyOpened = summary(11, "2026-12-23T08:00:00Z");
+  const older = summary(12, "2026-12-20T08:00:00Z");
+  mockListCases
+    .mockResolvedValueOnce(page([existing], "initial-page-cursor"))
+    .mockResolvedValueOnce(page([newlyOpened, existing], "refreshed-page-cursor"))
+    .mockResolvedValueOnce(page([older]));
+  mockReadCase.mockResolvedValue(detail(newlyOpened));
+
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+  expect(mockListCases).toHaveBeenLastCalledWith("admin", { state: "open", limit: 25 });
+  await fireEvent.press(screen.getByRole("button", { name: "Load more cases" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(3));
+  expect(mockListCases).toHaveBeenLastCalledWith("admin", {
+    cursor: "refreshed-page-cursor",
+    state: "open",
+    limit: 25,
+  });
+  const caseRows = screen.getAllByRole("button", { name: /Support case updated/ });
+  await fireEvent.press(caseRows[0]!);
+  await waitFor(() => expect(mockReadCase).toHaveBeenCalledWith("admin", newlyOpened.case_id, { messagesLimit: 50 }));
+  expect(await screen.findByText("Case 0011")).toBeTruthy();
+});
+
+it("requires fresh proof after foreground and reloads the queue after reauthentication", async () => {
+  const screen = await verifyAndLoad();
+  expect(appStateListener).toBeDefined();
+
+  await act(async () => {
+    appStateListener?.("background");
+    appStateListener?.("active");
+  });
+
+  expect(await screen.findByText("Verify your authenticator")).toBeTruthy();
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+
+  await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+  await fireEvent.press(screen.getByRole("button", { name: "Verify and open support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+  expect(mockListCases).toHaveBeenLastCalledWith("admin", { state: "open", limit: 25 });
+});
+
+it("discards a pending refresh after the Admin session is revoked or changes scope", async () => {
+  const existing = summary(10, "2026-12-22T12:00:00Z");
+  const otherScope = summary(99, "2026-12-23T09:00:00Z");
+  let resolveRefresh!: (value: SupportCasePage) => void;
+  mockListCases
+    .mockResolvedValueOnce(page([existing]))
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve; }));
+
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+
+  mockSession.state = {
+    ...mockSession.state,
+    session: {
+      ...mockSession.state.session,
+      session_id: caseId(20),
+    },
+  };
+  await screen.rerender(<MobileSupportScreen audience="admin" />);
+  expect(await screen.findByText("Verify your authenticator")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Support case updated/ })).toBeNull();
+
+  mockSession.state = {
+    ...mockSession.state,
+    session: {
+      ...mockSession.state.session,
+      capabilities: ["support.case.reply", "support.case.status"],
+    },
+  };
+  await screen.rerender(<MobileSupportScreen audience="admin" />);
+  expect(await screen.findByText("Support queue unavailable")).toBeTruthy();
+  resolveRefresh(page([otherScope]));
+
+  await waitFor(() => expect(screen.queryByText(/Case updated/)).toBeNull());
+  expect(screen.queryByRole("button", { name: /Support case updated/ })).toBeNull();
+});
