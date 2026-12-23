@@ -85,6 +85,7 @@ it("keeps the payout workflow hidden unless its sandbox gate is explicitly enabl
 });
 
 it.each([
+  ["approved_awaiting_settlement", /independent approval is recorded.*final payout settlement is pending/i],
   ["settled", /exact approved payout principal.*was paid/i],
   ["needs_reconciliation", /held while settlement is reconciled.*under review/i],
   ["failed_hold_released", /payout failed.*approved credit remains in the original wallet/i],

@@ -1,4 +1,5 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { ApiError } from "../../../packages/api/src/client";
 import type { OpenApiOperations } from "@undugu/contracts";
 import { MobileAppearanceProvider } from "../../../packages/mobile-runtime/src/appearance";
 import { ReleaseAdminCases } from "../../../packages/mobile-runtime/src/release-admin-cases";
@@ -50,8 +51,8 @@ function setSession(role: string, capabilities: string[], identity = {
   session_id: "00000000-0000-4000-8000-000000000004",
   user_id: "00000000-0000-4000-8000-000000000005",
   assignment_id: "00000000-0000-4000-8000-000000000006",
-}, options: { items?: FormerMemberLatePayoutView[]; reviewResult?: FormerMemberLatePayoutView } = {}) {
-  const listBranch = jest.fn(async () => ({ items: options.items ?? [payout], next_after: null }));
+}, options: { items?: FormerMemberLatePayoutView[]; reviewResult?: FormerMemberLatePayoutView; nextAfter?: string | null } = {}) {
+  const listBranch = jest.fn(async () => ({ items: options.items ?? [payout], next_after: options.nextAfter ?? null }));
   const reviewBranchCase = jest.fn(async () => options.reviewResult ?? ({ ...payout, state: "approved_awaiting_settlement" as const }));
   const proveBusinessTotp = jest.fn(async (): Promise<{ verified: boolean } | undefined> => ({ verified: true }));
   const credential = {
@@ -118,6 +119,7 @@ it("exposes exact-term decisions only to a selected Branch Admin and leaves appr
     expect(screen.getByText("Gross credit: KES 1,020.00")).toBeTruthy();
     expect(screen.getByText("Principal: KES 1,000.00")).toBeTruthy();
     expect(screen.getByText("Disclosed fee: KES 20.00")).toBeTruthy();
+    expect(await screen.findByText(/reserves the gross credit in the original wallet and prepares a payout/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("checkbox", { name: "I independently reviewed and approved these exact case terms for this Branch." }));
     await fireEvent.changeText(screen.getByLabelText("Fresh authenticator code"), "654321");
     await fireEvent.press(screen.getByRole("button", { name: "Confirm payout approval" }));
@@ -127,11 +129,64 @@ it("exposes exact-term decisions only to a selected Branch Admin and leaves appr
     }, api.credential));
     expect(api.proveBusinessTotp).toHaveBeenCalledTimes(2);
     expect(await screen.findByText("Recorded: Approved, awaiting settlement")).toBeTruthy();
-    expect(await screen.findByText(/No payment was sent/)).toBeTruthy();
+    expect(screen.getAllByText(/independent approval is recorded.*final settlement is pending/i).length).toBeGreaterThan(0);
+  });
+});
+
+it.each([401, 403, 404])("clears previously loaded private queue details after a definitive %s access denial", async (status) => {
+  await withGate("1", async () => {
+    const api = setSession("branch_admin", ["finance.contribution.manage"], undefined, {
+      nextAfter: "00000000-0000-4000-8000-000000000099",
+    });
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Former-member payouts" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+    expect(await screen.findByText("Credit receipt 00000000…0003 · Case 00000000…0002")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Load more payout cases" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Approve exact terms" }));
+    expect(await screen.findByText("Confirm independent Branch decision")).toBeTruthy();
+    api.listBranch.mockRejectedValueOnce(new ApiError("denied", status, "access_denied", null));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+
+    expect(await screen.findByText(/Branch payout queue is unavailable to this session/)).toBeTruthy();
+    expect(screen.queryByText("Confirm independent Branch decision")).toBeNull();
+    expect(screen.queryByText("Credit receipt 00000000…0003 · Case 00000000…0002")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Load more payout cases" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve exact terms" })).toBeNull();
+
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+    await waitFor(() => expect(api.listBranch).toHaveBeenLastCalledWith(branchId, undefined, 30, api.credential));
+    expect(await screen.findByText("Credit receipt 00000000…0003 · Case 00000000…0002")).toBeTruthy();
+  });
+});
+
+it("clears private queue details when the exact review is definitively denied", async () => {
+  await withGate("1", async () => {
+    const api = setSession("branch_admin", ["finance.contribution.manage"]);
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Former-member payouts" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+    await screen.findByText("Credit receipt 00000000…0003 · Case 00000000…0002");
+    await fireEvent.press(screen.getByRole("button", { name: "Approve exact terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I independently reviewed and approved these exact case terms for this Branch." }));
+    await fireEvent.changeText(screen.getByLabelText("Fresh authenticator code"), "654321");
+    api.reviewBranchCase.mockRejectedValueOnce(new ApiError("denied", 403, "access_denied", null));
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm payout approval" }));
+
+    expect(await screen.findByText(/Branch access to this payout case has changed/)).toBeTruthy();
+    expect(screen.queryByText("Confirm independent Branch decision")).toBeNull();
+    expect(screen.queryByText("Credit receipt 00000000…0003 · Case 00000000…0002")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve exact terms" })).toBeNull();
   });
 });
 
 it.each([
+  ["approved_awaiting_settlement", "Credit KES 1,020.00 · Approved, awaiting settlement", /independent approval is recorded.*final settlement is pending/i],
   ["settled", "Credit KES 1,020.00 · Settled", /exact approved payout principal.*was paid/i],
   ["needs_reconciliation", "Credit KES 1,020.00 · Held for reconciliation", /held while settlement is reconciled.*under review/i],
   ["failed_hold_released", "Credit KES 1,020.00 · Payout failed; original credit remains in wallet", /payout failed.*approved credit remains in the original wallet/i],

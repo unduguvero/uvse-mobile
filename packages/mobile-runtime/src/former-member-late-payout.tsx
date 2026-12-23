@@ -86,7 +86,7 @@ function payoutState(state: FormerMemberLatePayoutView["state"]) {
 function payoutNotice(payout: FormerMemberLatePayoutView) {
   switch (payout.state) {
     case "pending_review": return "Request recorded and awaiting independent review. No payout has been sent.";
-    case "approved_awaiting_settlement": return "Independent approval is recorded. The credit is awaiting settlement; no payout was sent.";
+    case "approved_awaiting_settlement": return "Independent approval is recorded. Final payout settlement is pending.";
     case "declined": return "The request was declined. No payout was sent.";
     case "superseded": return "The request terms were superseded. Check the current status before continuing.";
     case "settled": return `The exact approved payout principal of ${money(payout.principal_minor)} was paid from this ${money(payout.gross_minor)} credit after the disclosed ${money(payout.fee_minor)} fee.`;
@@ -131,7 +131,7 @@ function PayoutState({ payout }: { payout: FormerMemberLatePayoutView }) {
       <NKText>Verified destination ending {payout.destination_last_four}</NKText>
       <NKText selectable tone="muted">Private case reference: {payout.case_id}</NKText>
       {payout.state === "approved_awaiting_settlement" ? (
-        <InlineAlert message="Approval is recorded. No payout has been sent; settlement remains pending." title="Awaiting settlement" tone="info" />
+        <InlineAlert message="Independent approval is recorded. Final payout settlement is pending." title="Awaiting settlement" tone="info" />
       ) : payout.state === "settled" ? (
         <InlineAlert message={`The exact approved payout principal of ${money(payout.principal_minor)} was paid from this ${money(payout.gross_minor)} credit after the disclosed ${money(payout.fee_minor)} fee.`} title="Payout settled" tone="success" />
       ) : payout.state === "needs_reconciliation" ? (

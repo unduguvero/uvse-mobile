@@ -1,4 +1,4 @@
-import type { FormerMemberLatePayoutView, RequestCredential } from "@undugu/api";
+import { ApiError, type FormerMemberLatePayoutView, type RequestCredential } from "@undugu/api";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -37,7 +37,7 @@ function payoutStateLabel(state: FormerMemberLatePayoutView["state"]) {
 function payoutOutcome(payout: FormerMemberLatePayoutView) {
   switch (payout.state) {
     case "pending_review": return "This case is awaiting independent review.";
-    case "approved_awaiting_settlement": return "Independent approval recorded. The case is awaiting settlement. No payment was sent.";
+    case "approved_awaiting_settlement": return "Independent approval is recorded. Final settlement is pending.";
     case "declined": return "The payout request was declined. No payment was sent.";
     case "superseded": return "These terms were superseded by an updated request.";
     case "settled": return `The exact approved payout principal of ${formatGrowKes(payout.principal_minor)} was paid from this ${formatGrowKes(payout.gross_minor)} credit after the disclosed ${formatGrowKes(payout.fee_minor)} fee.`;
@@ -131,6 +131,24 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
     return isCurrentIntent(expected);
   }
 
+  function clearPrivateQueue(message: string) {
+    setItems(null);
+    setNextAfter(null);
+    setSelected(null);
+    setDecision(null);
+    setListCode("");
+    setReviewCode("");
+    setConfirmed(false);
+    setStale(false);
+    setNotice(null);
+    setError(message);
+    cursorByCase.current.clear();
+  }
+
+  function isDefinitiveAccessDenial(failure: unknown) {
+    return failure instanceof ApiError && [401, 403, 404].includes(failure.status);
+  }
+
   useEffect(() => {
     setItems(null);
     setNextAfter(null);
@@ -171,8 +189,14 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
       setSelected(null);
       setDecision(null);
       setStale(false);
-    } catch {
-      if (isCurrentIntent(intent)) setError("The scoped payout queue could not be loaded. Verify your authenticator and current Branch assignment, then retry.");
+    } catch (failure) {
+      if (isCurrentIntent(intent)) {
+        if (isDefinitiveAccessDenial(failure)) {
+          clearPrivateQueue("The Branch payout queue is unavailable to this session. Verify your current Branch assignment, then load the queue again.");
+        } else {
+          setError("The scoped payout queue could not be loaded. Verify your authenticator and current Branch assignment, then retry.");
+        }
+      }
     } finally {
       if (isCurrentIntent(intent)) {
         setListCode("");
@@ -239,10 +263,14 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
       setDecision(null);
       setConfirmed(false);
       setNotice(payoutOutcome(saved));
-    } catch {
+    } catch (failure) {
       if (isCurrentIntent(intent)) {
-        setStale(true);
-        setError("The decision response is uncertain. Refresh the scoped queue and check the exact case state before trying again.");
+        if (isDefinitiveAccessDenial(failure)) {
+          clearPrivateQueue("Branch access to this payout case has changed. Verify your current assignment, then load the queue again.");
+        } else {
+          setStale(true);
+          setError("The decision response is uncertain. Refresh the scoped queue and check the exact case state before trying again.");
+        }
       }
     } finally {
       if (isCurrentIntent(intent)) {
@@ -267,7 +295,7 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
   return (
     <View style={{ gap: 10 }}>
       <NKText variant="label">Former-member late-credit payout reviews</NKText>
-      <NKText variant="caption">Only cases from the selected Branch are listed. An independent Branch Admin may approve or decline the exact terms. Approval records review only and does not send funds.</NKText>
+      <NKText variant="caption">Only cases from the selected Branch are listed. An independent Branch Admin may approve or decline the exact terms. Approval reserves the gross credit and prepares the payout. Final settlement must be confirmed separately.</NKText>
       <SessionTOTPInput label="Authenticator code to load payout queue" value={listCode} onChange={setListCode} length={6} disabled={loading || reviewing} />
       <Button variant="secondary" loading={loading} disabled={loading || reviewing || !/^\d{6}$/.test(listCode)} onPress={() => void loadPage()}>
         Load scoped payout queue
@@ -281,7 +309,13 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
           <NKText tone="muted">{`Requested ${date(item.requested_at)} · Destination ending ${item.destination_last_four}`}</NKText>
           <NKText tone="muted">{`Principal ${formatGrowKes(item.principal_minor)} · fee ${formatGrowKes(item.fee_minor)}`}</NKText>
           <NKText tone="muted">{`Credit receipt ${shortId(item.credit_entry_id)} · Case ${shortId(item.case_id)}`}</NKText>
-          {item.state === "settled" || item.state === "needs_reconciliation" || item.state === "failed_hold_released" ? <InlineAlert message={payoutOutcome(item)} title={item.state === "settled" ? "Payout settled" : item.state === "needs_reconciliation" ? "Under reconciliation review" : "Payout failed"} tone={item.state === "settled" ? "success" : "warning"} /> : null}
+          {item.state === "approved_awaiting_settlement" || item.state === "settled" || item.state === "needs_reconciliation" || item.state === "failed_hold_released" ? (
+            <InlineAlert
+              message={payoutOutcome(item)}
+              title={item.state === "settled" ? "Payout settled" : item.state === "needs_reconciliation" ? "Under reconciliation review" : item.state === "failed_hold_released" ? "Payout failed" : "Awaiting settlement"}
+              tone={item.state === "settled" ? "success" : item.state === "approved_awaiting_settlement" ? "info" : "warning"}
+            />
+          ) : null}
           {item.state === "pending_review" ? (
             <>
               <Button variant="secondary" disabled={loading || reviewing} onPress={() => beginReview(item, "approved")}>Approve exact terms</Button>
@@ -310,7 +344,11 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
           <NKText selectable tone="muted">Terms fingerprint: {selected.terms_sha256}</NKText>
           {decision ? (
             <>
-              <InlineAlert message="Approval does not debit a wallet, create a payout intent, or send funds. The case remains awaiting settlement after approval." title="Review only" tone="info" />
+              {decision === "approved" ? (
+                <InlineAlert message="Approval reserves the gross credit in the original wallet and prepares a payout for settlement. It does not confirm payment." title="Approval and settlement" tone="info" />
+              ) : (
+                <InlineAlert message="A decline records the independent review decision without sending funds." title="Review only" tone="info" />
+              )}
               {error ? <InlineAlert tone="danger" message={error} /> : null}
               <OnboardingCheckbox checked={confirmed} disabled={reviewing || stale} label={`I independently reviewed and ${decision} these exact case terms for this Branch.`} onChange={setConfirmed} />
               <SessionTOTPInput label="Fresh authenticator code" value={reviewCode} onChange={setReviewCode} length={6} disabled={reviewing || stale} />
