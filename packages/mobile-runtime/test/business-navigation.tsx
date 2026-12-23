@@ -321,6 +321,46 @@ export function businessNavigation(
       maturity_journal_id: null,
     };
     let fixedDepositPosted = false;
+    let fixedDepositMatured = false;
+    let fixedDepositRolloverState: "available" | "authorized" | "revoked" | "wallet" | "rolled_over" = "available";
+    let fixedDepositRolloverAuthorizeAttempts = 0;
+    let fixedDepositRolloverReadFailures = 0;
+    let settleRolloverToWalletOnRead = false;
+    let failFirstRolloverAuthorization = true;
+    let fixedDepositRolloverConflictNextAuthorize = false;
+    const fixedDepositRolloverKeys: string[] = [];
+    let holdNextClientTotpProof = false;
+    let releaseClientTotpProof: (() => void) | null = null;
+    const fixedDepositRolloverOfferDigest = "f".repeat(64);
+    const fixedDepositRolloverTerms = {
+      policy_version: 1, currency: "KES", principal_minor: "100493", term_days: 90,
+      annual_rate_basis_points: 200, interest_minor: "495", maturity_amount_minor: "100988",
+      early_withdrawal_allowed: false, maturity_destination: "source_wallet",
+      terms_digest: "d".repeat(64),
+    };
+    function fixedDepositRolloverView() {
+      const resolved = fixedDepositRolloverState === "revoked" || fixedDepositRolloverState === "wallet"
+        || fixedDepositRolloverState === "rolled_over";
+      return {
+        deposit_id: fixedDepositReceipt.deposit_id,
+        state: fixedDepositRolloverState,
+        authorization_expires_at: fixedDepositReceipt.matures_at,
+        offer_digest: fixedDepositRolloverOfferDigest,
+        next_terms: fixedDepositRolloverTerms,
+        authorized_at: fixedDepositRolloverState === "available" ? null : "2026-12-01T12:00:00Z",
+        resolved_at: resolved ? "2026-12-02T12:00:00Z" : null,
+        renewed_deposit_id: fixedDepositRolloverState === "rolled_over" ? "00000000-0000-4000-8000-000000000734" : null,
+        reason: null,
+      };
+    }
+    function fixedDepositHistoryView() {
+      return {
+        ...fixedDepositReceipt,
+        state: fixedDepositMatured ? "matured" : "funded",
+        matured_at: fixedDepositMatured ? "2027-02-27T12:40:01Z" : null,
+        maturity_journal_id: fixedDepositMatured ? "00000000-0000-4000-8000-000000000735" : null,
+      };
+    }
     const shareBranchId = "00000000-0000-4000-8000-000000000695";
     let sharePurchaseCount = 0;
     const sharePurchaseKeys: string[] = [];
@@ -1869,6 +1909,10 @@ export function businessNavigation(
           if (path === "/api/v1/security/client/totp/prove") {
             const body = JSON.parse(String(init?.body)) as { code: string };
             growPaymentEvents.push(`proof:${body.code}`);
+            if (holdNextClientTotpProof) {
+              holdNextClientTotpProof = false;
+              await new Promise<void>((resolve) => { releaseClientTotpProof = resolve; });
+            }
           }
           return Response.json({ verified: true });
         }
@@ -1943,7 +1987,7 @@ export function businessNavigation(
         if (path === "/api/v1/client/finance/fixed-deposits") {
           expect(providerAudience).toBe("client");
           return Response.json({
-            items: fixedDepositPosted ? [fixedDepositReceipt] : [], next_before: null,
+            items: fixedDepositPosted ? [fixedDepositHistoryView()] : [], next_before: null,
           });
         }
         if (path === "/api/v1/client/finance/fixed-deposits/quotes") {
@@ -1959,6 +2003,48 @@ export function businessNavigation(
           expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
           fixedDepositPosted = true;
           return Response.json(fixedDepositReceipt, { status: 201 });
+        }
+        if (path === `/api/v1/client/finance/fixed-deposits/${fixedDepositReceipt.deposit_id}/rollover`) {
+          expect(providerAudience).toBe("client");
+          if (fixedDepositRolloverReadFailures > 0) {
+            fixedDepositRolloverReadFailures -= 1;
+            return Response.json({ error: { code: "finance_fixed_deposit_sandbox_unavailable" } }, { status: 503 });
+          }
+          if (settleRolloverToWalletOnRead && fixedDepositRolloverState === "authorized") {
+            fixedDepositRolloverState = "wallet";
+            fixedDepositMatured = true;
+            settleRolloverToWalletOnRead = false;
+          }
+          return Response.json(fixedDepositRolloverView());
+        }
+        if (path === `/api/v1/client/finance/fixed-deposits/${fixedDepositReceipt.deposit_id}/rollover/authorize`) {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            wallet_pin: "123456", offer_digest: fixedDepositRolloverOfferDigest, accept_terms: true,
+          });
+          const key = new Headers(init?.headers).get("Idempotency-Key");
+          expect(key).toBeTruthy();
+          fixedDepositRolloverKeys.push(key ?? "");
+          if (fixedDepositRolloverConflictNextAuthorize) {
+            fixedDepositRolloverConflictNextAuthorize = false;
+            return Response.json({ error: { code: "finance_fixed_deposit_terms_changed" } }, { status: 409 });
+          }
+          fixedDepositRolloverAuthorizeAttempts += 1;
+          if (failFirstRolloverAuthorization && fixedDepositRolloverAuthorizeAttempts === 1)
+            throw new TypeError("Synthetic interrupted response.");
+          fixedDepositRolloverState = "authorized";
+          return Response.json(fixedDepositRolloverView());
+        }
+        if (path === `/api/v1/client/finance/fixed-deposits/${fixedDepositReceipt.deposit_id}/rollover/revoke`) {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            wallet_pin: "123456", offer_digest: fixedDepositRolloverOfferDigest,
+          });
+          const key = new Headers(init?.headers).get("Idempotency-Key");
+          expect(key).toBeTruthy();
+          fixedDepositRolloverKeys.push(key ?? "");
+          fixedDepositRolloverState = "revoked";
+          return Response.json(fixedDepositRolloverView());
         }
         if (path === "/api/v1/client/finance/personal-savings") {
           expect(providerAudience).toBe("client");
@@ -2738,6 +2824,18 @@ export function businessNavigation(
         goalPaymentIntentOnNextRead = intent;
       },
       depositRequestKeys,
+      fixedDepositRolloverKeys,
+      fixedDepositRolloverReadCount: () => requests.filter((path) => path.endsWith("/rollover")).length,
+      seedFixedDeposit: () => { fixedDepositPosted = true; },
+      settleRolloverToWalletOnNextRead: () => { settleRolloverToWalletOnRead = true; },
+      skipFirstRolloverAuthorizationFailure: () => { failFirstRolloverAuthorization = false; },
+      failNextFixedDepositRolloverRead: () => { fixedDepositRolloverReadFailures += 1; },
+      conflictNextRolloverAuthorizationAndFailRead: () => {
+        fixedDepositRolloverConflictNextAuthorize = true;
+        fixedDepositRolloverReadFailures += 1;
+      },
+      holdNextClientTotpProof: () => { holdNextClientTotpProof = true; },
+      releaseClientTotpProof: () => { releaseClientTotpProof?.(); releaseClientTotpProof = null; },
       acceptedDepositCount: () => acceptedDeposits.size,
       financeMutationKeys,
       growReleaseApprovalKeys,
@@ -4527,7 +4625,12 @@ export function businessNavigation(
 
   it("shows exact fixed-deposit maturity terms before PIN and MFA funding", async () => {
     if (audience !== "client") return;
-    const { screen } = await mount("finance", "client");
+    const {
+      screen,
+      fixedDepositRolloverKeys,
+      fixedDepositRolloverReadCount,
+      failNextFixedDepositRolloverRead,
+    } = await mount("finance", "client");
     await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
     await fireEvent.changeText(await screen.findByLabelText("Fixed deposit amount"), "1000");
     await fireEvent.press(screen.getByRole("button", { name: "Review deposit terms" }));
@@ -4541,6 +4644,115 @@ export function businessNavigation(
     expect(await screen.findByText("Fixed deposit funded")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Back to fixed deposits" }));
     expect(await screen.findByText("KES 1,000.00 · Locked until maturity")).toBeTruthy();
+    expect(fixedDepositRolloverReadCount()).toBe(0);
+    jest.mocked(randomUUID).mockReturnValueOnce("10000000-0000-4000-8000-000000000697");
+    await fireEvent.press(screen.getByRole("button", { name: "Manage rollover" }));
+    expect(await screen.findByText("Rollover available")).toBeTruthy();
+    expect(screen.getByText("New principal · KES 1,004.93")).toBeTruthy();
+    expect(screen.getByText("Projected interest · KES 4.95")).toBeTruthy();
+    expect(screen.getByText("Projected maturity amount · KES 1,009.88")).toBeTruthy();
+    expect(fixedDepositRolloverReadCount()).toBe(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Review rollover terms" }));
+    expect(screen.getByRole("button", { name: "Authorize rollover" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findByText(/outcome is uncertain/)).toBeTruthy();
+    failNextFixedDepositRolloverRead();
+    await fireEvent.press(screen.getByRole("button", { name: "Check rollover status" }));
+    expect(await screen.findByText("Fixed deposits are unavailable in this environment.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check rollover status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Back to rollover status" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Check rollover status" }));
+    expect(await screen.findByText(/No matching change was recorded/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987655");
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findByText("Rollover authorized · awaiting settlement")).toBeTruthy();
+    expect(fixedDepositRolloverKeys).toHaveLength(2);
+    expect(fixedDepositRolloverKeys[0]).toBe("10000000-0000-4000-8000-000000000697");
+    expect(fixedDepositRolloverKeys[1]).toBe(fixedDepositRolloverKeys[0]);
+
+    jest.mocked(randomUUID).mockReturnValueOnce("10000000-0000-4000-8000-000000000698");
+    await fireEvent.press(screen.getByRole("button", { name: "Review revocation" }));
+    expect(screen.getByText(/Revocation is irreversible for this term/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revoke rollover" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I understand this rollover instruction cannot be restored for this term." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987656");
+    await fireEvent.press(screen.getByRole("button", { name: "Revoke rollover" }));
+    expect(await screen.findByText("Rollover instruction revoked")).toBeTruthy();
+    expect(fixedDepositRolloverKeys).toHaveLength(3);
+    expect(fixedDepositRolloverKeys[2]).toBe("10000000-0000-4000-8000-000000000698");
+  });
+
+  it("does not post a fixed-deposit rollover after its membership-bound screen unmounts during TOTP", async () => {
+    if (audience !== "client") return;
+    const {
+      screen,
+      navigate,
+      requests,
+      seedFixedDeposit,
+      holdNextClientTotpProof,
+      releaseClientTotpProof,
+    } = await mount("home", "client");
+    seedFixedDeposit();
+    await navigate("finance");
+    await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Manage rollover" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Review rollover terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    holdNextClientTotpProof();
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    await waitFor(() => expect(requests).toContain("/api/v1/security/client/totp/prove"));
+    await navigate("home");
+    await act(async () => {
+      releaseClientTotpProof();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(requests.filter((path) => path.endsWith("/rollover/authorize"))).toHaveLength(0);
+  });
+
+  it("shows the current wallet settlement when an accepted rollover settles before reconciliation", async () => {
+    if (audience !== "client") return;
+    const { screen, navigate, seedFixedDeposit, settleRolloverToWalletOnNextRead, skipFirstRolloverAuthorizationFailure } =
+      await mount("home", "client");
+    seedFixedDeposit();
+    settleRolloverToWalletOnNextRead();
+    skipFirstRolloverAuthorizationFailure();
+    await navigate("finance");
+    await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Manage rollover" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Review rollover terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findByText("Maturity proceeds settled to your original wallet")).toBeTruthy();
+    expect(screen.queryByText("Rollover authorized · awaiting settlement")).toBeNull();
+  });
+
+  it("clears stale rollover terms when a conflict is followed by a failed refresh", async () => {
+    if (audience !== "client") return;
+    const { screen, navigate, seedFixedDeposit, conflictNextRolloverAuthorizationAndFailRead } =
+      await mount("home", "client");
+    seedFixedDeposit();
+    await navigate("finance");
+    await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Manage rollover" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Review rollover terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    conflictNextRolloverAuthorizationAndFailRead();
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findAllByText("Fixed deposits are unavailable in this environment.")).not.toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Review rollover terms" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Retry rollover status" }));
+    expect(await screen.findByRole("button", { name: "Review rollover terms" })).toBeTruthy();
   });
 
   it("recovers the same personal savings funding receipt if the first response is lost", async () => {

@@ -139,7 +139,7 @@ export function createMobileServices(
     api: createOnboardingApi(publicClient, protectedClient),
     authentication: createAuthenticationApi(publicClient, protectedClient),
     community: createCommunityApi(protectedClient),
-    finance: createFinanceApi(protectedClient),
+    finance: createFinanceApi(protectedClient, bindProtectedClient),
     providerCorrections: createProviderCorrectionsApi(protectedClient),
     capitalSettlement: createCapitalSettlementApi(protectedClient),
     emergencyReview: createEmergencyReviewApi(protectedClient),

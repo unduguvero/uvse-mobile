@@ -1,5 +1,6 @@
 import type {
   FixedDepositPage,
+  FixedDepositRolloverView,
   FixedDepositTermsView,
   FixedDepositView,
   ShareCapitalPositionView,
@@ -116,7 +117,7 @@ import type {
   MerryGoRoundLifecycleView,
   MerryGoRoundView,
 } from "@undugu/contracts";
-import type { createApiClient } from "./client";
+import type { createApiClient, RequestCredential } from "./client";
 import {
   BranchEligibilityHistorySchema,
   BranchEligibilityPolicySchema,
@@ -130,6 +131,7 @@ import {
   LoanApplicationHistorySchema,
   LoanCollateralPreviewSchema,
   FixedDepositPageSchema,
+  FixedDepositRolloverSchema,
   FixedDepositSchema,
   FixedDepositTermsSchema,
   ShareCapitalPositionSchema,
@@ -291,7 +293,15 @@ function cboSubscriptionPolicyPath(foundationId: string) {
   return `/api/v1/admin/finance/foundations/${foundationId}/cbo-subscription-policies`;
 }
 
-export function createFinanceApi(protectedClient: ApiClient) {
+export function createFinanceApi(
+  protectedClient: ApiClient,
+  bindProtectedClient: (credential: RequestCredential) => ApiClient = () => protectedClient,
+) {
+  function clientForCredential(credential?: RequestCredential) {
+    if (!credential) return protectedClient;
+    credential.assertCurrent();
+    return bindProtectedClient(credential);
+  }
   function merryGoRoundLifecycle(
     programId: string,
     action: "restart" | "stop",
@@ -1318,6 +1328,53 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { cache: "no-store", query: { limit: 20, ...(before ? { before } : {}) } },
       );
     },
+    readFixedDepositRollover(depositId: string) {
+      if (!isUuid(depositId)) throw new Error("Invalid fixed deposit.");
+      return protectedClient.requestValidated<FixedDepositRolloverView>(
+        `${FIXED_DEPOSITS}/${depositId}/rollover`,
+        FixedDepositRolloverSchema.refine((rollover) => rollover.deposit_id.toLowerCase() === depositId.toLowerCase()),
+        { cache: "no-store" },
+      );
+    },
+    authorizeFixedDepositRollover(
+      depositId: string,
+      offerDigest: string,
+      pin: string,
+      key: string,
+      acceptTerms: boolean,
+      credential?: RequestCredential,
+    ) {
+      if (!isUuid(depositId) || !/^[a-f0-9]{64}$/.test(offerDigest) || !/^\d{6}$/.test(pin) || acceptTerms !== true) {
+        throw new Error("Invalid fixed-deposit rollover authorization.");
+      }
+      validateIdempotencyKey(key);
+      return clientForCredential(credential).requestValidated<FixedDepositRolloverView>(
+        `${FIXED_DEPOSITS}/${depositId}/rollover/authorize`,
+        FixedDepositRolloverSchema.refine((rollover) => rollover.deposit_id.toLowerCase() === depositId.toLowerCase()
+          && rollover.state === "authorized" && rollover.offer_digest === offerDigest),
+        { method: "POST", cache: "no-store", body: { wallet_pin: pin, offer_digest: offerDigest, accept_terms: true },
+          headers: { "Idempotency-Key": key } },
+      );
+    },
+    revokeFixedDepositRollover(
+      depositId: string,
+      offerDigest: string,
+      pin: string,
+      key: string,
+      credential?: RequestCredential,
+    ) {
+      if (!isUuid(depositId) || !/^[a-f0-9]{64}$/.test(offerDigest) || !/^\d{6}$/.test(pin)) {
+        throw new Error("Invalid fixed-deposit rollover revocation.");
+      }
+      validateIdempotencyKey(key);
+      return clientForCredential(credential).requestValidated<FixedDepositRolloverView>(
+        `${FIXED_DEPOSITS}/${depositId}/rollover/revoke`,
+        FixedDepositRolloverSchema.refine((rollover) => rollover.deposit_id.toLowerCase() === depositId.toLowerCase()
+          && rollover.state === "revoked" && rollover.offer_digest === offerDigest),
+        { method: "POST", cache: "no-store", body: { wallet_pin: pin, offer_digest: offerDigest },
+          headers: { "Idempotency-Key": key } },
+      );
+    },
     quoteFixedDeposit(principalMinor: number) {
       if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0) {
         throw new Error("Invalid fixed-deposit principal.");
@@ -1328,14 +1385,14 @@ export function createFinanceApi(protectedClient: ApiClient) {
         { method: "POST", cache: "no-store", body: { principal_minor: principalMinor } },
       );
     },
-    fundFixedDeposit(terms: FixedDepositTermsView, pin: string, key: string) {
+    fundFixedDeposit(terms: FixedDepositTermsView, pin: string, key: string, credential?: RequestCredential) {
       const principalMinor = Number(terms.principal_minor);
       if (!Number.isSafeInteger(principalMinor) || principalMinor <= 0
         || !/^[a-f0-9]{64}$/.test(terms.terms_digest) || !/^\d{6}$/.test(pin)) {
         throw new Error("Invalid fixed-deposit details.");
       }
       validateIdempotencyKey(key);
-      return protectedClient.requestValidated<FixedDepositView>(
+      return clientForCredential(credential).requestValidated<FixedDepositView>(
         `${FIXED_DEPOSITS}/funding`,
         FixedDepositSchema.refine((receipt) => receipt.state === "funded"
           && receipt.principal_minor === terms.principal_minor && receipt.terms_digest === terms.terms_digest
