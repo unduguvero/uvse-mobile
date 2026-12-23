@@ -194,10 +194,9 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
         await services.finance.cancelSubscriptionPayment(cboId, submittedIntent.payment.payment_id, submittedIntent.key);
       }
       if (!mounted.current || intentRef.current !== submittedIntent || activeObligationId.current !== expectedObligationId) return;
-      setNotice(submittedIntent.kind === "request" ? "Payment sent for Branch approval." : "Payment cancelled.");
       setBusy(false);
       changeIntent(null);
-      setRetry(false);
+      setNotice(submittedIntent.kind === "request" ? "Payment sent for Branch approval." : "Payment cancelled.");
       setAmount("");
       setCursor(undefined);
       setRefresh((value) => value + 1);

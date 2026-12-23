@@ -110,6 +110,7 @@ export function businessNavigation(
     deleteItemAsync: { mockImplementation: (implementation: (key: string) => Promise<void>) => void };
   };
   let seedSubscriptionApproval = false;
+  let failSubscriptionPaymentReadAfterRequest = false;
   let seedGroupPenalty = false;
   let seedActivationFee = false;
   let seedActivationRecoveries = false;
@@ -153,6 +154,7 @@ export function businessNavigation(
       secureStoreItems.delete(key);
     });
     seedSubscriptionApproval = false;
+    failSubscriptionPaymentReadAfterRequest = false;
     seedGroupPenalty = false;
     seedActivationFee = false;
     seedActivationRecoveries = false;
@@ -2459,6 +2461,9 @@ export function businessNavigation(
             expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
             subscriptionPaymentRequested = true;
             return Response.json(subscriptionPayment, { status: 201 });
+          }
+          if (failSubscriptionPaymentReadAfterRequest && subscriptionPaymentRequested) {
+            return Response.json({ error: { code: "local_test_unavailable", message: "Synthetic read failure." } }, { status: 503 });
           }
           return Response.json({
             amount_due_minor: "300000",
@@ -5031,6 +5036,7 @@ export function businessNavigation(
 
   it("keeps a reviewed subscription payment bound to its selected period", async () => {
     if (audience !== "admin") return;
+    failSubscriptionPaymentReadAfterRequest = true;
     const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
     const selectedObligationId = "00000000-0000-4000-8000-000000000723";
     await waitFor(() => expect(screen.getByRole("button", { name: "Payments for period 23" })).toBeTruthy());
@@ -5045,7 +5051,8 @@ export function businessNavigation(
     await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
     await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
     await fireEvent.press(screen.getByRole("button", { name: "Request payment" }));
-    await waitFor(() => expect(screen.getByText(/Awaiting Branch approval/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Subscription payments could not be loaded.")).toBeTruthy());
+    expect(screen.getByText("Payment sent for Branch approval.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Payments for period 22" })).toBeNull();
     expect(requests).toContain(
       `/api/v1/admin/finance/cbos/00000000-0000-4000-8000-000000000003/subscription-obligations/${selectedObligationId}/payments`,
