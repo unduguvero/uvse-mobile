@@ -91,5 +91,5 @@ it("shows the bound programme and milestone terms before evidence and labels the
   const image = await screen.findByLabelText("matching expense evidence");
   fireEvent(image, "load");
   const amount = await screen.findByLabelText("Verified expense in KES");
-  expect(amount.props.accessibilityLabel).toBe("Verified expense in KES");
+  expect(amount.props["aria-label"]).toBe("Verified expense in KES");
 });

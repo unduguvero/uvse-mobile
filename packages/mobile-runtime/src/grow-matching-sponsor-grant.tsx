@@ -119,7 +119,7 @@ export function GrowMatchingSponsorGrant({
       ) : null}
       {offer ? (
         <>
-          <TextField label="Approved grant in KES" accessibilityLabel="Approved grant in KES" value={amount} onChangeText={(value) => {
+          <TextField label="Approved grant in KES" aria-label="Approved grant in KES" value={amount} onChangeText={(value) => {
             setAmount(value);
             setConfirm(false);
           }} keyboardType="decimal-pad" editable={!busy} />

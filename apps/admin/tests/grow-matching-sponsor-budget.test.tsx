@@ -42,5 +42,5 @@ it("gives the sponsor funding amount field an explicit accessible name", async (
 
   await fireEvent.press(await screen.findByRole("button", { name: "Request funding from the sponsor wallet" }));
   const amount = screen.getByLabelText("Funding amount in KES");
-  expect(amount.props.accessibilityLabel).toBe("Funding amount in KES");
+  expect(amount.props["aria-label"]).toBe("Funding amount in KES");
 });
