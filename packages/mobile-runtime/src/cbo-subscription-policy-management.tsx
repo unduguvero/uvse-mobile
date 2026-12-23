@@ -63,6 +63,7 @@ function FoundationPolicy({
   const activeSession = useRef(sessionId);
   activeSession.current = sessionId;
   const active = useRef(AppState.currentState === "active");
+  const foregroundGeneration = useRef(0);
   const mounted = useRef(true);
   const [history, setHistory] = useState<CboSubscriptionPolicyHistoryResponse | null>(null);
   const [readVersion, setReadVersion] = useState(0);
@@ -85,7 +86,10 @@ function FoundationPolicy({
     mounted.current = true;
     const subscription = AppState.addEventListener("change", (nextState) => {
       active.current = nextState === "active";
-      if (!active.current) setCode("");
+      if (!active.current) {
+        foregroundGeneration.current += 1;
+        setCode("");
+      }
     });
     return () => {
       mounted.current = false;
@@ -160,6 +164,7 @@ function FoundationPolicy({
   async function confirm() {
     if (!action || !/^\d{6}$/.test(code) || !active.current || !mounted.current) return;
     const expectedSession = sessionId;
+    const expectedForegroundGeneration = foregroundGeneration.current;
     setBusy(true);
     setError(null);
     let sent = false;
@@ -167,7 +172,8 @@ function FoundationPolicy({
       const proof = await proveBusinessTotp(code);
       if (proof?.verified !== true) throw new Error("subscription_authenticator_proof_denied");
       sent = true;
-      if (!mounted.current || !active.current || activeSession.current !== expectedSession) return;
+      if (!mounted.current || !active.current || activeSession.current !== expectedSession ||
+          foregroundGeneration.current !== expectedForegroundGeneration) return;
       if (action.kind === "draft")
         await services.finance.createCboSubscriptionPolicyDraft(foundationId, action.payload, action.key);
       else

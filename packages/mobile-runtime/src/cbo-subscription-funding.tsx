@@ -74,6 +74,7 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
   const activeSession = useRef(sessionId);
   activeSession.current = sessionId;
   const active = useRef(AppState.currentState === "active");
+  const foregroundGeneration = useRef(0);
   const mounted = useRef(true);
   const [page, setPage] = useState<SubscriptionPaymentPage | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
@@ -95,6 +96,7 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
     const subscription = AppState.addEventListener("change", (nextState) => {
       active.current = nextState === "active";
       if (!active.current) {
+        foregroundGeneration.current += 1;
         setCode("");
         setPin("");
       }
@@ -148,6 +150,7 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
   async function submit() {
     if (!intent || !ready || busy || !active.current || !mounted.current) return;
     const expectedSession = sessionId;
+    const expectedForegroundGeneration = foregroundGeneration.current;
     setBusy(true);
     setError(null);
     let authorized = false;
@@ -156,7 +159,8 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
       const proof = await proveBusinessTotp(code);
       if (proof?.verified !== true) throw new Error("subscription_authenticator_proof_denied");
       authorized = true;
-      if (!mounted.current || !active.current || activeSession.current !== expectedSession) return;
+      if (!mounted.current || !active.current || activeSession.current !== expectedSession ||
+          foregroundGeneration.current !== expectedForegroundGeneration) return;
       dispatched = true;
       if (intent.kind === "request") {
         await services.finance.requestSubscriptionPayment(
@@ -298,6 +302,7 @@ function SubscriptionApprovals({ format }: { format: FormatMinor }) {
   const activeSession = useRef(sessionId);
   activeSession.current = sessionId;
   const active = useRef(AppState.currentState === "active");
+  const foregroundGeneration = useRef(0);
   const mounted = useRef(true);
   const [page, setPage] = useState<SubscriptionApprovalPage | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
@@ -315,7 +320,10 @@ function SubscriptionApprovals({ format }: { format: FormatMinor }) {
     mounted.current = true;
     const subscription = AppState.addEventListener("change", (nextState) => {
       active.current = nextState === "active";
-      if (!active.current) setCode("");
+      if (!active.current) {
+        foregroundGeneration.current += 1;
+        setCode("");
+      }
     });
     return () => {
       mounted.current = false;
@@ -354,6 +362,7 @@ function SubscriptionApprovals({ format }: { format: FormatMinor }) {
   async function submit() {
     if (!intent || !/^\d{6}$/.test(code) || busy || !active.current || !mounted.current) return;
     const expectedSession = sessionId;
+    const expectedForegroundGeneration = foregroundGeneration.current;
     setBusy(true);
     setError(null);
     let authorized = false;
@@ -362,7 +371,8 @@ function SubscriptionApprovals({ format }: { format: FormatMinor }) {
       const proof = await proveBusinessTotp(code);
       if (proof?.verified !== true) throw new Error("subscription_authenticator_proof_denied");
       authorized = true;
-      if (!mounted.current || !active.current || activeSession.current !== expectedSession) return;
+      if (!mounted.current || !active.current || activeSession.current !== expectedSession ||
+          foregroundGeneration.current !== expectedForegroundGeneration) return;
       const { payment } = intent.item;
       dispatched = true;
       const decision = await services.finance.decideSubscriptionPayment(
