@@ -50,9 +50,9 @@ function setSession(role: string, capabilities: string[], identity = {
   session_id: "00000000-0000-4000-8000-000000000004",
   user_id: "00000000-0000-4000-8000-000000000005",
   assignment_id: "00000000-0000-4000-8000-000000000006",
-}) {
-  const listBranch = jest.fn(async () => ({ items: [payout], next_after: null }));
-  const reviewBranchCase = jest.fn(async () => ({ ...payout, state: "approved_awaiting_settlement" as const }));
+}, options: { items?: FormerMemberLatePayoutView[]; reviewResult?: FormerMemberLatePayoutView } = {}) {
+  const listBranch = jest.fn(async () => ({ items: options.items ?? [payout], next_after: null }));
+  const reviewBranchCase = jest.fn(async () => options.reviewResult ?? ({ ...payout, state: "approved_awaiting_settlement" as const }));
   const proveBusinessTotp = jest.fn(async (): Promise<{ verified: boolean } | undefined> => ({ verified: true }));
   const credential = {
     accessToken: `token-${identity.session_id}`,
@@ -128,6 +128,53 @@ it("exposes exact-term decisions only to a selected Branch Admin and leaves appr
     expect(api.proveBusinessTotp).toHaveBeenCalledTimes(2);
     expect(await screen.findByText("Recorded: Approved, awaiting settlement")).toBeTruthy();
     expect(await screen.findByText(/No payment was sent/)).toBeTruthy();
+  });
+});
+
+it.each([
+  ["settled", "Credit KES 1,020.00 · Settled", /exact approved payout principal.*was paid/i],
+  ["needs_reconciliation", "Credit KES 1,020.00 · Held for reconciliation", /held while settlement is reconciled.*under review/i],
+] as const)("shows %s without Branch review decision controls", async (state, rowLabel, expectedMessage) => {
+  await withGate("1", async () => {
+    const api = setSession("branch_admin", ["finance.contribution.manage"], undefined, {
+      items: [{ ...payout, state } as FormerMemberLatePayoutView],
+    });
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Former-member payouts" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+
+    expect(await screen.findByText(rowLabel)).toBeTruthy();
+    expect(screen.getAllByText(expectedMessage).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Approve exact terms" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline exact terms" })).toBeNull();
+    expect(screen.queryByText("Confirm independent Branch decision")).toBeNull();
+    expect(api.reviewBranchCase).not.toHaveBeenCalled();
+  });
+});
+
+it.each([
+  ["settled", "Recorded: Settled", /exact approved payout principal.*was paid/i],
+  ["needs_reconciliation", "Recorded: Held for reconciliation", /held while settlement is reconciled.*under review/i],
+] as const)("accepts idempotent approval returning %s", async (state, recordedStatus, expectedMessage) => {
+  await withGate("1", async () => {
+    const api = setSession("branch_admin", ["finance.contribution.manage"], undefined, {
+      reviewResult: { ...payout, state } as FormerMemberLatePayoutView,
+    });
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Former-member payouts" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Approve exact terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I independently reviewed and approved these exact case terms for this Branch." }));
+    await fireEvent.changeText(screen.getByLabelText("Fresh authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm payout approval" }));
+
+    expect(await screen.findByText(recordedStatus)).toBeTruthy();
+    expect(screen.getAllByText(expectedMessage).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Approve exact terms" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Decline exact terms" })).toBeNull();
+    expect(api.reviewBranchCase).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -22,6 +22,32 @@ function date(value: string) {
     : "Date unavailable";
 }
 
+function payoutStateLabel(state: FormerMemberLatePayoutView["state"]) {
+  switch (state) {
+    case "pending_review": return "Pending independent review";
+    case "approved_awaiting_settlement": return "Approved, awaiting settlement";
+    case "declined": return "Declined";
+    case "superseded": return "Superseded by updated terms";
+    case "settled": return "Settled";
+    case "needs_reconciliation": return "Held for reconciliation";
+  }
+}
+
+function payoutOutcome(payout: FormerMemberLatePayoutView) {
+  switch (payout.state) {
+    case "pending_review": return "This case is awaiting independent review.";
+    case "approved_awaiting_settlement": return "Independent approval recorded. The case is awaiting settlement. No payment was sent.";
+    case "declined": return "The payout request was declined. No payment was sent.";
+    case "superseded": return "These terms were superseded by an updated request.";
+    case "settled": return `The exact approved payout principal of ${formatGrowKes(payout.principal_minor)} was paid from this ${formatGrowKes(payout.gross_minor)} credit after the disclosed ${formatGrowKes(payout.fee_minor)} fee.`;
+    case "needs_reconciliation": return "The approved payout is held while settlement is reconciled and remains under review.";
+  }
+}
+
+function approvedReviewResult(state: FormerMemberLatePayoutView["state"]) {
+  return state === "approved_awaiting_settlement" || state === "settled" || state === "needs_reconciliation";
+}
+
 function matchesReview(current: FormerMemberLatePayoutView, original: FormerMemberLatePayoutView) {
   return current.case_id === original.case_id &&
     current.credit_entry_id === original.credit_entry_id &&
@@ -198,8 +224,10 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
         terms_sha256: current.terms_sha256,
       }, credential);
       if (!(await guardCredential(intent, credential))) return;
-      const expectedState = decisionAtStart === "approved" ? "approved_awaiting_settlement" : "declined";
-      if (!matchesReview({ ...saved, state: current.state }, current) || saved.state !== expectedState) {
+      const expectedState = decisionAtStart === "approved"
+        ? approvedReviewResult(saved.state)
+        : saved.state === "declined";
+      if (!matchesReview({ ...saved, state: current.state }, current) || !expectedState) {
         setStale(true);
         setError("The decision response did not match the reviewed case. Refresh the Branch queue and verify its status.");
         return;
@@ -208,9 +236,7 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
       setSelected(saved);
       setDecision(null);
       setConfirmed(false);
-      setNotice(decisionAtStart === "approved"
-        ? "Independent approval recorded. The case is awaiting settlement. No payment was sent."
-        : "The payout request was declined. No payment was sent.");
+      setNotice(payoutOutcome(saved));
     } catch {
       if (isCurrentIntent(intent)) {
         setStale(true);
@@ -249,12 +275,17 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
       {items?.length === 0 ? <StateCard state="empty" title="No payout cases in this Branch" message="Pending cases will appear here after a former member submits exact terms." /> : null}
       {items?.map((item) => (
         <Surface key={item.case_id} style={{ gap: 6 }}>
-          <NKText variant="label">{`Credit ${formatGrowKes(item.gross_minor)} · ${item.state.replaceAll("_", " ")}`}</NKText>
+          <NKText variant="label">{`Credit ${formatGrowKes(item.gross_minor)} · ${payoutStateLabel(item.state)}`}</NKText>
           <NKText tone="muted">{`Requested ${date(item.requested_at)} · Destination ending ${item.destination_last_four}`}</NKText>
           <NKText tone="muted">{`Principal ${formatGrowKes(item.principal_minor)} · fee ${formatGrowKes(item.fee_minor)}`}</NKText>
           <NKText tone="muted">{`Credit receipt ${shortId(item.credit_entry_id)} · Case ${shortId(item.case_id)}`}</NKText>
-          <Button variant="secondary" disabled={loading || reviewing || item.state !== "pending_review"} onPress={() => beginReview(item, "approved")}>Approve exact terms</Button>
-          <Button variant="outline" disabled={loading || reviewing || item.state !== "pending_review"} onPress={() => beginReview(item, "declined")}>Decline exact terms</Button>
+          {item.state === "settled" || item.state === "needs_reconciliation" ? <InlineAlert message={payoutOutcome(item)} title={item.state === "settled" ? "Payout settled" : "Under reconciliation review"} tone={item.state === "settled" ? "success" : "warning"} /> : null}
+          {item.state === "pending_review" ? (
+            <>
+              <Button variant="secondary" disabled={loading || reviewing} onPress={() => beginReview(item, "approved")}>Approve exact terms</Button>
+              <Button variant="outline" disabled={loading || reviewing} onPress={() => beginReview(item, "declined")}>Decline exact terms</Button>
+            </>
+          ) : null}
         </Surface>
       ))}
       {nextAfter ? (
@@ -268,7 +299,7 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
           <NKText accessibilityRole="header" variant="heading">Confirm independent Branch decision</NKText>
           <NKText>{decision
             ? `Decision: ${decision === "approved" ? "Approve" : "Decline"}`
-            : `Recorded: ${selected.state === "approved_awaiting_settlement" ? "Approved, awaiting settlement" : "Declined"}`}</NKText>
+            : `Recorded: ${payoutStateLabel(selected.state)}`}</NKText>
           <NKText>Gross credit: {formatGrowKes(selected.gross_minor)}</NKText>
           <NKText>Principal: {formatGrowKes(selected.principal_minor)}</NKText>
           <NKText>Disclosed fee: {formatGrowKes(selected.fee_minor)}</NKText>

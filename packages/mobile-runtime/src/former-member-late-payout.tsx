@@ -58,7 +58,7 @@ function isPayoutView(value: unknown, entryId: string): value is FormerMemberLat
     typeof payout.destination_last_four === "string" && /^[0-9]{4}$/.test(payout.destination_last_four) &&
     typeof payout.terms_sha256 === "string" && DIGEST.test(payout.terms_sha256) &&
     typeof payout.requested_at === "string" && Number.isFinite(Date.parse(payout.requested_at)) &&
-    ["pending_review", "approved_awaiting_settlement", "declined", "superseded"].includes(String(payout.state))
+    ["pending_review", "approved_awaiting_settlement", "declined", "superseded", "settled", "needs_reconciliation"].includes(String(payout.state))
   );
 }
 
@@ -77,6 +77,19 @@ function payoutState(state: FormerMemberLatePayoutView["state"]) {
     case "approved_awaiting_settlement": return "Approved, awaiting settlement";
     case "declined": return "Declined";
     case "superseded": return "Superseded by updated terms";
+    case "settled": return "Settled";
+    case "needs_reconciliation": return "Held for reconciliation";
+  }
+}
+
+function payoutNotice(payout: FormerMemberLatePayoutView) {
+  switch (payout.state) {
+    case "pending_review": return "Request recorded and awaiting independent review. No payout has been sent.";
+    case "approved_awaiting_settlement": return "Independent approval is recorded. The credit is awaiting settlement; no payout was sent.";
+    case "declined": return "The request was declined. No payout was sent.";
+    case "superseded": return "The request terms were superseded. Check the current status before continuing.";
+    case "settled": return `The exact approved payout principal of ${money(payout.principal_minor)} was paid from this ${money(payout.gross_minor)} credit after the disclosed ${money(payout.fee_minor)} fee.`;
+    case "needs_reconciliation": return "The approved payout is held while settlement is reconciled and remains under review. Do not submit another request.";
   }
 }
 
@@ -117,6 +130,10 @@ function PayoutState({ payout }: { payout: FormerMemberLatePayoutView }) {
       <NKText selectable tone="muted">Private case reference: {payout.case_id}</NKText>
       {payout.state === "approved_awaiting_settlement" ? (
         <InlineAlert message="Approval is recorded. No payout has been sent; settlement remains pending." title="Awaiting settlement" tone="info" />
+      ) : payout.state === "settled" ? (
+        <InlineAlert message={`The exact approved payout principal of ${money(payout.principal_minor)} was paid from this ${money(payout.gross_minor)} credit after the disclosed ${money(payout.fee_minor)} fee.`} title="Payout settled" tone="success" />
+      ) : payout.state === "needs_reconciliation" ? (
+        <InlineAlert message="The approved payout is held while settlement is reconciled and remains under review. Do not submit another request." title="Under reconciliation review" tone="warning" />
       ) : payout.state === "pending_review" ? (
         <InlineAlert message="The exact credit, fee, principal and destination are awaiting independent Branch Admin review. No money has been sent." tone="info" />
       ) : payout.state === "declined" ? (
@@ -241,7 +258,7 @@ export function FormerMemberLatePayoutCard({
         setConfirmed(false);
         retryTerms.current = [];
         setUncertain(false);
-        setNotice("The exact quoted request is recorded. No payout has been sent.");
+          setNotice(payoutNotice(result));
       } else {
         setPayout(result);
         setPin("");
@@ -360,13 +377,7 @@ export function FormerMemberLatePayoutCard({
       retryTerms.current = [];
       setUncertain(false);
       setQuoteStale(false);
-      setNotice(result.state === "approved_awaiting_settlement"
-        ? "Independent approval is recorded. The credit is awaiting settlement; no payout was sent."
-        : result.state === "pending_review"
-          ? "Request recorded and awaiting independent review. No payout was sent."
-          : result.state === "declined"
-            ? "The request was declined. No payout was sent."
-            : "The request terms were superseded. Check the current status before continuing.");
+      setNotice(payoutNotice(result));
     } catch (failure) {
       body = null;
       if (!isLive(token)) return;
@@ -417,7 +428,7 @@ export function FormerMemberLatePayoutCard({
           setUncertain(false);
           setQuoteStale(false);
           setError(null);
-          setNotice("Request status was confirmed. No payout has been sent.");
+          setNotice(payoutNotice(current));
         } else if (isPayoutView(current, item.entry_id)) {
           setPayout(current);
           setQuoteStale(true);
@@ -438,7 +449,7 @@ export function FormerMemberLatePayoutCard({
   }
 
   function restartQuote() {
-    if (busy || checking || quoteRequests.current >= MAX_QUOTE_REQUESTS || (uncertain && payout?.state !== "pending_review" && !quoteStale) || !isLive()) return;
+    if (busy || checking || quoteRequests.current >= MAX_QUOTE_REQUESTS || payout?.state === "settled" || payout?.state === "needs_reconciliation" || (uncertain && payout?.state !== "pending_review" && !quoteStale) || !isLive()) return;
     if (payout?.state !== "pending_review") setPayout(null);
     setQuote(null);
     setPhone("");
@@ -450,6 +461,9 @@ export function FormerMemberLatePayoutCard({
     setError(null);
     setNotice(null);
   }
+
+  const payoutIsClosed = payout?.state === "settled" || payout?.state === "needs_reconciliation";
+  const payoutDoesNotAcceptNewTerms = payoutIsClosed || payout?.state === "approved_awaiting_settlement";
 
   return (
     <Card>
@@ -465,7 +479,7 @@ export function FormerMemberLatePayoutCard({
             {notice ? <InlineAlert message={notice} title="Request status" tone="info" /> : null}
             <Button accessibilityLabel="Check late-credit payout status" disabled={checking || busy} fullWidth loading={checking} onPress={() => void checkStatus()} tone="neutral" variant="outline">Check request status</Button>
             {payout ? <PayoutState payout={payout} /> : null}
-            {payout?.state === "approved_awaiting_settlement" ? null : (
+            {payoutDoesNotAcceptNewTerms ? null : (
               <>
                 {!quote ? (
                   <View style={{ gap: 10 }}>

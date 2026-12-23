@@ -84,6 +84,31 @@ it("keeps the payout workflow hidden unless its sandbox gate is explicitly enabl
   });
 });
 
+it.each([
+  ["settled", /exact approved payout principal.*was paid/i],
+  ["needs_reconciliation", /held while settlement is reconciled.*under review/i],
+] as const)("shows %s status without quote or submission controls", async (state, expectedMessage) => {
+  await withGate("1", async () => {
+    const api = makeApi();
+    api.read.mockResolvedValueOnce({ ...request, state } as unknown as typeof request);
+    setSession(api);
+    const screen = await render(
+      <MobileAppearanceProvider>
+        <FormerMemberLatePayoutCard item={credit} accessToken={"A".repeat(43)} proofExpiresAt={Date.now() + 300_000} onReauthenticate={jest.fn()} isLiveSession={() => true} />
+      </MobileAppearanceProvider>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Open late-credit payout options" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Check late-credit payout status" }));
+
+    expect(await screen.findByText(expectedMessage)).toBeTruthy();
+    expect(screen.queryByLabelText("Previously verified destination number")).toBeNull();
+    expect(screen.queryByLabelText("Wallet PIN")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Get exact late-credit payout quote|Submit exact late-credit request|Retry exact late-credit request|Review a different destination|Refresh exact terms/ })).toBeNull();
+    expect(api.quote).not.toHaveBeenCalled();
+    expect(api.request).not.toHaveBeenCalled();
+  });
+});
+
 it("quotes the one receipt and requests exactly its principal, fee, destination, digest, PIN, and recent-proof window", async () => {
   await withGate("1", async () => {
     const api = makeApi();

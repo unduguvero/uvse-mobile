@@ -91091,7 +91091,9 @@
           "pending_review",
           "approved_awaiting_settlement",
           "declined",
-          "superseded"
+          "superseded",
+          "settled",
+          "needs_reconciliation"
         ],
         "type": "string"
       },
