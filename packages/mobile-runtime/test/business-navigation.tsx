@@ -441,6 +441,8 @@ export function businessNavigation(
     let unverifiedWithdrawalAt: "quote" | "request" | null = null;
     let denyWalletDebit = false;
     let subscriptionPolicy: CboSubscriptionPolicyView | null = null;
+    let subscriptionPolicyDraftFailures = 0;
+    const subscriptionPolicyDraftKeys: string[] = [];
     let debitPolicy: DebitLimitPolicyView | null = null;
     const subscriptionDefault: CboSubscriptionPolicyView = {
       policy_id: "00000000-0000-4000-8000-000000000500",
@@ -2524,7 +2526,9 @@ export function businessNavigation(
           });
         }
         if (path === `${subscriptionPoliciesPath}/drafts` && init?.method === "POST") {
-          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const idempotencyKey = new Headers(init.headers).get("Idempotency-Key");
+          expect(idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
+          subscriptionPolicyDraftKeys.push(idempotencyKey ?? "");
           const body = JSON.parse(String(init.body));
           expect(body).toMatchObject({
             expected_version: 0,
@@ -2534,6 +2538,10 @@ export function businessNavigation(
             escalation_after_days: 15,
             rationale: "Update the notice timing",
           });
+          if (subscriptionPolicyDraftFailures > 0) {
+            subscriptionPolicyDraftFailures -= 1;
+            return Response.json({ detail: "temporarily unavailable" }, { status: 503 });
+          }
           subscriptionPolicy = {
             ...subscriptionDefault,
             policy_id: "00000000-0000-4000-8000-000000000501",
@@ -2911,6 +2919,10 @@ export function businessNavigation(
       requests,
       savingsKeys,
       sharePurchaseKeys,
+      subscriptionPolicyDraftKeys,
+      setSubscriptionPolicyDraftFailures: (count: number) => {
+        subscriptionPolicyDraftFailures = count;
+      },
       queryStrings,
       recipientLookupRequests,
       growProgramProposals,
@@ -5017,6 +5029,29 @@ export function businessNavigation(
     });
   });
 
+  it("keeps a reviewed subscription payment bound to its selected period", async () => {
+    if (audience !== "admin") return;
+    const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+    const selectedObligationId = "00000000-0000-4000-8000-000000000723";
+    await waitFor(() => expect(screen.getByRole("button", { name: "Payments for period 23" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Payments for period 23" }));
+    await waitFor(() => expect(screen.getByLabelText("Amount in KES")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Payments for period 22" })).toBeNull();
+    expect(screen.getByText("Period 23 · KES 3,000.00")).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "1750");
+    await fireEvent.press(screen.getByRole("button", { name: "Review payment" }));
+    expect(screen.queryByRole("button", { name: "Payments for period 22" })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Request payment" }));
+    await waitFor(() => expect(screen.getByText(/Awaiting Branch approval/)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Payments for period 22" })).toBeNull();
+    expect(requests).toContain(
+      `/api/v1/admin/finance/cbos/00000000-0000-4000-8000-000000000003/subscription-obligations/${selectedObligationId}/payments`,
+    );
+  });
+
   it("lets a Branch reviewer hold a scoped CBO payment after fresh step-up", async () => {
     if (audience !== "admin") return;
     await withNoopAppStateSubscription(async () => {
@@ -5148,6 +5183,40 @@ export function businessNavigation(
       expect(branch.screen.queryByText("CBO subscription policy")).toBeNull();
       expect(branch.requests.some((path) => path.endsWith("/cbo-subscription-policies"))).toBe(false);
     });
+  });
+
+  it("locks a policy confirmation during an uncertain draft and retries the same action key", async () => {
+    if (audience !== "admin") return;
+    const { screen, subscriptionPolicyDraftKeys, setSubscriptionPolicyDraftFailures } = await mount("finance", "admin");
+    setSubscriptionPolicyDraftFailures(1);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Configure subscription policy" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Configure subscription policy" }));
+    await fireEvent.changeText(screen.getByLabelText("Reason for policy change"), "Update the notice timing");
+    await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "15");
+    await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+
+    expect(screen.getByRole("button", { name: "Save subscription draft" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Configure subscription policy" })).toBeNull();
+    expect(screen.queryByLabelText("Reason for policy change")).toBeNull();
+    expect(screen.queryByLabelText("Billing period (months)")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Save subscription draft" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry policy change" })).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Configure subscription policy" })).toBeNull();
+    expect(screen.queryByLabelText("Reason for policy change")).toBeNull();
+    expect(screen.queryByLabelText("Billing period (months)")).toBeNull();
+    expect(screen.getByRole("button", { name: "Back to policy" })).toBeDisabled();
+
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Retry policy change" }));
+    await waitFor(() => expect(screen.getByText("Subscription policy draft saved.")).toBeTruthy());
+    expect(subscriptionPolicyDraftKeys).toHaveLength(2);
+    expect(subscriptionPolicyDraftKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(subscriptionPolicyDraftKeys[1]).toBe(subscriptionPolicyDraftKeys[0]);
   });
 
   it("creates scoped Branch organizations and saves real organization changes", async () => {
