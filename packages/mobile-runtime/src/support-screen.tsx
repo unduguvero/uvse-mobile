@@ -26,8 +26,8 @@ function dateLabel(value: string) {
 
 function failureMessage(error: unknown) {
   if (!(error instanceof ApiError)) return "The support request could not be completed. Try again.";
-  if (error.code === "support_case_revision_conflict")
-    return "This case changed in another session. Reload it before trying again.";
+  if (error.code === "support_case_version_conflict")
+    return "This case changed in another session. Go back to the support queue and reopen it before trying again.";
   if (error.status === 401) return "Your session needs attention. Sign in again to continue.";
   if (error.status === 403) return "This action is outside the support access granted to this session.";
   if (error.status === 404) return "This support case is no longer available in your scope.";

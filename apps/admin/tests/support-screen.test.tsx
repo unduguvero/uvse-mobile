@@ -295,6 +295,36 @@ it("does not let reply or close supersede an in-flight older-message read", asyn
   await waitFor(() => expect(screen.queryByRole("button", { name: "Load earlier messages" })).toBeNull());
 });
 
+it("shows recovery steps when the API rejects a stale Support case version", async () => {
+  const first = detail(summary(10, "2026-12-22T12:00:00Z"));
+  mockReadCase.mockResolvedValueOnce(first).mockResolvedValueOnce({
+    ...first,
+    version: 2,
+    messages: [...first.messages, {
+      message_id: caseId(121),
+      sender: "support",
+      body: "A reply from another session",
+      created_at: first.updated_at,
+    }],
+  });
+  mockReply.mockRejectedValueOnce(new ApiError("Conflict", 409, "support_case_version_conflict", null));
+
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getByRole("button", { name: /Support case updated/ }));
+  await screen.findByText("Case 0010");
+  await fireEvent.changeText(screen.getByLabelText("Reply to member"), "Synthetic reply");
+  await fireEvent.press(screen.getByRole("button", { name: "Send reply" }));
+  expect(await screen.findByText(
+    "This case changed in another session. Go back to the support queue and reopen it before trying again.",
+  )).toBeTruthy();
+  expect(screen.getByText("Case 0010")).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Back to support queue" }));
+  await fireEvent.press(await screen.findByRole("button", { name: /Support case updated/ }));
+  expect(await screen.findByText("A reply from another session")).toBeTruthy();
+  expect(mockReply).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the detail view open until a deferred reply denial is handled", async () => {
   let rejectReply!: (reason: ApiError) => void;
   mockReply.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectReply = reject; }));
