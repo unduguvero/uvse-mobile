@@ -122,7 +122,14 @@ export function businessNavigation(
   let ownKycRevision = 0;
   let ownKycDocuments: KycView["documents"] = [];
   let sharePurchaseFixture = false;
+  let appStateDescriptor: PropertyDescriptor | undefined;
+  let appStateSubscription: jest.SpyInstance | undefined;
   beforeEach(() => {
+    appStateDescriptor = Object.getOwnPropertyDescriptor(AppState, "currentState");
+    Object.defineProperty(AppState, "currentState", { configurable: true, value: "active" });
+    appStateSubscription = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation(() => ({ remove: jest.fn() }));
     jest.mocked(randomUUID).mockReset().mockReturnValue("10000000-0000-4000-8000-000000000001");
     secureStoreItems.clear();
     secureStoreDeleteFailure = false;
@@ -163,15 +170,16 @@ export function businessNavigation(
     jest.mocked(pickKycDocument).mockReset();
     setRouteParams?.({});
   });
+  afterEach(() => {
+    appStateSubscription?.mockRestore();
+    appStateSubscription = undefined;
+    if (appStateDescriptor) Object.defineProperty(AppState, "currentState", appStateDescriptor);
+    else Reflect.deleteProperty(AppState, "currentState");
+    appStateDescriptor = undefined;
+  });
   async function withNoopAppStateSubscription(action: () => Promise<void>) {
-    const subscription = jest
-      .spyOn(AppState, "addEventListener")
-      .mockImplementation(() => ({ remove: jest.fn() }));
-    try {
-      await action();
-    } finally {
-      subscription.mockRestore();
-    }
+    expect(AppState.currentState).toBe("active");
+    await action();
   }
   async function mount(
     destination: keyof Routes = "home",
@@ -4989,36 +4997,40 @@ export function businessNavigation(
 
   it("requests a partial subscription payment using wallet PIN and step-up", async () => {
     if (audience !== "admin") return;
-    const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Payments for period 23" })).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Payments for period 23" }));
-    await waitFor(() => expect(screen.getByLabelText("Amount in KES")).toBeTruthy());
-    await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "3000.01");
-    expect(screen.getByRole("button", { name: "Review payment" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "1750");
-    await fireEvent.press(screen.getByRole("button", { name: "Review payment" }));
-    expect(screen.getByRole("button", { name: "Request payment" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
-    await fireEvent.press(screen.getByRole("button", { name: "Request payment" }));
-    await waitFor(() => expect(screen.getByText(/Awaiting Branch approval/)).toBeTruthy());
-    expect(screen.getByText(/Remaining to request · KES 1,250.00/)).toBeTruthy();
-    expect(requests).toContain("/api/v1/security/admin/totp/prove");
-    expect(requests).not.toContain("/api/v1/admin/finance/cbo-subscription-approvals");
+    await withNoopAppStateSubscription(async () => {
+      const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Payments for period 23" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Payments for period 23" }));
+      await waitFor(() => expect(screen.getByLabelText("Amount in KES")).toBeTruthy());
+      await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "3000.01");
+      expect(screen.getByRole("button", { name: "Review payment" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "1750");
+      await fireEvent.press(screen.getByRole("button", { name: "Review payment" }));
+      expect(screen.getByRole("button", { name: "Request payment" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Request payment" }));
+      await waitFor(() => expect(screen.getByText(/Awaiting Branch approval/)).toBeTruthy());
+      expect(screen.getByText(/Remaining to request · KES 1,250.00/)).toBeTruthy();
+      expect(requests).toContain("/api/v1/security/admin/totp/prove");
+      expect(requests).not.toContain("/api/v1/admin/finance/cbo-subscription-approvals");
+    });
   });
 
   it("lets a Branch reviewer hold a scoped CBO payment after fresh step-up", async () => {
     if (audience !== "admin") return;
-    seedSubscriptionApproval = true;
-    const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
-    await waitFor(() => expect(screen.getByText("Athens CBO · Period 23")).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Review approval" }));
-    expect(screen.getByRole("button", { name: "Approve payment" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
-    await fireEvent.press(screen.getByRole("button", { name: "Approve payment" }));
-    await waitFor(() => expect(screen.getByText("Approved and held")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("No subscription payments to review")).toBeTruthy());
-    expect(requests).toContain("/api/v1/security/admin/totp/prove");
+    await withNoopAppStateSubscription(async () => {
+      seedSubscriptionApproval = true;
+      const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
+      await waitFor(() => expect(screen.getByText("Athens CBO · Period 23")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Review approval" }));
+      expect(screen.getByRole("button", { name: "Approve payment" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Approve payment" }));
+      await waitFor(() => expect(screen.getByText("Approved and held")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("No subscription payments to review")).toBeTruthy());
+      expect(requests).toContain("/api/v1/security/admin/totp/prove");
+    });
   });
 
   it("claims and escalates a masked provider discrepancy with separate authenticator proofs", async () => {
@@ -5106,34 +5118,36 @@ export function businessNavigation(
 
   it("versions and publishes CBO subscription notice settings in the selected Foundation", async () => {
     if (audience !== "admin") return;
-    const { screen, requests } = await mount("finance", "admin");
-    await waitFor(() => expect(screen.getByText(/Current policy · KES 3,000.00 every 4 months/)).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Configure subscription policy" }));
-    expect(screen.getByLabelText("Reminder days after due").props.value).toBe("7");
-    expect(screen.getByLabelText("Escalation days after due").props.value).toBe("14");
-    await fireEvent.changeText(screen.getByLabelText("Reason for policy change"), "Update the notice timing");
-    await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "6");
-    await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
-    expect(screen.getByText(/set the reminder before escalation/)).toBeTruthy();
+    await withNoopAppStateSubscription(async () => {
+      const { screen, requests } = await mount("finance", "admin");
+      await waitFor(() => expect(screen.getByText(/Current policy · KES 3,000.00 every 4 months/)).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Configure subscription policy" }));
+      expect(screen.getByLabelText("Reminder days after due").props.value).toBe("7");
+      expect(screen.getByLabelText("Escalation days after due").props.value).toBe("14");
+      await fireEvent.changeText(screen.getByLabelText("Reason for policy change"), "Update the notice timing");
+      await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "6");
+      await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+      expect(screen.getByText(/set the reminder before escalation/)).toBeTruthy();
 
-    await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "15");
-    await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
-    expect(screen.getByRole("button", { name: "Save subscription draft" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
-    await fireEvent.press(screen.getByRole("button", { name: "Save subscription draft" }));
-    await waitFor(() => expect(screen.getByText("Subscription policy draft saved.")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText(/Version 1 · draft/)).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Review publication" }));
-    expect(screen.getByText("Configured reminder at day 7 · escalation at day 15")).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
-    await fireEvent.press(screen.getByRole("button", { name: "Publish subscription policy" }));
-    await waitFor(() => expect(screen.getByText("Subscription policy published.")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText(/Version 1 · published/)).toBeTruthy());
-    expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
+      await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "15");
+      await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+      expect(screen.getByRole("button", { name: "Save subscription draft" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Save subscription draft" }));
+      await waitFor(() => expect(screen.getByText("Subscription policy draft saved.")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Version 1 · draft/)).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Review publication" }));
+      expect(screen.getByText("Configured reminder at day 7 · escalation at day 15")).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Publish subscription policy" }));
+      await waitFor(() => expect(screen.getByText("Subscription policy published.")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Version 1 · published/)).toBeTruthy());
+      expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
 
-    const branch = await mount("finance", "admin", false, "branch_admin");
-    expect(branch.screen.queryByText("CBO subscription policy")).toBeNull();
-    expect(branch.requests.some((path) => path.endsWith("/cbo-subscription-policies"))).toBe(false);
+      const branch = await mount("finance", "admin", false, "branch_admin");
+      expect(branch.screen.queryByText("CBO subscription policy")).toBeNull();
+      expect(branch.requests.some((path) => path.endsWith("/cbo-subscription-policies"))).toBe(false);
+    });
   });
 
   it("creates scoped Branch organizations and saves real organization changes", async () => {
