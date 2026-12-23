@@ -294,6 +294,68 @@ it("does not let reply or close supersede an in-flight older-message read", asyn
   await waitFor(() => expect(screen.queryByRole("button", { name: "Load earlier messages" })).toBeNull());
 });
 
+it("keeps the detail view open until a deferred reply denial is handled", async () => {
+  let rejectReply!: (reason: ApiError) => void;
+  mockReply.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectReply = reject; }));
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getAllByRole("button", { name: /Support case updated/ })[0]!);
+  await screen.findByText("Case 0010");
+  await fireEvent.changeText(screen.getByLabelText("Reply to member"), "Synthetic reply");
+  await fireEvent.press(screen.getByRole("button", { name: "Send reply" }));
+  await waitFor(() => expect(mockReply).toHaveBeenCalledTimes(1));
+
+  const back = screen.getByRole("button", { name: "Back to support queue" });
+  expect(back.props.accessibilityState.disabled).toBe(true);
+  await fireEvent.press(back);
+  expect(screen.getByText("Case 0010")).toBeTruthy();
+  await act(async () => {
+    rejectReply(new ApiError("Access denied", 403, "access_denied", null));
+  });
+  expect(await screen.findByText("Verify your authenticator")).toBeTruthy();
+  expect(screen.queryByText("Case 0010")).toBeNull();
+});
+
+it("keeps the detail view open until an earlier-message denial is handled", async () => {
+  let rejectOlder!: (reason: ApiError) => void;
+  const firstDetail = { ...detail(summary(10, "2026-12-22T12:00:00Z")), messages_next_cursor: "older-cursor" };
+  mockReadCase
+    .mockResolvedValueOnce(firstDetail)
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOlder = reject; }));
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getAllByRole("button", { name: /Support case updated/ })[0]!);
+  await screen.findByText("Case 0010");
+  await fireEvent.press(screen.getByRole("button", { name: "Load earlier messages" }));
+  await waitFor(() => expect(mockReadCase).toHaveBeenCalledTimes(2));
+
+  const back = screen.getByRole("button", { name: "Back to support queue" });
+  expect(back.props.accessibilityState.disabled).toBe(true);
+  await fireEvent.press(back);
+  expect(screen.getByText("Case 0010")).toBeTruthy();
+  await act(async () => {
+    rejectOlder(new ApiError("Access denied", 403, "access_denied", null));
+  });
+  expect(await screen.findByText("Verify your authenticator")).toBeTruthy();
+  expect(screen.queryByText("Case 0010")).toBeNull();
+});
+
+it("rejects a captured reply callback after navigating away and reopening the same case", async () => {
+  const screen = await verifyAndLoad();
+  const firstRow = screen.getAllByRole("button", { name: /Support case updated/ })[0]!;
+  await fireEvent.press(firstRow);
+  await screen.findByText("Case 0010");
+  await fireEvent.changeText(screen.getByLabelText("Reply to member"), "Old detail reply");
+  const staleReplyButton = screen.getByRole("button", { name: "Send reply" });
+
+  await fireEvent.press(screen.getByRole("button", { name: "Back to support queue" }));
+  await fireEvent.press(screen.getAllByRole("button", { name: /Support case updated/ })[0]!);
+  await screen.findByText("Case 0010");
+  await fireEvent.press(staleReplyButton);
+
+  expect(mockReadCase).toHaveBeenCalledTimes(2);
+  expect(mockReply).not.toHaveBeenCalled();
+  expect(screen.getByText("Case 0010")).toBeTruthy();
+});
+
 it("ignores a stale refresh handler while a detail read is active", async () => {
   let resolveDetail!: (value: SupportCaseDetail) => void;
   mockReadCase.mockImplementationOnce(() => new Promise((resolve) => { resolveDetail = resolve; }));

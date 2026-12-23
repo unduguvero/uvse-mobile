@@ -96,6 +96,9 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   const detailActive = useRef(false);
   const writeActive = useRef(false);
   const olderMessagesActive = useRef(false);
+  const presentationGeneration = useRef(0);
+  const activeDetailCase = useRef<string | null>(null);
+  const creatingActive = useRef(false);
   const backgrounded = useRef(false);
   const foreground = useRef(AppState.currentState !== "background" && AppState.currentState !== "inactive");
   const createKey = useRef<RetryKey>(null);
@@ -106,8 +109,12 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     scopeKeyRef.current = scopeKey;
     adminProofRef.current = null;
     adminProofGeneration.current += 1;
+    presentationGeneration.current += 1;
+    activeDetailCase.current = null;
+    creatingActive.current = false;
   }
   const proofGenerationAtRender = adminProofGeneration.current;
+  const presentationAtRender = presentationGeneration.current;
 
   const adminProofToken = audience === "admin" && adminVerified && verifiedScopeKey === scopeKey &&
     adminProofRef.current?.scopeKey === scopeKey
@@ -127,8 +134,19 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
       adminProofRef.current.token === proofToken;
   }
 
+  function isCurrentPresentation(expectedGeneration: number) {
+    return presentationGeneration.current === expectedGeneration;
+  }
+
+  function isCurrentDetail(caseId: string, expectedGeneration: number) {
+    return isCurrentPresentation(expectedGeneration) && activeDetailCase.current === caseId;
+  }
+
   function clearPrivateState() {
     generation.current += 1;
+    presentationGeneration.current += 1;
+    activeDetailCase.current = null;
+    creatingActive.current = false;
     invalidateAdminProof();
     queueRequestActive.current = false;
     detailActive.current = false;
@@ -173,7 +191,8 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     const intent = scopeKey;
     const proofToken = adminProofToken;
     if (scopeKeyRef.current !== intent || !hasCurrentProof(intent, proofToken) ||
-      queueRequestActive.current || detailActive.current || writeActive.current || olderMessagesActive.current) return;
+      !isCurrentPresentation(presentationAtRender) || queueRequestActive.current || detailActive.current ||
+      creatingActive.current || writeActive.current || olderMessagesActive.current) return;
     const ticket = ++generation.current;
     const append = Boolean(nextCursor);
     queueRequestActive.current = true;
@@ -210,9 +229,12 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   async function openCase(caseId: string) {
     const intent = scopeKey;
     const proofToken = adminProofToken;
-    if (!adminCanUseSupport || !hasCurrentProof(intent, proofToken) || queueRequestActive.current || detailActive.current ||
-      writeActive.current || olderMessagesActive.current) return;
+    if (!adminCanUseSupport || !hasCurrentProof(intent, proofToken) ||
+      !isCurrentPresentation(presentationAtRender) || queueRequestActive.current || detailActive.current ||
+      creatingActive.current || writeActive.current || olderMessagesActive.current) return;
     const ticket = ++generation.current;
+    const detailGeneration = ++presentationGeneration.current;
+    activeDetailCase.current = caseId;
     queueRequestActive.current = false;
     detailActive.current = true;
     setQueueLoading(false);
@@ -227,20 +249,23 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     let opened = false;
     try {
       const loaded = await session.services.support.readCase(audience, caseId, { messagesLimit: 50 });
-      if (isCurrent(ticket, intent, proofToken)) {
+      if (isCurrent(ticket, intent, proofToken) && isCurrentDetail(caseId, detailGeneration)) {
         setDetail(loaded);
         opened = true;
       }
     } catch (error) {
-      if (!isCurrent(ticket, intent, proofToken)) return;
+      if (!isCurrent(ticket, intent, proofToken) || !isCurrentDetail(caseId, detailGeneration)) return;
       if (audience === "admin" && error instanceof ApiError && error.code === "mfa_recent_proof_required") {
         requireAdminVerification("Verify your authenticator again to access this case.");
       } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         requireAdminVerification(failureMessage(error));
       } else setDetailError(failureMessage(error));
     } finally {
-      if (isCurrent(ticket, intent, proofToken)) {
-        if (!opened) detailActive.current = false;
+      if (isCurrent(ticket, intent, proofToken) && isCurrentDetail(caseId, detailGeneration)) {
+        if (!opened) {
+          detailActive.current = false;
+          activeDetailCase.current = null;
+        }
         setDetailLoading(false);
       }
     }
@@ -280,7 +305,10 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     if (!detail?.messages_next_cursor || olderMessagesLoading) return;
     const intent = scopeKey;
     const proofToken = adminProofToken;
-    if (!hasCurrentProof(intent, proofToken) || writeActive.current || olderMessagesActive.current) return;
+    const detailGeneration = presentationAtRender;
+    const caseId = detail.case_id;
+    if (!hasCurrentProof(intent, proofToken) || !isCurrentDetail(caseId, detailGeneration) ||
+      writeActive.current || olderMessagesActive.current) return;
     const caseAtStart = detail;
     const cursorAtStart = detail.messages_next_cursor;
     const ticket = generation.current;
@@ -292,7 +320,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
         messagesCursor: cursorAtStart,
         messagesLimit: 50,
       });
-      if (!isCurrent(ticket, intent, proofToken)) return;
+      if (!isCurrent(ticket, intent, proofToken) || !isCurrentDetail(caseId, detailGeneration)) return;
       setDetail((current) => current?.case_id === caseAtStart.case_id
         && current.version === caseAtStart.version
         && current.messages_next_cursor === cursorAtStart
@@ -303,14 +331,14 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
           }
         : current);
     } catch (error) {
-      if (!isCurrent(ticket, intent, proofToken)) return;
+      if (!isCurrent(ticket, intent, proofToken) || !isCurrentDetail(caseId, detailGeneration)) return;
       if (audience === "admin" && error instanceof ApiError && error.code === "mfa_recent_proof_required") {
         requireAdminVerification("Verify your authenticator again to continue.");
       } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         requireAdminVerification(failureMessage(error));
       } else setActionError(failureMessage(error));
     } finally {
-      if (isCurrent(ticket, intent, proofToken)) {
+      if (isCurrent(ticket, intent, proofToken) && isCurrentDetail(caseId, detailGeneration)) {
         olderMessagesActive.current = false;
         setOlderMessagesLoading(false);
       }
@@ -320,7 +348,8 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   async function submitCreate() {
     const cleanSubject = subject.trim();
     const cleanBody = draft.trim();
-    if (busy || writeActive.current || detailActive.current || olderMessagesActive.current ||
+    if (busy || !creatingActive.current || !isCurrentPresentation(presentationAtRender) ||
+      writeActive.current || detailActive.current || olderMessagesActive.current ||
       !cleanSubject || !cleanBody) return;
     const fingerprint = JSON.stringify([cleanSubject, cleanBody]);
     const key = stableKey(createKey, fingerprint);
@@ -336,16 +365,20 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
         { subject: cleanSubject, body: cleanBody },
         key,
       );
-      if (!isCurrent(ticket, intent)) return;
+      if (!isCurrent(ticket, intent) || !isCurrentPresentation(presentationAtRender)) return;
       createKey.current = null;
       setCases((current) => upsertCase(current, created));
+      presentationGeneration.current += 1;
+      activeDetailCase.current = created.case_id;
+      creatingActive.current = false;
       setDetail(created);
       detailActive.current = true;
       setCreating(false);
       setSubject("");
       setDraft("");
     } catch (error) {
-      if (isCurrent(ticket, intent)) setActionError(failureMessage(error));
+      if (isCurrent(ticket, intent) && isCurrentPresentation(presentationAtRender))
+        setActionError(failureMessage(error));
     } finally {
       if (isCurrent(ticket, intent)) {
         writeActive.current = false;
@@ -357,8 +390,11 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   async function submitReply() {
     const intent = scopeKey;
     const proofToken = adminProofToken;
+    const detailGeneration = presentationAtRender;
+    const caseId = detail?.case_id;
     if (!detail || busy || writeActive.current || olderMessagesActive.current ||
-      !hasCurrentProof(intent, proofToken) || !draft.trim() || detail.state !== "open" || !adminCanReply) return;
+      !hasCurrentProof(intent, proofToken) || !isCurrentDetail(detail.case_id, detailGeneration) ||
+      !draft.trim() || detail.state !== "open" || !adminCanReply) return;
     const body = { body: draft.trim(), expected_version: detail.version };
     const key = stableKey(replyKey, JSON.stringify([detail.case_id, body]));
     const ticket = ++generation.current;
@@ -367,20 +403,20 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     setActionError(null);
     try {
       const updated = await session.services.support.reply(audience, detail.case_id, body, key);
-      if (!isCurrent(ticket, intent, proofToken)) return;
+      if (!isCurrent(ticket, intent, proofToken) || !caseId || !isCurrentDetail(caseId, detailGeneration)) return;
       replyKey.current = null;
       setDetail(updated);
       setCases((current) => upsertCase(current, updated));
       setDraft("");
     } catch (error) {
-      if (!isCurrent(ticket, intent, proofToken)) return;
+      if (!isCurrent(ticket, intent, proofToken) || !caseId || !isCurrentDetail(caseId, detailGeneration)) return;
       if (audience === "admin" && error instanceof ApiError && error.code === "mfa_recent_proof_required") {
         requireAdminVerification("Verify your authenticator again to continue.");
       } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         requireAdminVerification(failureMessage(error));
       } else setActionError(failureMessage(error));
     } finally {
-      if (isCurrent(ticket, intent, proofToken)) {
+      if (isCurrent(ticket, intent, proofToken) && caseId && isCurrentDetail(caseId, detailGeneration)) {
         writeActive.current = false;
         setBusy(false);
       }
@@ -390,8 +426,11 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   async function closeCase() {
     const intent = scopeKey;
     const proofToken = adminProofToken;
+    const detailGeneration = presentationAtRender;
+    const caseId = detail?.case_id;
     if (!detail || busy || writeActive.current || olderMessagesActive.current ||
-      !hasCurrentProof(intent, proofToken) || detail.state !== "open" || !adminCanChangeStatus) return;
+      !hasCurrentProof(intent, proofToken) || !isCurrentDetail(detail.case_id, detailGeneration) ||
+      detail.state !== "open" || !adminCanChangeStatus) return;
     const body = { state: "closed" as const, expected_version: detail.version };
     const key = stableKey(closeKey, JSON.stringify([detail.case_id, body]));
     const ticket = ++generation.current;
@@ -400,19 +439,19 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     setActionError(null);
     try {
       const updated = await session.services.support.changeAdminCaseState(detail.case_id, body, key);
-      if (!isCurrent(ticket, intent, proofToken)) return;
+      if (!isCurrent(ticket, intent, proofToken) || !caseId || !isCurrentDetail(caseId, detailGeneration)) return;
       closeKey.current = null;
       setDetail(updated);
       setCases((current) => upsertCase(current, updated));
     } catch (error) {
-      if (!isCurrent(ticket, intent, proofToken)) return;
+      if (!isCurrent(ticket, intent, proofToken) || !caseId || !isCurrentDetail(caseId, detailGeneration)) return;
       if (error instanceof ApiError && error.code === "mfa_recent_proof_required") {
         requireAdminVerification("Verify your authenticator again to continue.");
       } else if (audience === "admin" && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         requireAdminVerification(failureMessage(error));
       } else setActionError(failureMessage(error));
     } finally {
-      if (isCurrent(ticket, intent, proofToken)) {
+      if (isCurrent(ticket, intent, proofToken) && caseId && isCurrentDetail(caseId, detailGeneration)) {
         writeActive.current = false;
         setBusy(false);
       }
@@ -450,13 +489,18 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   }, [audience, queueState, scopeKey]);
 
   function backToQueue() {
+    if (!isCurrentPresentation(presentationAtRender) || writeActive.current || olderMessagesActive.current) return;
     generation.current += 1;
+    presentationGeneration.current += 1;
     queueRequestActive.current = false;
     detailActive.current = false;
+    activeDetailCase.current = null;
+    creatingActive.current = false;
     writeActive.current = false;
     olderMessagesActive.current = false;
     setQueueLoading(false);
     setDetail(null);
+    setDetailLoading(false);
     setCreating(false);
     setSubject("");
     setDraft("");
@@ -466,6 +510,20 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     setBusy(false);
     replyKey.current = null;
     closeKey.current = null;
+  }
+
+  function beginCreate() {
+    if (!isCurrentPresentation(presentationAtRender) || creatingActive.current || detailActive.current ||
+      writeActive.current || olderMessagesActive.current) return;
+    generation.current += 1;
+    presentationGeneration.current += 1;
+    queueRequestActive.current = false;
+    activeDetailCase.current = null;
+    creatingActive.current = true;
+    setQueueLoading(false);
+    setCreating(true);
+    setDetailError(null);
+    setQueueError(null);
   }
 
   if (!adminCanUseSupport) {
@@ -500,7 +558,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     <View style={{ gap: 14 }}>
       {detail || creating ? (
         <View style={{ alignItems: "flex-start" }}>
-          <Button variant="ghost" onPress={backToQueue}>Back to support queue</Button>
+          <Button variant="ghost" disabled={busy || olderMessagesLoading} onPress={backToQueue}>Back to support queue</Button>
         </View>
       ) : null}
       {actionError ? <InlineAlert tone="danger" message={actionError} /> : null}
@@ -511,11 +569,15 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
           value={queueState}
           variant="segmented"
           onChange={(value) => {
+            if (!isCurrentPresentation(presentationAtRender)) return;
             if (value === "open" || value === "closed") {
               if (value === queueState) return;
               generation.current += 1;
+              presentationGeneration.current += 1;
               queueRequestActive.current = false;
               detailActive.current = false;
+              activeDetailCase.current = null;
+              creatingActive.current = false;
               olderMessagesActive.current = false;
               setQueueState(value);
               setCases([]);
@@ -532,7 +594,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
       ) : null}
       {!detail && !creating ? (
         <>
-          {audience === "client" && !detailLoading ? <Button fullWidth onPress={() => { setCreating(true); setDetailError(null); setQueueError(null); }}>Open a support case</Button> : null}
+          {audience === "client" && !detailLoading ? <Button fullWidth onPress={beginCreate}>Open a support case</Button> : null}
           {queueError ? (
             <StateCard state="error" title="Support cases could not be loaded" message={queueError} actionLabel="Try again" onAction={() => void loadQueue()} />
           ) : queueLoading && cases.length === 0 ? (
