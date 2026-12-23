@@ -91093,7 +91093,8 @@
           "declined",
           "superseded",
           "settled",
-          "needs_reconciliation"
+          "needs_reconciliation",
+          "failed_hold_released"
         ],
         "type": "string"
       },

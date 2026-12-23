@@ -134,6 +134,7 @@ it("exposes exact-term decisions only to a selected Branch Admin and leaves appr
 it.each([
   ["settled", "Credit KES 1,020.00 · Settled", /exact approved payout principal.*was paid/i],
   ["needs_reconciliation", "Credit KES 1,020.00 · Held for reconciliation", /held while settlement is reconciled.*under review/i],
+  ["failed_hold_released", "Credit KES 1,020.00 · Payout failed; original credit remains in wallet", /payout failed.*approved credit remains in the original wallet/i],
 ] as const)("shows %s without Branch review decision controls", async (state, rowLabel, expectedMessage) => {
   await withGate("1", async () => {
     const api = setSession("branch_admin", ["finance.contribution.manage"], undefined, {
@@ -156,6 +157,7 @@ it.each([
 it.each([
   ["settled", "Recorded: Settled", /exact approved payout principal.*was paid/i],
   ["needs_reconciliation", "Recorded: Held for reconciliation", /held while settlement is reconciled.*under review/i],
+  ["failed_hold_released", "Recorded: Payout failed; original credit remains in wallet", /payout failed.*approved credit remains in the original wallet/i],
 ] as const)("accepts idempotent approval returning %s", async (state, recordedStatus, expectedMessage) => {
   await withGate("1", async () => {
     const api = setSession("branch_admin", ["finance.contribution.manage"], undefined, {

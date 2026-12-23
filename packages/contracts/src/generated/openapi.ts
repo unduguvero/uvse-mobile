@@ -5420,7 +5420,7 @@ export type uvse_api__domains__iam__onboarding__contracts__KycStatus = "not_subm
 
 export type LateExitPayoutDigest = string;
 
-export type LateExitPayoutState = "pending_review" | "approved_awaiting_settlement" | "declined" | "superseded" | "settled" | "needs_reconciliation";
+export type LateExitPayoutState = "pending_review" | "approved_awaiting_settlement" | "declined" | "superseded" | "settled" | "needs_reconciliation" | "failed_hold_released";
 
 export type LatePayoutDecision = "approved" | "declined";
 

@@ -58,7 +58,7 @@ function isPayoutView(value: unknown, entryId: string): value is FormerMemberLat
     typeof payout.destination_last_four === "string" && /^[0-9]{4}$/.test(payout.destination_last_four) &&
     typeof payout.terms_sha256 === "string" && DIGEST.test(payout.terms_sha256) &&
     typeof payout.requested_at === "string" && Number.isFinite(Date.parse(payout.requested_at)) &&
-    ["pending_review", "approved_awaiting_settlement", "declined", "superseded", "settled", "needs_reconciliation"].includes(String(payout.state))
+    ["pending_review", "approved_awaiting_settlement", "declined", "superseded", "settled", "needs_reconciliation", "failed_hold_released"].includes(String(payout.state))
   );
 }
 
@@ -79,6 +79,7 @@ function payoutState(state: FormerMemberLatePayoutView["state"]) {
     case "superseded": return "Superseded by updated terms";
     case "settled": return "Settled";
     case "needs_reconciliation": return "Held for reconciliation";
+    case "failed_hold_released": return "Payout failed; original credit remains in wallet";
   }
 }
 
@@ -90,6 +91,7 @@ function payoutNotice(payout: FormerMemberLatePayoutView) {
     case "superseded": return "The request terms were superseded. Check the current status before continuing.";
     case "settled": return `The exact approved payout principal of ${money(payout.principal_minor)} was paid from this ${money(payout.gross_minor)} credit after the disclosed ${money(payout.fee_minor)} fee.`;
     case "needs_reconciliation": return "The approved payout is held while settlement is reconciled and remains under review. Do not submit another request.";
+    case "failed_hold_released": return "The payout failed. The approved credit remains in the original wallet.";
   }
 }
 
@@ -134,6 +136,8 @@ function PayoutState({ payout }: { payout: FormerMemberLatePayoutView }) {
         <InlineAlert message={`The exact approved payout principal of ${money(payout.principal_minor)} was paid from this ${money(payout.gross_minor)} credit after the disclosed ${money(payout.fee_minor)} fee.`} title="Payout settled" tone="success" />
       ) : payout.state === "needs_reconciliation" ? (
         <InlineAlert message="The approved payout is held while settlement is reconciled and remains under review. Do not submit another request." title="Under reconciliation review" tone="warning" />
+      ) : payout.state === "failed_hold_released" ? (
+        <InlineAlert message="The payout failed. The approved credit remains in the original wallet." title="Payout failed" tone="warning" />
       ) : payout.state === "pending_review" ? (
         <InlineAlert message="The exact credit, fee, principal and destination are awaiting independent Branch Admin review. No money has been sent." tone="info" />
       ) : payout.state === "declined" ? (
@@ -449,7 +453,7 @@ export function FormerMemberLatePayoutCard({
   }
 
   function restartQuote() {
-    if (busy || checking || quoteRequests.current >= MAX_QUOTE_REQUESTS || payout?.state === "settled" || payout?.state === "needs_reconciliation" || (uncertain && payout?.state !== "pending_review" && !quoteStale) || !isLive()) return;
+    if (busy || checking || quoteRequests.current >= MAX_QUOTE_REQUESTS || payout?.state === "settled" || payout?.state === "needs_reconciliation" || payout?.state === "failed_hold_released" || (uncertain && payout?.state !== "pending_review" && !quoteStale) || !isLive()) return;
     if (payout?.state !== "pending_review") setPayout(null);
     setQuote(null);
     setPhone("");
@@ -462,7 +466,7 @@ export function FormerMemberLatePayoutCard({
     setNotice(null);
   }
 
-  const payoutIsClosed = payout?.state === "settled" || payout?.state === "needs_reconciliation";
+  const payoutIsClosed = payout?.state === "settled" || payout?.state === "needs_reconciliation" || payout?.state === "failed_hold_released";
   const payoutDoesNotAcceptNewTerms = payoutIsClosed || payout?.state === "approved_awaiting_settlement";
 
   return (

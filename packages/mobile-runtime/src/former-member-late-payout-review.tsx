@@ -30,6 +30,7 @@ function payoutStateLabel(state: FormerMemberLatePayoutView["state"]) {
     case "superseded": return "Superseded by updated terms";
     case "settled": return "Settled";
     case "needs_reconciliation": return "Held for reconciliation";
+    case "failed_hold_released": return "Payout failed; original credit remains in wallet";
   }
 }
 
@@ -41,11 +42,12 @@ function payoutOutcome(payout: FormerMemberLatePayoutView) {
     case "superseded": return "These terms were superseded by an updated request.";
     case "settled": return `The exact approved payout principal of ${formatGrowKes(payout.principal_minor)} was paid from this ${formatGrowKes(payout.gross_minor)} credit after the disclosed ${formatGrowKes(payout.fee_minor)} fee.`;
     case "needs_reconciliation": return "The approved payout is held while settlement is reconciled and remains under review.";
+    case "failed_hold_released": return "The payout failed. The approved credit remains in the original wallet.";
   }
 }
 
 function approvedReviewResult(state: FormerMemberLatePayoutView["state"]) {
-  return state === "approved_awaiting_settlement" || state === "settled" || state === "needs_reconciliation";
+  return state === "approved_awaiting_settlement" || state === "settled" || state === "needs_reconciliation" || state === "failed_hold_released";
 }
 
 function matchesReview(current: FormerMemberLatePayoutView, original: FormerMemberLatePayoutView) {
@@ -279,7 +281,7 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
           <NKText tone="muted">{`Requested ${date(item.requested_at)} · Destination ending ${item.destination_last_four}`}</NKText>
           <NKText tone="muted">{`Principal ${formatGrowKes(item.principal_minor)} · fee ${formatGrowKes(item.fee_minor)}`}</NKText>
           <NKText tone="muted">{`Credit receipt ${shortId(item.credit_entry_id)} · Case ${shortId(item.case_id)}`}</NKText>
-          {item.state === "settled" || item.state === "needs_reconciliation" ? <InlineAlert message={payoutOutcome(item)} title={item.state === "settled" ? "Payout settled" : "Under reconciliation review"} tone={item.state === "settled" ? "success" : "warning"} /> : null}
+          {item.state === "settled" || item.state === "needs_reconciliation" || item.state === "failed_hold_released" ? <InlineAlert message={payoutOutcome(item)} title={item.state === "settled" ? "Payout settled" : item.state === "needs_reconciliation" ? "Under reconciliation review" : "Payout failed"} tone={item.state === "settled" ? "success" : "warning"} /> : null}
           {item.state === "pending_review" ? (
             <>
               <Button variant="secondary" disabled={loading || reviewing} onPress={() => beginReview(item, "approved")}>Approve exact terms</Button>
