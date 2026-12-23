@@ -93,14 +93,15 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   const adminProofRef = useRef<AdminProof | null>(null);
   const adminProofGeneration = useRef(0);
   const queueRequestActive = useRef(false);
+  const queueLoaded = useRef(false);
   const detailActive = useRef(false);
   const writeActive = useRef(false);
   const olderMessagesActive = useRef(false);
   const presentationGeneration = useRef(0);
   const activeDetailCase = useRef<string | null>(null);
   const creatingActive = useRef(false);
-  const backgrounded = useRef(false);
   const foreground = useRef(AppState.currentState !== "background" && AppState.currentState !== "inactive");
+  const backgrounded = useRef(!foreground.current);
   const createKey = useRef<RetryKey>(null);
   const replyKey = useRef<RetryKey>(null);
   const closeKey = useRef<RetryKey>(null);
@@ -149,6 +150,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     creatingActive.current = false;
     invalidateAdminProof();
     queueRequestActive.current = false;
+    queueLoaded.current = false;
     detailActive.current = false;
     writeActive.current = false;
     olderMessagesActive.current = false;
@@ -186,16 +188,21 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     setQueueError(message);
   }
 
-  async function loadQueue(nextCursor?: string, preserveCurrent = false) {
+  async function loadQueue(
+    nextCursor?: string,
+    preserveCurrent = false,
+    expectedPresentation = presentationAtRender,
+  ) {
     if (!adminCanUseSupport) return;
     const intent = scopeKey;
     const proofToken = adminProofToken;
     if (scopeKeyRef.current !== intent || !hasCurrentProof(intent, proofToken) ||
-      !isCurrentPresentation(presentationAtRender) || queueRequestActive.current || detailActive.current ||
+      !isCurrentPresentation(expectedPresentation) || queueRequestActive.current || detailActive.current ||
       creatingActive.current || writeActive.current || olderMessagesActive.current) return;
     const ticket = ++generation.current;
     const append = Boolean(nextCursor);
     queueRequestActive.current = true;
+    if (!append && !preserveCurrent) queueLoaded.current = false;
     setQueueLoading(true);
     setQueueError(null);
     if (!append && !preserveCurrent) {
@@ -209,6 +216,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
         limit: 25,
       });
       if (!isCurrent(ticket, intent, proofToken)) return;
+      queueLoaded.current = true;
       setCases((current) => append ? [...current, ...page.items] : page.items);
       setCursor(page.next_cursor);
     } catch (error) {
@@ -465,7 +473,8 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
   }, [scopeKey]);
 
   useEffect(() => {
-    if (audience === "client" || (adminVerified && verifiedScopeKey === scopeKey)) void loadQueue();
+    if ((audience === "client" && foreground.current) || (adminVerified && verifiedScopeKey === scopeKey))
+      void loadQueue(undefined, false, presentationGeneration.current);
   }, [audience, adminVerified, verifiedScopeKey, queueState, scopeKey]);
 
   useEffect(() => {
@@ -476,7 +485,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
         clearPrivateState();
       } else if (backgrounded.current) {
         backgrounded.current = false;
-        if (audience === "client") void loadQueue();
+        if (audience === "client") void loadQueue(undefined, false, presentationGeneration.current);
       }
     });
     return () => {
@@ -490,6 +499,20 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
 
   function backToQueue() {
     if (!isCurrentPresentation(presentationAtRender) || writeActive.current || olderMessagesActive.current) return;
+    if (creatingActive.current && !detailActive.current) {
+      presentationGeneration.current += 1;
+      activeDetailCase.current = null;
+      creatingActive.current = false;
+      setCreating(false);
+      setSubject("");
+      setDraft("");
+      setActionError(null);
+      setDetailError(null);
+      if (!queueRequestActive.current && !queueLoaded.current)
+        void loadQueue(undefined, false, presentationGeneration.current);
+      return;
+    }
+    const reloadClientQueue = audience === "client" && !queueLoaded.current;
     generation.current += 1;
     presentationGeneration.current += 1;
     queueRequestActive.current = false;
@@ -510,17 +533,15 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
     setBusy(false);
     replyKey.current = null;
     closeKey.current = null;
+    if (reloadClientQueue) void loadQueue(undefined, true, presentationGeneration.current);
   }
 
   function beginCreate() {
     if (!isCurrentPresentation(presentationAtRender) || creatingActive.current || detailActive.current ||
       writeActive.current || olderMessagesActive.current) return;
-    generation.current += 1;
     presentationGeneration.current += 1;
-    queueRequestActive.current = false;
     activeDetailCase.current = null;
     creatingActive.current = true;
-    setQueueLoading(false);
     setCreating(true);
     setDetailError(null);
     setQueueError(null);
@@ -575,6 +596,7 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
               generation.current += 1;
               presentationGeneration.current += 1;
               queueRequestActive.current = false;
+              queueLoaded.current = false;
               detailActive.current = false;
               activeDetailCase.current = null;
               creatingActive.current = false;

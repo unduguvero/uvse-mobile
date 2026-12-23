@@ -48,6 +48,7 @@ const caseId = (value: number) => `00000000-0000-4000-8000-${String(value).padSt
 function summary(value: number, date: string): SupportCaseSummary {
   return {
     case_id: caseId(value),
+    subject: `Case ${String(value).padStart(4, "0")}`,
     state: "open",
     version: 1,
     created_at: date,
@@ -409,4 +410,98 @@ it("discards a pending refresh after the Admin session is revoked or changes sco
 
   await waitFor(() => expect(screen.queryByText(/Case updated/)).toBeNull());
   expect(screen.queryByRole("button", { name: /Support case updated/ })).toBeNull();
+});
+
+it("reloads the Client queue after background clears its private state", async () => {
+  const screen = await render(<MobileSupportScreen audience="client" />);
+  expect(await screen.findByRole("button", { name: "Case 0010" })).toBeTruthy();
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    appStateListener?.("background");
+    appStateListener?.("active");
+  });
+
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole("button", { name: "Case 0010" })).toBeTruthy();
+});
+
+it("reloads the Client queue for a replacement business session scope", async () => {
+  const first = summary(10, "2026-12-22T12:00:00Z");
+  const replacement = summary(20, "2026-12-23T09:00:00Z");
+  mockListCases
+    .mockResolvedValueOnce(page([first]))
+    .mockResolvedValueOnce(page([replacement]));
+
+  const screen = await render(<MobileSupportScreen audience="client" />);
+  expect(await screen.findByRole("button", { name: "Case 0010" })).toBeTruthy();
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+
+  mockSession.state = {
+    ...mockSession.state,
+    session: {
+      ...mockSession.state.session,
+      session_id: caseId(20),
+    },
+  };
+  await screen.rerender(<MobileSupportScreen audience="client" />);
+
+  expect(await screen.findByRole("button", { name: "Case 0020" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Case 0010" })).toBeNull();
+  expect(mockListCases).toHaveBeenCalledTimes(2);
+});
+
+it("preserves a pending initial Client list when opening and cancelling case creation", async () => {
+  let resolveInitial!: (value: SupportCasePage) => void;
+  mockListCases.mockImplementationOnce(() => new Promise((resolve) => { resolveInitial = resolve; }));
+
+  const screen = await render(<MobileSupportScreen audience="client" />);
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(1));
+  await fireEvent.press(screen.getByRole("button", { name: "Open a support case" }));
+  expect(screen.getByText("Open a support case")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Back to support queue" }));
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    resolveInitial(page([summary(30, "2026-12-23T09:00:00Z")]));
+  });
+  expect(await screen.findByRole("button", { name: "Case 0030" })).toBeTruthy();
+  expect(screen.queryByLabelText("Subject")).toBeNull();
+});
+
+it("does not refetch an already loaded empty Client queue when creation is cancelled", async () => {
+  mockListCases.mockResolvedValueOnce(page([]));
+  const screen = await render(<MobileSupportScreen audience="client" />);
+  expect(await screen.findByText("No support cases yet")).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Open a support case" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Back to support queue" }));
+
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("No support cases yet")).toBeTruthy();
+});
+
+it("reloads the Client queue after creating a case supersedes its initial page", async () => {
+  let resolveInitial!: (value: SupportCasePage) => void;
+  const created = { ...summary(31, "2026-12-23T10:00:00Z"), subject: "New support case" };
+  mockListCases
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveInitial = resolve; }))
+    .mockResolvedValueOnce(page([created, summary(32, "2026-12-22T10:00:00Z")]));
+  mockCreateClientCase.mockResolvedValueOnce({ ...detail(created), subject: "New support case" });
+
+  const screen = await render(<MobileSupportScreen audience="client" />);
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(1));
+  await fireEvent.press(screen.getByRole("button", { name: "Open a support case" }));
+  await fireEvent.changeText(screen.getByLabelText("Subject"), "New support case");
+  await fireEvent.changeText(screen.getByLabelText("Message"), "Synthetic issue details");
+  await fireEvent.press(screen.getByRole("button", { name: "Send to support" }));
+  expect(await screen.findByText("New support case")).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Back to support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole("button", { name: "Case 0032" })).toBeTruthy();
+  await act(async () => {
+    resolveInitial(page([summary(99, "2026-12-21T10:00:00Z")]));
+  });
+  expect(screen.queryByRole("button", { name: "Case 0099" })).toBeNull();
 });
