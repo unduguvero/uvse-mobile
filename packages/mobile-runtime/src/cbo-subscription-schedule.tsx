@@ -73,7 +73,7 @@ function SubscriptionSchedule({ organizationId, canFund, format }: {
       {schedule && schedule.items.length === 0 ? (
         <StateCard state="empty" title="No CBO subscription obligations" message="Scheduled obligations appear here when a period is generated." />
       ) : null}
-      {schedule?.items.map((item) => (
+      {!selected ? schedule?.items.map((item) => (
         <View key={item.obligation_id} style={{ gap: 4 }}>
           <NKText>Period {item.period_number} · {format(item.amount_minor)}</NKText>
           <NKText variant="caption">Due {displayDate(item.due_at)}</NKText>
@@ -84,17 +84,23 @@ function SubscriptionSchedule({ organizationId, canFund, format }: {
             <Button variant="secondary" onPress={() => setSelected(item)}>{`Payments for period ${item.period_number}`}</Button>
           ) : null}
         </View>
-      ))}
+      )) : null}
       {selected ? (
-        <CboSubscriptionFunding cboId={organizationId} obligation={selected} format={format} close={() => setSelected(null)} />
+        <CboSubscriptionFunding
+          key={selected.obligation_id}
+          cboId={organizationId}
+          obligation={selected}
+          format={format}
+          close={() => setSelected(null)}
+        />
       ) : null}
-      {loading ? <NKText tone="muted">Loading subscription schedule…</NKText> : null}
-      {error ? (
+      {!selected && loading ? <NKText tone="muted">Loading subscription schedule…</NKText> : null}
+      {!selected && error ? (
         <>
           <InlineAlert tone="danger" message={error} />
           <Button variant="secondary" onPress={() => setRefresh((value) => value + 1)}>Retry schedule</Button>
         </>
-      ) : schedule?.next_before_period_number != null ? (
+      ) : !selected && schedule?.next_before_period_number != null ? (
         <Button
           variant="secondary"
           disabled={loading}

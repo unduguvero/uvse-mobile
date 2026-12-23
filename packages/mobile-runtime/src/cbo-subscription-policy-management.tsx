@@ -81,6 +81,12 @@ function FoundationPolicy({
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const actionRef = useRef<ConfirmAction | null>(null);
+
+  function replaceAction(next: ConfirmAction | null) {
+    actionRef.current = next;
+    setAction(next);
+  }
 
   useEffect(() => {
     mounted.current = true;
@@ -115,6 +121,7 @@ function FoundationPolicy({
   const policies = history?.items.filter((item) => item.foundation_organization_id === foundationId) ?? [];
 
   function startDraft(policy: CboSubscriptionPolicyView) {
+    if (actionRef.current || uncertain) return;
     const minor = BigInt(policy.amount_minor);
     setAmount(`${minor / 100n}.${String(minor % 100n).padStart(2, "0")}`);
     setPeriod(String(policy.period_months));
@@ -124,10 +131,13 @@ function FoundationPolicy({
     setRationale("");
     setNotice(null);
     setError(null);
+    setCode("");
+    setUncertain(false);
     setEdit(true);
   }
 
   function reviewDraft() {
+    if (actionRef.current) return;
     const minor = parseAmount(amount);
     const months = integer(period);
     const reminderDays = reminder.trim() ? integer(reminder) : null;
@@ -146,7 +156,10 @@ function FoundationPolicy({
       return;
     }
     setError(null);
-    setAction({
+    setCode("");
+    setUncertain(false);
+    setEdit(false);
+    replaceAction({
       kind: "draft",
       key: createMobileIdempotencyKey(),
       payload: {
@@ -162,7 +175,9 @@ function FoundationPolicy({
   }
 
   async function confirm() {
-    if (!action || !/^\d{6}$/.test(code) || !active.current || !mounted.current) return;
+    const confirmedAction = action;
+    if (!confirmedAction || actionRef.current !== confirmedAction || !/^\d{6}$/.test(code) ||
+        !active.current || !mounted.current) return;
     const expectedSession = sessionId;
     const expectedForegroundGeneration = foregroundGeneration.current;
     setBusy(true);
@@ -171,24 +186,27 @@ function FoundationPolicy({
     try {
       const proof = await proveBusinessTotp(code);
       if (proof?.verified !== true) throw new Error("subscription_authenticator_proof_denied");
-      sent = true;
       if (!mounted.current || !active.current || activeSession.current !== expectedSession ||
-          foregroundGeneration.current !== expectedForegroundGeneration) return;
-      if (action.kind === "draft")
-        await services.finance.createCboSubscriptionPolicyDraft(foundationId, action.payload, action.key);
+          foregroundGeneration.current !== expectedForegroundGeneration || actionRef.current !== confirmedAction) return;
+      sent = true;
+      if (confirmedAction.kind === "draft")
+        await services.finance.createCboSubscriptionPolicyDraft(foundationId, confirmedAction.payload, confirmedAction.key);
       else
         await services.finance.publishCboSubscriptionPolicy(
-          foundationId, action.policy.policy_id, action.policy.version, action.key,
+          foundationId, confirmedAction.policy.policy_id, confirmedAction.policy.version, confirmedAction.key,
         );
-      if (!mounted.current) return;
-      setNotice(action.kind === "draft" ? "Subscription policy draft saved." : "Subscription policy published.");
-      setAction(null);
+      if (!mounted.current || actionRef.current !== confirmedAction) return;
+      setNotice(confirmedAction.kind === "draft" ? "Subscription policy draft saved." : "Subscription policy published.");
       setEdit(false);
       setHistory(null);
       setReadVersion((version) => version + 1);
+      setCode("");
+      setBusy(false);
+      setUncertain(false);
+      replaceAction(null);
     } catch (failure) {
       const rejected = failure instanceof ApiError && failure.status >= 400 && failure.status < 500 && failure.status !== 408;
-      if (mounted.current) {
+      if (mounted.current && actionRef.current === confirmedAction) {
         if (sent && !rejected) {
           setUncertain(true);
           setError("The result could not be confirmed. Retry the same policy change.");
@@ -202,7 +220,7 @@ function FoundationPolicy({
         }
       }
     } finally {
-      if (mounted.current) {
+      if (mounted.current && actionRef.current === confirmedAction) {
         setCode("");
         setBusy(false);
       }
@@ -211,9 +229,11 @@ function FoundationPolicy({
 
   function closeConfirmation() {
     if (busy || uncertain) return;
-    setAction(null);
+    const returnToDraft = action?.kind === "draft";
+    replaceAction(null);
     setCode("");
     setError(null);
+    setEdit(returnToDraft);
   }
 
   const effective = history?.effective_policy;
@@ -221,12 +241,12 @@ function FoundationPolicy({
   return (
     <Surface style={{ gap: 12 }}>
       <NKText variant="label">CBO subscription policy</NKText>
-      {readError ? (
+      {!action && readError ? (
         <>
           <InlineAlert message="Subscription policy history could not be loaded." tone="danger" />
           <Button variant="secondary" onPress={() => setReadVersion((version) => version + 1)}>Retry history</Button>
         </>
-      ) : effective ? (
+      ) : !action && effective ? (
         <>
           <NKText>Current policy · {formatAmount(effective.amount_minor)} every {effective.period_months} months</NKText>
           <NKText tone="muted">{noticeSchedule(effective.reminder_after_days, effective.escalation_after_days)}</NKText>
@@ -239,8 +259,10 @@ function FoundationPolicy({
                 <Button variant="secondary" disabled={edit} onPress={() => {
                   setNotice(null);
                   setError(null);
+                  setCode("");
                   setUncertain(false);
-                  setAction({ kind: "publish", policy, key: createMobileIdempotencyKey() });
+                  setEdit(false);
+                  replaceAction({ kind: "publish", policy, key: createMobileIdempotencyKey() });
                 }}>Review publication</Button>
               ) : null}
             </View>
@@ -260,7 +282,7 @@ function FoundationPolicy({
             </>
           )}
         </>
-      ) : <NKText tone="muted">Loading subscription policy…</NKText>}
+      ) : !action ? <NKText tone="muted">Loading subscription policy…</NKText> : null}
       {!action && error ? <InlineAlert message={error} tone="danger" /> : null}
       {notice ? <InlineAlert message={notice} tone="success" /> : null}
       {confirmation ? (

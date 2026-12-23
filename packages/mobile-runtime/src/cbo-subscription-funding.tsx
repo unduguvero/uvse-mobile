@@ -21,8 +21,8 @@ import { useMobileSession } from "./session";
 
 type FormatMinor = (minor: string) => string;
 type PaymentIntent =
-  | { kind: "request"; amountMinor: string; key: string }
-  | { kind: "cancel"; payment: SubscriptionPaymentView; key: string };
+  | { kind: "request"; obligationId: string; amountMinor: string; key: string }
+  | { kind: "cancel"; obligationId: string; payment: SubscriptionPaymentView; key: string };
 
 const PAYMENT_LABEL: Record<SubscriptionPaymentView["state"], string> = {
   pending: "Awaiting Branch approval",
@@ -76,6 +76,9 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
   const active = useRef(AppState.currentState === "active");
   const foregroundGeneration = useRef(0);
   const mounted = useRef(true);
+  const obligationId = obligation.obligation_id;
+  const activeObligationId = useRef(obligationId);
+  activeObligationId.current = obligationId;
   const [page, setPage] = useState<SubscriptionPaymentPage | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
   const [refresh, setRefresh] = useState(0);
@@ -89,7 +92,7 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [retry, setRetry] = useState(false);
-  const obligationId = obligation.obligation_id;
+  const intentRef = useRef<PaymentIntent | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -106,6 +109,21 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
       subscription.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (intentRef.current?.obligationId === obligationId) return;
+    intentRef.current = null;
+    setIntent(null);
+    setAmount("");
+    setCode("");
+    setPin("");
+    setPage(null);
+    setCursor(undefined);
+    setBusy(false);
+    setRetry(false);
+    setError(null);
+    setNotice(null);
+  }, [obligationId]);
 
   useEffect(() => {
     let current = true;
@@ -132,6 +150,7 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
   }
 
   function changeIntent(next: PaymentIntent | null) {
+    intentRef.current = next;
     setIntent(next);
     setCode("");
     setPin("");
@@ -146,10 +165,14 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
   const minorAmount = paymentMinor(amount);
   const ready = !!intent && /^\d{6}$/.test(code) &&
     (intent.kind === "cancel" || /^\d{6}$/.test(pin));
+  const activeIntent = intent?.obligationId === obligationId ? intent : null;
 
   async function submit() {
-    if (!intent || !ready || busy || !active.current || !mounted.current) return;
+    const submittedIntent = intent;
+    if (!submittedIntent || submittedIntent.obligationId !== obligationId || intentRef.current !== submittedIntent ||
+        !ready || busy || !active.current || !mounted.current) return;
     const expectedSession = sessionId;
+    const expectedObligationId = submittedIntent.obligationId;
     const expectedForegroundGeneration = foregroundGeneration.current;
     setBusy(true);
     setError(null);
@@ -160,29 +183,32 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
       if (proof?.verified !== true) throw new Error("subscription_authenticator_proof_denied");
       authorized = true;
       if (!mounted.current || !active.current || activeSession.current !== expectedSession ||
-          foregroundGeneration.current !== expectedForegroundGeneration) return;
+          foregroundGeneration.current !== expectedForegroundGeneration ||
+          activeObligationId.current !== expectedObligationId || intentRef.current !== submittedIntent) return;
       dispatched = true;
-      if (intent.kind === "request") {
+      if (submittedIntent.kind === "request") {
         await services.finance.requestSubscriptionPayment(
-          cboId, obligationId, { amount_minor: intent.amountMinor, wallet_pin: pin }, intent.key,
+          cboId, expectedObligationId, { amount_minor: submittedIntent.amountMinor, wallet_pin: pin }, submittedIntent.key,
         );
       } else {
-        await services.finance.cancelSubscriptionPayment(cboId, intent.payment.payment_id, intent.key);
+        await services.finance.cancelSubscriptionPayment(cboId, submittedIntent.payment.payment_id, submittedIntent.key);
       }
-      setNotice(intent.kind === "request" ? "Payment sent for Branch approval." : "Payment cancelled.");
-      setIntent(null);
+      if (!mounted.current || intentRef.current !== submittedIntent || activeObligationId.current !== expectedObligationId) return;
+      setNotice(submittedIntent.kind === "request" ? "Payment sent for Branch approval." : "Payment cancelled.");
+      setBusy(false);
+      changeIntent(null);
       setRetry(false);
       setAmount("");
       setCursor(undefined);
       setRefresh((value) => value + 1);
     } catch (failure) {
-      if (mounted.current) {
+      if (mounted.current && intentRef.current === submittedIntent) {
         setError(authorized ? paymentError(failure) : "Authenticator verification could not be completed.");
-        if (dispatched)
+        if (dispatched && intentRef.current === submittedIntent)
           setRetry(!(failure instanceof ApiError) || failure.status === 408 || failure.status >= 500);
       }
     } finally {
-      if (mounted.current) {
+      if (mounted.current && intentRef.current === submittedIntent) {
         setBusy(false);
         setCode("");
         setPin("");
@@ -192,19 +218,19 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
 
   return (
     <Surface style={{ gap: 12 }}>
-      <NKText variant="subtitle">{intent?.kind === "cancel" ? "Review cancellation" : intent ? "Review subscription payment" : "Subscription payments"}</NKText>
+      <NKText variant="subtitle">{activeIntent?.kind === "cancel" ? "Review cancellation" : activeIntent ? "Review subscription payment" : "Subscription payments"}</NKText>
       <View style={{ gap: 12 }}>
-        {intent ? (
+        {activeIntent ? (
           <>
             <NKText variant="label">
-              Period {obligation.period_number} · {format(intent.kind === "request" ? intent.amountMinor : intent.payment.amount_minor)}
+              Period {obligation.period_number} · {format(activeIntent.kind === "request" ? activeIntent.amountMinor : activeIntent.payment.amount_minor)}
             </NKText>
             <NKText tone="muted">
-              {intent.kind === "request"
+              {activeIntent.kind === "request"
                 ? "A Branch Admin reviews this request. Approved funds stay held until the subscription is fully funded."
                 : "Any reserved funds will return to the CBO General Funds wallet."}
             </NKText>
-            {intent.kind === "request" ? (
+            {activeIntent.kind === "request" ? (
               <PasswordField
                 label="Wallet PIN"
                 aria-label="Wallet PIN"
@@ -218,8 +244,8 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
             ) : null}
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />
             <Button loading={busy} disabled={!ready || busy} onPress={() => void submit()}>
-              {retry ? intent.kind === "request" ? "Retry payment" : "Retry cancellation"
-                : intent.kind === "request" ? "Request payment" : "Cancel payment"}
+              {retry ? activeIntent.kind === "request" ? "Retry payment" : "Retry cancellation"
+                : activeIntent.kind === "request" ? "Request payment" : "Cancel payment"}
             </Button>
             <Button variant="secondary" disabled={busy || retry} onPress={() => changeIntent(null)}>Back to payments</Button>
             {error ? <InlineAlert tone="danger" message={error} /> : null}
@@ -251,7 +277,9 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
                     <Button
                       disabled={!minorAmount || BigInt(minorAmount) > remaining || loading || loadFailed}
                       onPress={() => {
-                        if (minorAmount) changeIntent({ kind: "request", amountMinor: minorAmount, key: createMobileIdempotencyKey() });
+                        if (minorAmount) changeIntent({
+                          kind: "request", obligationId, amountMinor: minorAmount, key: createMobileIdempotencyKey(),
+                        });
                       }}
                     >Review payment</Button>
                   </>
@@ -270,6 +298,7 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
                 {row.is_own_request && ["pending", "held"].includes(row.state) ? (
                   <Button variant="secondary" onPress={() => changeIntent({
                     kind: "cancel", payment: row, key: createMobileIdempotencyKey(),
+                    obligationId,
                   })}>Review cancellation</Button>
                 ) : null}
               </Surface>
@@ -282,7 +311,7 @@ export function CboSubscriptionFunding({ cboId, obligation, format, close }: {
           </>
         )}
       </View>
-      {!intent ? <Button variant="secondary" onPress={close}>Close payments</Button> : null}
+      {!activeIntent ? <Button variant="secondary" onPress={close}>Close payments</Button> : null}
     </Surface>
   );
 }
