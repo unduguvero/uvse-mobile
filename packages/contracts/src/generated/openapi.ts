@@ -2368,6 +2368,29 @@ export type GrowMatchingCboQueuePage = {
   next_after: string | null;
 };
 
+export type GrowMatchingCboReviewQueueItem = {
+  program_id: string;
+  member_id: string;
+  claim: MatchingClaimView;
+  verification_context: GrowMatchingCboVerificationContext;
+};
+
+export type GrowMatchingCboReviewQueuePage = {
+  items: Array<GrowMatchingCboReviewQueueItem>;
+  next_after: string | null;
+};
+
+export type GrowMatchingCboVerificationContext = {
+  program_title: string;
+  program_version: number;
+  eligibility: string;
+  milestone_code: string;
+  milestone_opens_at: string;
+  milestone_closes_at: string;
+  match_cap_bps: number;
+  maximum_award_minor: string;
+};
+
 export type GrowProgramCatalogueAdminPage = {
   items: Array<GrowProgramCatalogueAdminView>;
 };
@@ -10171,6 +10194,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/grow/matching-claims/review": {
+    get: {
+  operationId: "list_matching_claims_for_selected_cbo_review_api_v1_admin_grow_matching_claims_review_get";
+  requestBody: never;
+  responses: {
+    "200": GrowMatchingCboReviewQueuePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-offer": {
     get: {
   operationId: "read_matching_grant_offer_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_offer_get";
@@ -13998,6 +14037,7 @@ export const openApiPaths = [
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/evidence",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/verification",
   "/api/v1/admin/grow/matching-claims",
+  "/api/v1/admin/grow/matching-claims/review",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-offer",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-approval",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-settlement",
@@ -14505,6 +14545,7 @@ export const openApiOperationIds = [
   "read_matching_claim_evidence_for_review_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__evidence_get",
   "verify_matching_claim_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__verification_put",
   "list_matching_claims_for_selected_cbo_api_v1_admin_grow_matching_claims_get",
+  "list_matching_claims_for_selected_cbo_review_api_v1_admin_grow_matching_claims_review_get",
   "read_matching_grant_offer_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_offer_get",
   "approve_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_approval_put",
   "settle_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_settlement_post",

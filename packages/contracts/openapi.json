@@ -34803,6 +34803,129 @@
         }
       }
     },
+    "/api/v1/admin/grow/matching-claims/review": {
+      "get": {
+        "tags": [
+          "Grow matching milestones"
+        ],
+        "summary": "List Matching Claims For Selected Cbo Review",
+        "description": "List CBO claims with immutable programme and milestone review context.",
+        "operationId": "list_matching_claims_for_selected_cbo_review_api_v1_admin_grow_matching_claims_review_get",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowMatchingCboReviewQueuePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-offer": {
       "get": {
         "tags": [
@@ -73826,6 +73949,116 @@
           "next_after"
         ],
         "title": "GrowMatchingCboQueuePage"
+      },
+      "GrowMatchingCboReviewQueueItem": {
+        "properties": {
+          "program_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Program Id"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "claim": {
+            "$ref": "#/components/schemas/MatchingClaimView"
+          },
+          "verification_context": {
+            "$ref": "#/components/schemas/GrowMatchingCboVerificationContext"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "program_id",
+          "member_id",
+          "claim",
+          "verification_context"
+        ],
+        "title": "GrowMatchingCboReviewQueueItem"
+      },
+      "GrowMatchingCboReviewQueuePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GrowMatchingCboReviewQueueItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "GrowMatchingCboReviewQueuePage"
+      },
+      "GrowMatchingCboVerificationContext": {
+        "properties": {
+          "program_title": {
+            "type": "string",
+            "title": "Program Title"
+          },
+          "program_version": {
+            "type": "integer",
+            "title": "Program Version"
+          },
+          "eligibility": {
+            "type": "string",
+            "title": "Eligibility"
+          },
+          "milestone_code": {
+            "type": "string",
+            "title": "Milestone Code"
+          },
+          "milestone_opens_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Milestone Opens At"
+          },
+          "milestone_closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Milestone Closes At"
+          },
+          "match_cap_bps": {
+            "type": "integer",
+            "title": "Match Cap Bps"
+          },
+          "maximum_award_minor": {
+            "type": "string",
+            "title": "Maximum Award Minor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "program_title",
+          "program_version",
+          "eligibility",
+          "milestone_code",
+          "milestone_opens_at",
+          "milestone_closes_at",
+          "match_cap_bps",
+          "maximum_award_minor"
+        ],
+        "title": "GrowMatchingCboVerificationContext"
       },
       "GrowProgramCatalogueAdminPage": {
         "properties": {
