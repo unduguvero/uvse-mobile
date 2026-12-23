@@ -15,6 +15,7 @@ import type {
   DebitLimitPolicyView,
   ParticipationPage,
   NotificationInboxResponse,
+  KycView,
   ProgramView,
   WorkspaceView,
 } from "@undugu/contracts";
@@ -25,10 +26,11 @@ import {
 } from "../src";
 
 import { parseProviderStatementFile, pickProviderStatementFile } from "../src/provider-statement-file";
-import { pickPrivateDocument } from "../src/private-document";
+import { pickKycDocument, pickPrivateDocument } from "../src/private-document";
 
 jest.mock("../src/private-document", () => ({
   ...jest.requireActual("../src/private-document"),
+  pickKycDocument: jest.fn(),
   pickPrivateDocument: jest.fn(),
 }));
 
@@ -117,6 +119,8 @@ export function businessNavigation(
   let seedReconciliationCase = false;
   let seedKycPdf = false;
   let seedKraPinReview = false;
+  let ownKycRevision = 0;
+  let ownKycDocuments: KycView["documents"] = [];
   let sharePurchaseFixture = false;
   beforeEach(() => {
     jest.mocked(randomUUID).mockReset().mockReturnValue("10000000-0000-4000-8000-000000000001");
@@ -151,11 +155,24 @@ export function businessNavigation(
     seedReconciliationCase = false;
     seedKycPdf = false;
     seedKraPinReview = false;
+    ownKycRevision = 0;
+    ownKycDocuments = [];
     sharePurchaseFixture = false;
     replace.mockClear();
     jest.mocked(pickProviderStatementFile).mockReset();
+    jest.mocked(pickKycDocument).mockReset();
     setRouteParams?.({});
   });
+  async function withNoopAppStateSubscription(action: () => Promise<void>) {
+    const subscription = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation(() => ({ remove: jest.fn() }));
+    try {
+      await action();
+    } finally {
+      subscription.mockRestore();
+    }
+  }
   async function mount(
     destination: keyof Routes = "home",
     providerAudience: "client" | "admin" = audience,
@@ -173,6 +190,7 @@ export function businessNavigation(
     paginateAdminCommunity = false,
     clientFinanceRequestsLoading = false,
     clientGrowRoundOverdue = true,
+    includeSecondPendingKycCase = false,
   ) {
     const platformAdmin =
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
@@ -188,6 +206,24 @@ export function businessNavigation(
     let comparisonReadCount = 0;
     let subscriptionPaymentRequested = false;
     let subscriptionPaymentReviewed = false;
+    let adminKycQueueFailure = false;
+    let adminKycReadFailureSubjectId: string | null = null;
+    let currentKycQueueOrganizationId: string | null = null;
+    const ownKycSnapshot = (): KycView => ({
+      status: "not_submitted",
+      revision: ownKycRevision,
+      documents: ownKycDocuments,
+      organization_id: null,
+      document_set_type: null,
+      can_submit: ownKycDocuments.length > 0,
+      combined_sides_confirmed: false,
+      has_national_id_number: false,
+      has_passport_number: false,
+      kra_pin_status: "not_provided",
+      has_kra_pin_certificate: ownKycDocuments.some(
+        (document) => document.document_type === "kra_pin_certificate",
+      ),
+    });
     const subscriptionPaymentId = "00000000-0000-4000-8000-000000000718";
     const subscriptionObligationId = "00000000-0000-4000-8000-000000000723";
     const business: BusinessSessionResponse = {
@@ -427,6 +463,7 @@ export function businessNavigation(
     const acceptedBranchTransfers = new Map<string, Record<string, unknown>>();
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
+    const secondSubjectId = "00000000-0000-4000-8000-000000000012";
     let kycStatus = "pending_verification";
     let kycRevision = 2;
     const groupId = "00000000-0000-4000-8000-000000000020";
@@ -622,6 +659,28 @@ export function businessNavigation(
           expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"B".repeat(43)}`);
           return new Response(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), { headers: { "Content-Type": "image/png" } });
         }
+        if (path === `/api/v1/kyc/${providerAudience}`)
+          return Response.json(ownKycSnapshot());
+        if (
+          path.startsWith(`/api/v1/kyc/${providerAudience}/documents/`) &&
+          init?.method === "PUT"
+        ) {
+          expect(url.searchParams.get("expected_revision")).toBe(String(ownKycRevision));
+          const documentType = path.split("/").at(-1) as KycView["documents"][number]["document_type"];
+          ownKycDocuments = [
+            ...ownKycDocuments.filter((document) => document.document_type !== documentType),
+            {
+              id: "00000000-0000-4000-8000-000000000011",
+              document_type: documentType,
+              media_type: "image/png",
+              byte_length: 8,
+              created_at: "2026-12-23T00:00:00Z",
+              page_count: null,
+            },
+          ];
+          ownKycRevision += 1;
+          return Response.json(ownKycSnapshot());
+        }
         if (path === "/api/v1/auth/session") return Response.json(businessSessionView);
         if (path === "/api/v1/auth/logout") {
           expect(init?.method).toBe("POST");
@@ -684,11 +743,19 @@ export function businessNavigation(
           remoteRevoked = true;
           return new Response(null, { status: 204 });
         }
-        if (path === `/api/v1/admin/kyc/${subjectId}`)
+        const requestedKycSubjectId = path.match(
+          /^\/api\/v1\/admin\/kyc\/([0-9a-f-]{36})$/i,
+        )?.[1];
+        if (requestedKycSubjectId === adminKycReadFailureSubjectId)
+          return Response.json(
+            { error: { code: "temporarily_unavailable", message: "Synthetic KYC case unavailable." } },
+            { status: 503 },
+          );
+        if (requestedKycSubjectId && [subjectId, secondSubjectId].includes(requestedKycSubjectId))
           return Response.json({
             status: kycStatus,
             revision: kycRevision,
-            organization_id: business.organization_id,
+            organization_id: currentKycQueueOrganizationId ?? business.organization_id,
             ...(seedKraPinReview ? {
               kra_pin: "A123456789B", kra_pin_status: "pending_verification", has_kra_pin_certificate: true,
             } : {}),
@@ -704,21 +771,43 @@ export function businessNavigation(
             ],
           });
         if (path === "/api/v1/admin/kyc/pending") {
-          expect(url.searchParams.get("organization_id")).toBe(
-            business.organization_id,
-          );
+          const requestedOrganizationId = url.searchParams.get("organization_id");
+          expect(requestedOrganizationId).toBeTruthy();
+          expect(
+            requestedOrganizationId === business.organization_id ||
+              adminCommunityOrganizationsSeed?.some(
+                (organization) => organization.id === requestedOrganizationId,
+              ),
+          ).toBe(true);
           expect(url.searchParams.get("limit")).toBe("50");
+          currentKycQueueOrganizationId = requestedOrganizationId;
+          if (adminKycQueueFailure)
+            return Response.json(
+              { error: { code: "temporarily_unavailable", message: "Synthetic queue unavailable." } },
+              { status: 503 },
+            );
+          const cases = [
+            {
+              subject_id: subjectId,
+              organization_id: requestedOrganizationId,
+              status: "pending_verification",
+              revision: 2,
+              document_count: 1,
+              updated_at: "2026-11-01T00:00:00Z",
+            },
+            ...(includeSecondPendingKycCase
+              ? [{
+                  subject_id: secondSubjectId,
+                  organization_id: requestedOrganizationId,
+                  status: "pending_verification",
+                  revision: 2,
+                  document_count: 1,
+                  updated_at: "2026-11-01T00:00:00Z",
+                }]
+              : []),
+          ];
           return Response.json({
-            cases: [
-              {
-                subject_id: subjectId,
-                organization_id: business.organization_id,
-                status: "pending_verification",
-                revision: 2,
-                document_count: 1,
-                updated_at: "2026-11-01T00:00:00Z",
-              },
-            ],
+            cases,
           });
         }
         if (path === "/api/v1/admin/audit") {
@@ -2526,7 +2615,20 @@ export function businessNavigation(
             members: [],
             next_cursor: null,
           });
-        if (path === "/api/v1/admin/community")
+        if (path === "/api/v1/admin/community") {
+          const assignedOrganizations = (
+            adminCommunityOrganizationsSeed ?? workspace.organizations
+          ).filter(
+            (organization) =>
+              url.searchParams.get("kind") === null ||
+              organization.kind === url.searchParams.get("kind"),
+          );
+          const hasCursor = url.searchParams.has("cursor");
+          const organizations = paginateAdminCommunity
+            ? hasCursor
+              ? assignedOrganizations.slice(1)
+              : assignedOrganizations.slice(0, 1)
+            : assignedOrganizations;
           return Response.json({
             role: adminRoleOverride as "platform_admin" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader",
             scope: platformAdmin ? null : {
@@ -2547,16 +2649,13 @@ export function businessNavigation(
               contact_phone: null,
               contact_public: false,
             },
-            organizations: (adminCommunityOrganizationsSeed ?? workspace.organizations).filter(
-              (organization) =>
-                url.searchParams.get("kind") === null ||
-                organization.kind === url.searchParams.get("kind"),
-            ),
+            organizations,
             next_cursor:
-              paginateAdminCommunity && !url.searchParams.has("cursor")
+              paginateAdminCommunity && !hasCursor && assignedOrganizations.length > 1
                 ? "00000000-0000-4000-8000-000000000098"
                 : null,
           });
+        }
         if (path === "/api/v1/admin/community/approvals") {
           const requestedOrganizationId = url.searchParams.get("organization_id");
           if (adminCommunityOrganizationsSeed) {
@@ -2843,6 +2942,12 @@ export function businessNavigation(
       approvalOrganizationIds,
       setLogoutFailure: (failure: boolean) => {
         logoutFailure = failure;
+      },
+      setAdminKycQueueFailure: (failure: boolean) => {
+        adminKycQueueFailure = failure;
+      },
+      setAdminKycReadFailure: (subject: string | null) => {
+        adminKycReadFailureSubjectId = subject;
       },
       setFinanceUnavailable: (unavailable: boolean) => {
         financeUnavailableNow = unavailable;
@@ -6772,6 +6877,70 @@ export function businessNavigation(
     expect(screen.getByText("Nia W Member")).toBeTruthy();
   });
 
+  it("keeps the inline Client KYC draft behind biometric reauthentication after the picker returns", async () => {
+    if (audience !== "client") return;
+    const listeners: Array<
+      (state: import("react-native").AppStateStatus) => void
+    > = [];
+    const listener = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((type, callback) => {
+        if (type === "change") listeners.push(callback);
+        return { remove: jest.fn() };
+      });
+    jest.mocked(LocalAuthentication.authenticateAsync).mockResolvedValue({ success: true });
+    const pickedDocument = {
+      body: new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: "image/png" }),
+      contentType: "image/png",
+    };
+    let resolvePicker: ((value: Awaited<ReturnType<typeof pickKycDocument>>) => void) | undefined;
+    jest.mocked(pickKycDocument).mockImplementation(
+      () => new Promise((resolve) => { resolvePicker = resolve; }),
+    );
+    try {
+      const { screen, requests } = await mount("account", "client");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Manage identity documents" })).toBeEnabled(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Manage identity documents" }));
+      await waitFor(() => expect(screen.getByTestId("identity-document-card")).toBeTruthy());
+      expect(screen.queryByTestId("bottom-sheet-large")).toBeNull();
+      await fireEvent.changeText(screen.getByLabelText("National ID number"), "00123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue to Add identity evidence" }));
+      await fireEvent.press(screen.getAllByRole("button", { name: "Camera" })[0]!);
+      await waitFor(() => expect(pickKycDocument).toHaveBeenCalled());
+      await act(async () => {
+        listeners.forEach((onChange) => onChange("background"));
+        listeners.forEach((onChange) => onChange("active"));
+      });
+      await waitFor(() => expect(screen.getByText("Session locked")).toBeTruthy());
+      expect(screen.queryByTestId("bottom-sheet-large")).toBeNull();
+      await act(async () => {
+        resolvePicker?.(pickedDocument);
+      });
+      await waitFor(() =>
+        expect(requests).toContain(
+          "/api/v1/kyc/client/documents/national_id_front",
+        ),
+      );
+      await waitFor(() => expect(screen.getByText("Session locked")).toBeTruthy());
+      expect(screen.queryByTestId("bottom-sheet-large")).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Unlock with biometrics" }));
+      await waitFor(() => expect(screen.queryByText("Session locked")).toBeNull());
+      expect(screen.getByText("Step 2 of 4 · Add identity evidence")).toBeTruthy();
+      await waitFor(() => expect(screen.getByText(/National ID front saved privately/)).toBeTruthy());
+
+      await fireEvent.press(screen.getByRole("button", { name: "Back to previous KYC step" }));
+      expect(screen.getByLabelText("National ID number").props.value).toBe("00123456");
+      const workspaceReads = requests.filter((path) => path === "/api/v1/client/home").length;
+      await fireEvent.press(screen.getByRole("button", { name: "Close KYC setup" }));
+      await waitFor(() => expect(screen.queryByTestId("identity-document-card")).toBeNull());
+      expect(requests.filter((path) => path === "/api/v1/client/home").length).toBeGreaterThan(workspaceReads);
+    } finally {
+      listener.mockRestore();
+    }
+  });
+
   it("adds, removes and adds a private profile photo again after reopening the account", async () => {
     jest.mocked(pickPrivateDocument).mockResolvedValue({
       body: Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]).buffer,
@@ -7150,6 +7319,196 @@ export function businessNavigation(
       );
       expect(requests).not.toContain("/api/v1/admin/invitations");
     });
+
+    it("loads recursive review scopes a page at a time for an ancestor Branch Admin", () =>
+      withNoopAppStateSubscription(async () => {
+      const descendants: WorkspaceView["organizations"] = [
+        {
+          id: "00000000-0000-4000-8000-000000000030",
+          kind: "cbo",
+          name: "Ithaca CBO",
+          parent_id: "00000000-0000-4000-8000-000000000003",
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000031",
+          kind: "group",
+          name: "Ithaca Group",
+          parent_id: "00000000-0000-4000-8000-000000000030",
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
+        },
+      ];
+      const { screen, requests, queryStrings } = await mount(
+        "kyc-review",
+        "admin",
+        false,
+        "branch_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [],
+        [],
+        false,
+        descendants,
+        true,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /Test Foundation, branch/ })).toBeTruthy(),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", {
+            name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+          }),
+        ).toBeTruthy(),
+      );
+      expect(screen.queryByRole("button", { name: /Ithaca Group, group/ })).toBeNull();
+      expect(
+        queryStrings.some((query) =>
+          query.includes("organization_id=00000000-0000-4000-8000-000000000003"),
+        ),
+      ).toBe(true);
+      expect(requests.filter((path) => path === "/api/v1/admin/community")).toHaveLength(1);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Load more review scopes" }));
+      const nestedGroup = await screen.findByRole("button", { name: "Ithaca Group, group" });
+      expect(requests.filter((path) => path === "/api/v1/admin/community")).toHaveLength(2);
+      expect(
+        queryStrings.some((query) => query.includes("cursor=00000000-0000-4000-8000-000000000098")),
+      ).toBe(true);
+      await fireEvent.press(nestedGroup);
+      await waitFor(() =>
+        expect(
+          queryStrings.some((query) =>
+            query.includes("organization_id=00000000-0000-4000-8000-000000000031"),
+          ),
+        ).toBe(true),
+      );
+      expect(
+        screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        }),
+      ).toBeTruthy();
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        }),
+      );
+      await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 2/)).toBeTruthy());
+      }));
+
+    it("clears the previous private review when the next case read fails", () =>
+      withNoopAppStateSubscription(async () => {
+      seedKraPinReview = true;
+      const secondSubjectId = "00000000-0000-4000-8000-000000000012";
+      const { screen, setAdminKycReadFailure } = await mount(
+        "kyc-review",
+        "admin",
+        false,
+        "foundation_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [],
+        [],
+        false,
+        null,
+        false,
+        false,
+        true,
+        true,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        })).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", {
+        name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+      }));
+      await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 2/)).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Show submitted identifiers" }));
+      await fireEvent.press(screen.getByRole("checkbox", {
+        name: "I compared the PIN and certificate with the official checker",
+      }));
+      expect(screen.getByRole("button", { name: "Verify KRA PIN" })).toBeEnabled();
+
+      setAdminKycReadFailure(secondSubjectId);
+      await fireEvent.press(screen.getByRole("button", {
+        name: `Open pending review for ${secondSubjectId}`,
+      }));
+      await waitFor(() => expect(screen.getByText("Synthetic KYC case unavailable.")).toBeTruthy());
+      expect(screen.queryByText(/Status: pending verification/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Verify KRA PIN" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Show submitted identifiers" })).toBeNull();
+      }));
+
+    it("does not show stale cases as empty when a newly selected organization queue fails", () =>
+      withNoopAppStateSubscription(async () => {
+      const descendants: WorkspaceView["organizations"] = [
+        {
+          id: "00000000-0000-4000-8000-000000000030",
+          kind: "cbo",
+          name: "Ithaca CBO",
+          parent_id: "00000000-0000-4000-8000-000000000003",
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
+        },
+      ];
+      const { screen, setAdminKycQueueFailure } = await mount(
+        "kyc-review",
+        "admin",
+        false,
+        "branch_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [],
+        [],
+        false,
+        descendants,
+      );
+      const firstCase = screen.getByRole("button", {
+        name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+      });
+      await fireEvent.press(firstCase);
+      await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 2/)).toBeTruthy());
+      setAdminKycQueueFailure(true);
+      await fireEvent.press(screen.getByRole("button", { name: "Ithaca CBO, cbo" }));
+      await waitFor(() => expect(screen.getByText("Synthetic queue unavailable.")).toBeTruthy());
+      expect(screen.queryByText(/Status: pending verification/)).toBeNull();
+      expect(screen.queryByRole("button", {
+        name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+      })).toBeNull();
+      expect(screen.queryByText("No pending reviews")).toBeNull();
+      setAdminKycQueueFailure(false);
+      await fireEvent.press(screen.getByRole("button", { name: "Retry pending reviews" }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        })).toBeTruthy(),
+      );
+      }));
 
     it("uses the private Android renderer for each page of a reviewed PDF", async () => {
       seedKycPdf = true;

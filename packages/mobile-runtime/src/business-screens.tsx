@@ -4665,9 +4665,13 @@ const officialKraPinChecker = "https://itax.kra.go.ke/KRA-Portal/pinChecker.htm?
 
 function MobileKycReview({ renderPdfPage }: { renderPdfPage?: PrivateKycPdfRenderer }) {
   const session = useMobileSession();
-  const [organizations, setOrganizations] = useState<WorkspaceView["organizations"]>([]);
+  const [organizations, setOrganizations] = useState<AdminCommunityResponse["organizations"]>([]);
   const [organizationId, setOrganizationId] = useState("");
+  const [scopeCursor, setScopeCursor] = useState<string>();
+  const [scopeError, setScopeError] = useState<string | null>(null);
   const [cases, setCases] = useState<KycPendingResponse["cases"]>([]);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const [queueRetry, setQueueRetry] = useState(0);
   const [scopeLoading, setScopeLoading] = useState(true);
   const [queueLoading, setQueueLoading] = useState(false);
   const [subjectId, setSubjectId] = useState("");
@@ -4681,83 +4685,174 @@ function MobileKycReview({ renderPdfPage }: { renderPdfPage?: PrivateKycPdfRende
   const operation = useRef(0);
   const queueOperation = useRef(0);
   const mounted = useRef(false);
+  const communityReader = useRef(session.readCommunity);
+  const scopeOperation = useRef(0);
+  const scopeLoadingRef = useRef(false);
+  const scopeOrganizations = useRef<AdminCommunityResponse["organizations"]>([]);
+  const selectedOrganization = useRef("");
+  const seenScopeCursors = useRef(new Set<string>());
+  communityReader.current = session.readCommunity;
   const authorized =
     session.audience === "admin" &&
     session.state.kind === "business" &&
     session.state.session?.audience === "admin" &&
     session.state.session.capabilities.includes("kyc.review");
+  const reviewerSession =
+    session.state.kind === "business" ? session.state.session : null;
+  const reviewerSessionId = reviewerSession?.session_id ?? null;
+  const reviewerRole = reviewerSession?.role ?? null;
+  const reviewerOrganizationId = reviewerSession?.organization_id ?? null;
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       operation.current += 1;
+      scopeOperation.current += 1;
+      scopeLoadingRef.current = false;
     };
   }, []);
 
+  async function loadReviewScopes(cursor?: string) {
+    if (!authorized || scopeLoadingRef.current) return;
+    const assignedSession =
+      session.state.kind === "business" ? session.state.session : null;
+    if (!assignedSession) return;
+    const ticket = ++scopeOperation.current;
+    const expectedSessionId = assignedSession.session_id;
+    const expectedRole = assignedSession.role;
+    const expectedOrganizationId = assignedSession.organization_id;
+    const current = () =>
+      mounted.current &&
+      scopeOperation.current === ticket &&
+      session.state.kind === "business" &&
+      session.state.session?.session_id === expectedSessionId &&
+      session.state.session?.role === expectedRole &&
+      session.state.session?.organization_id === expectedOrganizationId;
+    scopeLoadingRef.current = true;
+    setScopeLoading(true);
+    setScopeError(null);
+    try {
+      const result = await communityReader.current(cursor, 100);
+      if (!current() || !result) return;
+      if (
+        !("role" in result) ||
+        result.role !== expectedRole ||
+        (expectedRole === "platform_admin"
+          ? result.scope !== null
+          : !result.scope || result.scope.id !== expectedOrganizationId)
+      )
+        throw new Error("The Admin community response is unavailable.");
+      const nextCursor = result.next_cursor ?? undefined;
+      if (nextCursor && (nextCursor === cursor || seenScopeCursors.current.has(nextCursor)))
+        throw new Error("The assigned organization list returned a repeated cursor.");
+      const pageOrganizations = [
+        ...(result.scope ? [result.scope] : []),
+        ...result.organizations,
+      ];
+      const byId = new Map<string, AdminCommunityResponse["organizations"][number]>();
+      for (const organization of scopeOrganizations.current)
+        byId.set(organization.id, organization);
+      for (const organization of pageOrganizations)
+        byId.set(organization.id, organization);
+      const loadedOrganizations = [...byId.values()];
+      scopeOrganizations.current = loadedOrganizations;
+      setOrganizations(loadedOrganizations);
+
+      if (!selectedOrganization.current) {
+        const defaultOrganization = loadedOrganizations.find(
+          (item) => item.id === expectedOrganizationId,
+        ) ?? loadedOrganizations[0];
+        selectedOrganization.current = defaultOrganization?.id ?? "";
+        setOrganizationId(selectedOrganization.current);
+      }
+
+      if (cursor) seenScopeCursors.current.add(cursor);
+      setScopeCursor(nextCursor);
+    } catch (failure: unknown) {
+      if (current())
+        setScopeError(
+          failure instanceof ApiError
+            ? failure.message
+            : "Unable to load review scopes. Please retry.",
+        );
+    } finally {
+      if (current()) setScopeLoading(false);
+      if (scopeOperation.current === ticket) scopeLoadingRef.current = false;
+    }
+  }
+
   useEffect(() => {
+    scopeOperation.current += 1;
+    scopeLoadingRef.current = false;
+    scopeOrganizations.current = [];
+    selectedOrganization.current = "";
+    seenScopeCursors.current.clear();
+    setOrganizations([]);
+    setOrganizationId("");
+    setScopeCursor(undefined);
+    setScopeError(null);
     if (!authorized) {
       setScopeLoading(false);
       return;
     }
-    let active = true;
-    void session
-      .readWorkspace()
-      .then((result) => {
-        if (!active || !result) return;
-        setOrganizations(result.organizations);
-        const currentOrganization =
-          session.state.kind === "business"
-            ? session.state.session?.organization_id
-            : null;
-        setOrganizationId(
-          result.organizations.some((item) => item.id === currentOrganization)
-            ? currentOrganization ?? ""
-            : (result.organizations[0]?.id ?? ""),
-        );
-      })
-      .catch((failure: unknown) => {
-        if (active)
-          setError(
-            failure instanceof ApiError
-              ? failure.message
-              : "Unable to load review scopes. Please retry.",
-          );
-      })
-      .finally(() => {
-        if (active) setScopeLoading(false);
-      });
+    void loadReviewScopes();
     return () => {
-      active = false;
+      scopeOperation.current += 1;
+      scopeLoadingRef.current = false;
     };
-  }, [authorized, session.services]);
+  }, [authorized, reviewerSessionId, reviewerRole, reviewerOrganizationId, session.services]);
 
-  useEffect(() => {
-    const ticket = ++queueOperation.current;
+  function clearActiveReview() {
     operation.current += 1;
     setBusy(false);
     setSnapshot(null);
     setSubjectId("");
+    setPreview(null);
     setShowIdentifiers(false);
     setManualKraCheck(false);
-    setPreview(null);
     setPending(null);
+    setError(null);
+  }
+
+  function selectReviewOrganization(id: string) {
+    if (id === organizationId) return;
+    selectedOrganization.current = id;
+    queueOperation.current += 1;
+    clearActiveReview();
+    setCases([]);
+    setQueueError(null);
+    setQueueLoading(false);
+    setOrganizationId(id);
+  }
+
+  useEffect(() => {
+    const ticket = ++queueOperation.current;
+    clearActiveReview();
+    setCases([]);
+    setQueueError(null);
     if (!authorized || !organizationId) {
-      setCases([]);
       setQueueLoading(false);
       return;
     }
     setQueueLoading(true);
-    setError(null);
     void session
       .readPendingAdminKyc(organizationId)
       .then((result) => {
-        if (result && queueOperation.current === ticket)
-          setCases(result.cases);
+        if (queueOperation.current !== ticket) return;
+        if (!result) {
+          setQueueError("The KYC review session changed. Please retry.");
+          return;
+        }
+        if (result.cases.some((item) => item.organization_id !== organizationId)) {
+          setQueueError("The KYC queue returned a different organization scope.");
+          return;
+        }
+        setCases(result.cases);
       })
       .catch((failure: unknown) => {
         if (queueOperation.current === ticket)
-          setError(
+          setQueueError(
             failure instanceof ApiError
               ? failure.message
               : "Unable to load pending identity reviews.",
@@ -4769,7 +4864,7 @@ function MobileKycReview({ renderPdfPage }: { renderPdfPage?: PrivateKycPdfRende
     return () => {
       queueOperation.current++;
     };
-  }, [authorized, organizationId, session.services]);
+  }, [authorized, organizationId, queueRetry, reviewerSessionId, reviewerRole, reviewerOrganizationId, session.services]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
@@ -4866,7 +4961,7 @@ function MobileKycReview({ renderPdfPage }: { renderPdfPage?: PrivateKycPdfRende
           accessibilityLabel={`${organization.name}, ${organization.kind}`}
           disabled={busy}
           variant={organization.id === organizationId ? "primary" : "secondary"}
-          onPress={() => setOrganizationId(organization.id)}>{`${organization.name} · ${organization.kind}`}</Button>
+          onPress={() => selectReviewOrganization(organization.id)}>{`${organization.name} · ${organization.kind}`}</Button>
       ))}
       {scopeLoading ? (
         <StateCard
@@ -4874,21 +4969,53 @@ function MobileKycReview({ renderPdfPage }: { renderPdfPage?: PrivateKycPdfRende
           title="Loading review scopes"
           message="Loading organization scopes available to this Admin."
         />
-      ) : organizations.length === 0 ? (
+      ) : organizations.length === 0 && !scopeError ? (
         <StateCard
           state="empty"
           title="No review scopes available"
           message="This Admin workspace has no organization scopes to review."
         />
       ) : null}
+      {scopeError ? <InlineAlert tone="danger" message={scopeError} /> : null}
+      {scopeError ? (
+        <Button
+          variant="secondary"
+          disabled={scopeLoading}
+          loading={scopeLoading}
+          onPress={() => void loadReviewScopes(scopeCursor)}
+        >
+          Retry review scopes
+        </Button>
+      ) : null}
+      {scopeCursor && !scopeError ? (
+        <Button
+          variant="secondary"
+          disabled={scopeLoading}
+          loading={scopeLoading}
+          onPress={() => void loadReviewScopes(scopeCursor)}
+        >
+          Load more review scopes
+        </Button>
+      ) : null}
       <BusinessSectionTitle title="Pending identity reviews" />
+      {queueError ? <InlineAlert tone="danger" message={queueError} /> : null}
+      {queueError ? (
+        <Button
+          variant="secondary"
+          disabled={queueLoading}
+          loading={queueLoading}
+          onPress={() => setQueueRetry((value) => value + 1)}
+        >
+          Retry pending reviews
+        </Button>
+      ) : null}
       {queueLoading ? (
         <StateCard
           state="loading"
           title="Loading pending reviews"
           message="Finding submitted identity documents in this scope."
         />
-      ) : cases.length === 0 && organizationId ? (
+      ) : queueError ? null : cases.length === 0 && organizationId ? (
         <StateCard
           state="empty"
           title="No pending reviews"
@@ -4902,10 +5029,13 @@ function MobileKycReview({ renderPdfPage }: { renderPdfPage?: PrivateKycPdfRende
             disabled={busy}
             variant="secondary"
             onPress={() => {
-              setSubjectId(item.subject_id);
+              clearActiveReview();
               void run(async (current) => {
                 const result = await session.readAdminKyc(item.subject_id);
                 if (!current() || !result) return;
+                if (result.organization_id !== organizationId)
+                  throw new Error("The KYC case belongs to a different organization scope.");
+                setSubjectId(item.subject_id);
                 setSnapshot(result);
                 setPreview(null);
                 setPending(null);
@@ -5885,6 +6015,11 @@ function BusinessPage({
             title="Loading your account"
             message="Checking your current account and organization scope."
           />
+        ) : showKyc && screen === "account" ? (
+          <>
+            <BusinessSectionTitle title="Identity documents" />
+            <MobileKycSetup onClose={closeKyc} />
+          </>
         ) : (
           <>
             <BusinessSectionTitle
@@ -5964,14 +6099,6 @@ function BusinessPage({
                     Manage identity documents
                   </Button>
                 </Surface>
-                <BottomSheet
-                  visible={showKyc}
-                  title="Identity documents"
-                  onClose={closeKyc}
-                  size="large"
-                >
-                  {showKyc ? <MobileKycSetup onClose={closeKyc} /> : null}
-                </BottomSheet>
               </>
             ) : (
               <>
