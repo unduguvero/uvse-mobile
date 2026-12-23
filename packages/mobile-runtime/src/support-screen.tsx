@@ -450,7 +450,9 @@ export function MobileSupportScreen({ audience }: { audience: "client" | "admin"
       if (!isCurrent(ticket, intent, proofToken) || !caseId || !isCurrentDetail(caseId, detailGeneration)) return;
       closeKey.current = null;
       setDetail(updated);
-      setCases((current) => upsertCase(current, updated));
+      setCases((current) => updated.state === queueState
+        ? upsertCase(current, updated)
+        : current.filter((item) => item.case_id !== updated.case_id));
     } catch (error) {
       if (!isCurrent(ticket, intent, proofToken) || !caseId || !isCurrentDetail(caseId, detailGeneration)) return;
       if (error instanceof ApiError && error.code === "mfa_recent_proof_required") {

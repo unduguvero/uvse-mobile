@@ -325,6 +325,26 @@ it("shows recovery steps when the API rejects a stale Support case version", asy
   expect(mockReply).toHaveBeenCalledTimes(1);
 });
 
+it("removes a closed case from the open queue immediately", async () => {
+  const first = summary(10, "2026-12-23T08:00:00Z");
+  const closed = { ...detail(first), state: "closed" as const, version: 2 };
+  mockListCases.mockResolvedValueOnce(page([first])).mockResolvedValueOnce(page([closed]));
+  mockReadCase.mockResolvedValueOnce(detail(first));
+  mockChangeAdminCaseState.mockResolvedValueOnce(closed);
+
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getAllByRole("button", { name: /Support case updated/ })[0]!);
+  await screen.findByText("Case 0010");
+  await fireEvent.press(screen.getByRole("button", { name: "Close case" }));
+  await screen.findByText(/Closed case/);
+  await fireEvent.press(screen.getByRole("button", { name: "Back to support queue" }));
+
+  expect(screen.getByText("No open support cases")).toBeTruthy();
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByText("Closed"));
+  expect(await screen.findByText(/Closed · updated/)).toBeTruthy();
+});
+
 it("keeps the detail view open until a deferred reply denial is handled", async () => {
   let rejectReply!: (reason: ApiError) => void;
   mockReply.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectReply = reject; }));
