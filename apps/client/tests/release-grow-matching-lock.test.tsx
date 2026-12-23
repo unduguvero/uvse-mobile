@@ -33,6 +33,8 @@ const mockSession = {
 jest.mock("../../../packages/mobile-runtime/src/session", () => ({ useMobileSession: () => mockSession }));
 
 it("keeps the claim form in the locked screen tree and preserves programme back navigation", async () => {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
   mockSession.services.growPrograms.readCatalogue.mockResolvedValue({
     items: [{ program_id: programId, title: "Grow enterprise pilot" }],
   });
@@ -41,8 +43,8 @@ it("keeps the claim form in the locked screen tree and preserves programme back 
   });
   mockSession.services.growMatching.readClientMilestones.mockResolvedValue([{
     code: "supplies",
-    opens_at: "2026-12-01T00:00:00Z",
-    closes_at: "2026-12-31T00:00:00Z",
+    opens_at: new Date(now - day).toISOString(),
+    closes_at: new Date(now + day).toISOString(),
     cap_bps: 5000,
     maximum_award_minor: 50000,
     milestone_id: milestoneId,
