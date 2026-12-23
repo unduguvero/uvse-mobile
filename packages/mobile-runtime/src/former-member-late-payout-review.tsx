@@ -93,6 +93,7 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
   const [notice, setNotice] = useState<string | null>(null);
   const api = services.formerMemberLatePayouts;
   const cursorByCase = useRef(new Map<string, string | undefined>());
+  const operationRef = useRef<symbol | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -150,6 +151,7 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
   }
 
   useEffect(() => {
+    operationRef.current = null;
     setItems(null);
     setNextAfter(null);
     setSelected(null);
@@ -166,8 +168,10 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
   }, [branchId, snapshot]);
 
   async function loadPage(after?: string) {
-    if (loading || reviewing || !/^\d{6}$/.test(listCode)) return;
+    if (operationRef.current !== null || loading || reviewing || !/^\d{6}$/.test(listCode)) return;
     const intent = snapshot;
+    const operation = Symbol("payout-queue-load");
+    operationRef.current = operation;
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -198,9 +202,12 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
         }
       }
     } finally {
-      if (isCurrentIntent(intent)) {
-        setListCode("");
-        setLoading(false);
+      if (operationRef.current === operation) {
+        operationRef.current = null;
+        if (isCurrentIntent(intent)) {
+          setListCode("");
+          setLoading(false);
+        }
       }
     }
   }
@@ -217,8 +224,13 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
   }
 
   async function confirmReview() {
-    if (!selected || !decision || reviewing || stale || !confirmed || !/^\d{6}$/.test(reviewCode)) return;
+    if (
+      operationRef.current !== null || !selected || !decision || loading || reviewing ||
+      stale || !confirmed || !/^\d{6}$/.test(reviewCode)
+    ) return;
     const intent = snapshot;
+    const operation = Symbol("payout-queue-review");
+    operationRef.current = operation;
     const selectedAtStart = selected;
     const decisionAtStart = decision;
     setReviewing(true);
@@ -273,9 +285,12 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
         }
       }
     } finally {
-      if (isCurrentIntent(intent)) {
-        setReviewCode("");
-        setReviewing(false);
+      if (operationRef.current === operation) {
+        operationRef.current = null;
+        if (isCurrentIntent(intent)) {
+          setReviewCode("");
+          setReviewing(false);
+        }
       }
     }
   }
@@ -350,15 +365,15 @@ export function FormerMemberLatePayoutReviewQueue({ branchId }: { branchId: stri
                 <InlineAlert message="A decline records the independent review decision without sending funds." title="Review only" tone="info" />
               )}
               {error ? <InlineAlert tone="danger" message={error} /> : null}
-              <OnboardingCheckbox checked={confirmed} disabled={reviewing || stale} label={`I independently reviewed and ${decision} these exact case terms for this Branch.`} onChange={setConfirmed} />
-              <SessionTOTPInput label="Fresh authenticator code" value={reviewCode} onChange={setReviewCode} length={6} disabled={reviewing || stale} />
-              <Button accessibilityLabel={`Confirm payout ${decision === "approved" ? "approval" : "decline"}`} variant="primary" loading={reviewing} disabled={reviewing || stale || !confirmed || !/^\d{6}$/.test(reviewCode)} onPress={() => void confirmReview()}>
+              <OnboardingCheckbox checked={confirmed} disabled={loading || reviewing || stale} label={`I independently reviewed and ${decision} these exact case terms for this Branch.`} onChange={setConfirmed} />
+              <SessionTOTPInput label="Fresh authenticator code" value={reviewCode} onChange={setReviewCode} length={6} disabled={loading || reviewing || stale} />
+              <Button accessibilityLabel={`Confirm payout ${decision === "approved" ? "approval" : "decline"}`} variant="primary" loading={reviewing} disabled={loading || reviewing || stale || !confirmed || !/^\d{6}$/.test(reviewCode)} onPress={() => void confirmReview()}>
                 Confirm {decision === "approved" ? "approval" : "decline"}
               </Button>
-              <Button variant="outline" disabled={reviewing} onPress={closeDecision}>Cancel decision</Button>
+              <Button variant="outline" disabled={loading || reviewing} onPress={closeDecision}>Cancel decision</Button>
             </>
           ) : (
-            <Button variant="secondary" onPress={() => setSelected(null)}>Close case details</Button>
+            <Button variant="secondary" disabled={loading || reviewing} onPress={() => setSelected(null)}>Close case details</Button>
           )}
         </Surface>
       ) : null}

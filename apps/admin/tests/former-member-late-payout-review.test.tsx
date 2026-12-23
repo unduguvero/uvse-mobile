@@ -333,3 +333,35 @@ it("does not re-list or submit a review when fresh TOTP proof is not verified", 
     expect(api.reviewBranchCase).not.toHaveBeenCalled();
   });
 });
+
+it("does not submit a decision during a deferred queue refresh and allows review after refresh", async () => {
+  await withGate("1", async () => {
+    const api = setSession("branch_admin", ["finance.contribution.manage"]);
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Former-member payouts" }));
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+    await waitFor(() => expect(api.listBranch).toHaveBeenCalledTimes(1));
+
+    await fireEvent.press(screen.getByRole("button", { name: "Approve exact terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I independently reviewed and approved these exact case terms for this Branch." }));
+    await fireEvent.changeText(screen.getByLabelText("Fresh authenticator code"), "654321");
+
+    const refresh = deferred<{ items: typeof payout[]; next_after: null }>();
+    api.listBranch.mockImplementationOnce(() => refresh.promise);
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code to load payout queue"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Load scoped payout queue" }));
+    await waitFor(() => expect(api.listBranch).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Confirm payout approval" }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm payout approval" }));
+    expect(api.reviewBranchCase).not.toHaveBeenCalled();
+
+    refresh.resolve({ items: [payout], next_after: null });
+    await waitFor(() => expect(screen.queryByText("Confirm independent Branch decision")).toBeNull());
+    await fireEvent.press(screen.getByRole("button", { name: "Approve exact terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I independently reviewed and approved these exact case terms for this Branch." }));
+    await fireEvent.changeText(screen.getByLabelText("Fresh authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Confirm payout approval" }));
+    await waitFor(() => expect(api.reviewBranchCase).toHaveBeenCalledTimes(1));
+  });
+});
