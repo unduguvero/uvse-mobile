@@ -3,11 +3,10 @@ import type {
   WelfareFundDiscoveryItem,
   WelfareReviewQueueItem,
 } from "@undugu/api";
-import type { BusinessSessionView, WelfareUseRequest, WelfareUseView } from "@undugu/contracts";
+import type { BusinessSessionView, WelfareFundProposalView, WelfareFundView, WelfareUseRequest, WelfareUseView } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
-import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { WelfareContribution } from "./release-welfare-contribution";
@@ -16,6 +15,7 @@ import { useMobileSession } from "./session";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
 import { WelfareCaseEvidenceReview } from "./welfare-case-evidence-review";
 import { WelfareBranchSettlement } from "./welfare-branch-settlement";
+import { OpenWelfareProposal, WelfareFundSetup } from "./welfare-fund-setup";
 
 type Formatter = (minor: string) => string;
 type ClientFundSummary = Pick<
@@ -106,13 +106,25 @@ export function ReleaseWelfare({ format, onContributed }: { format: Formatter; o
     selected.capabilities.includes("finance.contribution.manage")
   ) {
     return (
-      <>
-        <AdminWelfareDiscovery key={`${selected.session_id}:${selected.organization_id}`} selected={selected} format={format} />
-        <WelfareBranchSettlement />
-      </>
+      <AdminWelfareAccess key={`${selected.session_id}:${selected.organization_id}`} selected={selected}
+        groupId={selected.organization_id} format={format} />
     );
   }
   return null;
+}
+
+function AdminWelfareAccess({ selected, groupId, format }: {
+  selected: BusinessSessionView; groupId: string; format: Formatter;
+}) {
+  const [fundRevision, setFundRevision] = useState(0);
+  return (
+    <>
+      {selected.role === "group_leader" ? <WelfareFundSetup groupId={groupId}
+        onChanged={() => setFundRevision((value) => value + 1)} /> : null}
+      <AdminWelfareDiscovery selected={selected} format={format} fundRevision={fundRevision} />
+      <WelfareBranchSettlement />
+    </>
+  );
 }
 
 function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; onContributed: () => void }) {
@@ -163,10 +175,10 @@ function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; 
     return () => { current = false; };
   }, [cursor, open, reload, services.welfareDiscovery]);
 
-  async function inspect(item: ClientFundSummary) {
+  async function inspect(item: ClientFundSummary, refresh = false) {
     const generation = ++detailsGeneration.current;
     setSelectedFund(item);
-    setDisclosure(undefined);
+    if (!refresh) setDisclosure(undefined);
     setDetailLoading(true);
     setError(undefined);
     try {
@@ -194,7 +206,7 @@ function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; 
     }
   }
 
-  function closeSheet() {
+  function closePanel() {
     if (pendingContribution) return;
     if (selectedFund) {
       detailsGeneration.current += 1;
@@ -208,11 +220,12 @@ function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; 
     <Surface style={{ gap: 8 }}>
       <NKText variant="label">Welfare funds</NKText>
       <NKText tone="muted">View open, ring-fenced funds in your selected Group or CBO membership.</NKText>
-      <Button variant="secondary" onPress={() => { setCursor(undefined); setPage(undefined); setOpen(true); }}>View welfare funds</Button>
+      {!open ? <Button variant="secondary" onPress={() => { setCursor(undefined); setPage(undefined); setOpen(true); }}>
+        View welfare funds
+      </Button> : null}
       {open ? (
-        <BottomSheet visible size="large" title={selectedFund ? "Welfare fund details" : "Welfare funds"}
-          dismissible={!pendingContribution} onClose={closeSheet}
-          footer={<Button variant="secondary" disabled={pendingContribution} onPress={closeSheet}>{selectedFund ? "Back to funds" : "Close"}</Button>}>
+        <Surface style={{ gap: 10 }}>
+          {selectedFund ? <NKText variant="subtitle">Welfare fund details</NKText> : null}
           <View style={{ gap: 10 }}>
             <NKText>Each fund keeps contributions for its stated purpose.</NKText>
             {error ? <InlineAlert tone="danger" message={error} /> : null}
@@ -231,7 +244,12 @@ function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; 
                     {disclosure.state === "open" ? (
                       <WelfareContribution key={selectedFund.fund_id} fundId={selectedFund.fund_id} purpose={disclosure.purpose}
                         disclosureDigest={disclosure.disclosure_sha256} format={format} onPendingChange={setPendingContribution}
-                        onPosted={() => { onContributed(); setCursor(undefined); setReload((value) => value + 1); }} />
+                        onPosted={() => {
+                          onContributed();
+                          setCursor(undefined);
+                          setReload((value) => value + 1);
+                          void inspect(selectedFund, true);
+                        }} />
                     ) : null}
                   </>
                 ) : null}
@@ -256,7 +274,10 @@ function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; 
               </>
             )}
           </View>
-        </BottomSheet>
+          <Button variant="secondary" disabled={pendingContribution} onPress={closePanel}>
+            {selectedFund ? "Back to funds" : "Close"}
+          </Button>
+        </Surface>
       ) : null}
     </Surface>
   );
@@ -265,9 +286,11 @@ function ClientWelfareDiscovery({ format, onContributed }: { format: Formatter; 
 function AdminWelfareDiscovery({
   selected,
   format,
+  fundRevision,
 }: {
   selected: BusinessSessionView;
   format: Formatter;
+  fundRevision: number;
 }) {
   const { services, proveBusinessTotp } = useMobileSession();
   const isGroupLeader = selected.role === "group_leader";
@@ -286,9 +309,10 @@ function AdminWelfareDiscovery({
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [selectedFund, setSelectedFund] = useState<AdminFundSummary>();
+  const [proposal, setProposal] = useState<WelfareFundProposalView>();
   const [draftUse, setDraftUse] = useState(false);
   const [requestedUse, setRequestedUse] = useState<WelfareUseView>();
-  const [fundDetail, setFundDetail] = useState<{ state: "open" | "closed"; target_minor: string; recognized_funding_minor: string; target_met: boolean; restricted_balance_minor: string; closes_at: string }>();
+  const [fundDetail, setFundDetail] = useState<WelfareFundView>();
   const [selectedCase, setSelectedCase] = useState<AdminQueueSummary>();
   const [caseDetail, setCaseDetail] = useState<WelfareUseView>();
   const [recordedReview, setRecordedReview] = useState(false);
@@ -324,7 +348,7 @@ function AdminWelfareDiscovery({
       if (current) setLoading(false);
     });
     return () => { current = false; };
-  }, [cursor, isGroupLeader, open, reload, selected.organization_id, services.welfareDiscovery, verified]);
+  }, [cursor, fundRevision, isGroupLeader, open, reload, selected.organization_id, services.welfareDiscovery, verified]);
 
   async function verifyAndLoad() {
     if (!/^\d{6}$/.test(code) || loading) return;
@@ -350,26 +374,20 @@ function AdminWelfareDiscovery({
   async function inspectFund(item: AdminFundSummary) {
     setSelectedFund(item);
     setSelectedCase(undefined);
+    setProposal(undefined);
     setFundDetail(undefined);
     setDraftUse(false);
     setRequestedUse(undefined);
     setDetailLoading(true);
     setError(undefined);
     try {
-      const result = await services.welfareDiscovery.readAdminFund(item.group_id, item.proposal_id);
-      setFundDetail({
-        state: result.state,
-        target_minor: result.target_minor,
-        recognized_funding_minor: result.recognized_funding_minor,
-        target_met: result.target_met,
-        restricted_balance_minor: result.restricted_balance_minor,
-        closes_at: result.closes_at,
-      });
-    } catch {
       if (item.state === "proposed") {
-        setFundDetail(undefined);
-        setError("This proposal has no opened fund yet. No fund or balance was created by viewing it.");
-      } else setError("The fund status could not be confirmed for this Group scope.");
+        setProposal(await services.welfareDiscovery.readAdminProposal(item.group_id, item.proposal_id));
+      } else {
+        setFundDetail(await services.welfareDiscovery.readAdminFund(item.group_id, item.proposal_id));
+      }
+    } catch {
+      setError("The fund status could not be confirmed for this Group scope.");
     } finally {
       setDetailLoading(false);
     }
@@ -394,9 +412,10 @@ function AdminWelfareDiscovery({
     }
   }
 
-  function closeSheet() {
+  function closePanel() {
     if (selectedFund || selectedCase) {
       setSelectedFund(undefined);
+      setProposal(undefined);
       setFundDetail(undefined);
       setDraftUse(false);
       setRequestedUse(undefined);
@@ -432,11 +451,14 @@ function AdminWelfareDiscovery({
     <Surface style={{ gap: 8 }}>
       <NKText variant="label">Welfare fund oversight</NKText>
       <NKText tone="muted">View ring-fenced fund status or cases awaiting independent CBO and Branch review.</NKText>
-      <Button variant="secondary" onPress={openPanel}>{isGroupLeader ? "View Group welfare funds" : "View welfare review queue"}</Button>
+      {!open ? <Button variant="secondary" onPress={openPanel}>
+        {isGroupLeader ? "View Group welfare funds" : "View welfare review queue"}
+      </Button> : null}
       {open ? (
-        <BottomSheet visible size="large" title={selectedFund ? "Welfare fund status" : selectedCase ? "Pending welfare case" : "Welfare oversight"}
-          onClose={closeSheet} dismissible={!loading && !detailLoading}
-          footer={<Button variant="secondary" disabled={loading || detailLoading} onPress={closeSheet}>{selectedFund || selectedCase ? "Back to list" : "Close"}</Button>}>
+        <Surface style={{ gap: 10 }}>
+          {selectedFund || selectedCase ? <NKText variant="subtitle">
+            {selectedFund ? "Welfare fund status" : "Pending welfare case"}
+          </NKText> : null}
           <View style={{ gap: 10 }}>
             {!verified ? (
               <>
@@ -454,6 +476,12 @@ function AdminWelfareDiscovery({
                   targetMet={fundDetail.target_met} closesAt={fundDetail.closes_at} state={fundDetail.state}
                   beneficiaryVerified={selectedFund.beneficiary_verified}
                   partial={selectedFund.allow_partial_before_target} residual={selectedFund.residual_disposition} /> : null}
+                {proposal ? <OpenWelfareProposal groupId={selectedFund.group_id} proposal={proposal} onOpened={(result) => {
+                  setProposal(undefined);
+                  setFundDetail(result);
+                  setCursor(undefined);
+                  setReload((value) => value + 1);
+                }} /> : null}
                 {eligibleUse && fundDetail && !requestedUse ? (
                   draftUse ? (
                     <PrivateEvidenceAmountForm
@@ -548,7 +576,10 @@ function AdminWelfareDiscovery({
               </>
             )}
           </View>
-        </BottomSheet>
+          <Button variant="secondary" disabled={loading || detailLoading} onPress={closePanel}>
+            {selectedFund || selectedCase ? "Back to list" : "Close"}
+          </Button>
+        </Surface>
       ) : null}
     </Surface>
   );

@@ -4,6 +4,7 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { parseGrowKesMinor } from "./grow-money";
 import { createMobileIdempotencyKey } from "./idempotency";
 import {
@@ -39,11 +40,22 @@ export function WelfareContribution({
   const [error, setError] = useState<string>();
   const inFlight = useRef(false);
   const mounted = useRef(true);
+  const active = useRef(true);
   const minor = parseGrowKesMinor(amount);
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    const listener = AppState.addEventListener("change", (state) => {
+      active.current = state === "active";
+      if (!active.current) {
+        setPin("");
+        setCode("");
+      }
+    });
+    return () => {
+      mounted.current = false;
+      listener.remove();
+    };
   }, []);
 
   function openReview() {
@@ -53,7 +65,7 @@ export function WelfareContribution({
   }
 
   async function send() {
-    if (!review || inFlight.current || !/^\d{6}$/.test(pin) || !/^\d{6}$/.test(code)) return;
+    if (!review || inFlight.current || !active.current || !/^\d{6}$/.test(pin) || !/^\d{6}$/.test(code)) return;
     inFlight.current = true;
     onPendingChange(true);
     setBusy(true);
@@ -61,11 +73,11 @@ export function WelfareContribution({
     let dispatched = false;
     let keepPending = uncertain;
     try {
-      if (!await proveBusinessTotp(code)) {
+      if ((await proveBusinessTotp(code))?.verified !== true) {
         if (mounted.current) setError("Authenticator verification could not be completed.");
         return;
       }
-      if (!mounted.current) return;
+      if (!mounted.current || !active.current) return;
       dispatched = true;
       const result = await services.welfareDiscovery.contribute(
         fundId,
@@ -119,7 +131,7 @@ export function WelfareContribution({
         <>
           <NKText>{format(String(review.amount))} will move from your wallet to the designated {purpose.toLowerCase()} welfare fund.</NKText>
           <NKText tone="muted">Each payout requires independent CBO and Branch approval. The fund keeps any remaining balance for a decision under its disclosed terms.</NKText>
-          <PasswordField label="Wallet PIN" value={pin} maxLength={6} keyboardType="number-pad" autoComplete="off"
+          <PasswordField label="Wallet PIN" aria-label="Wallet PIN" value={pin} maxLength={6} keyboardType="number-pad" autoComplete="off"
             editable={!busy} onChangeText={(value) => setPin(value.replace(/\D/g, "").slice(0, 6))} />
           <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />
           <Button loading={busy} disabled={busy || pin.length !== 6 || code.length !== 6}
@@ -129,7 +141,7 @@ export function WelfareContribution({
         </>
       ) : (
         <>
-          <TextField label="Contribution in KES" value={amount} keyboardType="decimal-pad" onChangeText={setAmount} />
+          <TextField label="Contribution in KES" aria-label="Contribution in KES" value={amount} keyboardType="decimal-pad" onChangeText={setAmount} />
           <Button disabled={!minor} onPress={openReview}>Review welfare contribution</Button>
         </>
       )}

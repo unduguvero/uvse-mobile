@@ -5111,7 +5111,7 @@ export type WelfareClientFundDiscoveryItem = {
   residual_handling?: "case_specific_hold";
   residual_disposition: "pay_verified_beneficiary" | null;
   approval_roles?: Array<unknown>;
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   beneficiary_verified: boolean;
 };
 
@@ -5135,7 +5135,7 @@ export type WelfareContributionDisclosure = {
   residual_handling?: "case_specific_hold";
   residual_disposition: "pay_verified_beneficiary" | null;
   approval_roles?: Array<unknown>;
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareContributionReceipt = {
@@ -5143,20 +5143,20 @@ export type WelfareContributionReceipt = {
   fund_id: string;
   amount_minor: string;
   currency?: "KES";
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   journal_batch_id: string;
   posted_at: string;
 };
 
 export type WelfareContributionRequest = {
   amount_minor: number;
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   wallet_pin: string;
 };
 
 export type WelfareEvidenceView = {
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   media_type: EvidenceMediaType;
   byte_size: number;
 };
@@ -5192,7 +5192,7 @@ export type WelfareFundProposalRequest = {
   allow_partial_before_target: boolean;
   allow_residual_beneficiary_payout?: boolean;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareFundProposalView = {
@@ -5204,22 +5204,22 @@ export type WelfareFundProposalView = {
   allow_partial_before_target: boolean;
   allow_residual_beneficiary_payout?: boolean;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   proposal_id: string;
   group_id: string;
   cbo_id: string;
   branch_id: string;
-  terms_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  terms_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   proposed_at: string;
   state?: "proposed";
   residual_handling?: "case_specific_hold";
-  residual_terms_sha256?: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest | null;
+  residual_terms_sha256?: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest | null;
 };
 
 export type WelfareFundView = {
   proposal_id: string;
   group_id: string;
-  terms_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  terms_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   state: "open" | "closed";
   currency?: "KES";
   target_minor: string;
@@ -5239,7 +5239,7 @@ export type WelfareReviewQueueItem = {
   group_id: string;
   kind: UseKind;
   amount_minor: string;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   state?: "pending";
   requested_at: string;
   purpose: "medical" | "bereavement" | "disaster" | "education" | "other";
@@ -5269,7 +5269,7 @@ export type WelfareSettlementQueueItem = {
   group_id: string;
   kind: UseKind;
   amount_minor: string;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   requested_at: string;
 };
 
@@ -5283,7 +5283,7 @@ export type WelfareSettlementReceipt = {
   case_id: string;
   proposal_id: string;
   kind: UseKind;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   amount_minor: string;
   currency?: "KES";
   state?: "posted";
@@ -5292,11 +5292,11 @@ export type WelfareSettlementReceipt = {
 };
 
 export type WelfareSettlementRequest = {
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareUseDecisionRequest = {
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   decision: "approved" | "declined";
 };
 
@@ -5304,18 +5304,18 @@ export type WelfareUseRequest = {
   kind: UseKind;
   amount_minor: string;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareUseView = {
   kind: UseKind;
   amount_minor: string;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   case_id: string;
   proposal_id: string;
   beneficiary_id: string;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   state: UseStatus;
   cbo_decision: "approved" | "declined" | null;
   branch_decision: "approved" | "declined" | null;
@@ -5428,8 +5428,6 @@ export type uvse_api__api__journeys__finance_transfer_dispute_review__Digest = s
 
 export type uvse_api__api__journeys__finance_transfer_disputes__EvidenceDigest = string;
 
-export type uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest = string;
-
 export type uvse_api__api__journeys__security__EnrollmentView = {
   enrollment_id: string;
   expires_at: string;
@@ -5508,6 +5506,28 @@ export type ExitCompletionReceipt = {
   completed_at: string;
   review_number: number;
 };
+
+export type ImageMediaType = "image/jpeg" | "image/png";
+
+export type WelfareProposalBeneficiaryPage = {
+  items: Array<WelfareProposalBeneficiaryView>;
+  next_cursor: string | null;
+};
+
+export type WelfareProposalBeneficiaryView = {
+  beneficiary_id: string;
+  beneficiary_membership_id: string;
+  display_name: string;
+};
+
+export type WelfareProposalEvidenceView = {
+  evidence_id: string;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
+  media_type: ImageMediaType;
+  byte_size: number;
+};
+
+export type uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest = string;
 
 export interface OpenApiOperations {
   "/health/live": {
@@ -13759,6 +13779,57 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries": {
+    get: {
+  operationId: "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get";
+  requestBody: never;
+  responses: {
+    "200": WelfareProposalBeneficiaryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence": {
+    post: {
+  operationId: "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post";
+  requestBody: never;
+  responses: {
+    "201": WelfareProposalEvidenceView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence": {
+    get: {
+  operationId: "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -14243,7 +14314,10 @@ export const openApiPaths = [
   "/api/v1/auth/former-member/password-reset/confirm",
   "/api/v1/auth/former-member/password-reset/start",
   "/api/v1/client/former-member/requests/{transfer_id}/disputes",
-  "/api/v1/client/finance/exit-requests/{case_id}/complete"
+  "/api/v1/client/finance/exit-requests/{case_id}/complete",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -14776,7 +14850,10 @@ export const openApiOperationIds = [
   "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post",
   "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post",
   "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post",
-  "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post"
+  "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post",
+  "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get",
+  "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post",
+  "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

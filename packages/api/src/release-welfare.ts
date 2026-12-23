@@ -3,6 +3,7 @@ import type {
   WelfareContributionDisclosure,
   WelfareContributionReceipt,
   WelfareContributionRequest,
+  WelfareFundProposalRequest,
   WelfareFundProposalView,
   WelfareFundView,
   WelfareSettlementQueuePage,
@@ -232,6 +233,25 @@ const proposalSchema = z.strictObject({
   residual_terms_sha256: digest.nullable(),
 }) satisfies z.ZodType<WelfareFundProposalView>;
 
+const proposalTermsSchema = proposalSchema.pick({
+  beneficiary_id: true, beneficiary_membership_id: true, purpose: true, target_minor: true,
+  closes_at: true, allow_partial_before_target: true, allow_residual_beneficiary_payout: true,
+});
+const proposalRequestSchema = proposalTermsSchema.extend({
+  evidence_id: uuid, evidence_sha256: digest,
+});
+const beneficiarySchema = z.strictObject({
+  beneficiary_id: uuid,
+  beneficiary_membership_id: uuid,
+  display_name: z.string().trim().min(1).max(512),
+});
+const beneficiaryPageSchema = z.strictObject({
+  items: z.array(beneficiarySchema).max(25),
+  next_cursor: uuid.nullable(),
+});
+export type WelfareProposalTerms = z.infer<typeof proposalTermsSchema>;
+export type WelfareProposalBeneficiary = z.infer<typeof beneficiarySchema>;
+
 const fundViewSchema = z.strictObject({
   proposal_id: uuid,
   group_id: uuid,
@@ -299,14 +319,18 @@ type AdminFund = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/welf
 type AdminUseCase = OpenApiOperations["/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/fund/use-cases/{case_id}"]["get"]["responses"]["200"];
 
 function adminUsePath(groupId: string, proposalId: string) {
-  assertUuid(groupId, "selected Group scope");
   assertUuid(proposalId, "welfare proposal identifier");
-  return `/api/v1/admin/finance/groups/${groupId}/welfare-fund-proposals/${proposalId}/fund/use-cases`;
+  return `${adminProposalPath(groupId)}/${proposalId}/fund/use-cases`;
 }
 
 function adminCasePath(groupId: string, proposalId: string, caseId: string) {
   assertUuid(caseId, "welfare case identifier");
   return `${adminUsePath(groupId, proposalId)}/${caseId}`;
+}
+
+function adminProposalPath(groupId: string) {
+  assertUuid(groupId, "selected Group scope");
+  return `/api/v1/admin/finance/groups/${groupId}/welfare-fund-proposals`;
 }
 
 export function createReleaseWelfareApi(protectedClient: ApiClient) {
@@ -360,6 +384,59 @@ export function createReleaseWelfareApi(protectedClient: ApiClient) {
       );
     },
 
+    listAdminProposalBeneficiaries(groupId: string, cursor: string | undefined, signal: AbortSignal) {
+      assertPage(25, cursor, "welfare beneficiary");
+      return protectedClient.requestValidated(`${adminProposalPath(groupId)}/beneficiaries`, beneficiaryPageSchema, {
+        query: { limit: 25, ...(cursor ? { cursor } : {}) }, cache: "no-store", signal,
+      });
+    },
+
+  uploadAdminProposalEvidence(groupId: string, terms: WelfareProposalTerms, image: PrivateImage, key: string, signal: AbortSignal) {
+      if (key.length < 16 || key.length > 128) throw new Error("Invalid welfare evidence request key.");
+      const exact = proposalTermsSchema.parse(terms);
+      return protectedClient.requestValidated(
+        `${adminProposalPath(groupId)}/evidence`,
+        evidenceUploadSchema.refine((receipt) => receipt.media_type === image.contentType),
+        {
+          method: "POST", cache: "no-store", headers: {
+            "Content-Type": image.contentType,
+            "X-UVSE-Welfare-Proposal": JSON.stringify(exact),
+            "Idempotency-Key": key,
+          },
+          rawBody: image.body, signal,
+        },
+      );
+    },
+
+    proposeAdminFund(groupId: string, body: WelfareFundProposalRequest, key: string, signal: AbortSignal) {
+      if (key.length < 16 || key.length > 128) throw new Error("Invalid welfare proposal request key.");
+      const exact = proposalRequestSchema.parse(body);
+      return protectedClient.requestValidated(
+        adminProposalPath(groupId),
+        proposalSchema.refine((proposal) => proposal.group_id === groupId &&
+          proposal.beneficiary_id === exact.beneficiary_id &&
+          proposal.beneficiary_membership_id === exact.beneficiary_membership_id &&
+          proposal.purpose === exact.purpose && proposal.target_minor === exact.target_minor &&
+          Date.parse(proposal.closes_at) === Date.parse(exact.closes_at) &&
+          proposal.allow_partial_before_target === exact.allow_partial_before_target &&
+          proposal.allow_residual_beneficiary_payout === exact.allow_residual_beneficiary_payout &&
+          proposal.evidence_id === exact.evidence_id && proposal.evidence_sha256 === exact.evidence_sha256 &&
+          (proposal.residual_terms_sha256 !== null) === exact.allow_residual_beneficiary_payout),
+        { method: "POST", cache: "no-store", headers: { "Idempotency-Key": key }, body: exact, signal },
+      );
+    },
+
+    openAdminFund(groupId: string, proposal: Pick<WelfareFundProposalView, "proposal_id" | "terms_sha256">, signal: AbortSignal) {
+      assertUuid(proposal.proposal_id, "welfare proposal identifier");
+      if (!digest.safeParse(proposal.terms_sha256).success) throw new Error("Invalid welfare proposal terms.");
+      return protectedClient.requestValidated(
+        `${adminProposalPath(groupId)}/${proposal.proposal_id}/fund`,
+        fundViewSchema.refine((fund) => fund.group_id === groupId && fund.proposal_id === proposal.proposal_id &&
+          fund.terms_sha256 === proposal.terms_sha256),
+        { method: "PUT", cache: "no-store", signal },
+      );
+    },
+
     readAdminProposal(groupId: string, proposalId: string) {
       assertUuid(groupId, "selected Group scope");
       assertUuid(proposalId, "welfare proposal identifier");
@@ -370,7 +447,11 @@ export function createReleaseWelfareApi(protectedClient: ApiClient) {
       );
     },
 
-    /** This is GET only; PUT on the same backend path opens a fund. */
+    readAdminProposalEvidence(groupId: string, proposalId: string, signal: AbortSignal) {
+      assertUuid(proposalId, "welfare proposal identifier");
+      return protectedClient.getBinary(`${adminProposalPath(groupId)}/${proposalId}/evidence`, { cache: "no-store", signal });
+    },
+
     readAdminFund(groupId: string, proposalId: string) {
       assertUuid(groupId, "selected Group scope");
       assertUuid(proposalId, "welfare proposal identifier");

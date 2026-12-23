@@ -54,6 +54,38 @@ function reviewItem() {
 }
 
 describe("scoped welfare transport", () => {
+  it("uploads private proposal evidence with a replay key and keeps all proposal terms out of the URL", async () => {
+    const terms = {
+      beneficiary_id: "00000000-0000-4000-8000-000000000104",
+      beneficiary_membership_id: "00000000-0000-4000-8000-000000000105",
+      purpose: "medical" as const,
+      target_minor: "12500",
+      closes_at: "2026-12-31T20:59:59Z",
+      allow_partial_before_target: true,
+      allow_residual_beneficiary_payout: false,
+    };
+    const body = new Uint8Array([137, 80, 78, 71]).buffer;
+    const key = "00000000-0000-4000-8000-000000000106";
+    const receipt = { evidence_id: caseId, evidence_sha256: digest, media_type: "image/png", byte_size: 4 };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      expect(url.pathname).toBe(`/api/v1/admin/finance/groups/${groupId}/welfare-fund-proposals/evidence`);
+      expect(url.search).toBe("");
+      expect(headers.get("Idempotency-Key")).toBe(key);
+      expect(JSON.parse(headers.get("X-UVSE-Welfare-Proposal") ?? "")).toEqual(terms);
+      expect(headers.get("Content-Type")).toBe("image/png");
+      expect(init?.cache).toBe("no-store");
+      expect(init?.body).toBe(body);
+      return Response.json(receipt, { status: 201 });
+    });
+    const api = createReleaseWelfareApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+
+    await expect(api.uploadAdminProposalEvidence(groupId, terms, { body, contentType: "image/png" },
+      key, new AbortController().signal)).resolves.toEqual(receipt);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
   it("lists and reads only the selected Client's scoped funds with no-store GET requests", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       expect(init?.method ?? "GET").toBe("GET");
@@ -169,7 +201,33 @@ describe("scoped welfare transport", () => {
       state: "open",
       restricted_balance_minor: "25000",
     });
-    expect("openAdminFund" in api).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("opens a fund separately with PUT and rejects a response for different proposal terms", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(String(input)).toBe(`https://api.example/api/v1/admin/finance/groups/${groupId}/welfare-fund-proposals/${proposalId}/fund`);
+      expect(init?.method).toBe("PUT");
+      expect(init?.cache).toBe("no-store");
+      return Response.json({
+        proposal_id: proposalId,
+        group_id: groupId,
+        terms_sha256: "b".repeat(64),
+        state: "open",
+        currency: "KES",
+        target_minor: "100000",
+        recognized_funding_minor: "0",
+        target_met: false,
+        restricted_balance_minor: "0",
+        closes_at: "2026-12-31T00:00:00Z",
+        closed_at: null,
+        residual_handling: "case_specific_hold",
+      });
+    });
+    const api = createReleaseWelfareApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+
+    await expect(api.openAdminFund(groupId, { proposal_id: proposalId, terms_sha256: digest },
+      new AbortController().signal)).rejects.toMatchObject({ code: "response_invalid" });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 

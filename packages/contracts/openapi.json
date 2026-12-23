@@ -60708,6 +60708,432 @@
           "Sandbox voluntary member exit"
         ]
       }
+    },
+    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries": {
+      "get": {
+        "tags": [
+          "Welfare fund proposals"
+        ],
+        "summary": "List Welfare Proposal Beneficiaries",
+        "operationId": "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelfareProposalBeneficiaryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence": {
+      "post": {
+        "tags": [
+          "Welfare fund proposals"
+        ],
+        "summary": "Upload Welfare Proposal Evidence",
+        "operationId": "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-UVSE-Welfare-Proposal",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 1024,
+              "description": "Compact JSON containing all exact proposal terms except the evidence reference.",
+              "title": "X-Uvse-Welfare-Proposal"
+            },
+            "description": "Compact JSON containing all exact proposal terms except the evidence reference."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelfareProposalEvidenceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence": {
+      "get": {
+        "tags": [
+          "Welfare fund proposals"
+        ],
+        "summary": "Read Welfare Proposal Evidence",
+        "operationId": "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private proposal image",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -89522,7 +89948,7 @@
             ]
           },
           "disclosure_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "beneficiary_verified": {
             "type": "boolean",
@@ -89670,7 +90096,7 @@
             ]
           },
           "disclosure_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           }
         },
         "additionalProperties": false,
@@ -89713,7 +90139,7 @@
             "default": "KES"
           },
           "disclosure_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "journal_batch_id": {
             "type": "string",
@@ -89747,7 +90173,7 @@
             "title": "Amount Minor"
           },
           "disclosure_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "wallet_pin": {
             "type": "string",
@@ -89775,7 +90201,7 @@
             "title": "Evidence Id"
           },
           "evidence_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "media_type": {
             "$ref": "#/components/schemas/EvidenceMediaType"
@@ -89960,7 +90386,7 @@
             "title": "Evidence Id"
           },
           "evidence_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           }
         },
         "additionalProperties": false,
@@ -90017,7 +90443,7 @@
             "title": "Evidence Id"
           },
           "evidence_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "proposal_id": {
             "type": "string",
@@ -90040,7 +90466,7 @@
             "title": "Branch Id"
           },
           "terms_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "proposed_at": {
             "type": "string",
@@ -90062,7 +90488,7 @@
           "residual_terms_sha256": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+                "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
               },
               {
                 "type": "null"
@@ -90103,7 +90529,7 @@
             "title": "Group Id"
           },
           "terms_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "state": {
             "type": "string",
@@ -90210,7 +90636,7 @@
             "title": "Amount Minor"
           },
           "case_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "state": {
             "type": "string",
@@ -90403,7 +90829,7 @@
             "title": "Amount Minor"
           },
           "case_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "requested_at": {
             "type": "string",
@@ -90476,7 +90902,7 @@
             "$ref": "#/components/schemas/UseKind"
           },
           "case_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "amount_minor": {
             "type": "string",
@@ -90521,7 +90947,7 @@
       "WelfareSettlementRequest": {
         "properties": {
           "case_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           }
         },
         "additionalProperties": false,
@@ -90534,7 +90960,7 @@
       "WelfareUseDecisionRequest": {
         "properties": {
           "case_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "decision": {
             "type": "string",
@@ -90569,7 +90995,7 @@
             "title": "Evidence Id"
           },
           "evidence_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           }
         },
         "additionalProperties": false,
@@ -90598,7 +91024,7 @@
             "title": "Evidence Id"
           },
           "evidence_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "case_id": {
             "type": "string",
@@ -90616,7 +91042,7 @@
             "title": "Beneficiary Id"
           },
           "case_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest"
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
           },
           "state": {
             "$ref": "#/components/schemas/UseStatus"
@@ -91253,10 +91679,6 @@
         "type": "string",
         "pattern": "^[0-9a-f]{64}$"
       },
-      "uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
       "uvse_api__api__journeys__security__EnrollmentView": {
         "properties": {
           "enrollment_id": {
@@ -91631,6 +92053,101 @@
         ],
         "title": "ExitCompletionReceipt",
         "type": "object"
+      },
+      "ImageMediaType": {
+        "type": "string",
+        "enum": [
+          "image/jpeg",
+          "image/png"
+        ]
+      },
+      "WelfareProposalBeneficiaryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WelfareProposalBeneficiaryView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "WelfareProposalBeneficiaryPage"
+      },
+      "WelfareProposalBeneficiaryView": {
+        "properties": {
+          "beneficiary_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Beneficiary Id"
+          },
+          "beneficiary_membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Beneficiary Membership Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "beneficiary_id",
+          "beneficiary_membership_id",
+          "display_name"
+        ],
+        "title": "WelfareProposalBeneficiaryView"
+      },
+      "WelfareProposalEvidenceView": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evidence Id"
+          },
+          "evidence_sha256": {
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
+          },
+          "media_type": {
+            "$ref": "#/components/schemas/ImageMediaType"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "evidence_sha256",
+          "media_type",
+          "byte_size"
+        ],
+        "title": "WelfareProposalEvidenceView"
+      },
+      "uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
       }
     }
   }

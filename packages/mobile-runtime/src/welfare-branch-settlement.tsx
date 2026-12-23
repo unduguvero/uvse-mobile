@@ -79,7 +79,12 @@ function BranchSettlementQueue() {
         </>
       ) : null}
       {error ? <InlineAlert tone="danger" message={error} /> : null}
-      {receipt ? <InlineAlert tone="success" message={`Welfare payment posted · ${formatGrowKes(receipt.amount_minor)}`} /> : null}
+      {receipt ? (
+        <>
+          <InlineAlert tone="success" message={`Welfare payment posted · ${formatGrowKes(receipt.amount_minor)}`} />
+          <NKText variant="caption" selectable>Journal reference · {receipt.journal_batch_id}</NKText>
+        </>
+      ) : null}
       {verified && busy ? <StateCard state="loading" title="Loading approved welfare cases" /> : null}
       {verified && !busy && !selected && queue?.items.length === 0 ?
         <StateCard state="empty" title="No cases are ready for your settlement" /> : null}
