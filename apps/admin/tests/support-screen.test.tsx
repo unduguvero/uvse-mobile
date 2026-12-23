@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
+import { ApiError } from "../../../packages/api/src/client";
 import type { SupportCaseDetail, SupportCasePage, SupportCaseSummary } from "../../../packages/api/src/support";
 import { MobileSupportScreen } from "../../../packages/mobile-runtime/src/support-screen";
 
@@ -92,7 +93,7 @@ beforeEach(() => {
   };
   mockProveBusinessTotp.mockResolvedValue({ verified: true });
   mockReadCase.mockImplementation(async (_audience: string, id: string) => {
-    const item = summary(Number(id.slice(-1)), "2026-12-22T12:00:00Z");
+    const item = summary(Number(id.slice(-12)), "2026-12-22T12:00:00Z");
     return detail(item);
   });
   mockListCases.mockResolvedValue(page([summary(10, "2026-12-22T12:00:00Z")]));
@@ -159,6 +160,155 @@ it("requires fresh proof after foreground and reloads the queue after reauthenti
   await fireEvent.press(screen.getByRole("button", { name: "Verify and open support queue" }));
   await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
   expect(mockListCases).toHaveBeenLastCalledWith("admin", { state: "open", limit: 25 });
+});
+
+it("rejects a stale authenticator callback after background and allows a current foreground proof", async () => {
+  const screen = await render(<MobileSupportScreen audience="admin" />);
+  await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+  const staleVerifyButton = screen.getByRole("button", { name: "Verify and open support queue" });
+
+  await act(async () => {
+    appStateListener?.("background");
+    appStateListener?.("active");
+  });
+  await screen.findByText("Verify your authenticator");
+  await fireEvent.press(staleVerifyButton);
+  expect(mockProveBusinessTotp).not.toHaveBeenCalled();
+  expect(mockListCases).not.toHaveBeenCalled();
+
+  await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+  await fireEvent.press(screen.getByRole("button", { name: "Verify and open support queue" }));
+  await waitFor(() => expect(mockProveBusinessTotp).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(1));
+});
+
+it("does not invalidate a pending refresh when the already selected queue tab is pressed", async () => {
+  let rejectRefresh!: (reason: ApiError) => void;
+  mockListCases
+    .mockResolvedValueOnce(page([summary(10, "2026-12-22T12:00:00Z")]))
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRefresh = reject; }));
+
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+  await fireEvent.press(screen.getByRole("tab", { name: "Open" }));
+
+  await act(async () => {
+    rejectRefresh(new ApiError("Access denied", 403, "access_denied", null));
+  });
+  expect(await screen.findByText("Verify your authenticator")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Support case updated/ })).toBeNull();
+});
+
+it("does not let opening a row discard a refresh access denial", async () => {
+  let rejectRefresh!: (reason: ApiError) => void;
+  mockListCases
+    .mockResolvedValueOnce(page([summary(10, "2026-12-22T12:00:00Z")]))
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRefresh = reject; }));
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getByRole("button", { name: "Refresh support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+  await fireEvent.press(screen.getAllByRole("button", { name: /Support case updated/ })[0]!);
+  expect(mockReadCase).not.toHaveBeenCalled();
+
+  await act(async () => {
+    rejectRefresh(new ApiError("Access denied", 403, "access_denied", null));
+  });
+  expect(await screen.findByText("Verify your authenticator")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Support case updated/ })).toBeNull();
+});
+
+it("does not reuse queue, detail or reply callbacks after background and fresh proof", async () => {
+  const screen = await verifyAndLoad();
+  const refreshButton = screen.getByRole("button", { name: "Refresh support queue" });
+  const row = screen.getAllByRole("button", { name: /Support case updated/ })[0]!;
+  await fireEvent.press(row);
+  await screen.findByText("Case 0010");
+  await fireEvent.changeText(screen.getByLabelText("Reply to member"), "Synthetic reply");
+  const replyButton = screen.getByRole("button", { name: "Send reply" });
+
+  await act(async () => {
+    appStateListener?.("background");
+    appStateListener?.("active");
+  });
+  await screen.findByText("Verify your authenticator");
+  await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+  await fireEvent.press(screen.getByRole("button", { name: "Verify and open support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+
+  await fireEvent.press(refreshButton);
+  await fireEvent.press(row);
+  await fireEvent.press(replyButton);
+  expect(mockListCases).toHaveBeenCalledTimes(2);
+  expect(mockReadCase).toHaveBeenCalledTimes(1);
+  expect(mockReply).not.toHaveBeenCalled();
+  expect(screen.queryByText("Case 0010")).toBeNull();
+});
+
+it("drops a detail response that completes after background and fresh proof", async () => {
+  let resolveDetail!: (value: SupportCaseDetail) => void;
+  mockReadCase.mockImplementationOnce(() => new Promise((resolve) => { resolveDetail = resolve; }));
+  const screen = await verifyAndLoad();
+  const row = screen.getAllByRole("button", { name: /Support case updated/ })[0]!;
+  await fireEvent.press(row);
+  await screen.findByText("Loading support case");
+
+  await act(async () => {
+    appStateListener?.("background");
+    appStateListener?.("active");
+  });
+  await screen.findByText("Verify your authenticator");
+  await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+  await fireEvent.press(screen.getByRole("button", { name: "Verify and open support queue" }));
+  await waitFor(() => expect(mockListCases).toHaveBeenCalledTimes(2));
+
+  await act(async () => {
+    resolveDetail(detail(summary(10, "2026-12-22T12:00:00Z")));
+  });
+  expect(screen.queryByText("Case 0010")).toBeNull();
+  expect(screen.getByRole("button", { name: /Support case updated/ })).toBeTruthy();
+});
+
+it("does not let reply or close supersede an in-flight older-message read", async () => {
+  let resolveOlder!: (value: SupportCaseDetail) => void;
+  const firstDetail = { ...detail(summary(10, "2026-12-22T12:00:00Z")), messages_next_cursor: "older-cursor" };
+  mockReadCase
+    .mockResolvedValueOnce(firstDetail)
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveOlder = resolve; }));
+  const screen = await verifyAndLoad();
+  await fireEvent.press(screen.getAllByRole("button", { name: /Support case updated/ })[0]!);
+  await screen.findByText("Case 0010");
+  await fireEvent.changeText(screen.getByLabelText("Reply to member"), "Synthetic reply");
+  const replyButton = screen.getByRole("button", { name: "Send reply" });
+  const closeButton = screen.getByRole("button", { name: "Close case" });
+  await fireEvent.press(screen.getByRole("button", { name: "Load earlier messages" }));
+  await waitFor(() => expect(mockReadCase).toHaveBeenCalledTimes(2));
+
+  await fireEvent.press(replyButton);
+  await fireEvent.press(closeButton);
+  expect(mockReply).not.toHaveBeenCalled();
+  expect(mockChangeAdminCaseState).not.toHaveBeenCalled();
+  await act(async () => {
+    resolveOlder({ ...firstDetail, messages: [], messages_next_cursor: null });
+  });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Load earlier messages" })).toBeNull());
+});
+
+it("ignores a stale refresh handler while a detail read is active", async () => {
+  let resolveDetail!: (value: SupportCaseDetail) => void;
+  mockReadCase.mockImplementationOnce(() => new Promise((resolve) => { resolveDetail = resolve; }));
+  const screen = await verifyAndLoad();
+  const refreshButton = screen.getByRole("button", { name: "Refresh support queue" });
+  await fireEvent.press(screen.getAllByRole("button", { name: /Support case updated/ })[0]!);
+  await screen.findByText("Loading support case");
+
+  await fireEvent.press(refreshButton);
+  expect(mockListCases).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    resolveDetail(detail(summary(10, "2026-12-22T12:00:00Z")));
+  });
+  expect(await screen.findByText("Case 0010")).toBeTruthy();
+  expect(screen.queryByText("Loading support case")).toBeNull();
 });
 
 it("discards a pending refresh after the Admin session is revoked or changes scope", async () => {
