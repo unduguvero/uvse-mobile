@@ -6892,7 +6892,7 @@ export function businessNavigation(
     const pickedDocument = {
       body: new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: "image/png" }),
       contentType: "image/png",
-    };
+    } satisfies Awaited<ReturnType<typeof pickKycDocument>>;
     let resolvePicker: ((value: Awaited<ReturnType<typeof pickKycDocument>>) => void) | undefined;
     jest.mocked(pickKycDocument).mockImplementation(
       () => new Promise((resolve) => { resolvePicker = resolve; }),
