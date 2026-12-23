@@ -18299,432 +18299,6 @@
         }
       }
     },
-    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries": {
-      "get": {
-        "tags": [
-          "Welfare fund proposals"
-        ],
-        "summary": "List Welfare Proposal Beneficiaries",
-        "operationId": "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Group Id"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 50,
-              "minimum": 1,
-              "default": 25,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WelfareProposalBeneficiaryPage"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence": {
-      "post": {
-        "tags": [
-          "Welfare fund proposals"
-        ],
-        "summary": "Upload Welfare Proposal Evidence",
-        "operationId": "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Group Id"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 16,
-              "maxLength": 128,
-              "title": "Idempotency-Key"
-            }
-          },
-          {
-            "name": "X-UVSE-Welfare-Proposal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 2,
-              "maxLength": 1024,
-              "description": "Compact JSON containing all exact proposal terms except the evidence reference.",
-              "title": "X-Uvse-Welfare-Proposal"
-            },
-            "description": "Compact JSON containing all exact proposal terms except the evidence reference."
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WelfareProposalEvidenceView"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          },
-          "408": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request Timeout"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unsupported Media Type"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "image/jpeg": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            },
-            "image/png": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence": {
-      "get": {
-        "tags": [
-          "Welfare fund proposals"
-        ],
-        "summary": "Read Welfare Proposal Evidence",
-        "operationId": "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get",
-        "parameters": [
-          {
-            "name": "group_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Group Id"
-            }
-          },
-          {
-            "name": "proposal_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Proposal Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Private proposal image",
-            "content": {
-              "image/jpeg": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "image/png": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
     "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}": {
       "get": {
         "tags": [
@@ -23653,130 +23227,6 @@
         }
       }
     },
-    "/api/v1/client/finance/exit-requests/{case_id}/complete": {
-      "post": {
-        "tags": [
-          "Sandbox voluntary member exit"
-        ],
-        "summary": "Complete Member Exit",
-        "operationId": "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post",
-        "parameters": [
-          {
-            "name": "case_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Case Id"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 16,
-              "maxLength": 128,
-              "title": "Idempotency-Key"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExitCompletionRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExitCompletionReceipt"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
     "/api/v1/auth/former-member/login": {
       "post": {
         "tags": [
@@ -24238,229 +23688,32 @@
         }
       }
     },
-    "/api/v1/client/former-member/requests/{transfer_id}/disputes": {
-      "post": {
-        "tags": [
-          "Sandbox former member receipts"
-        ],
-        "summary": "Open Former Member Transfer Dispute",
-        "operationId": "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post",
-        "parameters": [
-          {
-            "name": "transfer_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Transfer Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FormerMemberTransferDisputeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          },
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          }
-        }
-      }
-    },
     "/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute": {
       "post": {
-        "tags": [
-          "Sandbox former member receipts"
-        ],
-        "summary": "Open Former Member Receipt Dispute",
         "operationId": "open_former_member_receipt_dispute_api_v1_client_former_member_receipts__entry_id__transfer_dispute_post",
         "parameters": [
           {
-            "name": "entry_id",
             "in": "path",
+            "name": "entry_id",
             "required": true,
             "schema": {
-              "type": "string",
               "format": "uuid",
-              "title": "Entry Id"
+              "title": "Entry Id",
+              "type": "string"
             }
           }
         ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FormerMemberReceiptDisputeRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          },
           "200": {
             "content": {
               "application/json": {
@@ -24471,764 +23724,91 @@
             },
             "description": "OK"
           },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          }
-        }
-      }
-    },
-    "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote": {
-      "post": {
-        "tags": [
-          "Sandbox former-member late-credit payout reviews"
-        ],
-        "summary": "Quote Late Payout",
-        "operationId": "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post",
-        "parameters": [
-          {
-            "name": "entry_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entry Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LatePayoutQuoteRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LatePayoutTerms"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/client/former-member/receipts/{entry_id}/late-payout": {
-      "post": {
-        "tags": [
-          "Sandbox former-member late-credit payout reviews"
-        ],
-        "summary": "Request Late Payout",
-        "operationId": "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post",
-        "parameters": [
-          {
-            "name": "entry_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entry Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LatePayoutSubmission"
-              }
-            }
-          }
-        },
-        "responses": {
           "201": {
-            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LatePayoutView"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
                 }
               }
             },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          },
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LatePayoutView"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Sandbox former-member late-credit payout reviews"
-        ],
-        "summary": "Read Late Payout",
-        "operationId": "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get",
-        "parameters": [
-          {
-            "name": "entry_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Entry Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LatePayoutView"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts": {
-      "get": {
-        "tags": [
-          "Sandbox former-member late-credit payout reviews"
-        ],
-        "summary": "List Branch Payouts",
-        "operationId": "list_branch_payouts_api_v1_admin_finance_branches__branch_id__former_member_late_payouts_get",
-        "parameters": [
-          {
-            "name": "branch_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Branch Id"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 30,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "After"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LatePayoutPage"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts/{case_id}/review": {
-      "post": {
-        "tags": [
-          "Sandbox former-member late-credit payout reviews"
-        ],
-        "summary": "Review Branch Payout",
-        "operationId": "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post",
-        "parameters": [
-          {
-            "name": "branch_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Branch Id"
-            }
-          },
-          {
-            "name": "case_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Case Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LatePayoutReviewRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LatePayoutView"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/auth/former-member/password-reset/start": {
-      "post": {
-        "tags": [
-          "Sandbox former member password recovery"
-        ],
-        "summary": "Start Former Member Password Reset",
-        "operationId": "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasswordResetStartRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PasswordResetStartResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/auth/former-member/password-reset/confirm": {
-      "post": {
-        "tags": [
-          "Sandbox former member password recovery"
-        ],
-        "summary": "Confirm Former Member Password Reset",
-        "operationId": "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasswordResetConfirmRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
             "description": "Successful Response"
           },
-          "403": {
-            "description": "Forbidden",
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
-            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
-            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Content"
           },
           "429": {
-            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Too Many Requests"
           },
           "503": {
-            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Service Unavailable"
           }
-        }
+        },
+        "summary": "Open Former Member Receipt Dispute",
+        "tags": [
+          "Sandbox former member receipts"
+        ]
       }
     },
     "/api/v1/admin/finance/succession/branches/{branch_id}/claims": {
@@ -61407,6 +59987,1426 @@
           }
         }
       }
+    },
+    "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts": {
+      "get": {
+        "operationId": "list_branch_payouts_api_v1_admin_finance_branches__branch_id__former_member_late_payouts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "branch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Branch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatePayoutPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "List Branch Payouts",
+        "tags": [
+          "Sandbox former-member late-credit payout reviews"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts/{case_id}/review": {
+      "post": {
+        "operationId": "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "branch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Branch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LatePayoutReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatePayoutView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Review Branch Payout",
+        "tags": [
+          "Sandbox former-member late-credit payout reviews"
+        ]
+      }
+    },
+    "/api/v1/client/former-member/receipts/{entry_id}/late-payout": {
+      "get": {
+        "operationId": "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatePayoutView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Read Late Payout",
+        "tags": [
+          "Sandbox former-member late-credit payout reviews"
+        ]
+      },
+      "post": {
+        "operationId": "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LatePayoutSubmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatePayoutView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatePayoutView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Request Late Payout",
+        "tags": [
+          "Sandbox former-member late-credit payout reviews"
+        ]
+      }
+    },
+    "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote": {
+      "post": {
+        "operationId": "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LatePayoutQuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatePayoutTerms"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Quote Late Payout",
+        "tags": [
+          "Sandbox former-member late-credit payout reviews"
+        ]
+      }
+    },
+    "/api/v1/auth/former-member/password-reset/confirm": {
+      "post": {
+        "operationId": "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Confirm Former Member Password Reset",
+        "tags": [
+          "Sandbox former member password recovery"
+        ]
+      }
+    },
+    "/api/v1/auth/former-member/password-reset/start": {
+      "post": {
+        "operationId": "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetStartResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Start Former Member Password Reset",
+        "tags": [
+          "Sandbox former member password recovery"
+        ]
+      }
+    },
+    "/api/v1/client/former-member/requests/{transfer_id}/disputes": {
+      "post": {
+        "operationId": "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormerMemberTransferDisputeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormerMemberTransferDisputeIntake"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Open Former Member Transfer Dispute",
+        "tags": [
+          "Sandbox former member receipts"
+        ]
+      }
+    },
+    "/api/v1/client/finance/exit-requests/{case_id}/complete": {
+      "post": {
+        "operationId": "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 16,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExitCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExitCompletionReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Complete Member Exit",
+        "tags": [
+          "Sandbox voluntary member exit"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries": {
+      "get": {
+        "tags": [
+          "Welfare fund proposals"
+        ],
+        "summary": "List Welfare Proposal Beneficiaries",
+        "operationId": "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelfareProposalBeneficiaryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence": {
+      "post": {
+        "tags": [
+          "Welfare fund proposals"
+        ],
+        "summary": "Upload Welfare Proposal Evidence",
+        "operationId": "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-UVSE-Welfare-Proposal",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 1024,
+              "description": "Compact JSON containing all exact proposal terms except the evidence reference.",
+              "title": "X-Uvse-Welfare-Proposal"
+            },
+            "description": "Compact JSON containing all exact proposal terms except the evidence reference."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelfareProposalEvidenceView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence": {
+      "get": {
+        "tags": [
+          "Welfare fund proposals"
+        ],
+        "summary": "Read Welfare Proposal Evidence",
+        "operationId": "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private proposal image",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -69160,56 +69160,6 @@
           "reconciliation_required"
         ]
       },
-      "ExitCompletionReceipt": {
-        "properties": {
-          "case_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Case Id"
-          },
-          "review_number": {
-            "type": "integer",
-            "title": "Review Number"
-          },
-          "completed_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Completed At"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "case_id",
-          "review_number",
-          "completed_at"
-        ],
-        "title": "ExitCompletionReceipt"
-      },
-      "ExitCompletionRequest": {
-        "properties": {
-          "expected_review_number": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Expected Review Number"
-          },
-          "expected_checklist_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_member_exit__Digest"
-          },
-          "confirm_permanent_exit": {
-            "type": "boolean",
-            "title": "Confirm Permanent Exit"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "expected_review_number",
-          "expected_checklist_sha256",
-          "confirm_permanent_exit"
-        ],
-        "title": "ExitCompletionRequest"
-      },
       "ExitContributionAssignmentView": {
         "properties": {
           "obligation_id": {
@@ -69827,58 +69777,17 @@
         "title": "ExitShareCapitalView"
       },
       "ExitStatus": {
+        "additionalProperties": false,
         "properties": {
-          "case_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Case Id"
-          },
-          "membership_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Membership Id"
-          },
           "branch_id": {
-            "type": "string",
             "format": "uuid",
-            "title": "Branch Id"
+            "title": "Branch Id",
+            "type": "string"
           },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At"
-          },
-          "latest_review": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExitReviewReceipt"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "next_review_number": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Review Number"
-          },
-          "current_status": {
-            "type": "string",
-            "enum": [
-              "resolution_required",
-              "no_known_blockers",
-              "scope_changed",
-              "withdrawn",
-              "completed"
-            ],
-            "title": "Current Status"
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
           },
           "checklist_sha256": {
             "anyOf": [
@@ -69899,10 +69808,50 @@
                 "type": "null"
               }
             ]
+          },
+          "current_status": {
+            "enum": [
+              "resolution_required",
+              "no_known_blockers",
+              "scope_changed",
+              "withdrawn",
+              "completed"
+            ],
+            "title": "Current Status",
+            "type": "string"
+          },
+          "latest_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExitReviewReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "membership_id": {
+            "format": "uuid",
+            "title": "Membership Id",
+            "type": "string"
+          },
+          "next_review_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Review Number"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
           }
         },
-        "additionalProperties": false,
-        "type": "object",
         "required": [
           "case_id",
           "membership_id",
@@ -69914,7 +69863,8 @@
           "checklist_sha256",
           "completion"
         ],
-        "title": "ExitStatus"
+        "title": "ExitStatus",
+        "type": "object"
       },
       "ExitWalletView": {
         "properties": {
@@ -72716,19 +72666,6 @@
         ],
         "title": "FixedDepositView"
       },
-      "FormerMemberReceiptDisputeRequest": {
-        "properties": {
-          "reason": {
-            "$ref": "#/components/schemas/DisputeReason"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "reason"
-        ],
-        "title": "FormerMemberReceiptDisputeRequest"
-      },
       "FormerMemberReceipts": {
         "properties": {
           "items": {
@@ -72832,62 +72769,56 @@
         ],
         "title": "FormerMemberTransferDispute"
       },
-      "FormerMemberTransferDisputeIntake": {
+      "FormerMemberReceiptDisputeRequest": {
+        "additionalProperties": false,
         "properties": {
-          "dispute_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Dispute Id"
-          },
-          "amount_minor": {
-            "type": "string",
-            "title": "Amount Minor"
-          },
-          "currency": {
-            "type": "string",
-            "const": "KES",
-            "title": "Currency",
-            "default": "KES"
-          },
-          "opened_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Opened At"
-          },
-          "state": {
-            "type": "string",
-            "const": "submitted",
-            "title": "State",
-            "default": "submitted"
+          "reason": {
+            "$ref": "#/components/schemas/DisputeReason"
           }
         },
+        "required": [
+          "reason"
+        ],
+        "title": "FormerMemberReceiptDisputeRequest",
+        "type": "object"
+      },
+      "FormerMemberTransferDisputeIntake": {
         "additionalProperties": false,
-        "type": "object",
+        "properties": {
+          "amount_minor": {
+            "title": "Amount Minor",
+            "type": "string"
+          },
+          "currency": {
+            "const": "KES",
+            "default": "KES",
+            "title": "Currency",
+            "type": "string"
+          },
+          "dispute_id": {
+            "format": "uuid",
+            "title": "Dispute Id",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "state": {
+            "const": "submitted",
+            "default": "submitted",
+            "title": "State",
+            "type": "string"
+          }
+        },
         "required": [
           "dispute_id",
           "amount_minor",
           "opened_at"
         ],
-        "title": "FormerMemberTransferDisputeIntake"
-      },
-      "FormerMemberTransferDisputeRequest": {
-        "properties": {
-          "destination_wallet_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Destination Wallet Id"
-          },
-          "reason": {
-            "$ref": "#/components/schemas/DisputeReason"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "destination_wallet_id",
-          "reason"
-        ],
-        "title": "FormerMemberTransferDisputeRequest"
+        "title": "FormerMemberTransferDisputeIntake",
+        "type": "object"
       },
       "FoundationEvidenceReview": {
         "properties": {
@@ -77041,13 +76972,6 @@
         ],
         "title": "IdentityUnlinkCreate"
       },
-      "ImageMediaType": {
-        "type": "string",
-        "enum": [
-          "image/jpeg",
-          "image/png"
-        ]
-      },
       "InstallmentDetails": {
         "properties": {
           "installment_id": {
@@ -78495,254 +78419,6 @@
           "organization_id"
         ],
         "title": "KycView"
-      },
-      "LateExitPayoutDigest": {
-        "type": "string",
-        "pattern": "^[0-9a-f]{64}$"
-      },
-      "LateExitPayoutState": {
-        "type": "string",
-        "enum": [
-          "pending_review",
-          "approved_awaiting_settlement",
-          "declined",
-          "superseded",
-          "settled",
-          "needs_reconciliation",
-          "failed_hold_released"
-        ]
-      },
-      "LatePayoutDecision": {
-        "type": "string",
-        "enum": [
-          "approved",
-          "declined"
-        ]
-      },
-      "LatePayoutPage": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/LatePayoutView"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "next_after": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next After"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "title": "LatePayoutPage"
-      },
-      "LatePayoutQuoteRequest": {
-        "properties": {
-          "previously_verified_phone": {
-            "type": "string",
-            "maxLength": 13,
-            "minLength": 13,
-            "format": "password",
-            "title": "Previously Verified Phone",
-            "writeOnly": true
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "previously_verified_phone"
-        ],
-        "title": "LatePayoutQuoteRequest"
-      },
-      "LatePayoutReviewRequest": {
-        "properties": {
-          "decision": {
-            "$ref": "#/components/schemas/LatePayoutDecision"
-          },
-          "terms_sha256": {
-            "$ref": "#/components/schemas/LateExitPayoutDigest"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "decision",
-          "terms_sha256"
-        ],
-        "title": "LatePayoutReviewRequest"
-      },
-      "LatePayoutSubmission": {
-        "properties": {
-          "previously_verified_phone": {
-            "type": "string",
-            "maxLength": 13,
-            "minLength": 13,
-            "format": "password",
-            "title": "Previously Verified Phone",
-            "writeOnly": true
-          },
-          "terms_sha256": {
-            "$ref": "#/components/schemas/LateExitPayoutDigest"
-          },
-          "wallet_pin": {
-            "type": "string",
-            "maxLength": 6,
-            "minLength": 6,
-            "format": "password",
-            "title": "Wallet Pin",
-            "writeOnly": true
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "previously_verified_phone",
-          "terms_sha256",
-          "wallet_pin"
-        ],
-        "title": "LatePayoutSubmission"
-      },
-      "LatePayoutTerms": {
-        "properties": {
-          "credit_entry_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Credit Entry Id"
-          },
-          "gross_minor": {
-            "type": "string",
-            "title": "Gross Minor"
-          },
-          "principal_minor": {
-            "type": "string",
-            "title": "Principal Minor"
-          },
-          "fee_minor": {
-            "type": "string",
-            "title": "Fee Minor"
-          },
-          "currency": {
-            "type": "string",
-            "const": "KES",
-            "title": "Currency",
-            "default": "KES"
-          },
-          "destination_last_four": {
-            "type": "string",
-            "title": "Destination Last Four"
-          },
-          "terms_sha256": {
-            "$ref": "#/components/schemas/LateExitPayoutDigest"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "credit_entry_id",
-          "gross_minor",
-          "principal_minor",
-          "fee_minor",
-          "destination_last_four",
-          "terms_sha256"
-        ],
-        "title": "LatePayoutTerms"
-      },
-      "LatePayoutView": {
-        "properties": {
-          "credit_entry_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Credit Entry Id"
-          },
-          "gross_minor": {
-            "type": "string",
-            "title": "Gross Minor"
-          },
-          "principal_minor": {
-            "type": "string",
-            "title": "Principal Minor"
-          },
-          "fee_minor": {
-            "type": "string",
-            "title": "Fee Minor"
-          },
-          "currency": {
-            "type": "string",
-            "const": "KES",
-            "title": "Currency",
-            "default": "KES"
-          },
-          "destination_last_four": {
-            "type": "string",
-            "title": "Destination Last Four"
-          },
-          "terms_sha256": {
-            "$ref": "#/components/schemas/LateExitPayoutDigest"
-          },
-          "case_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Case Id"
-          },
-          "replaces_case_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Replaces Case Id"
-          },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At"
-          },
-          "state": {
-            "$ref": "#/components/schemas/LateExitPayoutState"
-          },
-          "decided_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided At"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "credit_entry_id",
-          "gross_minor",
-          "principal_minor",
-          "fee_minor",
-          "destination_last_four",
-          "terms_sha256",
-          "case_id",
-          "requested_at",
-          "state"
-        ],
-        "title": "LatePayoutView"
       },
       "LegalAcceptance": {
         "properties": {
@@ -81374,36 +81050,6 @@
         ],
         "title": "MemberFinanceEligibilityResponse"
       },
-      "MemberSavingsContributionPage": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/MemberSavingsContributionReceipt"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "next_before": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Before"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "items",
-          "next_before"
-        ],
-        "title": "MemberSavingsContributionPage"
-      },
       "MemberSavingsContributionReceipt": {
         "properties": {
           "contribution_id": {
@@ -83472,58 +83118,17 @@
         "title": "OwnSessionResponse"
       },
       "OwnerExitStatus": {
+        "additionalProperties": false,
         "properties": {
-          "case_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Case Id"
-          },
-          "membership_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Membership Id"
-          },
           "branch_id": {
-            "type": "string",
             "format": "uuid",
-            "title": "Branch Id"
+            "title": "Branch Id",
+            "type": "string"
           },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At"
-          },
-          "latest_review": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExitReviewReceipt"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "next_review_number": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Review Number"
-          },
-          "current_status": {
-            "type": "string",
-            "enum": [
-              "resolution_required",
-              "no_known_blockers",
-              "scope_changed",
-              "withdrawn",
-              "completed"
-            ],
-            "title": "Current Status"
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
           },
           "checklist_sha256": {
             "anyOf": [
@@ -83549,19 +83154,59 @@
             "items": {
               "$ref": "#/components/schemas/ExitBlocker"
             },
-            "type": "array",
-            "title": "Current Blockers"
+            "title": "Current Blockers",
+            "type": "array"
+          },
+          "current_status": {
+            "enum": [
+              "resolution_required",
+              "no_known_blockers",
+              "scope_changed",
+              "withdrawn",
+              "completed"
+            ],
+            "title": "Current Status",
+            "type": "string"
+          },
+          "latest_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExitReviewReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "latest_review_blockers": {
             "items": {
               "$ref": "#/components/schemas/ExitBlocker"
             },
-            "type": "array",
-            "title": "Latest Review Blockers"
+            "title": "Latest Review Blockers",
+            "type": "array"
+          },
+          "membership_id": {
+            "format": "uuid",
+            "title": "Membership Id",
+            "type": "string"
+          },
+          "next_review_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Review Number"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
           }
         },
-        "additionalProperties": false,
-        "type": "object",
         "required": [
           "case_id",
           "membership_id",
@@ -83575,7 +83220,8 @@
           "current_blockers",
           "latest_review_blockers"
         ],
-        "title": "OwnerExitStatus"
+        "title": "OwnerExitStatus",
+        "type": "object"
       },
       "ParticipantTransferDisputePage": {
         "properties": {
@@ -91228,90 +90874,6 @@
         ],
         "title": "WelfareFundView"
       },
-      "WelfareProposalBeneficiaryPage": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/WelfareProposalBeneficiaryView"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "items",
-          "next_cursor"
-        ],
-        "title": "WelfareProposalBeneficiaryPage"
-      },
-      "WelfareProposalBeneficiaryView": {
-        "properties": {
-          "beneficiary_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Beneficiary Id"
-          },
-          "beneficiary_membership_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Beneficiary Membership Id"
-          },
-          "display_name": {
-            "type": "string",
-            "title": "Display Name"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "beneficiary_id",
-          "beneficiary_membership_id",
-          "display_name"
-        ],
-        "title": "WelfareProposalBeneficiaryView"
-      },
-      "WelfareProposalEvidenceView": {
-        "properties": {
-          "evidence_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Evidence Id"
-          },
-          "evidence_sha256": {
-            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
-          },
-          "media_type": {
-            "$ref": "#/components/schemas/ImageMediaType"
-          },
-          "byte_size": {
-            "type": "integer",
-            "title": "Byte Size"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "evidence_id",
-          "evidence_sha256",
-          "media_type",
-          "byte_size"
-        ],
-        "title": "WelfareProposalEvidenceView"
-      },
       "WelfarePurpose": {
         "type": "string",
         "enum": [
@@ -92390,10 +91952,6 @@
         "type": "string",
         "pattern": "^[0-9a-f]{64}$"
       },
-      "uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
       "uvse_api__api__journeys__security__EnrollmentView": {
         "properties": {
           "enrollment_id": {
@@ -92451,6 +92009,448 @@
         ],
         "title": "KycStatus",
         "description": "Informational only; never an authorization or onboarding readiness gate."
+      },
+      "LateExitPayoutDigest": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "LateExitPayoutState": {
+        "enum": [
+          "pending_review",
+          "approved_awaiting_settlement",
+          "declined",
+          "superseded",
+          "settled",
+          "needs_reconciliation",
+          "failed_hold_released"
+        ],
+        "type": "string"
+      },
+      "LatePayoutDecision": {
+        "enum": [
+          "approved",
+          "declined"
+        ],
+        "type": "string"
+      },
+      "LatePayoutPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LatePayoutView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "LatePayoutPage",
+        "type": "object"
+      },
+      "LatePayoutQuoteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "previously_verified_phone": {
+            "format": "password",
+            "maxLength": 13,
+            "minLength": 13,
+            "title": "Previously Verified Phone",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "previously_verified_phone"
+        ],
+        "title": "LatePayoutQuoteRequest",
+        "type": "object"
+      },
+      "LatePayoutReviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/LatePayoutDecision"
+          },
+          "terms_sha256": {
+            "$ref": "#/components/schemas/LateExitPayoutDigest"
+          }
+        },
+        "required": [
+          "decision",
+          "terms_sha256"
+        ],
+        "title": "LatePayoutReviewRequest",
+        "type": "object"
+      },
+      "LatePayoutSubmission": {
+        "additionalProperties": false,
+        "properties": {
+          "previously_verified_phone": {
+            "format": "password",
+            "maxLength": 13,
+            "minLength": 13,
+            "title": "Previously Verified Phone",
+            "type": "string",
+            "writeOnly": true
+          },
+          "terms_sha256": {
+            "$ref": "#/components/schemas/LateExitPayoutDigest"
+          },
+          "wallet_pin": {
+            "format": "password",
+            "maxLength": 6,
+            "minLength": 6,
+            "title": "Wallet Pin",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "previously_verified_phone",
+          "terms_sha256",
+          "wallet_pin"
+        ],
+        "title": "LatePayoutSubmission",
+        "type": "object"
+      },
+      "LatePayoutTerms": {
+        "additionalProperties": false,
+        "properties": {
+          "credit_entry_id": {
+            "format": "uuid",
+            "title": "Credit Entry Id",
+            "type": "string"
+          },
+          "currency": {
+            "const": "KES",
+            "default": "KES",
+            "title": "Currency",
+            "type": "string"
+          },
+          "destination_last_four": {
+            "title": "Destination Last Four",
+            "type": "string"
+          },
+          "fee_minor": {
+            "title": "Fee Minor",
+            "type": "string"
+          },
+          "gross_minor": {
+            "title": "Gross Minor",
+            "type": "string"
+          },
+          "principal_minor": {
+            "title": "Principal Minor",
+            "type": "string"
+          },
+          "terms_sha256": {
+            "$ref": "#/components/schemas/LateExitPayoutDigest"
+          }
+        },
+        "required": [
+          "credit_entry_id",
+          "gross_minor",
+          "principal_minor",
+          "fee_minor",
+          "destination_last_four",
+          "terms_sha256"
+        ],
+        "title": "LatePayoutTerms",
+        "type": "object"
+      },
+      "LatePayoutView": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "credit_entry_id": {
+            "format": "uuid",
+            "title": "Credit Entry Id",
+            "type": "string"
+          },
+          "currency": {
+            "const": "KES",
+            "default": "KES",
+            "title": "Currency",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "destination_last_four": {
+            "title": "Destination Last Four",
+            "type": "string"
+          },
+          "fee_minor": {
+            "title": "Fee Minor",
+            "type": "string"
+          },
+          "gross_minor": {
+            "title": "Gross Minor",
+            "type": "string"
+          },
+          "principal_minor": {
+            "title": "Principal Minor",
+            "type": "string"
+          },
+          "replaces_case_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Case Id"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LateExitPayoutState"
+          },
+          "terms_sha256": {
+            "$ref": "#/components/schemas/LateExitPayoutDigest"
+          }
+        },
+        "required": [
+          "credit_entry_id",
+          "gross_minor",
+          "principal_minor",
+          "fee_minor",
+          "destination_last_four",
+          "terms_sha256",
+          "case_id",
+          "requested_at",
+          "state"
+        ],
+        "title": "LatePayoutView",
+        "type": "object"
+      },
+      "FormerMemberTransferDisputeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_wallet_id": {
+            "format": "uuid",
+            "title": "Destination Wallet Id",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DisputeReason"
+          }
+        },
+        "required": [
+          "destination_wallet_id",
+          "reason"
+        ],
+        "title": "FormerMemberTransferDisputeRequest",
+        "type": "object"
+      },
+      "ExitCompletionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_permanent_exit": {
+            "title": "Confirm Permanent Exit",
+            "type": "boolean"
+          },
+          "expected_checklist_sha256": {
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_member_exit__Digest"
+          },
+          "expected_review_number": {
+            "minimum": 1.0,
+            "title": "Expected Review Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_review_number",
+          "expected_checklist_sha256",
+          "confirm_permanent_exit"
+        ],
+        "title": "ExitCompletionRequest",
+        "type": "object"
+      },
+      "ExitCompletionReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "review_number": {
+            "title": "Review Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "review_number",
+          "completed_at"
+        ],
+        "title": "ExitCompletionReceipt",
+        "type": "object"
+      },
+      "ImageMediaType": {
+        "type": "string",
+        "enum": [
+          "image/jpeg",
+          "image/png"
+        ]
+      },
+      "WelfareProposalBeneficiaryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WelfareProposalBeneficiaryView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "WelfareProposalBeneficiaryPage"
+      },
+      "WelfareProposalBeneficiaryView": {
+        "properties": {
+          "beneficiary_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Beneficiary Id"
+          },
+          "beneficiary_membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Beneficiary Membership Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "beneficiary_id",
+          "beneficiary_membership_id",
+          "display_name"
+        ],
+        "title": "WelfareProposalBeneficiaryView"
+      },
+      "WelfareProposalEvidenceView": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evidence Id"
+          },
+          "evidence_sha256": {
+            "$ref": "#/components/schemas/uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest"
+          },
+          "media_type": {
+            "$ref": "#/components/schemas/ImageMediaType"
+          },
+          "byte_size": {
+            "type": "integer",
+            "title": "Byte Size"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "evidence_sha256",
+          "media_type",
+          "byte_size"
+        ],
+        "title": "WelfareProposalEvidenceView"
+      },
+      "uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "MemberSavingsContributionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MemberSavingsContributionReceipt"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_before"
+        ],
+        "title": "MemberSavingsContributionPage"
       }
     }
   }
