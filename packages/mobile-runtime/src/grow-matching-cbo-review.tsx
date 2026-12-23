@@ -183,7 +183,8 @@ function ClaimReview({ item, onRecorded }: { item: QueueItem; onRecorded: () => 
         load={(signal) => services.growMatching.readCboClaimEvidence(item.program_id, selected.claim_id, signal)} />
       {viewed && !decision ? (
         <>
-          <TextField label="Verified expense in KES" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+          <TextField label="Verified expense in KES" accessibilityLabel="Verified expense in KES"
+            value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
           <Button variant="secondary" disabled={!canVerify} onPress={() => setDecision("verified")}>Review verified expense</Button>
           <Button variant="secondary" onPress={() => setDecision("declined")}>Review decline</Button>
         </>

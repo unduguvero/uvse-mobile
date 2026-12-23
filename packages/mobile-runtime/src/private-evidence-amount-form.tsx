@@ -140,7 +140,7 @@ export function PrivateEvidenceAmountForm({
         </>
       ) : (
         <>
-          <TextField label={amountLabel} value={expense} editable={!busy} onChangeText={setExpense}
+          <TextField label={amountLabel} accessibilityLabel={amountLabel} value={expense} editable={!busy} onChangeText={setExpense}
             keyboardType="decimal-pad" />
           <Button variant="secondary" loading={busy} disabled={busy} onPress={() => void chooseImage()}>
             {selected ? "Replace evidence image" : "Choose evidence image"}
