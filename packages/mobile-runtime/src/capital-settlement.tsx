@@ -107,6 +107,23 @@ function CapitalAccess({ format }: { format: Format }) {
     setCode("");
   }
 
+  function clearQuoteInput() {
+    setConfirmed(false);
+    setPin("");
+    setCode("");
+    setAcceptKey(undefined);
+  }
+
+  function backToRedemptions() {
+    setQuote(undefined);
+    setSelection(undefined);
+    setCursor(undefined);
+    setRetryOnly(false);
+    setError(undefined);
+    clearQuoteInput();
+    setReload((value) => value + 1);
+  }
+
   async function createQuote() {
     if (!selection || busy || !Number.isSafeInteger(selectedUnits) || selectedUnits < 1) return;
     const request = quoteRequest ?? { key: createMobileIdempotencyKey(), body: {
@@ -217,7 +234,12 @@ function CapitalAccess({ format }: { format: Format }) {
                     <NKText>{item.issuer_name} · {item.units} {item.units === 1 ? "share" : "shares"}</NKText>
                     <NKText tone="muted">Net payable · {format(item.net_minor)}</NKText>
                     <Button variant="secondary" accessibilityLabel={`Open ${redemptionStatus[item.state].toLowerCase()} redemption for ${format(item.net_minor)}`}
-                      onPress={() => { setQuote(item); setRetryOnly(false); }}>
+                      onPress={() => {
+                        clearQuoteInput();
+                        setError(undefined);
+                        setQuote(item);
+                        setRetryOnly(false);
+                      }}>
                       View details
                     </Button>
                   </Surface>
@@ -249,12 +271,16 @@ function CapitalAccess({ format }: { format: Format }) {
                   <Button variant="secondary" disabled={busy} onPress={() => void updateQuote(false)}>Check status</Button>
                 ) : null}
                 {quote.settled_at ? <NKText variant="caption">Paid · {new Date(quote.settled_at).toLocaleString()}</NKText> : null}
-                {["expired", "rejected", "settled"].includes(quote.state) ? (
+                {mode === "redemptions" ? (
+                  <Button variant="secondary" disabled={busy || retryOnly} onPress={backToRedemptions}>
+                    Back to redemption requests
+                  </Button>
+                ) : ["expired", "rejected", "settled"].includes(quote.state) ? (
                   <Button variant="secondary" disabled={busy} onPress={() => {
                     setQuote(undefined);
                     setReload((value) => value + 1);
                   }}>
-                    {mode === "redemptions" ? "Back to redemption requests" : "Back to share holdings"}
+                    Back to share holdings
                   </Button>
                 ) : null}
               </>
