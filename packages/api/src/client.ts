@@ -89,6 +89,7 @@ export function createApiClient({
       redirect: "error",
     };
     lease?.assertCurrent();
+    if (init.signal?.aborted) throw new Error("Request aborted before dispatch.");
     const response = await fetchImpl(url, init);
     const raw = await response.text();
     let payload: unknown = null;

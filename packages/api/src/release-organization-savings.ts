@@ -111,6 +111,7 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
       walletPin: string,
       disclosureSha256: string,
       key: string,
+      signal?: AbortSignal,
     ) {
       validateOrganizationId(organizationId);
       if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^\d{6}$/.test(walletPin))
@@ -126,6 +127,7 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
           && receipt.owner === "organization"),
         {
           method: "POST",
+          signal,
           cache: "no-store",
           headers: { "Idempotency-Key": key },
           body: {
@@ -177,6 +179,7 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
       amountMinor: number,
       walletPin: string,
       key: string,
+      signal?: AbortSignal,
     ) {
       validateOrganizationId(organizationId);
       if (!movement.safeParse(kind).success || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^\d{6}$/.test(walletPin))
@@ -187,6 +190,7 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
         fundingViewSchema.refine((item) => item.organization_id === organizationId && item.movement === kind && item.amount_minor === String(amountMinor)),
         {
           method: "POST",
+          signal,
           cache: "no-store",
           headers: { "Idempotency-Key": key },
           body: { amount_minor: amountMinor, wallet_pin: walletPin },
@@ -205,14 +209,14 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
       );
     },
 
-    cancelOwnWalletFunding(organizationId: string, kind: SavingsMovement, fundingId: string) {
+    cancelOwnWalletFunding(organizationId: string, kind: SavingsMovement, fundingId: string, signal?: AbortSignal) {
       validateOrganizationId(organizationId);
       if (!movement.safeParse(kind).success || !uuid.safeParse(fundingId).success)
         throw new Error("Invalid savings request scope.");
       return protectedClient.requestValidated(
         `/api/v1/client/finance/organization-savings/${organizationId}/${kind}-requests/${fundingId}/cancel`,
         fundingViewSchema.refine((item) => item.organization_id === organizationId && item.request_id === fundingId && item.movement === kind),
-        { method: "POST", cache: "no-store" },
+        { method: "POST", cache: "no-store", signal },
       );
     },
 
@@ -248,6 +252,7 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
       fundingId: string,
       decision: { approve: boolean; reason?: string | null; terms_sha256: string },
       key: string,
+      signal?: AbortSignal,
     ) {
       validateOrganizationId(organizationId);
       if (!movement.safeParse(kind).success || !uuid.safeParse(fundingId).success)
@@ -266,6 +271,7 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
           && view.request_id === fundingId && view.movement === kind),
         {
           method: "POST",
+          signal,
           cache: "no-store",
           headers: { "Idempotency-Key": key },
           body: {

@@ -14,6 +14,11 @@ jest.mock("../../../packages/mobile-runtime/src/idempotency", () => ({
 const cboId = "00000000-0000-4000-8000-0000000000c1";
 const groupId = "00000000-0000-4000-8000-0000000000c2";
 const disclosure = "a".repeat(64);
+const existingRequest = {
+  request_id: "00000000-0000-4000-8000-0000000000c5",
+  amount_minor: "750", completed_approvals: 0, required_approvals: 1,
+  movement: "funding", state: "pending", expires_at: "2026-12-29T10:00:00Z",
+};
 
 function makeSession(proveBusinessTotp: jest.Mock, executive = false) {
   const services = {
@@ -32,11 +37,9 @@ function makeSession(proveBusinessTotp: jest.Mock, executive = false) {
     organizationSavings: {
       listOwnContributions: jest.fn().mockResolvedValue({ items: [], next_before: null }),
       listOwnWalletFunding: jest.fn().mockResolvedValue({ items: [], next_after: null }),
-      requestOwnWalletFunding: jest.fn().mockResolvedValue({
-        request_id: "00000000-0000-4000-8000-0000000000c5",
-        amount_minor: "750", completed_approvals: 0, required_approvals: 1,
-        movement: "funding", state: "pending", expires_at: "2026-12-29T10:00:00Z",
-      }),
+      requestOwnWalletFunding: jest.fn().mockResolvedValue(existingRequest),
+      readOwnWalletFunding: jest.fn().mockResolvedValue(existingRequest),
+      cancelOwnWalletFunding: jest.fn().mockResolvedValue({ ...existingRequest, state: "cancelled" }),
       readClientFundingTerms: jest.fn(async (organizationId: string) => ({
         organization_id: organizationId,
         organization_kind: organizationId === groupId ? "group" : "cbo",
@@ -110,7 +113,7 @@ it("posts only after affirmative proof and shows the resulting private owner rec
 
   await waitFor(() => expect(services.organizationSavings.contributeClientSavings).toHaveBeenCalledTimes(1));
   expect(services.organizationSavings.contributeClientSavings).toHaveBeenCalledWith(
-    groupId, 1250, "123456", disclosure, expect.any(String),
+    groupId, 1250, "123456", disclosure, expect.any(String), expect.objectContaining({ aborted: false }),
   );
   expect(await screen.findByText("Private receipt reference · 00000000-0000-4000-8000-0000000000c3")).toBeTruthy();
 });
@@ -170,8 +173,50 @@ it("submits a CBO executive funding request and refreshes history after confirma
   await fireEvent.press(screen.getByRole("button", { name: "Request wallet funding" }));
   await screen.findByText("Funding request · pending");
   expect(services.organizationSavings.requestOwnWalletFunding).toHaveBeenCalledWith(
-    cboId, "funding", 750, "123456", "synthetic-savings-intent",
+    cboId, "funding", 750, "123456", "synthetic-savings-intent", expect.objectContaining({ aborted: false }),
   );
   expect(await screen.findByRole("button", { name: "Refresh my requests" })).toBeEnabled();
-  await waitFor(() => expect(services.organizationSavings.listOwnWalletFunding).toHaveBeenCalledTimes(4));
+  await waitFor(() => expect(services.organizationSavings.listOwnWalletFunding).toHaveBeenCalledTimes(8));
+});
+
+it("serializes cancellation lookups with new requests and discards a result from before backgrounding", async () => {
+  const services = makeSession(jest.fn().mockResolvedValue({ verified: true }), true);
+  services.organizationSavings.listOwnWalletFunding.mockImplementation(async (id, movement) => ({
+    items: id === cboId && movement === "funding" ? [existingRequest] : [], next_after: null,
+  }));
+  let finishLookup: (value: typeof existingRequest) => void = () => {};
+  services.organizationSavings.readOwnWalletFunding.mockReturnValueOnce(new Promise((resolve) => { finishLookup = resolve; }));
+  const screen = await render(<ClientOrganizationSavings format={String} parse={Number} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Savings requests and receipts" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "CBO executive wallet · Kawangware CBO" }));
+  await fireEvent.changeText(screen.getByLabelText("Amount"), "750");
+  await fireEvent.press(await screen.findByRole("button", { name: "Cancel pending request" }));
+  expect(screen.getByRole("button", { name: "Review transfer terms" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Refresh my requests" })).toBeDisabled();
+  await act(async () => {
+    for (const notify of listeners) notify("background");
+    for (const notify of listeners) notify("active");
+  });
+  await fireEvent.press(screen.getByRole("button", { name: "Review transfer terms" }));
+  await act(async () => { finishLookup(existingRequest); });
+  expect(screen.getByText("Review wallet transfer")).toBeTruthy();
+  expect(screen.queryByText("Cancel pending wallet request")).toBeNull();
+});
+
+it("lets a former executive reopen and cancel an own request while still a member", async () => {
+  const services = makeSession(jest.fn().mockResolvedValue({ verified: true }));
+  services.organizationSavings.listOwnWalletFunding.mockImplementation(async (id, movement) => ({
+    items: id === cboId && movement === "funding" ? [existingRequest] : [], next_after: null,
+  }));
+  const screen = await render(<ClientOrganizationSavings format={String} parse={Number} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Savings requests and receipts" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Cancel pending request" }));
+  expect(await screen.findByText("Cancel pending wallet request")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Review transfer terms" })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+  await fireEvent.press(screen.getByRole("button", { name: "Confirm cancellation" }));
+  await screen.findByText("Funding request · cancelled");
+  expect(services.organizationSavings.cancelOwnWalletFunding).toHaveBeenCalledWith(
+    cboId, "funding", existingRequest.request_id, expect.objectContaining({ aborted: false }),
+  );
 });

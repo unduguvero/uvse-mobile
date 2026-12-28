@@ -30,6 +30,7 @@ function useForegroundActionScope(scopeKey: string, onBackground: () => void) {
   const mounted = useRef(true);
   const foreground = useRef(AppState.currentState !== "background" && AppState.currentState !== "inactive");
   const generation = useRef(0);
+  const dispatch = useRef<AbortController | undefined>(undefined);
   const backgroundAction = useRef(onBackground);
   backgroundAction.current = onBackground;
   useEffect(() => {
@@ -38,6 +39,8 @@ function useForegroundActionScope(scopeKey: string, onBackground: () => void) {
       if (next !== "active") {
         foreground.current = false;
         generation.current += 1;
+        dispatch.current?.abort();
+        dispatch.current = undefined;
         backgroundAction.current();
       } else if (!foreground.current) {
         foreground.current = true;
@@ -47,6 +50,8 @@ function useForegroundActionScope(scopeKey: string, onBackground: () => void) {
     return () => {
       mounted.current = false;
       generation.current += 1;
+      dispatch.current?.abort();
+      dispatch.current = undefined;
       subscription.remove();
     };
   }, []);
@@ -57,6 +62,13 @@ function useForegroundActionScope(scopeKey: string, onBackground: () => void) {
     current(ticket: ForegroundTicket) {
       return mounted.current && foreground.current && ticket.scopeKey === scopeKey
         && ticket.generation === generation.current;
+    },
+    startDispatch() {
+      dispatch.current = new AbortController();
+      return dispatch.current.signal;
+    },
+    finishDispatch() {
+      dispatch.current = undefined;
     },
   };
 }
@@ -275,6 +287,7 @@ function ClientOrganizationSavingsSheet({
         pin,
         review.terms.disclosure_sha256,
         review.key,
+        actionScope.startDispatch(),
       );
       if (!actionScope.current(ticket) || actionKey.current !== intentKey) return;
       setReceipt(result);
@@ -300,6 +313,7 @@ function ClientOrganizationSavingsSheet({
       }
     } finally {
       if (actionScope.current(ticket)) {
+        actionScope.finishDispatch();
         operationStage.current = "idle";
         sending.current = false;
         if (actionKey.current === intentKey) {
@@ -435,11 +449,14 @@ function ClientOrganizationSavingsLedgerActions({
   const operationStage = useRef<"idle" | "proof" | "api">("idle");
   const contributionGeneration = useRef(0);
   const requestGeneration = useRef(0);
+  const requestRead = useRef<symbol | undefined>(undefined);
   const mounted = useRef(true);
   const actionScope = useForegroundActionScope(scopeKey, () => {
     if (operationStage.current === "api") setUncertain(true);
     operationStage.current = "idle";
     sending.current = false;
+    requestRead.current = undefined;
+    setRequestLoadingKey(undefined);
     setBusy(false);
     setPin("");
     setCode("");
@@ -499,10 +516,12 @@ function ClientOrganizationSavingsLedgerActions({
   useEffect(() => {
     if (!community) return;
     const generation = ++requestGeneration.current;
+    requestRead.current = undefined;
+    setRequestLoadingKey(undefined);
     setRequestsLoading(true);
     setRequestsError(false);
     setExecutivePages({});
-    void Promise.all(executives.flatMap(({ organization }) => (["funding", "withdrawal"] as const).map(async (kind) => {
+    void Promise.all(organizations.flatMap((organization) => (["funding", "withdrawal"] as const).map(async (kind) => {
       const page = await services.organizationSavings.listOwnWalletFunding(organization.id, kind);
       return [`${organization.id}:${kind}`, page] as const;
     }))).then((pages) => {
@@ -513,7 +532,7 @@ function ClientOrganizationSavingsLedgerActions({
     }).finally(() => {
       if (mounted.current && generation === requestGeneration.current) setRequestsLoading(false);
     });
-  }, [community, executives, services, requestReload]);
+  }, [community, organizations, services, requestReload]);
 
   async function loadMoreContributions(organization: ClientOrganization) {
     const before = contributionPages[organization.id]?.next_before;
@@ -539,27 +558,41 @@ function ClientOrganizationSavingsLedgerActions({
   async function loadMoreRequests(organization: ClientOrganization, kind: SavingsMovement) {
     const key = `${organization.id}:${kind}`;
     const after = executivePages[key]?.next_after;
-    if (!after || requestLoadingKey) return;
-    const generation = requestGeneration.current;
-    setRequestLoadingKey(key);
-    setRequestsError(false);
+    if (!after) return;
+    const ticket = startRequestRead(key);
+    if (!ticket) return;
     try {
       const page = await services.organizationSavings.listOwnWalletFunding(organization.id, kind, after);
-      if (!mounted.current || generation !== requestGeneration.current) return;
+      if (requestRead.current !== ticket || !mounted.current) return;
       setExecutivePages((previous) => {
         const current = previous[key];
         if (!current || current.next_after !== after) return previous;
         return { ...previous, [key]: { items: [...current.items, ...page.items], next_after: page.next_after } };
       });
     } catch {
-      if (mounted.current && generation === requestGeneration.current) setRequestsError(true);
+      if (requestRead.current === ticket && mounted.current) setRequestsError(true);
     } finally {
-      if (mounted.current && generation === requestGeneration.current) setRequestLoadingKey(undefined);
+      finishRequestRead(ticket);
     }
   }
 
+  function startRequestRead(label: string) {
+    if (requestRead.current || actionKey.current || !actionScope.current(actionScope.capture())) return;
+    const ticket = Symbol();
+    requestRead.current = ticket;
+    setRequestLoadingKey(label);
+    setRequestsError(false);
+    return ticket;
+  }
+
+  function finishRequestRead(ticket: symbol) {
+    if (requestRead.current !== ticket || !mounted.current) return;
+    requestRead.current = undefined;
+    setRequestLoadingKey(undefined);
+  }
+
   function beginWalletRequest() {
-    if (!selectedOrganization || amountMinor === null || !amountValid || action || uncertain) return;
+    if (!selectedOrganization || amountMinor === null || !amountValid || actionKey.current || requestRead.current) return;
     const key = createMobileIdempotencyKey();
     actionKey.current = key;
     setAction({ mode: "create", organization: selectedOrganization, movement, amountMinor, key });
@@ -570,29 +603,26 @@ function ClientOrganizationSavingsLedgerActions({
   }
 
   async function inspectRequest(organization: ClientOrganization, item: OrganizationSavingsFundingView) {
-    if (action || uncertain) return;
-    const generation = requestGeneration.current;
-    setRequestLoadingKey(item.request_id);
-    setRequestsError(false);
+    const ticket = startRequestRead(item.request_id);
+    if (!ticket) return;
     try {
       const view = await services.organizationSavings.readOwnWalletFunding(organization.id, item.movement, item.request_id);
-      if (!mounted.current || generation !== requestGeneration.current) return;
+      if (requestRead.current !== ticket || !mounted.current) return;
       setRequestDetail(view);
     } catch {
-      if (mounted.current && generation === requestGeneration.current) setRequestsError(true);
+      if (requestRead.current === ticket && mounted.current) setRequestsError(true);
     } finally {
-      if (mounted.current && generation === requestGeneration.current) setRequestLoadingKey(undefined);
+      finishRequestRead(ticket);
     }
   }
 
   async function beginCancelRequest(organization: ClientOrganization, item: OrganizationSavingsFundingView) {
-    if (action || uncertain || item.state !== "pending") return;
-    const generation = requestGeneration.current;
-    setRequestLoadingKey(item.request_id);
-    setRequestsError(false);
+    if (item.state !== "pending") return;
+    const ticket = startRequestRead(item.request_id);
+    if (!ticket) return;
     try {
       const current = await services.organizationSavings.readOwnWalletFunding(organization.id, item.movement, item.request_id);
-      if (!mounted.current || generation !== requestGeneration.current) return;
+      if (requestRead.current !== ticket || !mounted.current) return;
       if (current.state !== "pending") {
         setRequestDetail(current);
         return;
@@ -607,9 +637,9 @@ function ClientOrganizationSavingsLedgerActions({
       setActionError(undefined);
       setUncertain(false);
     } catch {
-      if (mounted.current && generation === requestGeneration.current) setRequestsError(true);
+      if (requestRead.current === ticket && mounted.current) setRequestsError(true);
     } finally {
-      if (mounted.current && generation === requestGeneration.current) setRequestLoadingKey(undefined);
+      finishRequestRead(ticket);
     }
   }
 
@@ -640,6 +670,7 @@ function ClientOrganizationSavingsLedgerActions({
       if (proof?.verified !== true) throw new Error("Authenticator verification failed.");
       verified = true;
       operationStage.current = "api";
+      const signal = actionScope.startDispatch();
       const result = action.mode === "create"
         ? await services.organizationSavings.requestOwnWalletFunding(
           action.organization.id,
@@ -647,11 +678,13 @@ function ClientOrganizationSavingsLedgerActions({
           action.amountMinor,
           pin,
           action.key,
+          signal,
         )
         : await services.organizationSavings.cancelOwnWalletFunding(
           action.organization.id,
           action.movement,
           action.item.request_id,
+          signal,
         );
       if (!actionScope.current(ticket) || actionKey.current !== intentKey) return;
       setActionReceipt(result);
@@ -676,6 +709,7 @@ function ClientOrganizationSavingsLedgerActions({
       }
     } finally {
       if (actionScope.current(ticket)) {
+        actionScope.finishDispatch();
         operationStage.current = "idle";
         sending.current = false;
         if (actionKey.current === intentKey) {
@@ -714,10 +748,12 @@ function ClientOrganizationSavingsLedgerActions({
         );
       })}
 
-      {executives.length ? (
+      {organizations.length ? (
         <Surface style={{ gap: 12 }}>
-          <NKText variant="label">Executive savings transfers</NKText>
-          <NKText tone="muted">Only the Group or CBO where your current membership has an appointed executive office is available here. Transfers remain subject to independent review.</NKText>
+          {executives.length || action || actionReceipt ? (
+          <View style={{ gap: 12 }}>
+          {executives.length ? <NKText variant="label">Executive savings transfers</NKText> : null}
+          {executives.length ? <NKText tone="muted">You can create a transfer request for an organization where you hold an executive office. Transfers require independent review.</NKText> : null}
           {!action ? (
             <>
               {executives.map(({ organization }) => (
@@ -740,7 +776,7 @@ function ClientOrganizationSavingsLedgerActions({
                     : `From ${selectedOrganization.name} organization savings to ${selectedOrganization.name} general wallet. The server permits only provably unencumbered funds and protects MGR allocations.`}</NKText>
                   <TextField label="Amount" aria-label="Amount" placeholder="Amount in KES" keyboardType="decimal-pad"
                     value={amountInput} onChangeText={setAmountInput} maxLength={15} editable={!busy && !uncertain} />
-                  <Button disabled={!amountValid || busy || uncertain} onPress={beginWalletRequest}>Review transfer terms</Button>
+                  <Button disabled={!amountValid || busy || uncertain || !!requestLoadingKey} onPress={beginWalletRequest}>Review transfer terms</Button>
                 </Surface>
               ) : null}
             </>
@@ -772,7 +808,7 @@ function ClientOrganizationSavingsLedgerActions({
                 onPress={() => void submitWalletAction()}>
                 {uncertain ? "Retry same wallet request" : action.mode === "create"
                   ? action.movement === "funding" ? "Request wallet funding" : "Request wallet withdrawal"
-                  : "Cancel pending request"}
+                  : "Confirm cancellation"}
               </Button>
             </Surface>
           )}
@@ -781,10 +817,13 @@ function ClientOrganizationSavingsLedgerActions({
               title={`${actionReceipt.movement === "funding" ? "Funding" : "Withdrawal"} request · ${actionReceipt.state}`}
               message={`${format(actionReceipt.amount_minor)} · ${actionReceipt.completed_approvals} of ${actionReceipt.required_approvals} independent approvals`} />
           ) : null}
+          </View>
+          ) : null}
+          <NKText variant="label">Your wallet requests</NKText>
           {requestsLoading ? <NKText tone="muted">Loading your savings requests…</NKText> : null}
           {requestsError ? <InlineAlert tone="danger" message="Your scoped wallet requests could not be loaded." /> : null}
-          {!requestsLoading ? <Button variant="secondary" disabled={busy || !!action || uncertain} onPress={() => setRequestReload((value) => value + 1)}>Refresh my requests</Button> : null}
-          {executives.map(({ organization }) => (["funding", "withdrawal"] as const).map((kind) => {
+          {!requestsLoading ? <Button variant="secondary" disabled={busy || !!action || uncertain || !!requestLoadingKey} onPress={() => { if (!requestRead.current) setRequestReload((value) => value + 1); }}>Refresh my requests</Button> : null}
+          {organizations.map((organization) => (["funding", "withdrawal"] as const).map((kind) => {
             const key = `${organization.id}:${kind}`;
             const page = executivePages[key];
             return (
@@ -871,6 +910,11 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
   const [queue, setQueue] = useState<{ items: OrganizationSavingsFundingView[]; next_after: string | null }>();
   const [queueLoading, setQueueLoading] = useState(false);
   const [queueError, setQueueError] = useState(false);
+  const [queueNeedsProof, setQueueNeedsProof] = useState(false);
+  const [queueCode, setQueueCode] = useState("");
+  const [queueProofBusy, setQueueProofBusy] = useState(false);
+  const [queueProofError, setQueueProofError] = useState(false);
+  const verifyingQueue = useRef(false);
   const [review, setReview] = useState<{ item: OrganizationSavingsFundingView; approve: boolean; key: string }>();
   const [reviewReceipt, setReviewReceipt] = useState<OrganizationSavingsFundingView>();
   const [reason, setReason] = useState("");
@@ -885,8 +929,11 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
     if (operationStage.current === "api") setUncertain(true);
     operationStage.current = "idle";
     submitting.current = false;
+    verifyingQueue.current = false;
     setBusy(false);
     setCode("");
+    setQueueProofBusy(false);
+    setQueueCode("");
   });
   const canReview = kind === "group" || kind === "cbo";
 
@@ -915,9 +962,14 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
     setQueueError(false);
     void services.organizationSavings.listAdminWalletFunding(organizationId, movement, after).then((page) => {
       if (!current) return;
+      setQueueNeedsProof(false);
       setQueue((previous) => after && previous ? { ...page, items: [...previous.items, ...page.items] } : page);
-    }).catch(() => {
-      if (current) setQueueError(true);
+    }).catch((failure: unknown) => {
+      if (!current) return;
+      const expiredProof = failure instanceof ApiError && failure.code === "mfa_recent_proof_required";
+      setQueueNeedsProof(expiredProof);
+      setQueueError(!expiredProof);
+      if (expiredProof) setQueue(undefined);
     }).finally(() => {
       if (current) setQueueLoading(false);
     });
@@ -930,6 +982,43 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
     setStatement(undefined);
     setQueue(undefined);
     setReload((value) => value + 1);
+  }
+
+  async function unlockReviewQueue() {
+    if (verifyingQueue.current || !/^\d{6}$/.test(queueCode)) return;
+    const ticket = actionScope.capture();
+    if (!actionScope.current(ticket)) return;
+    verifyingQueue.current = true;
+    setQueueProofBusy(true);
+    setQueueProofError(false);
+    try {
+      const proof = await proveBusinessTotp(queueCode);
+      if (!actionScope.current(ticket)) return;
+      if (proof?.verified !== true) {
+        setQueueProofError(true);
+        return;
+      }
+      setQueueNeedsProof(false);
+      refresh();
+    } catch {
+      if (actionScope.current(ticket)) setQueueProofError(true);
+    } finally {
+      if (actionScope.current(ticket)) {
+        verifyingQueue.current = false;
+        setQueueCode("");
+        setQueueProofBusy(false);
+      }
+    }
+  }
+
+  function selectMovement(next: SavingsMovement) {
+    if (movement === next || verifyingQueue.current) return;
+    setMovement(next);
+    setAfter(undefined);
+    setQueue(undefined);
+    setQueueNeedsProof(false);
+    setQueueCode("");
+    setQueueProofError(false);
   }
 
   function beginReview(item: OrganizationSavingsFundingView, approve: boolean) {
@@ -975,6 +1064,7 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
         review.item.request_id,
         { approve: review.approve, reason: reason.trim() || undefined, terms_sha256: review.item.terms_sha256 },
         review.key,
+        actionScope.startDispatch(),
       );
       if (!actionScope.current(ticket) || actionKey.current !== intentKey) return;
       setReviewReceipt(result);
@@ -997,6 +1087,7 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
       }
     } finally {
       if (actionScope.current(ticket)) {
+        actionScope.finishDispatch();
         operationStage.current = "idle";
         submitting.current = false;
         if (actionKey.current === intentKey) {
@@ -1012,7 +1103,7 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
     <Surface style={{ gap: 12 }}>
       <NKText variant="label">Organization savings · {organizationName}</NKText>
       <NKText tone="muted">The posted balance is a ledger figure. It does not show the amount that is unencumbered or available for withdrawal.</NKText>
-      <Button variant="secondary" disabled={statementLoading || queueLoading || !!review || uncertain} onPress={refresh}>Refresh savings and review queue</Button>
+      <Button variant="secondary" disabled={statementLoading || queueLoading || queueProofBusy || !!review || uncertain} onPress={refresh}>Refresh savings and review queue</Button>
       {statementLoading && !statement ? <NKText tone="muted">Loading the organization savings statement…</NKText> : null}
       {statementError ? <InlineAlert tone="danger" message="The scoped organization savings statement could not be loaded." /> : null}
       {statement ? (
@@ -1035,11 +1126,19 @@ function AdminOrganizationSavingsPanel({ scopeKey, organizationId, organizationN
           <NKText variant="label">Independent wallet transfer reviews</NKText>
           <NKText tone="muted">Each review requires a separate assigned reviewer. The server checks the requester, prior reviewers, current assignment and request terms.</NKText>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button variant={movement === "funding" ? "primary" : "secondary"} disabled={!!review || uncertain} onPress={() => { setMovement("funding"); setAfter(undefined); setQueue(undefined); }}>Wallet funding</Button>
-            <Button variant={movement === "withdrawal" ? "primary" : "secondary"} disabled={!!review || uncertain} onPress={() => { setMovement("withdrawal"); setAfter(undefined); setQueue(undefined); }}>Wallet withdrawals</Button>
+            <Button variant={movement === "funding" ? "primary" : "secondary"} disabled={!!review || uncertain || queueProofBusy} onPress={() => selectMovement("funding")}>Wallet funding</Button>
+            <Button variant={movement === "withdrawal" ? "primary" : "secondary"} disabled={!!review || uncertain || queueProofBusy} onPress={() => selectMovement("withdrawal")}>Wallet withdrawals</Button>
           </View>
           {queueLoading && !queue ? <NKText tone="muted">Loading requests…</NKText> : null}
           {queueError ? <InlineAlert tone="danger" message="The scoped review queue could not be loaded." /> : null}
+          {queueNeedsProof && !review ? (
+            <Surface style={{ gap: 8 }}>
+              <NKText variant="label">Verify to open the review queue</NKText>
+              <TOTPInput label="Authenticator code for review queue" value={queueCode} onChange={setQueueCode} length={6} disabled={queueProofBusy} />
+              {queueProofError ? <InlineAlert tone="danger" message="Authenticator verification could not be completed." /> : null}
+              <Button disabled={queueProofBusy || !/^\d{6}$/.test(queueCode)} loading={queueProofBusy} onPress={() => void unlockReviewQueue()}>Verify and reload requests</Button>
+            </Surface>
+          ) : null}
           {queue?.items.length === 0 ? <StateCard state="empty" title="No requests" message={`There are no ${movement} requests in this queue.`} /> : null}
           {queue?.items.map((item) => (
             <Surface key={item.request_id} style={{ gap: 6 }}>
