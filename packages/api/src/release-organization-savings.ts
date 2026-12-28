@@ -71,7 +71,11 @@ const fundingViewSchema = z.strictObject({
 const fundingQueueSchema = z.strictObject({
   items: z.array(fundingViewSchema).max(50),
   next_after: uuid.nullable(),
-});
+}).refine((page) => page.next_after === null || page.next_after === page.items.at(-1)?.request_id);
+const contributionPageSchema = z.strictObject({
+  items: z.array(contributionReceiptSchema).max(50),
+  next_before: uuid.nullable(),
+}).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.contribution_id);
 
 function validateOrganizationId(organizationId: string) {
   if (!uuid.safeParse(organizationId).success)
@@ -146,6 +150,72 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
       );
     },
 
+    listOwnContributions(organizationId: string, before?: string, limit = 20) {
+      validateOrganizationId(organizationId);
+      validatePage(before, limit);
+      return protectedClient.requestValidated(
+        `/api/v1/client/finance/organization-savings/${organizationId}/member-contributions`,
+        contributionPageSchema.refine((page) => page.items.every((receipt) => receipt.organization_id === organizationId)),
+        { cache: "no-store", query: { limit, ...(before ? { before } : {}) } },
+      );
+    },
+
+    listOwnWalletFunding(organizationId: string, kind: SavingsMovement, after?: string, limit = 20) {
+      validateOrganizationId(organizationId);
+      if (!movement.safeParse(kind).success) throw new Error("Invalid savings movement.");
+      validatePage(after, limit);
+      return protectedClient.requestValidated(
+        `/api/v1/client/finance/organization-savings/${organizationId}/${kind}-requests`,
+        fundingQueueSchema.refine((page) => page.items.every((item) => item.organization_id === organizationId && item.movement === kind)),
+        { cache: "no-store", query: { limit, ...(after ? { after } : {}) } },
+      );
+    },
+
+    requestOwnWalletFunding(
+      organizationId: string,
+      kind: SavingsMovement,
+      amountMinor: number,
+      walletPin: string,
+      key: string,
+    ) {
+      validateOrganizationId(organizationId);
+      if (!movement.safeParse(kind).success || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^\d{6}$/.test(walletPin))
+        throw new Error("Invalid organization savings request.");
+      validateIdempotencyKey(key);
+      return protectedClient.requestValidated<OrganizationSavingsFundingView>(
+        `/api/v1/client/finance/organization-savings/${organizationId}/${kind}-requests`,
+        fundingViewSchema.refine((item) => item.organization_id === organizationId && item.movement === kind && item.amount_minor === String(amountMinor)),
+        {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Idempotency-Key": key },
+          body: { amount_minor: amountMinor, wallet_pin: walletPin },
+        },
+      );
+    },
+
+    readOwnWalletFunding(organizationId: string, kind: SavingsMovement, fundingId: string) {
+      validateOrganizationId(organizationId);
+      if (!movement.safeParse(kind).success || !uuid.safeParse(fundingId).success)
+        throw new Error("Invalid savings request scope.");
+      return protectedClient.requestValidated(
+        `/api/v1/client/finance/organization-savings/${organizationId}/${kind}-requests/${fundingId}`,
+        fundingViewSchema.refine((item) => item.organization_id === organizationId && item.request_id === fundingId && item.movement === kind),
+        { cache: "no-store" },
+      );
+    },
+
+    cancelOwnWalletFunding(organizationId: string, kind: SavingsMovement, fundingId: string) {
+      validateOrganizationId(organizationId);
+      if (!movement.safeParse(kind).success || !uuid.safeParse(fundingId).success)
+        throw new Error("Invalid savings request scope.");
+      return protectedClient.requestValidated(
+        `/api/v1/client/finance/organization-savings/${organizationId}/${kind}-requests/${fundingId}/cancel`,
+        fundingViewSchema.refine((item) => item.organization_id === organizationId && item.request_id === fundingId && item.movement === kind),
+        { method: "POST", cache: "no-store" },
+      );
+    },
+
     readAdminStatement(organizationId: string, before?: string, limit = 20) {
       validateOrganizationId(organizationId);
       validatePage(before, limit);
@@ -187,7 +257,7 @@ export function createReleaseOrganizationSavingsApi(protectedClient: ApiClient) 
       const reason = decision.reason?.trim() || undefined;
       if (!decision.approve && !reason)
         throw new Error("A reason is required to decline an organization savings request.");
-      if (reason && reason.length > 1000)
+      if (reason && reason.length > 240)
         throw new Error("Organization savings review reason is too long.");
       validateIdempotencyKey(key);
       return protectedClient.requestValidated<OrganizationSavingsFundingView>(
