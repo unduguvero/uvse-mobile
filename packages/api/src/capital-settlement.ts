@@ -8,6 +8,15 @@ import type {
 import { z } from "zod";
 import type { createApiClient } from "./client";
 
+export type MemberRedemptionQuoteView = RedemptionQuoteView & {
+  issuer_name: string;
+};
+
+export type MemberRedemptionHistory = {
+  items: MemberRedemptionQuoteView[];
+  next_after: string | null;
+};
+
 const uuid = z.string().uuid();
 const money = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -52,7 +61,12 @@ const redemption = z.object({
   quote_sha256: digest,
   state: z.enum(["quoted", "branch_review", "foundation_review", "funding_pending", "rejected", "expired", "settled"]),
   lots: z.array(z.object({ purchase_id: uuid, units: z.number().int().positive() })),
-}) satisfies z.ZodType<RedemptionQuoteView>;
+  issuer_name: z.string().min(1).max(200),
+}) satisfies z.ZodType<MemberRedemptionQuoteView>;
+const redemptions = z.object({
+  items: z.array(redemption).max(50),
+  next_after: uuid.nullable(),
+}) satisfies z.ZodType<MemberRedemptionHistory>;
 
 export function createCapitalSettlementApi(client: ReturnType<typeof createApiClient>) {
   const capital = "/api/v1/client/finance/share-capital";
@@ -63,6 +77,9 @@ export function createCapitalSettlementApi(client: ReturnType<typeof createApiCl
     },
     listOwnDividends(after?: string, signal?: AbortSignal) {
       return client.request(`${capital}/dividends/receipts`, { query: query(after), cache: "no-store", signal }, dividends);
+    },
+    listOwnRedemptions(after?: string, signal?: AbortSignal) {
+      return client.request(`${capital}/redemptions`, { query: query(after), cache: "no-store", signal }, redemptions);
     },
     quoteRedemption(body: RedemptionQuoteRequest, key: string) {
       return client.request(`${capital}/redemptions`, {
