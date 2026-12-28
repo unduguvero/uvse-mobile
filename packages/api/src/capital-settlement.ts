@@ -1,21 +1,13 @@
 import type {
   DividendPaymentPage,
   IssuanceHistory,
+  MemberRedemptionHistory,
+  MemberRedemptionQuoteView,
   RedemptionAcceptanceRequest,
   RedemptionQuoteRequest,
-  RedemptionQuoteView,
 } from "@undugu/contracts";
 import { z } from "zod";
 import type { createApiClient } from "./client";
-
-export type MemberRedemptionQuoteView = RedemptionQuoteView & {
-  issuer_name: string;
-};
-
-export type MemberRedemptionHistory = {
-  items: MemberRedemptionQuoteView[];
-  next_after: string | null;
-};
 
 const uuid = z.string().uuid();
 const money = z.string().regex(/^(0|[1-9][0-9]*)$/);

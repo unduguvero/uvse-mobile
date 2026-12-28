@@ -1,6 +1,12 @@
 import { ApiError } from "@undugu/api";
-import type { MemberRedemptionHistory, MemberRedemptionQuoteView } from "@undugu/api";
-import type { DividendPaymentPage, IssuanceHistory, IssuanceView, RedemptionQuoteRequest } from "@undugu/contracts";
+import type {
+  DividendPaymentPage,
+  IssuanceHistory,
+  IssuanceView,
+  MemberRedemptionHistory,
+  MemberRedemptionQuoteView,
+  RedemptionQuoteRequest,
+} from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -9,6 +15,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { OnboardingCheckbox } from "./onboarding-chrome";
+import { isSuccessfulInvalidResponse } from "./capital-settlement-response";
 import { useMobileSession } from "./session";
 import { SessionPasswordField as PasswordField, SessionTextField as TextField, SessionTOTPInput as TOTPInput } from "./session-activity";
 
@@ -89,6 +96,7 @@ function CapitalAccess({ format }: { format: Format }) {
     setCursor(undefined);
     setQuote(undefined);
     setSelection(undefined);
+    if (next === "redemptions") setRedemptions(undefined);
     setQuoteRequest(undefined);
     setAcceptKey(undefined);
     setConfirmed(false);
@@ -118,6 +126,7 @@ function CapitalAccess({ format }: { format: Format }) {
     setQuote(undefined);
     setSelection(undefined);
     setCursor(undefined);
+    setRedemptions(undefined);
     setRetryOnly(false);
     setError(undefined);
     clearQuoteInput();
@@ -141,7 +150,8 @@ function CapitalAccess({ format }: { format: Format }) {
       setConfirmed(false);
       setAcceptKey(undefined);
     } catch (failure) {
-      if (!retryOnly && failure instanceof ApiError && failure.status < 500 && failure.status !== 408) {
+      if (!retryOnly && failure instanceof ApiError && failure.status < 500 && failure.status !== 408
+        && !isSuccessfulInvalidResponse(failure)) {
         setQuoteRequest(undefined);
         setError("There is no redemption quote for these holdings and units. Check the units and issuer terms.");
       } else {
@@ -175,7 +185,8 @@ function CapitalAccess({ format }: { format: Format }) {
       }
     } catch (failure) {
       if (accept && !requested) setError("Enter a current authenticator code.");
-      else if (accept && (retryOnly || !(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408)) {
+      else if (accept && (retryOnly || !(failure instanceof ApiError) || failure.status >= 500
+        || failure.status === 408 || isSuccessfulInvalidResponse(failure))) {
         setRetryOnly(true);
         setError("Acceptance could not be confirmed. Retry with the same quote or check its status.");
       } else if (failure instanceof ApiError && failure.code === "wallet_pin_invalid") setError("Check your Wallet PIN.");

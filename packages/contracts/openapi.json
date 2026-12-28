@@ -23693,13 +23693,13 @@
         "operationId": "open_former_member_receipt_dispute_api_v1_client_former_member_receipts__entry_id__transfer_dispute_post",
         "parameters": [
           {
-            "in": "path",
             "name": "entry_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Entry Id",
-              "type": "string"
+              "title": "Entry Id"
             }
           }
         ],
@@ -29995,7 +29995,127 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RedemptionQuoteView"
+                  "$ref": "#/components/schemas/MemberRedemptionQuoteView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Sandbox voluntary share redemption"
+        ],
+        "summary": "List Own Capital Redemptions",
+        "operationId": "list_own_capital_redemptions_api_v1_client_finance_share_capital_redemptions_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberRedemptionHistory"
                 }
               }
             }
@@ -30098,7 +30218,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RedemptionQuoteView"
+                  "$ref": "#/components/schemas/MemberRedemptionQuoteView"
                 }
               }
             }
@@ -30222,7 +30342,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RedemptionQuoteView"
+                  "$ref": "#/components/schemas/MemberRedemptionQuoteView"
                 }
               }
             }
@@ -59993,36 +60113,36 @@
         "operationId": "list_branch_payouts_api_v1_admin_finance_branches__branch_id__former_member_late_payouts_get",
         "parameters": [
           {
-            "in": "path",
             "name": "branch_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Branch Id",
-              "type": "string"
+              "title": "Branch Id"
             }
           },
           {
-            "in": "query",
             "name": "limit",
+            "in": "query",
             "required": false,
             "schema": {
-              "default": 30,
+              "type": "integer",
               "maximum": 100,
               "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+              "default": 30,
+              "title": "Limit"
             }
           },
           {
-            "in": "query",
             "name": "after",
+            "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "format": "uuid",
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
@@ -60125,23 +60245,23 @@
         "operationId": "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post",
         "parameters": [
           {
-            "in": "path",
             "name": "branch_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Branch Id",
-              "type": "string"
+              "title": "Branch Id"
             }
           },
           {
-            "in": "path",
             "name": "case_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Case Id",
-              "type": "string"
+              "title": "Case Id"
             }
           }
         ],
@@ -60248,13 +60368,13 @@
         "operationId": "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get",
         "parameters": [
           {
-            "in": "path",
             "name": "entry_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Entry Id",
-              "type": "string"
+              "title": "Entry Id"
             }
           }
         ],
@@ -60349,13 +60469,13 @@
         "operationId": "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post",
         "parameters": [
           {
-            "in": "path",
             "name": "entry_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Entry Id",
-              "type": "string"
+              "title": "Entry Id"
             }
           }
         ],
@@ -60472,13 +60592,13 @@
         "operationId": "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post",
         "parameters": [
           {
-            "in": "path",
             "name": "entry_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Entry Id",
-              "type": "string"
+              "title": "Entry Id"
             }
           }
         ],
@@ -60740,13 +60860,13 @@
         "operationId": "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post",
         "parameters": [
           {
-            "in": "path",
             "name": "transfer_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Transfer Id",
-              "type": "string"
+              "title": "Transfer Id"
             }
           }
         ],
@@ -60863,24 +60983,24 @@
         "operationId": "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post",
         "parameters": [
           {
-            "in": "path",
             "name": "case_id",
+            "in": "path",
             "required": true,
             "schema": {
+              "type": "string",
               "format": "uuid",
-              "title": "Case Id",
-              "type": "string"
+              "title": "Case Id"
             }
           },
           {
-            "in": "header",
             "name": "Idempotency-Key",
+            "in": "header",
             "required": true,
             "schema": {
-              "maxLength": 128,
+              "type": "string",
               "minLength": 16,
-              "title": "Idempotency-Key",
-              "type": "string"
+              "maxLength": 128,
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -92046,8 +92166,8 @@
           "next_after": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
@@ -92195,8 +92315,8 @@
           "decided_at": {
             "anyOf": [
               {
-                "format": "date-time",
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -92223,8 +92343,8 @@
           "replaces_case_id": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "type": "string",
+                "format": "uuid"
               },
               {
                 "type": "null"
@@ -92451,6 +92571,153 @@
           "next_before"
         ],
         "title": "MemberSavingsContributionPage"
+      },
+      "MemberRedemptionHistory": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRedemptionQuoteView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next After"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "title": "MemberRedemptionHistory"
+      },
+      "MemberRedemptionQuoteView": {
+        "properties": {
+          "quote_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Quote Id"
+          },
+          "issuer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Issuer Id"
+          },
+          "custody_branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Custody Branch Id"
+          },
+          "issuer_terms_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Issuer Terms Id"
+          },
+          "class_code": {
+            "type": "string",
+            "title": "Class Code"
+          },
+          "units": {
+            "type": "integer",
+            "title": "Units"
+          },
+          "price_minor": {
+            "type": "string",
+            "title": "Price Minor"
+          },
+          "gross_minor": {
+            "type": "string",
+            "title": "Gross Minor"
+          },
+          "deductions_minor": {
+            "type": "string",
+            "const": "0",
+            "title": "Deductions Minor",
+            "default": "0"
+          },
+          "net_minor": {
+            "type": "string",
+            "title": "Net Minor"
+          },
+          "currency": {
+            "type": "string",
+            "const": "KES",
+            "title": "Currency",
+            "default": "KES"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opened At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "settled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled At"
+          },
+          "quote_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Quote Sha256"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RedemptionState"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/RedemptionLotView"
+            },
+            "type": "array",
+            "title": "Lots"
+          },
+          "issuer_name": {
+            "type": "string",
+            "title": "Issuer Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "quote_id",
+          "issuer_id",
+          "custody_branch_id",
+          "issuer_terms_id",
+          "class_code",
+          "units",
+          "price_minor",
+          "gross_minor",
+          "net_minor",
+          "opened_at",
+          "expires_at",
+          "quote_sha256",
+          "state",
+          "lots",
+          "issuer_name"
+        ],
+        "title": "MemberRedemptionQuoteView"
       }
     }
   }

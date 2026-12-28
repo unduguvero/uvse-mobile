@@ -5534,6 +5534,32 @@ export type MemberSavingsContributionPage = {
   next_before: string | null;
 };
 
+export type MemberRedemptionHistory = {
+  items: Array<MemberRedemptionQuoteView>;
+  next_after: string | null;
+};
+
+export type MemberRedemptionQuoteView = {
+  quote_id: string;
+  issuer_id: string;
+  custody_branch_id: string;
+  issuer_terms_id: string;
+  class_code: string;
+  units: number;
+  price_minor: string;
+  gross_minor: string;
+  deductions_minor?: "0";
+  net_minor: string;
+  currency?: "KES";
+  opened_at: string;
+  expires_at: string;
+  settled_at?: string | null;
+  quote_sha256: string;
+  state: RedemptionState;
+  lots: Array<RedemptionLotView>;
+  issuer_name: string;
+};
+
 export interface OpenApiOperations {
   "/health/live": {
     get: {
@@ -9582,7 +9608,21 @@ export interface OpenApiOperations {
   operationId: "quote_capital_redemption_api_v1_client_finance_share_capital_redemptions_post";
   requestBody: RedemptionQuoteRequest;
   responses: {
-    "201": RedemptionQuoteView;
+    "201": MemberRedemptionQuoteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_own_capital_redemptions_api_v1_client_finance_share_capital_redemptions_get";
+  requestBody: never;
+  responses: {
+    "200": MemberRedemptionHistory;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -9598,7 +9638,7 @@ export interface OpenApiOperations {
   operationId: "read_own_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__get";
   requestBody: never;
   responses: {
-    "200": RedemptionQuoteView;
+    "200": MemberRedemptionQuoteView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -9614,7 +9654,7 @@ export interface OpenApiOperations {
   operationId: "accept_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__accept_post";
   requestBody: RedemptionAcceptanceRequest;
   responses: {
-    "200": RedemptionQuoteView;
+    "200": MemberRedemptionQuoteView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -14613,6 +14653,7 @@ export const openApiOperationIds = [
   "read_capital_issuer_terms_api_v1_admin_finance_share_capital_issuers__branch_id__terms__terms_id__get",
   "approve_capital_issuer_terms_api_v1_admin_finance_share_capital_issuers__branch_id__terms__terms_id__approve_post",
   "quote_capital_redemption_api_v1_client_finance_share_capital_redemptions_post",
+  "list_own_capital_redemptions_api_v1_client_finance_share_capital_redemptions_get",
   "read_own_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__get",
   "accept_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__accept_post",
   "list_admin_capital_redemptions_api_v1_admin_finance_share_capital_issuers__branch_id__redemptions_get",
