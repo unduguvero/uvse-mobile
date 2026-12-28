@@ -13,6 +13,7 @@ type FundingView = OpenApiOperations["/api/v1/admin/finance/share-capital/issuer
 type FundingSettlement = OpenApiOperations["/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/funding/settle"]["post"]["requestBody"];
 type FundingRequest = OpenApiOperations["/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/funding"]["post"]["requestBody"];
 type FundingReview = OpenApiOperations["/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/funding/review/{side}"]["post"]["requestBody"];
+type RedemptionIssuer = OpenApiOperations["/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/issuer"]["get"]["responses"]["200"];
 
 const uuid = z.string().uuid();
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -56,6 +57,10 @@ const funding = fundingSummary.extend({
   funding_evidence_id: uuid,
   funding_evidence_sha256: digest,
 }) satisfies z.ZodType<FundingView>;
+const redemptionIssuer = z.strictObject({
+  issuer_id: uuid,
+  issuer_name: z.string().refine((value) => value.trim().length > 0),
+}) satisfies z.ZodType<RedemptionIssuer>;
 
 const dividendEntitlement = z.object({
   entitlement_id: uuid, member_id: uuid, paid_up_units: z.number().int().positive(),
@@ -239,6 +244,15 @@ export function createReleaseAdminCapitalApi(protectedClient: ProtectedClient) {
         signal,
       }, fundingSummary.refine((view) => view.quote_id.toLowerCase() === quoteId.toLowerCase()
         && view.amount_minor === amountMinor));
+    },
+
+    readRedemptionIssuer(branchId: string, quoteId: string, expectedIssuerId: string, signal?: AbortSignal) {
+      assertUuid(quoteId, "share redemption quote identifier");
+      assertUuid(expectedIssuerId, "share redemption issuer identifier");
+      return protectedClient.request<RedemptionIssuer>(`${root(branchId)}/${quoteId}/issuer`, {
+        cache: "no-store",
+        signal,
+      }, redemptionIssuer.refine((view) => view.issuer_id.toLowerCase() === expectedIssuerId.toLowerCase()));
     },
 
     reviewRedemption(

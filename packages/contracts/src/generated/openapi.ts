@@ -5560,6 +5560,11 @@ export type MemberRedemptionQuoteView = {
   issuer_name: string;
 };
 
+export type CapitalRedemptionIssuerView = {
+  issuer_id: string;
+  issuer_name: string;
+};
+
 export interface OpenApiOperations {
   "/health/live": {
     get: {
@@ -13903,6 +13908,22 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/issuer": {
+    get: {
+  operationId: "read_admin_capital_redemption_issuer_api_v1_admin_finance_share_capital_issuers__branch_id__redemptions__quote_id__issuer_get";
+  requestBody: never;
+  responses: {
+    "200": CapitalRedemptionIssuerView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -14390,7 +14411,8 @@ export const openApiPaths = [
   "/api/v1/client/finance/exit-requests/{case_id}/complete",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries",
   "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence",
-  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence"
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence",
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/issuer"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -14929,7 +14951,8 @@ export const openApiOperationIds = [
   "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post",
   "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get",
   "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post",
-  "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get"
+  "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get",
+  "read_admin_capital_redemption_issuer_api_v1_admin_finance_share_capital_issuers__branch_id__redemptions__quote_id__issuer_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];
