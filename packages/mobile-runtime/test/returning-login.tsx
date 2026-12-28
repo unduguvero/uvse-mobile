@@ -120,6 +120,7 @@ export function returningLogin(audience: "client" | "admin") {
     });
     const onAuthenticated = jest.fn();
     const onRecovery = jest.fn();
+    const onFormerMemberPasswordReset = jest.fn();
     let loginKey = "initial";
     const screen = await render(
       <MobileAppearanceProvider>
@@ -131,6 +132,7 @@ export function returningLogin(audience: "client" | "admin") {
             onBack={jest.fn()}
             onRecovery={onRecovery}
             onResumeSetup={jest.fn()}
+            onFormerMemberPasswordReset={onFormerMemberPasswordReset}
           />
         </MobileSessionProvider>
       </MobileAppearanceProvider>,
@@ -146,6 +148,20 @@ export function returningLogin(audience: "client" | "admin") {
     expect(
       screen.queryByRole("button", { name: "Lost your authenticator?" }),
     ).toBeNull();
+    if (audience === "client") {
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Former-member password recovery",
+        }),
+      );
+      expect(onFormerMemberPasswordReset).toHaveBeenCalledTimes(1);
+    } else {
+      expect(
+        screen.queryByRole("button", {
+          name: "Former-member password recovery",
+        }),
+      ).toBeNull();
+    }
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
     await fireEvent.changeText(
       screen.getByLabelText("Email address"),

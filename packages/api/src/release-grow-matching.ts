@@ -1,5 +1,5 @@
 import type {
-  GrowMatchingCboQueuePage, MatchingClaimPage, MatchingClaimRequest, MatchingClaimView, MatchingGrantView, MatchingMilestoneView,
+  GrowMatchingCboReviewQueuePage, MatchingClaimPage, MatchingClaimRequest, MatchingClaimView, MatchingGrantView, MatchingMilestoneView,
   VerifyMatchingClaimRequest,
 } from "@undugu/contracts";
 import { z } from "zod";
@@ -47,8 +47,20 @@ const evidenceUpload = z.strictObject({
   media_type: z.enum(["image/jpeg", "image/png"]),
   byte_size: z.number().int().min(1).max(4 * 1024 * 1024),
 });
-const reviewQueue: z.ZodType<GrowMatchingCboQueuePage> = z.strictObject({
-  items: z.array(z.strictObject({ program_id: uuid, member_id: uuid, claim })).max(20),
+const verificationContext = z.strictObject({
+  program_title: z.string().trim().min(1).max(160),
+  program_version: z.number().int().positive(),
+  eligibility: z.string().trim().min(1).max(2000),
+  milestone_code: z.string().regex(/^[a-z][a-z0-9_-]{1,39}$/),
+  milestone_opens_at: z.string().datetime({ offset: true }),
+  milestone_closes_at: z.string().datetime({ offset: true }),
+  match_cap_bps: z.number().int().min(1).max(10_000),
+  maximum_award_minor: minor.refine((amount) => amount !== "0"),
+}).refine((terms) => Date.parse(terms.milestone_opens_at) < Date.parse(terms.milestone_closes_at));
+const reviewQueue: z.ZodType<GrowMatchingCboReviewQueuePage> = z.strictObject({
+  items: z.array(z.strictObject({
+    program_id: uuid, member_id: uuid, claim, verification_context: verificationContext,
+  })).max(20),
   next_after: uuid.nullable(),
 });
 const grant = z.strictObject({
@@ -117,7 +129,7 @@ export function createReleaseGrowMatchingApi(protectedClient: ApiClient) {
     readCboReviewQueue(after: string | undefined, signal: AbortSignal) {
       const query: Record<string, string | number> = { limit: 20 };
       if (after !== undefined) query.after = uuid.parse(after);
-      return protectedClient.requestValidated("/api/v1/admin/grow/matching-claims", reviewQueue, {
+      return protectedClient.requestValidated("/api/v1/admin/grow/matching-claims/review", reviewQueue, {
         query, cache: "no-store", signal,
       });
     },

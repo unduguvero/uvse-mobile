@@ -65,6 +65,10 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       | undefined;
     const registrationAttempts: NonNullable<typeof registration>[] = [];
     let currentDocuments = documents;
+    let resolvedInvitation: Record<string, string | number> | undefined;
+    const targetRole = audience === "admin" ? "branch_admin" : "member";
+    const scopeName = audience === "admin" ? "Synthetic Branch" : "Synthetic Group";
+    // The single-use invitation proof is bound to the recipient and verifies email.
     const status: OnboardingStateResponse = {
       user_id: userId,
       audience,
@@ -74,7 +78,7 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       next_action: "complete_profile",
       verification: null,
       state_version: 1,
-      allowed_actions: [],
+      allowed_actions: ["complete_profile"],
       profile: null,
       kyc_status: "not_submitted",
       kyc_revision: 0,
@@ -100,17 +104,19 @@ export function invitationSignupJourney(audience: "client" | "admin") {
         const url = new URL(String(input));
         if (url.pathname === "/api/v1/legal/current")
           return Response.json({ documents: currentDocuments });
-        if (url.pathname === "/api/v1/invitations/resolve")
-          return Response.json({
+        if (url.pathname === "/api/v1/invitations/resolve") {
+          resolvedInvitation = {
             id: "00000000-0000-4000-8000-000000000020",
             audience,
-            target_role: "member",
-            masked_email: "s***@example.test",
-            assigned_email: "member@example.test",
-            scope_name: "Synthetic Group",
+            target_role: targetRole,
+            masked_email: audience === "admin" ? "a***@example.test" : "m***@example.test",
+            assigned_email: audience === "admin" ? "admin@example.test" : "member@example.test",
+            scope_name: scopeName,
             expires_at: "2099-01-01T00:00:00Z",
             revision: 1,
-          });
+          };
+          return Response.json(resolvedInvitation);
+        }
         if (url.pathname === "/api/v1/auth/register") {
           const attempt = JSON.parse(String(init?.body)) as NonNullable<typeof registration>;
           registrationAttempts.push(attempt);
@@ -168,6 +174,11 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       expect(screen.getByLabelText("Password (8–128 characters)")).toBeTruthy(),
     );
     expect(
+      screen.getByText(
+        `Set a password and accept the current documents to join ${scopeName}.`,
+      ),
+    ).toBeTruthy();
+    expect(
       screen.getByLabelText("Password (8–128 characters)").props,
     ).toMatchObject({
       autoCapitalize: "none",
@@ -191,6 +202,8 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       password,
     );
     const createAccount = screen.getByRole("button", { name: "Create account" });
+    if (audience === "admin")
+      expect(screen.getByText("Continue securely")).toBeTruthy();
     expect(createAccount.props.accessibilityState.disabled).toBe(true);
     expect(
       screen.queryByText("Canonical privacy policy content shown in full."),
@@ -225,7 +238,9 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       screen.getByRole("button", { name: "Create account" }).props
         .accessibilityState.disabled,
     ).toBe(false);
-    await fireEvent.press(screen.getByRole("button", { name: "Create account" }));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Create account" }),
+    );
 
     await waitFor(() =>
       expect(
@@ -283,6 +298,11 @@ export function invitationSignupJourney(audience: "client" | "admin") {
       })),
     });
     expect(registrationAttempts).toHaveLength(2);
+    expect(resolvedInvitation).toMatchObject({
+      audience,
+      target_role: targetRole,
+      scope_name: scopeName,
+    });
     expect(registrationAttempts[0]?.legal_acceptances).toEqual(
       documents.map((document) => ({
         accepted: true,
@@ -292,7 +312,18 @@ export function invitationSignupJourney(audience: "client" | "admin") {
         version: document.version,
       })),
     );
-    await waitFor(() => expect(screen.getByText("Step 4 of 6")).toBeTruthy());
-    expect(screen.queryByText("Confirm it's really you.")).toBeNull();
+    expect(registration?.audience).toBe(audience);
+    if (audience === "admin") {
+      await waitFor(() =>
+        expect(screen.getByRole("header", { name: "Make it yours." })).toBeTruthy(),
+      );
+      expect(fetchImpl.mock.calls.some(([input]) => new URL(String(input)).pathname.includes("email-verification"))).toBe(false);
+      expect(status.email_verified).toBe(true);
+      expect(status.next_action).toBe("complete_profile");
+      expect(screen.getByText("ADMIN PROFILE")).toBeTruthy();
+    } else {
+      await waitFor(() => expect(screen.getByText("Step 4 of 6")).toBeTruthy());
+      expect(screen.queryByText("Confirm it's really you.")).toBeNull();
+    }
   });
 }

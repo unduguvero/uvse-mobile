@@ -1,4 +1,5 @@
-import type { GrowMatchingCboQueuePage } from "@undugu/contracts";
+import { ApiError } from "@undugu/api";
+import type { GrowMatchingCboReviewQueuePage } from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -9,7 +10,14 @@ import { PrivateFinanceEvidence } from "./private-finance-evidence";
 import { useMobileSession } from "./session";
 import { SessionTextField as TextField, SessionTOTPInput as TOTPInput } from "./session-activity";
 
-type QueueItem = GrowMatchingCboQueuePage["items"][number];
+type QueueItem = GrowMatchingCboReviewQueuePage["items"][number];
+
+function formatMilestoneTime(value: string): string {
+  return new Date(value).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
 
 export function GrowMatchingCboReview() {
   const { audience, state } = useMobileSession();
@@ -25,7 +33,7 @@ function ScopedMatchingQueue() {
   const [verified, setVerified] = useState(false);
   const [code, setCode] = useState("");
   const [cursor, setCursor] = useState<string>();
-  const [page, setPage] = useState<GrowMatchingCboQueuePage>();
+  const [page, setPage] = useState<GrowMatchingCboReviewQueuePage>();
   const [selected, setSelected] = useState<QueueItem>();
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
@@ -41,9 +49,11 @@ function ScopedMatchingQueue() {
     setError(undefined);
     void services.growMatching.readCboReviewQueue(cursor, controller.signal).then((result) => {
       if (!controller.signal.aborted) setPage(result);
-    }).catch(() => {
+    }).catch((failure: unknown) => {
       if (!controller.signal.aborted) {
-        setError("The independent CBO review queue could not be loaded. Verify again to retry.");
+        setError(failure instanceof ApiError && failure.status === 404
+          ? "This API could not provide the programme and milestone terms required for review."
+          : "The independent CBO review queue could not be loaded. Verify again to retry.");
         setBusy(false);
         setVerified(false);
       }
@@ -98,6 +108,8 @@ function ScopedMatchingQueue() {
       ) : null}
       {verified && !selected ? page?.items.map((item) => (
         <Surface key={item.claim.claim_id} style={{ gap: 6 }}>
+          <NKText variant="label">{item.verification_context.program_title}</NKText>
+          <NKText>Milestone · {item.verification_context.milestone_code}</NKText>
           <NKText>Claim reference · {item.claim.claim_id.slice(-8)}</NKText>
           <NKText>Submitted expenses · {formatGrowKes(item.claim.expense_minor)}</NKText>
           <Button variant="secondary" onPress={() => { setSelected(item); setMessage(undefined); }}>Review matching claim</Button>
@@ -115,7 +127,7 @@ function ScopedMatchingQueue() {
 
 function ClaimReview({ item, onRecorded }: { item: QueueItem; onRecorded: () => void }) {
   const { services } = useMobileSession();
-  const { claim: selected } = item;
+  const { claim: selected, verification_context: terms } = item;
   const [viewed, setViewed] = useState(false);
   const [amount, setAmount] = useState("");
   const [decision, setDecision] = useState<"verified" | "declined">();
@@ -159,13 +171,20 @@ function ClaimReview({ item, onRecorded }: { item: QueueItem; onRecorded: () => 
 
   return (
     <Surface style={{ gap: 8 }}>
+      <NKText variant="label">{terms.program_title} · Version {terms.program_version}</NKText>
+      <NKText>Eligibility · {terms.eligibility}</NKText>
+      <NKText>Milestone · {terms.milestone_code}</NKText>
+      <NKText>Matching window · {formatMilestoneTime(terms.milestone_opens_at)} to {formatMilestoneTime(terms.milestone_closes_at)}</NKText>
+      <NKText>Match cap · {terms.match_cap_bps / 100}% of verified eligible expenses</NKText>
+      <NKText>Maximum award · {formatGrowKes(terms.maximum_award_minor)}</NKText>
       <NKText>Claim reference · {selected.claim_id.slice(-8)}</NKText>
       <NKText>Submitted expenses · {formatGrowKes(selected.expense_minor)}</NKText>
       <PrivateFinanceEvidence label="matching expense evidence" onViewed={() => setViewed(true)}
         load={(signal) => services.growMatching.readCboClaimEvidence(item.program_id, selected.claim_id, signal)} />
       {viewed && !decision ? (
         <>
-          <TextField label="Verified expense in KES" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+          <TextField label="Verified expense in KES" aria-label="Verified expense in KES"
+            value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
           <Button variant="secondary" disabled={!canVerify} onPress={() => setDecision("verified")}>Review verified expense</Button>
           <Button variant="secondary" onPress={() => setDecision("declined")}>Review decline</Button>
         </>

@@ -1,5 +1,12 @@
 import { ApiError } from "@undugu/api";
-import type { DividendPaymentPage, IssuanceHistory, IssuanceView, RedemptionQuoteRequest, RedemptionQuoteView } from "@undugu/contracts";
+import type {
+  DividendPaymentPage,
+  IssuanceHistory,
+  IssuanceView,
+  MemberRedemptionHistory,
+  MemberRedemptionQuoteView,
+  RedemptionQuoteRequest,
+} from "@undugu/contracts";
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
@@ -8,11 +15,14 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { OnboardingCheckbox } from "./onboarding-chrome";
+import { isSuccessfulInvalidResponse } from "./capital-settlement-response";
 import { useMobileSession } from "./session";
 import { SessionPasswordField as PasswordField, SessionTextField as TextField, SessionTOTPInput as TOTPInput } from "./session-activity";
 
 type Format = (minor: string) => string;
-const redemptionStatus: Record<RedemptionQuoteView["state"], string> = {
+type SettlementMode = "holding" | "dividends" | "redemptions";
+
+const redemptionStatus: Record<MemberRedemptionQuoteView["state"], string> = {
   quoted: "Ready for your confirmation",
   branch_review: "Awaiting independent Branch review",
   foundation_review: "Awaiting independent Foundation review",
@@ -32,14 +42,15 @@ export function ClientCapitalSettlement({ format }: { format: Format }) {
 function CapitalAccess({ format }: { format: Format }) {
   const { services, proveBusinessTotp } = useMobileSession();
   const capital = services.capitalSettlement;
-  const [mode, setMode] = useState<"holding" | "dividends">();
+  const [mode, setMode] = useState<SettlementMode>();
   const [holdings, setHoldings] = useState<IssuanceHistory>();
   const [dividends, setDividends] = useState<DividendPaymentPage>();
+  const [redemptions, setRedemptions] = useState<MemberRedemptionHistory>();
   const [cursor, setCursor] = useState<string>();
   const [reload, setReload] = useState(0);
   const [selection, setSelection] = useState<IssuanceView>();
   const [units, setUnits] = useState("");
-  const [quote, setQuote] = useState<RedemptionQuoteView>();
+  const [quote, setQuote] = useState<MemberRedemptionQuoteView>();
   const [quoteRequest, setQuoteRequest] = useState<{ key: string; body: RedemptionQuoteRequest }>();
   const [acceptKey, setAcceptKey] = useState<string>();
   const [confirmed, setConfirmed] = useState(false);
@@ -60,9 +71,15 @@ function CapitalAccess({ format }: { format: Format }) {
       ? capital.listOwnIssuances(cursor, controller.signal).then((next) => {
         if (!controller.signal.aborted) setHoldings((current) => current && cursor ? { ...next, items: [...current.items, ...next.items] } : next);
       })
-      : capital.listOwnDividends(cursor, controller.signal).then((next) => {
+      : mode === "dividends"
+        ? capital.listOwnDividends(cursor, controller.signal).then((next) => {
         if (!controller.signal.aborted) setDividends((current) => current && cursor ? { ...next, items: [...current.items, ...next.items] } : next);
-      });
+        })
+        : capital.listOwnRedemptions(cursor, controller.signal).then((next) => {
+          if (!controller.signal.aborted) setRedemptions((current) => current && cursor
+            ? { ...next, items: [...current.items, ...next.items] }
+            : next);
+        });
     void request.catch((failure: unknown) => {
       if (!controller.signal.aborted) setUnavailable(failure instanceof ApiError && failure.code === "capital_issuer_terms_sandbox_required"
         ? "Capital settlements are available in the sandbox."
@@ -75,8 +92,17 @@ function CapitalAccess({ format }: { format: Format }) {
 
   const selectedUnits = /^[1-9]\d*$/.test(units) ? Number(units) : 0;
 
-  function open(next: "holding" | "dividends") {
+  function open(next: SettlementMode) {
     setCursor(undefined);
+    setQuote(undefined);
+    setSelection(undefined);
+    if (next === "redemptions") setRedemptions(undefined);
+    setQuoteRequest(undefined);
+    setAcceptKey(undefined);
+    setConfirmed(false);
+    setPin("");
+    setCode("");
+    setRetryOnly(false);
     setMode(next);
     setError(undefined);
   }
@@ -87,6 +113,24 @@ function CapitalAccess({ format }: { format: Format }) {
     else setMode(undefined);
     setPin("");
     setCode("");
+  }
+
+  function clearQuoteInput() {
+    setConfirmed(false);
+    setPin("");
+    setCode("");
+    setAcceptKey(undefined);
+  }
+
+  function backToRedemptions() {
+    setQuote(undefined);
+    setSelection(undefined);
+    setCursor(undefined);
+    setRedemptions(undefined);
+    setRetryOnly(false);
+    setError(undefined);
+    clearQuoteInput();
+    setReload((value) => value + 1);
   }
 
   async function createQuote() {
@@ -106,7 +150,8 @@ function CapitalAccess({ format }: { format: Format }) {
       setConfirmed(false);
       setAcceptKey(undefined);
     } catch (failure) {
-      if (!retryOnly && failure instanceof ApiError && failure.status < 500 && failure.status !== 408) {
+      if (!retryOnly && failure instanceof ApiError && failure.status < 500 && failure.status !== 408
+        && !isSuccessfulInvalidResponse(failure)) {
         setQuoteRequest(undefined);
         setError("There is no redemption quote for these holdings and units. Check the units and issuer terms.");
       } else {
@@ -140,7 +185,8 @@ function CapitalAccess({ format }: { format: Format }) {
       }
     } catch (failure) {
       if (accept && !requested) setError("Enter a current authenticator code.");
-      else if (accept && (retryOnly || !(failure instanceof ApiError) || failure.status >= 500 || failure.status === 408)) {
+      else if (accept && (retryOnly || !(failure instanceof ApiError) || failure.status >= 500
+        || failure.status === 408 || isSuccessfulInvalidResponse(failure))) {
         setRetryOnly(true);
         setError("Acceptance could not be confirmed. Retry with the same quote or check its status.");
       } else if (failure instanceof ApiError && failure.code === "wallet_pin_invalid") setError("Check your Wallet PIN.");
@@ -154,14 +200,24 @@ function CapitalAccess({ format }: { format: Format }) {
 
   const available = [...new Map((holdings?.items ?? []).filter((item) => item.state === "confirmed")
     .map((item) => [`${item.custody_branch_id}:${item.class_code}`, item] as const)).values()];
-  const nextCursor = mode === "holding" ? holdings?.next_after : dividends?.next_after;
+  const nextCursor = mode === "holding"
+    ? holdings?.next_after
+    : mode === "dividends"
+      ? dividends?.next_after
+      : redemptions?.next_after;
+  const sheetTitle = mode === "holding"
+    ? "Share redemption"
+    : mode === "dividends"
+      ? "Dividend receipts"
+      : "Redemption requests";
   return (
     <Surface style={{ gap: 8 }}>
       <NKText variant="subtitle">Share settlements</NKText>
       <Button variant="secondary" onPress={() => open("holding")}>Review redemption</Button>
+      <Button variant="secondary" onPress={() => open("redemptions")}>Redemption requests</Button>
       <Button variant="secondary" onPress={() => open("dividends")}>Dividend receipts</Button>
       {mode ? (
-        <BottomSheet visible size="large" title={mode === "holding" ? "Share redemption" : "Dividend receipts"}
+        <BottomSheet visible size="large" title={sheetTitle}
           onClose={close} dismissible={!busy && !retryOnly}
           footer={<Button variant="secondary" disabled={busy || retryOnly} onPress={close}>{selection && !quote ? "Back" : "Close"}</Button>}>
           <View style={{ gap: 10 }}>
@@ -178,31 +234,72 @@ function CapitalAccess({ format }: { format: Format }) {
                   <NKText variant="caption">{new Date(item.paid_at).toLocaleDateString()}</NKText>
                 </Surface>)}
               </>
+            ) : mode === "redemptions" && !quote ? (
+              <>
+                {redemptions && redemptions.items.length === 0
+                  ? <StateCard state="empty" title="No redemption requests" />
+                  : null}
+                {redemptions?.items.map((item) => (
+                  <Surface key={item.quote_id} style={{ gap: 5 }}>
+                    <NKText variant="label">{redemptionStatus[item.state]}</NKText>
+                    <NKText>{item.issuer_name} · {item.units} {item.units === 1 ? "share" : "shares"}</NKText>
+                    <NKText tone="muted">Net payable · {format(item.net_minor)}</NKText>
+                    <Button variant="secondary" accessibilityLabel={`Open ${redemptionStatus[item.state].toLowerCase()} redemption for ${format(item.net_minor)}`}
+                      onPress={() => {
+                        clearQuoteInput();
+                        setError(undefined);
+                        setQuote(item);
+                        setRetryOnly(false);
+                      }}>
+                      View details
+                    </Button>
+                  </Surface>
+                ))}
+              </>
             ) : quote ? (
               <>
                 <NKText variant="label">{redemptionStatus[quote.state]}</NKText>
-                <NKText>{quote.units} shares · {format(quote.price_minor)} per share</NKText>
-                <NKText>Net payable · {format(quote.net_minor)}</NKText>
+                <NKText variant="label">Issuer · {quote.issuer_name}</NKText>
+                <NKText>Share class · {quote.class_code}</NKText>
+                <NKText>{quote.units} {quote.units === 1 ? "share" : "shares"}</NKText>
+                <NKText>Unit price · {format(quote.price_minor)}</NKText>
+                <NKText>Gross · {format(quote.gross_minor)}</NKText>
+                <NKText>Deductions · {format(quote.deductions_minor ?? "0")}</NKText>
+                <NKText variant="label">Net payable · {format(quote.net_minor)}</NKText>
                 {quote.state === "quoted" ? (
                   <>
                     <NKText variant="caption">Quote expires {new Date(quote.expires_at).toLocaleString()}</NKText>
                     <OnboardingCheckbox checked={confirmed} onChange={setConfirmed} disabled={busy || retryOnly} label="Accept this exact redemption quote" />
-                    <PasswordField label="Wallet PIN" value={pin} maxLength={6} keyboardType="number-pad" autoComplete="off" editable={!busy}
+                    <PasswordField label="Wallet PIN" aria-label="Wallet PIN" value={pin}
+                      maxLength={6} keyboardType="number-pad" autoComplete="off" editable={!busy}
                       onChangeText={(value) => setPin(value.replace(/\D/g, "").slice(0, 6))} />
                     <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />
                     <Button loading={busy} disabled={busy || !confirmed || pin.length !== 6 || code.length !== 6}
                       onPress={() => void updateQuote(true)}>{retryOnly ? "Retry acceptance" : "Submit for review"}</Button>
                   </>
                 ) : null}
-                <Button variant="secondary" disabled={busy} onPress={() => void updateQuote(false)}>Check status</Button>
-                {["expired", "rejected", "settled"].includes(quote.state) ? (
-                  <Button variant="secondary" disabled={busy} onPress={() => setQuote(undefined)}>Back to share holdings</Button>
+                {!["expired", "rejected", "settled"].includes(quote.state) ? (
+                  <Button variant="secondary" disabled={busy} onPress={() => void updateQuote(false)}>Check status</Button>
+                ) : null}
+                {quote.settled_at ? <NKText variant="caption">Paid · {new Date(quote.settled_at).toLocaleString()}</NKText> : null}
+                {mode === "redemptions" ? (
+                  <Button variant="secondary" disabled={busy || retryOnly} onPress={backToRedemptions}>
+                    Back to redemption requests
+                  </Button>
+                ) : ["expired", "rejected", "settled"].includes(quote.state) ? (
+                  <Button variant="secondary" disabled={busy} onPress={() => {
+                    setQuote(undefined);
+                    setReload((value) => value + 1);
+                  }}>
+                    Back to share holdings
+                  </Button>
                 ) : null}
               </>
             ) : selection ? (
               <>
                 <NKText>Share class · {selection.class_code}</NKText>
-                <TextField label="Whole shares to redeem" value={units} keyboardType="number-pad" editable={!busy && !retryOnly}
+                <TextField label="Whole shares to redeem" aria-label="Whole shares to redeem"
+                  value={units} keyboardType="number-pad" editable={!busy && !retryOnly}
                   onChangeText={(value) => setUnits(value.replace(/\D/g, ""))} />
                 <Button loading={busy} disabled={busy || !Number.isSafeInteger(selectedUnits) || selectedUnits < 1}
                   onPress={() => void createQuote()}>{retryOnly ? "Retry quote" : "Request quote"}</Button>

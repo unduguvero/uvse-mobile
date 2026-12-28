@@ -182,6 +182,81 @@ describe("FastAPI release Client cases transport", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 
+  it("submits an exact reviewed voluntary exit completion with recent step-up and idempotency", async () => {
+    const key = "member-exit-completion-123456";
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toBe(`/api/v1/client/finance/exit-requests/${id}/complete`);
+      expect(init?.method).toBe("POST");
+      expect(init?.cache).toBe("no-store");
+      expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(key);
+      expect(JSON.parse(String(init?.body))).toEqual({
+        expected_review_number: 4,
+        expected_checklist_sha256: digest,
+        confirm_permanent_exit: true,
+      });
+      return Response.json({
+        case_id: id,
+        review_number: 4,
+        completed_at: "2026-12-19T12:00:00Z",
+      });
+    });
+    const api = createApi(fetchImpl);
+    await expect(api.completeMemberExit(id, {
+      expected_review_number: 4,
+      expected_checklist_sha256: digest,
+      confirm_permanent_exit: true,
+    }, key)).resolves.toMatchObject({ case_id: id, review_number: 4 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("pins voluntary-exit membership reads and creation to the captured credential", async () => {
+    const capturedToken = "captured-client-session-token";
+    const credential = { accessToken: capturedToken, revision: Symbol("captured"), assertCurrent: vi.fn() };
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${capturedToken}`);
+      const url = new URL(String(input));
+      if (url.pathname === "/api/v1/client/community/membership-context") {
+        return Response.json({
+          membership_id: id,
+          membership_version: 7,
+          source_cbo_id: "00000000-0000-4000-8000-000000000003",
+          destinations: [],
+          next_destination_after: null,
+        });
+      }
+      expect(url.pathname).toBe("/api/v1/client/finance/exit-requests");
+      expect(init?.method).toBe("POST");
+      return Response.json({
+        case_id: "00000000-0000-4000-8000-000000000004",
+        membership_id: id,
+        branch_id: "00000000-0000-4000-8000-000000000005",
+        requested_at: "2026-12-19T12:00:00Z",
+      }, { status: 201 });
+    });
+    const boundClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => credential,
+    });
+    const dynamicClient = createApiClient({
+      baseUrl: "https://api.example",
+      fetchImpl,
+      accessTokenProvider: async () => "replacement-session-token",
+    });
+    const api = createReleaseClientCasesApi(dynamicClient, () => boundClient);
+    await expect(api.readMembershipContext(undefined, undefined, 20, credential)).resolves.toMatchObject({
+      membership_id: id,
+      membership_version: 7,
+    });
+    await expect(api.requestMemberExit({
+      expected_membership_version: 7,
+      confirm_voluntary_exit: true,
+    }, "voluntary-exit-key-123456", credential)).resolves.toMatchObject({ membership_id: id });
+    expect(credential.assertCurrent).toHaveBeenCalledTimes(4);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects invalid case references, exact terms, keys, and incomplete private evidence before transport", () => {
     const fetchImpl = vi.fn<typeof fetch>();
     const api = createApi(fetchImpl);
@@ -190,6 +265,21 @@ describe("FastAPI release Client cases transport", () => {
     expect(() => api.cancelMembershipTransfer(id, { terms_sha256: "bad" })).toThrow("Invalid release case terms fingerprint.");
     expect(() => api.withdrawMemberExit(id, { expected_review_number: 1 }, "short"))
       .toThrow("Invalid release case idempotency key.");
+    expect(() => api.completeMemberExit(id, {
+      expected_review_number: 0,
+      expected_checklist_sha256: digest,
+      confirm_permanent_exit: true,
+    }, "exit-completion-key-123456")).toThrow("Invalid member exit review revision.");
+    expect(() => api.completeMemberExit(id, {
+      expected_review_number: 1,
+      expected_checklist_sha256: "bad",
+      confirm_permanent_exit: true,
+    }, "exit-completion-key-123456")).toThrow("Invalid release case terms fingerprint.");
+    expect(() => api.completeMemberExit(id, {
+      expected_review_number: 1,
+      expected_checklist_sha256: digest,
+      confirm_permanent_exit: false,
+    }, "exit-completion-key-123456")).toThrow("Permanent exit confirmation is required.");
     expect(() => api.readMembershipContext(" ")).toThrow("Invalid destination CBO name.");
     expect(() => api.requestMembershipTransfer({
       destination_cbo_id: id,

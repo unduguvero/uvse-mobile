@@ -56,6 +56,7 @@ it("enforces the sponsor budget and obtains a separate explicit payment confirma
   const screen = await render(<GrowMatchingSponsorGrant claim={claim} onPaid={onPaid} />);
   await fireEvent.press(screen.getByRole("button", { name: "Review grant approval" }));
   const amount = await screen.findByLabelText("Approved grant in KES");
+  expect(amount.props["aria-label"]).toBe("Approved grant in KES");
   await fireEvent.changeText(amount, "40.00");
   expect(screen.getByRole("button", { name: "Confirm grant approval" }).props.accessibilityState.disabled).toBe(true);
   await fireEvent.changeText(amount, "30.00");

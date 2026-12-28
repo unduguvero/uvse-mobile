@@ -3,12 +3,15 @@ import {
   createAuthenticationApi,
   createCapitalSettlementApi,
   createEmergencyReviewApi,
+  createFormerMemberReceiptsApi,
+  createFormerMemberLatePayoutApi,
   createGrowProgramsApi,
   createInvestmentApi,
   createMgrGovernanceApi,
   createMgrGuaranteeApi,
   createMgrMemberNoticesApi,
   createOnboardingApi,
+  createProviderCorrectionsApi,
   createReleaseAdminCasesApi,
   createReleaseAdminCapitalApi,
   createCapitalPrivateEvidenceApi,
@@ -20,10 +23,12 @@ import {
   createGrowMatchingSponsorApi,
   createReleaseOrganizationSavingsApi,
   createReleaseWelfareApi,
+  createSupportApi,
 } from "@undugu/api";
 import { createCommunityApi } from "@undugu/api";
 import { createFinanceApi } from "@undugu/api";
 import { createIdentityLinksApi } from "@undugu/api";
+import type { RequestCredential } from "@undugu/api";
 import {
   createMobileSessionManager,
   createMemorySessionStorage,
@@ -91,6 +96,11 @@ export function createMobileServices(
     fetchImpl: options.fetchImpl,
     accessTokenProvider: () => credentialLifecycle.getRequestCredential(),
   });
+  const bindProtectedClient = (credential: RequestCredential) => createApiClient({
+    baseUrl,
+    fetchImpl: options.fetchImpl,
+    accessTokenProvider: async () => credential,
+  });
   const sessionManager = {
     ...rawSessionManager,
     async set(...args: Parameters<typeof rawSessionManager.set>) {
@@ -129,7 +139,8 @@ export function createMobileServices(
     api: createOnboardingApi(publicClient, protectedClient),
     authentication: createAuthenticationApi(publicClient, protectedClient),
     community: createCommunityApi(protectedClient),
-    finance: createFinanceApi(protectedClient),
+    finance: createFinanceApi(protectedClient, bindProtectedClient),
+    providerCorrections: createProviderCorrectionsApi(protectedClient),
     capitalSettlement: createCapitalSettlementApi(protectedClient),
     emergencyReview: createEmergencyReviewApi(protectedClient),
     growPrograms: createGrowProgramsApi(protectedClient),
@@ -137,17 +148,23 @@ export function createMobileServices(
     mgrGovernance: createMgrGovernanceApi(protectedClient),
     mgrGuarantee: createMgrGuaranteeApi(protectedClient),
     mgrMemberNotices: createMgrMemberNoticesApi(protectedClient),
-    releaseAdminCases: createReleaseAdminCasesApi(protectedClient),
+    releaseAdminCases: createReleaseAdminCasesApi(protectedClient, bindProtectedClient),
     releaseAdminCapital: createReleaseAdminCapitalApi(protectedClient),
     capitalEvidence: createCapitalPrivateEvidenceApi(protectedClient),
     releaseAdminCollectiveInstallments: createReleaseAdminCollectiveInstallmentsApi(protectedClient),
-    releaseClientCases: createReleaseClientCasesApi(protectedClient),
+    releaseClientCases: createReleaseClientCasesApi(protectedClient, bindProtectedClient),
     releaseClientGoals: createReleaseClientGoalsApi(protectedClient),
     collectiveGovernance: createReleaseCollectiveGovernanceApi(protectedClient),
     growMatching: createReleaseGrowMatchingApi(protectedClient),
     matchingSponsor: createGrowMatchingSponsorApi(protectedClient),
     organizationSavings: createReleaseOrganizationSavingsApi(protectedClient),
     welfareDiscovery: createReleaseWelfareApi(protectedClient),
+    support: createSupportApi(protectedClient),
+    formerMemberReceipts: createFormerMemberReceiptsApi(publicClient),
+    formerMemberLatePayouts: createFormerMemberLatePayoutApi(
+      publicClient,
+      bindProtectedClient,
+    ),
     identityLinks: createIdentityLinksApi(protectedClient),
   };
 }

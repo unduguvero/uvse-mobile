@@ -99,6 +99,8 @@ export default function ClientRootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="welcome" />
             <Stack.Screen name="login" />
+            <Stack.Screen name="former-member-receipts" />
+            <Stack.Screen name="former-member-password-reset" />
             <Stack.Screen name="factor-recovery" />
             <Stack.Screen name="resume-setup" />
             <Stack.Screen name="password-reset" />
@@ -117,6 +119,7 @@ export default function ClientRootLayout() {
             <Stack.Screen name="workspace-switcher" />
             <Stack.Screen name="security" />
             <Stack.Screen name="notifications" />
+            <Stack.Screen name="support" />
             <Stack.Screen name="account" />
             <Stack.Screen name="account-deletion/cancel" />
             <Stack.Screen name="wallet-pin" />

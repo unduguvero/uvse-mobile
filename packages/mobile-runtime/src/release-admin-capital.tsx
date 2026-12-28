@@ -18,9 +18,14 @@ import { AdminDividendQueue } from "./admin-dividend-queue";
 import { CapitalRedemptionFundingRequest, CapitalRedemptionFundingReview } from "./capital-redemption-funding-actions";
 import type { CapitalPdfRenderer } from "./private-capital-evidence";
 import { SessionTOTPInput as TOTPInput } from "./session-activity";
+import { presentCapitalIssuer, type CapitalIssuerLookup, type CapitalIssuerScope } from "./admin-capital-issuer";
 
 type Format = (minor: string) => string;
 type Side = "branch" | "foundation";
+type AdminBusinessSessionView = BusinessSessionView & {
+  organization_id: string;
+  role: "branch_admin" | "foundation_admin";
+};
 type CommunityBranch = AdminCommunityResponse["organizations"][number];
 type QuoteReview = OpenApiOperations["/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/review/{side}"]["post"]["requestBody"];
 type Action = {
@@ -60,13 +65,15 @@ function isFundingMissing(error: unknown) {
   return error instanceof ApiError && error.code === "capital_redemption_funding_unavailable";
 }
 
+function isAdminBusinessSessionView(value: BusinessSessionView | null): value is AdminBusinessSessionView {
+  return value !== null && typeof value.organization_id === "string" && value.organization_id.length > 0
+    && (value.role === "branch_admin" || value.role === "foundation_admin");
+}
+
 export function ReleaseAdminCapital({ format, renderPdfPage }: { format: Format; renderPdfPage?: CapitalPdfRenderer }) {
   const { audience, state } = useMobileSession();
-  const session = state.kind === "business" ? state.session : null;
-  if (
-    audience !== "admin" || !session?.organization_id ||
-    !["branch_admin", "foundation_admin"].includes(session.role)
-  ) return null;
+  if (audience !== "admin" || state.kind !== "business" || !isAdminBusinessSessionView(state.session)) return null;
+  const session = state.session;
   return <AdminCapitalReview
     key={`${session.session_id}:${session.organization_id}`}
     selected={session}
@@ -80,7 +87,7 @@ function AdminCapitalReview({
   format,
   renderPdfPage,
 }: {
-  selected: BusinessSessionView;
+  selected: AdminBusinessSessionView;
   format: Format;
   renderPdfPage?: CapitalPdfRenderer;
 }) {
@@ -101,6 +108,8 @@ function AdminCapitalReview({
   const [communityReload, setCommunityReload] = useState(0);
   const [queueReload, setQueueReload] = useState(0);
   const [selectedQuote, setSelectedQuote] = useState<RedemptionQuoteView>();
+  const [issuerLookup, setIssuerLookup] = useState<CapitalIssuerLookup>();
+  const [issuerReload, setIssuerReload] = useState(0);
   const [funding, setFunding] = useState<CapitalRedemptionFunding>();
   const [fundingMissing, setFundingMissing] = useState(false);
   const [fundingLoading, setFundingLoading] = useState(false);
@@ -114,6 +123,14 @@ function AdminCapitalReview({
 
   const role = selected.role;
   const side: Side = role === "branch_admin" ? "branch" : "foundation";
+  const currentIssuerScope: CapitalIssuerScope | undefined = selectedQuote && branchId ? {
+    organizationId: selected.organization_id,
+    role,
+    branchId,
+    quoteId: selectedQuote.quote_id,
+    issuerId: selectedQuote.issuer_id,
+  } : undefined;
+  const issuerPresentation = presentCapitalIssuer(issuerLookup, currentIssuerScope);
 
   const branchChoices = useMemo(() => {
     if (role === "branch_admin") {
@@ -180,6 +197,35 @@ function AdminCapitalReview({
   }, [branchId, open, queueCursor, queueReload, services.releaseAdminCapital]);
 
   useEffect(() => {
+    if (!open || !branchId || !selectedQuote) {
+      setIssuerLookup(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const expected: CapitalIssuerScope = {
+      organizationId: selected.organization_id,
+      role,
+      branchId,
+      quoteId: selectedQuote.quote_id,
+      issuerId: selectedQuote.issuer_id,
+    };
+    setIssuerLookup({ ...expected, status: "loading" });
+    void services.releaseAdminCapital.readRedemptionIssuer(
+      branchId, selectedQuote.quote_id, selectedQuote.issuer_id, controller.signal,
+    )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setIssuerLookup({ ...expected, status: "ready", issuerName: result.issuer_name });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setIssuerLookup({ ...expected, status: "unavailable" });
+      });
+    return () => controller.abort();
+  }, [branchId, issuerReload, open, role, selected.organization_id, selectedQuote?.issuer_id,
+    selectedQuote?.quote_id, services.releaseAdminCapital]);
+
+  useEffect(() => {
     if (!open || !branchId || !selectedQuote ||
         !["funding_pending", "settled"].includes(selectedQuote.state)) {
       setFunding(undefined);
@@ -214,6 +260,7 @@ function AdminCapitalReview({
   function resetDetails() {
     if (busy || retryOnly) return;
     setSelectedQuote(undefined);
+    setIssuerLookup(undefined);
     setFunding(undefined);
     setFundingMissing(false);
     setFundingError(undefined);
@@ -230,7 +277,7 @@ function AdminCapitalReview({
   }
 
   function prepareQuoteReview(quote: RedemptionQuoteView, decision: "approved" | "rejected") {
-    if (busy || !branchId || retryOnly) return;
+    if (busy || !branchId || retryOnly || !issuerPresentation.ready) return;
     setAction({
       kind: "quote",
       quoteId: quote.quote_id,
@@ -248,7 +295,7 @@ function AdminCapitalReview({
   }
 
   function prepareSettlement(view: CapitalRedemptionFunding) {
-    if (busy || retryOnly || view.state !== "approved") return;
+    if (busy || retryOnly || !issuerPresentation.ready || view.state !== "approved") return;
     setAction({
       kind: "settlement",
       quoteId: view.quote_id,
@@ -262,7 +309,8 @@ function AdminCapitalReview({
   }
 
   async function submitAction() {
-    if (!action || !branchId || busy || !confirmed || !/^\d{6}$/.test(code)) return;
+    if (!action || !branchId || busy || !confirmed || !/^\d{6}$/.test(code)
+        || (!retryOnly && !issuerPresentation.ready)) return;
     const request = action;
     setBusy(true);
     setActionError(undefined);
@@ -308,10 +356,13 @@ function AdminCapitalReview({
     }
   }
 
-  const canReviewQuote = selectedQuote?.state === (side === "branch" ? "branch_review" : "foundation_review");
-  const canSettle = role === "foundation_admin" && funding?.state === "approved";
-  const canRequestFunding = selectedQuote?.state === "funding_pending" && selectedQuote.issuer_id === selected.organization_id;
-  const canReviewFunding = funding?.state === (side === "branch" ? "awaiting_branch" : "awaiting_foundation");
+  const canReviewQuote = issuerPresentation.ready
+    && selectedQuote?.state === (side === "branch" ? "branch_review" : "foundation_review");
+  const canSettle = issuerPresentation.ready && role === "foundation_admin" && funding?.state === "approved";
+  const canRequestFunding = issuerPresentation.ready && selectedQuote?.state === "funding_pending"
+    && selectedQuote.issuer_id === selected.organization_id;
+  const canReviewFunding = issuerPresentation.ready
+    && funding?.state === (side === "branch" ? "awaiting_branch" : "awaiting_foundation");
   const pageItems = queue?.items ?? [];
 
   return (
@@ -376,10 +427,11 @@ function AdminCapitalReview({
                     <NKText variant="caption">Opened {new Date(quote.opened_at).toLocaleDateString()} · Expires {new Date(quote.expires_at).toLocaleDateString()}</NKText>
                     <Button variant="secondary" onPress={() => {
                       setSelectedQuote(quote);
+                      setIssuerLookup(undefined);
                       setFunding(undefined);
                       setFundingMissing(false);
                       setFundingError(undefined);
-                    }}>Review exact quote</Button>
+                    }} accessibilityLabel={`Review ${quote.class_code} redemption quote`}>Review exact quote</Button>
                   </Surface>
                 ))}
                 {queue?.next_after ? <Button variant="secondary" disabled={queueLoading} loading={queueLoading}
@@ -396,7 +448,11 @@ function AdminCapitalReview({
               <>
                 <NKText variant="label">{quoteStatus[selectedQuote.state]}</NKText>
                 <NKText>{selectedQuote.units} shares · {selectedQuote.class_code}</NKText>
-                <NKText>Issuer · {selectedQuote.issuer_id}</NKText>
+                <NKText>{issuerPresentation.label}</NKText>
+                {issuerPresentation.showRetry ? (
+                  <Button variant="secondary" accessibilityLabel="Retry legal issuer name" disabled={!open}
+                    onPress={() => setIssuerReload((value) => value + 1)}>Retry issuer name</Button>
+                ) : null}
                 <NKText>Quote reference · {selectedQuote.quote_id}</NKText>
                 <NKText>Price per share · {format(selectedQuote.price_minor)}</NKText>
                 <NKText>Gross amount · {format(selectedQuote.gross_minor)}</NKText>
@@ -463,7 +519,8 @@ function AdminCapitalReview({
                     <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />
                     {actionError ? <InlineAlert tone="danger" message={actionError} /> : null}
                     {retryOnly ? <InlineAlert tone="warning" message="Retry uses the same action body and idempotency key." /> : null}
-                    <Button loading={busy} disabled={busy || !confirmed || code.length !== 6}
+                    <Button loading={busy} disabled={busy || !confirmed || code.length !== 6
+                      || (!retryOnly && !issuerPresentation.ready)}
                       onPress={() => void submitAction()}>{retryOnly ? "Retry exact action" : "Confirm exact action"}</Button>
                     {!retryOnly ? <Button variant="secondary" disabled={busy} onPress={() => {
                       setAction(undefined);

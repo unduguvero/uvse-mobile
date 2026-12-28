@@ -1,5 +1,5 @@
 import type { OpenApiOperations } from "@undugu/contracts";
-import type { createApiClient } from "./client";
+import type { RequestCredential, createApiClient } from "./client";
 
 type ApiClient = ReturnType<typeof createApiClient>;
 type TransferPage = OpenApiOperations["/api/v1/client/community/membership-transfers"]["get"]["responses"]["200"];
@@ -10,6 +10,8 @@ type ExitPage = OpenApiOperations["/api/v1/client/finance/exit-requests"]["get"]
 type OwnerExitStatus = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}"]["get"]["responses"]["200"];
 type ExitWithdrawal = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/withdraw"]["post"]["requestBody"];
 type ExitReviewReceipt = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/withdraw"]["post"]["responses"]["200"];
+type ExitCompletion = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/complete"]["post"]["requestBody"];
+type ExitCompletionReceipt = OpenApiOperations["/api/v1/client/finance/exit-requests/{case_id}/complete"]["post"]["responses"]["200"];
 type TransferDisputeRequest = OpenApiOperations["/api/v1/client/finance/requests/{transfer_id}/disputes"]["post"]["requestBody"];
 type TransferDispute = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}"]["get"]["responses"]["200"];
 type TransferDisputeReview = OpenApiOperations["/api/v1/client/finance/transfer-disputes/{dispute_id}/review"]["get"]["responses"]["200"];
@@ -62,9 +64,17 @@ function assertRecipientTerms(body: RecipientAuthorizationTerms) {
 }
 
 /** Protected Client transport for owner-scoped membership, exit, and transfer dispute cases. */
-export function createReleaseClientCasesApi(protectedClient: ApiClient) {
+export function createReleaseClientCasesApi(
+  protectedClient: ApiClient,
+  bindProtectedClient: (credential: RequestCredential) => ApiClient = () => protectedClient,
+) {
+  function clientForCredential(credential?: RequestCredential) {
+    if (!credential) return protectedClient;
+    credential.assertCurrent();
+    return bindProtectedClient(credential);
+  }
   return {
-    readMembershipContext(destinationName?: string, after?: string, limit = 20) {
+    readMembershipContext(destinationName?: string, after?: string, limit = 20, credential?: RequestCredential) {
       if (after !== undefined) assertUuid(after, "release case page cursor");
       if (!Number.isInteger(limit) || limit < 1 || limit > 25)
         throw new Error("Invalid membership destination page size.");
@@ -73,7 +83,7 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
         if (!trimmed || trimmed.length > 160) throw new Error("Invalid destination CBO name.");
         destinationName = trimmed;
       }
-      return protectedClient.request<MembershipActionContext>(
+      return clientForCredential(credential).request<MembershipActionContext>(
         "/api/v1/client/community/membership-context",
         {
           query: {
@@ -116,18 +126,18 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
         { method: "POST", body, cache: "no-store" },
       );
     },
-    readExitInventory() {
-      return protectedClient.request<ExitInventory>(
+    readExitInventory(credential?: RequestCredential) {
+      return clientForCredential(credential).request<ExitInventory>(
         "/api/v1/client/finance/exit-inventory",
         { cache: "no-store" },
       );
     },
-    requestMemberExit(body: MemberExitRequest, idempotencyKey: string) {
+    requestMemberExit(body: MemberExitRequest, idempotencyKey: string, credential?: RequestCredential) {
       assertPositiveInteger(body.expected_membership_version, "membership revision");
       if (body.confirm_voluntary_exit !== true)
         throw new Error("Voluntary exit confirmation is required.");
       assertIdempotencyKey(idempotencyKey);
-      return protectedClient.request<MemberExitReceipt>(
+      return clientForCredential(credential).request<MemberExitReceipt>(
         "/api/v1/client/finance/exit-requests",
         {
           method: "POST",
@@ -137,27 +147,44 @@ export function createReleaseClientCasesApi(protectedClient: ApiClient) {
         },
       );
     },
-    listOwnExitCases(after?: string, limit = 20) {
+    listOwnExitCases(after?: string, limit = 20, credential?: RequestCredential) {
       assertPage(after, limit);
-      return protectedClient.request<ExitPage>(
+      return clientForCredential(credential).request<ExitPage>(
         "/api/v1/client/finance/exit-requests",
         { query: { ...(after ? { after } : {}), limit }, cache: "no-store" },
       );
     },
-    readOwnExitCase(caseId: string) {
+    readOwnExitCase(caseId: string, credential?: RequestCredential) {
       assertUuid(caseId, "member exit case identifier");
-      return protectedClient.request<OwnerExitStatus>(
+      return clientForCredential(credential).request<OwnerExitStatus>(
         `/api/v1/client/finance/exit-requests/${caseId}`,
         { cache: "no-store" },
       );
     },
-    withdrawMemberExit(caseId: string, body: ExitWithdrawal, idempotencyKey: string) {
+    withdrawMemberExit(caseId: string, body: ExitWithdrawal, idempotencyKey: string, credential?: RequestCredential) {
       assertUuid(caseId, "member exit case identifier");
       if (!Number.isInteger(body.expected_review_number) || body.expected_review_number < 1)
         throw new Error("Invalid member exit review number.");
       assertIdempotencyKey(idempotencyKey);
-      return protectedClient.request<ExitReviewReceipt>(
+      return clientForCredential(credential).request<ExitReviewReceipt>(
         `/api/v1/client/finance/exit-requests/${caseId}/withdraw`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
+          body,
+          cache: "no-store",
+        },
+      );
+    },
+    completeMemberExit(caseId: string, body: ExitCompletion, idempotencyKey: string, credential?: RequestCredential) {
+      assertUuid(caseId, "member exit case identifier");
+      assertPositiveInteger(body.expected_review_number, "member exit review revision");
+      assertDigest(body.expected_checklist_sha256);
+      if (body.confirm_permanent_exit !== true)
+        throw new Error("Permanent exit confirmation is required.");
+      assertIdempotencyKey(idempotencyKey);
+      return clientForCredential(credential).request<ExitCompletionReceipt>(
+        `/api/v1/client/finance/exit-requests/${caseId}/complete`,
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },

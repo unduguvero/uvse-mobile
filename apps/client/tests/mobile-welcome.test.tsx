@@ -38,7 +38,9 @@ describe("shared mobile welcome", () => {
     expect(
       screen.getByRole("header", { name: "We grow better, together." }),
     ).toBeTruthy();
-    expect(screen.getByText("BELONG · BUILD · FLOURISH")).toBeTruthy();
+    expect(screen.getByText("BELONG · BUILD · FLOURISH")).toHaveStyle({
+      color: "#087f5b",
+    });
     expect(
       screen.getByLabelText("Community growth illustration"),
     ).toBeTruthy();
@@ -98,5 +100,8 @@ describe("shared mobile welcome", () => {
       screen.getByTestId("community-growth-artwork").props.style
         .backgroundColor,
     ).toBe("#123A34");
+    expect(screen.getByText("BELONG · BUILD · FLOURISH")).toHaveStyle({
+      color: "#fac65f",
+    });
   });
 });
