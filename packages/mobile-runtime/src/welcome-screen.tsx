@@ -170,7 +170,7 @@ export function MobileWelcome({
           >
             <NKText
               style={{
-                color: theme.colors.primary,
+                color: dark ? theme.colors.accent : theme.colors.primary,
                 fontSize: compact ? 9 : undefined,
                 letterSpacing: 1.4,
               }}
