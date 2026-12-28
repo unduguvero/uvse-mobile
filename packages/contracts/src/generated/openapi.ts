@@ -182,6 +182,7 @@ export type AdminPeopleMemberView = {
   executive_appointment_id: string | null;
   executive_office: ExecutiveOffice | null;
   executive_version: number | null;
+  cbo_name: string;
 };
 
 export type AdminPeopleResponse = {

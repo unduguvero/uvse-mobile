@@ -62692,6 +62692,10 @@
               }
             ],
             "title": "Executive Version"
+          },
+          "cbo_name": {
+            "type": "string",
+            "title": "Cbo Name"
           }
         },
         "additionalProperties": false,
@@ -62700,6 +62704,7 @@
           "membership_id",
           "display_name",
           "cbo_id",
+          "cbo_name",
           "group_id",
           "organization_name",
           "state",

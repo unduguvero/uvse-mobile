@@ -2798,6 +2798,7 @@ export function businessNavigation(
                 membership_id: "00000000-0000-4000-8000-000000000070",
                 display_name: "Nia Member",
                 cbo_id: business.organization_id,
+                cbo_name: adminRoleOverride === "cbo_admin" ? "Current CBO" : "Owned organization",
                 group_id: adminRoleOverride === "cbo_admin" ? "00000000-0000-4000-8000-000000000021" : null,
                 organization_name: adminRoleOverride === "cbo_admin" ? "Current Group" : "Owned organization",
                 state: membershipState,
@@ -2812,6 +2813,7 @@ export function businessNavigation(
                 membership_id: "00000000-0000-4000-8000-000000000071",
                 display_name: "Zeus Member",
                 cbo_id: business.organization_id,
+                cbo_name: "Owned CBO",
                 group_id: business.organization_id,
                 organization_name: "Owned organization",
                 state: "active",
@@ -5498,12 +5500,39 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     expect(screen.getByText("Membership ID")).toBeTruthy();
     expect(screen.getByText("00000000-0000-4000-8000-000000000070")).toBeTruthy();
+    expect(screen.getByText("CBO")).toBeTruthy();
+    expect(screen.getAllByText("Owned organization").length).toBeGreaterThan(0);
+    expect(screen.getByText("No Group placement")).toBeTruthy();
+    expect(screen.queryByText("Organization")).toBeNull();
     expect(screen.getByText("Available updates")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "End membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm end membership" }));
     await waitFor(() => expect(screen.getByText("revoked")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Close bottom sheet" }));
     expect(screen.queryByText("Membership ID")).toBeNull();
+  });
+
+  it("shows canonical CBO and Group names for a grouped People member", async () => {
+    if (audience !== "admin") return;
+    const { screen } = await mount(
+      "community",
+      "admin",
+      false,
+      "cbo_admin",
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("tab", { name: "Members" }).length).toBeGreaterThan(0),
+    );
+    const membersTab = screen
+      .getAllByRole("tab", { name: "Members" })
+      .find((tab) => tab.props.accessibilityState?.selected === false);
+    if (membersTab) await fireEvent.press(membersTab);
+    await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
+
+    expect(screen.getByText("Current CBO")).toBeTruthy();
+    expect(screen.getByText("Current Group")).toBeTruthy();
+    expect(screen.queryByText("00000000-0000-4000-8000-000000000021")).toBeNull();
   });
 
   it("suspends and reactivates a member while preserving access guidance", async () => {
