@@ -201,7 +201,6 @@ export function MobileWelcome({
               </NKText>
               <NKText
                 style={compact ? { fontSize: 12, lineHeight: 18 } : undefined}
-                tone="muted"
               >
                 Your money, your people, your goals — one trusted place for your
                 community.
