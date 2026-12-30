@@ -107,7 +107,7 @@ function NKBrandName() {
 function BrandTagline({ audience }: { audience: "admin" | "client" }) {
   const theme = useNativeKitTheme();
   return (
-    <TextLabel style={{ color: theme.colors.muted, fontSize: 9 }}>
+    <TextLabel style={{ color: theme.colors.foreground, fontSize: 9 }}>
       {`${audience.toUpperCase()} · ACCOUNT SETUP`}
     </TextLabel>
   );
