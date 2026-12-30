@@ -62,6 +62,22 @@ function api(fetchImpl: typeof fetch) {
 }
 
 describe("release organization savings API", () => {
+  it("does not dispatch a queued contribution after its signal is aborted during credential acquisition", async () => {
+    let provideCredential: (value: string) => void = () => {};
+    const credential = new Promise<string>((resolve) => { provideCredential = resolve; });
+    const fetchImpl = vi.fn<typeof fetch>();
+    const savings = createReleaseOrganizationSavingsApi(createApiClient({
+      baseUrl: "https://api.example", fetchImpl, accessTokenProvider: () => credential,
+    }));
+    const controller = new AbortController();
+    const pending = savings.contributeClientSavings(organizationId, 1200, "123456", digest, key, controller.signal);
+    const rejected = expect(pending).rejects.toThrow("Request aborted before dispatch.");
+    controller.abort();
+    provideCredential("a".repeat(43));
+    await rejected;
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("reads the scoped disclosure and posts an exact accepted own-wallet contribution", async () => {
     const requests: Array<{ url: URL; init?: RequestInit }> = [];
     const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {

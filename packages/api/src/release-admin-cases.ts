@@ -1,5 +1,5 @@
 import type { OpenApiOperations } from "@undugu/contracts";
-import type { createApiClient } from "./client";
+import type { RequestCredential, createApiClient } from "./client";
 
 type ApiClient = ReturnType<typeof createApiClient>;
 type TransferPage = OpenApiOperations["/api/v1/admin/community/membership-transfers"]["get"]["responses"]["200"];
@@ -49,7 +49,15 @@ function assertPositiveAmount(value: string) {
 }
 
 /** Protected Admin transport for reviewable membership, exit, and succession cases. */
-export function createReleaseAdminCasesApi(protectedClient: ApiClient) {
+export function createReleaseAdminCasesApi(
+  protectedClient: ApiClient,
+  bindProtectedClient: (credential: RequestCredential) => ApiClient = () => protectedClient,
+) {
+  function clientForCredential(credential?: RequestCredential) {
+    if (!credential) return protectedClient;
+    credential.assertCurrent();
+    return bindProtectedClient(credential);
+  }
   return {
     listTransferDisputes(cursor?: string, limit = 20) {
       assertPage(cursor, limit);
@@ -108,18 +116,18 @@ export function createReleaseAdminCasesApi(protectedClient: ApiClient) {
         { method: "POST", body, cache: "no-store" },
       );
     },
-    listBranchExitCases(branchId: string, after?: string, limit = 20) {
+    listBranchExitCases(branchId: string, after?: string, limit = 20, credential?: RequestCredential) {
       assertUuid(branchId, "Branch identifier");
       assertPage(after, limit);
-      return protectedClient.request<ExitPage>(
+      return clientForCredential(credential).request<ExitPage>(
         `/api/v1/admin/finance/branches/${branchId}/exit-requests`,
         { query: { ...(after ? { after } : {}), limit }, cache: "no-store" },
       );
     },
-    readBranchExitCase(branchId: string, caseId: string) {
+    readBranchExitCase(branchId: string, caseId: string, credential?: RequestCredential) {
       assertUuid(branchId, "Branch identifier");
       assertUuid(caseId, "member exit case identifier");
-      return protectedClient.request<ExitStatus>(
+      return clientForCredential(credential).request<ExitStatus>(
         `/api/v1/admin/finance/branches/${branchId}/exit-requests/${caseId}`,
         { cache: "no-store" },
       );
@@ -129,6 +137,7 @@ export function createReleaseAdminCasesApi(protectedClient: ApiClient) {
       caseId: string,
       body: ExitReview,
       idempotencyKey: string,
+      credential?: RequestCredential,
     ) {
       assertUuid(branchId, "Branch identifier");
       assertUuid(caseId, "member exit case identifier");
@@ -136,7 +145,7 @@ export function createReleaseAdminCasesApi(protectedClient: ApiClient) {
         throw new Error("Invalid member exit review number.");
       assertDigest(body.expected_checklist_sha256);
       assertIdempotencyKey(idempotencyKey, 16, 128);
-      return protectedClient.request<ExitReviewReceipt>(
+      return clientForCredential(credential).request<ExitReviewReceipt>(
         `/api/v1/admin/finance/branches/${branchId}/exit-requests/${caseId}/reviews`,
         {
           method: "POST",

@@ -154,6 +154,7 @@ export function GrowMatchingSponsorBudget({
       {draft && !review ? (
         <>
           <TextField label={draft === "ceiling" ? "Budget ceiling in KES" : "Funding amount in KES"}
+            aria-label={draft === "ceiling" ? "Budget ceiling in KES" : "Funding amount in KES"}
             value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
           <Button variant="secondary" disabled={!validAmount} onPress={() => {
             if (!validAmount || !amountMinor) return;

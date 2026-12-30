@@ -1007,6 +1007,7 @@ export function MobileOnboardingStepScreen({
     !!status.capabilities?.complete;
   const progressStep = current === "profile" ? 4 : current === "security" ? 5 : 6;
   const progressLabel = current === "profile" ? "Your profile" : current === "security" ? "Account security" : "Review";
+  const profileSectionLabel = session.audience === "admin" ? "ADMIN PROFILE" : "MEMBER PROFILE";
   return (
     <OnboardingScreen
       screenKey={current}
@@ -1036,7 +1037,7 @@ export function MobileOnboardingStepScreen({
         icon={current === "profile" ? UserRound : current === "security" ? ShieldCheck : ClipboardList}
       >
         {current === "profile"
-          ? "MEMBER PROFILE"
+          ? profileSectionLabel
           : current === "security"
             ? "MFA PROTECTION"
             : "FINAL REVIEW"}

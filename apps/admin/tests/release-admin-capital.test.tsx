@@ -1,6 +1,7 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import type {
   AdminCommunityResponse,
+  CapitalRedemptionIssuerView,
   CommunityOrganizationView,
   RedemptionQuoteView,
 } from "@undugu/contracts";
@@ -24,6 +25,7 @@ const quoteDigest = "a".repeat(64);
 const fundingDigest = "b".repeat(64);
 const evidenceId = "00000000-0000-4000-8000-000000000006";
 const evidenceDigest = "c".repeat(64);
+const issuerName = "North Branch Cooperative";
 
 const branch: CommunityOrganizationView = {
   id: branchId,
@@ -107,6 +109,7 @@ function sessionFor({
 } = {}) {
   const readAdminCommunity = jest.fn(async () => community);
   const listRedemptions = jest.fn(async () => page);
+  const readRedemptionIssuer = jest.fn(async () => ({ issuer_id: branchId, issuer_name: issuerName }));
   const readFunding = jest.fn(async () => fundingStatus ?? funding());
   const reviewRedemption = jest.fn(async () => reviewResult);
   const settleFunding = jest.fn(async () => settlementResult);
@@ -126,7 +129,9 @@ function sessionFor({
     next_after: null,
   }));
   const openEvidence = jest.fn(async () => ({ mediaType: "image/png", data: Uint8Array.of(88).buffer }));
-  const releaseAdminCapital = { listRedemptions, readFunding, reviewRedemption, settleFunding, reviewRedemptionFunding };
+  const releaseAdminCapital = {
+    listRedemptions, readRedemptionIssuer, readFunding, reviewRedemption, settleFunding, reviewRedemptionFunding,
+  };
   mockSession.current = {
     audience,
     state: {
@@ -154,8 +159,14 @@ function sessionFor({
     },
     proveBusinessTotp,
   };
-  return { readAdminCommunity, listRedemptions, readFunding, reviewRedemption, settleFunding,
+  return { readAdminCommunity, listRedemptions, readRedemptionIssuer, readFunding, reviewRedemption, settleFunding,
     reviewRedemptionFunding, proveBusinessTotp, listEvidence, openEvidence };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((complete) => { resolve = complete; });
+  return { promise, resolve };
 }
 
 async function openQueue() {
@@ -174,7 +185,8 @@ describe("Admin share capital review", () => {
     const screen = await openQueue();
 
     await waitFor(() => expect(api.listRedemptions).toHaveBeenCalledWith(branchId, undefined, 25, expect.any(AbortSignal)));
-    await fireEvent.press(screen.getByRole("button", { name: "Review exact quote" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review ordinary redemption quote" }));
+    await waitFor(() => expect(screen.getByText(`Issuer · ${issuerName}`)).toBeTruthy());
     expect(screen.getByText(`Quote SHA-256 · ${quoteDigest}`)).toBeTruthy();
     expect(screen.getByText("1 fully paid purchase lot(s) are bound to this quote.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Review and approve exact quote" }));
@@ -205,7 +217,8 @@ describe("Admin share capital review", () => {
     await waitFor(() => expect(api.readAdminCommunity).toHaveBeenCalledWith(undefined, 100, undefined, "branch"));
     await fireEvent.press(screen.getByRole("button", { name: "North Branch" }));
     await waitFor(() => expect(api.listRedemptions).toHaveBeenCalledWith(branchId, undefined, 25, expect.any(AbortSignal)));
-    await fireEvent.press(screen.getByRole("button", { name: "Review exact quote" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review ordinary redemption quote" }));
+    await waitFor(() => expect(screen.getByText(`Issuer · ${issuerName}`)).toBeTruthy());
     await waitFor(() => expect(api.readFunding).toHaveBeenCalledWith(branchId, quoteId, "50000", expect.any(AbortSignal)));
     expect(screen.getByText("Approved for Foundation settlement")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Settle approved funding" }));
@@ -239,7 +252,8 @@ describe("Admin share capital review", () => {
     const screen = await openQueue();
     await fireEvent.press(screen.getByRole("button", { name: "North Branch" }));
     await waitFor(() => expect(api.listRedemptions).toHaveBeenCalled());
-    await fireEvent.press(screen.getByRole("button", { name: "Review exact quote" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review ordinary redemption quote" }));
+    await waitFor(() => expect(screen.getByText(`Issuer · ${issuerName}`)).toBeTruthy());
     await waitFor(() => expect(api.readFunding).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Review funding approval" })).toBeDisabled();
     await fireEvent.press(screen.getByRole("button", { name: "View issuer funding evidence" }));
@@ -265,7 +279,8 @@ describe("Admin share capital review", () => {
     const screen = await openQueue();
     await fireEvent.press(screen.getByRole("button", { name: "North Branch" }));
     await waitFor(() => expect(api.listRedemptions).toHaveBeenCalled());
-    await fireEvent.press(screen.getByRole("button", { name: "Review exact quote" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Review ordinary redemption quote" }));
+    await waitFor(() => expect(screen.getByText(`Issuer · ${issuerName}`)).toBeTruthy());
     await waitFor(() => expect(api.readFunding).toHaveBeenCalled());
     await fireEvent.press(screen.getByRole("button", { name: "View issuer funding evidence" }));
     expect(api.listEvidence).not.toHaveBeenCalled();
@@ -296,5 +311,28 @@ describe("Admin share capital review", () => {
     );
     expect(screen.queryByText("Share capital reviews")).toBeNull();
     expect(api.readAdminCommunity).not.toHaveBeenCalled();
+  });
+
+  it("holds new review actions until the exact issuer name resolves for the selected quote", async () => {
+    const api = sessionFor();
+    const pending = deferred<CapitalRedemptionIssuerView>();
+    api.readRedemptionIssuer.mockReturnValue(pending.promise);
+    const screen = await openQueue();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Review ordinary redemption quote" }));
+    await waitFor(() => expect(api.readRedemptionIssuer).toHaveBeenCalledWith(
+      branchId, quoteId, branchId, expect.any(AbortSignal),
+    ));
+    expect(screen.getByText("Loading legal issuer name")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review and approve exact quote" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reject exact quote" })).toBeNull();
+
+    await act(async () => {
+      pending.resolve({ issuer_id: branchId, issuer_name: issuerName });
+      await pending.promise;
+    });
+    await waitFor(() => expect(screen.getByText(`Issuer · ${issuerName}`)).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Review and approve exact quote" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reject exact quote" })).toBeEnabled();
   });
 });

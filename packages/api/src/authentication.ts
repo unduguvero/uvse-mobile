@@ -47,6 +47,19 @@ export function createAuthenticationApi(
       body: OpenApiOperations["/api/v1/auth/password-reset/confirm"]["post"]["requestBody"],
     ) =>
       publicClient.post<void>("/api/v1/auth/password-reset/confirm", body),
+    startFormerMemberPasswordReset: (
+      body: OpenApiOperations["/api/v1/auth/password-reset/start"]["post"]["requestBody"],
+    ) =>
+      publicClient.requestValidated<
+        OpenApiOperations["/api/v1/auth/password-reset/start"]["post"]["responses"]["202"]
+      >(
+        "/api/v1/auth/former-member/password-reset/start",
+        PasswordResetStartResponseSchema,
+        { method: "POST", body },
+      ),
+    confirmFormerMemberPasswordReset: (
+      body: OpenApiOperations["/api/v1/auth/password-reset/confirm"]["post"]["requestBody"],
+    ) => publicClient.post<void>("/api/v1/auth/former-member/password-reset/confirm", body),
     startFactorRecovery: (
       body: Post<"/api/v1/auth/factor-recovery/start">["body"],
     ) =>

@@ -75,7 +75,7 @@ export function PrivateFinanceEvidence({
 
   return (
     <Surface style={{ gap: 8 }}>
-      {!open ? <Button variant="secondary" onPress={() => setOpen(true)}>View {label}</Button> : (
+      {!open ? <Button variant="secondary" onPress={() => setOpen(true)}>{`View ${label}`}</Button> : (
         <>
           <NKText variant="label">{label}</NKText>
           {preview ? (

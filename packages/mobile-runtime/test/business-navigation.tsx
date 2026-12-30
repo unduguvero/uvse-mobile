@@ -1,6 +1,7 @@
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import type { ComponentType } from "react";
 import * as LocalAuthentication from "expo-local-authentication";
+import * as SecureStore from "expo-secure-store";
 import { setStringAsync } from "expo-clipboard";
 import { randomUUID } from "expo-crypto";
 import { AppState, Platform } from "react-native";
@@ -14,6 +15,7 @@ import type {
   DebitLimitPolicyView,
   ParticipationPage,
   NotificationInboxResponse,
+  KycView,
   ProgramView,
   WorkspaceView,
 } from "@undugu/contracts";
@@ -24,10 +26,11 @@ import {
 } from "../src";
 
 import { parseProviderStatementFile, pickProviderStatementFile } from "../src/provider-statement-file";
-import { pickPrivateDocument } from "../src/private-document";
+import { pickKycDocument, pickPrivateDocument } from "../src/private-document";
 
 jest.mock("../src/private-document", () => ({
   ...jest.requireActual("../src/private-document"),
+  pickKycDocument: jest.fn(),
   pickPrivateDocument: jest.fn(),
 }));
 
@@ -97,7 +100,17 @@ export function businessNavigation(
   replace: jest.Mock,
   setRouteParams?: (params: Record<string, string>) => void,
 ) {
+  const secureStoreItems = new Map<string, string>();
+  let secureStoreDeleteFailure = false;
+  let goalPaymentIntentOnNextPost: Record<string, unknown> | null = null;
+  let goalPaymentIntentOnNextRead: Record<string, unknown> | null = null;
+  const secureStoreMock = SecureStore as unknown as {
+    getItemAsync: { mockImplementation: (implementation: (key: string) => Promise<string | null>) => void };
+    setItemAsync: { mockImplementation: (implementation: (key: string, value: string) => Promise<void>) => void };
+    deleteItemAsync: { mockImplementation: (implementation: (key: string) => Promise<void>) => void };
+  };
   let seedSubscriptionApproval = false;
+  let failSubscriptionPaymentReadAfterRequest = false;
   let seedGroupPenalty = false;
   let seedActivationFee = false;
   let seedActivationRecoveries = false;
@@ -107,9 +120,41 @@ export function businessNavigation(
   let seedReconciliationCase = false;
   let seedKycPdf = false;
   let seedKraPinReview = false;
+  let ownKycRevision = 0;
+  let ownKycDocuments: KycView["documents"] = [];
   let sharePurchaseFixture = false;
+  let appStateDescriptor: PropertyDescriptor | undefined;
+  let appStateSubscription: jest.SpyInstance | undefined;
   beforeEach(() => {
+    appStateDescriptor = Object.getOwnPropertyDescriptor(AppState, "currentState");
+    Object.defineProperty(AppState, "currentState", { configurable: true, value: "active" });
+    appStateSubscription = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation(() => ({ remove: jest.fn() }));
+    jest.mocked(randomUUID).mockReset().mockReturnValue("10000000-0000-4000-8000-000000000001");
+    secureStoreItems.clear();
+    secureStoreDeleteFailure = false;
+    goalPaymentIntentOnNextPost = null;
+    goalPaymentIntentOnNextRead = null;
+    secureStoreMock.getItemAsync.mockImplementation(async (key) => {
+      expect(key).toMatch(/^[A-Za-z0-9._-]+$/);
+      if (goalPaymentIntentOnNextRead) {
+        secureStoreItems.set(key, JSON.stringify(goalPaymentIntentOnNextRead));
+        goalPaymentIntentOnNextRead = null;
+      }
+      return secureStoreItems.get(key) ?? null;
+    });
+    secureStoreMock.setItemAsync.mockImplementation(async (key, value) => {
+      expect(key).toMatch(/^[A-Za-z0-9._-]+$/);
+      secureStoreItems.set(key, value);
+    });
+    secureStoreMock.deleteItemAsync.mockImplementation(async (key) => {
+      expect(key).toMatch(/^[A-Za-z0-9._-]+$/);
+      if (secureStoreDeleteFailure) throw new Error("Synthetic secure-store deletion failure.");
+      secureStoreItems.delete(key);
+    });
     seedSubscriptionApproval = false;
+    failSubscriptionPaymentReadAfterRequest = false;
     seedGroupPenalty = false;
     seedActivationFee = false;
     seedActivationRecoveries = false;
@@ -119,11 +164,25 @@ export function businessNavigation(
     seedReconciliationCase = false;
     seedKycPdf = false;
     seedKraPinReview = false;
+    ownKycRevision = 0;
+    ownKycDocuments = [];
     sharePurchaseFixture = false;
     replace.mockClear();
     jest.mocked(pickProviderStatementFile).mockReset();
+    jest.mocked(pickKycDocument).mockReset();
     setRouteParams?.({});
   });
+  afterEach(() => {
+    appStateSubscription?.mockRestore();
+    appStateSubscription = undefined;
+    if (appStateDescriptor) Object.defineProperty(AppState, "currentState", appStateDescriptor);
+    else Reflect.deleteProperty(AppState, "currentState");
+    appStateDescriptor = undefined;
+  });
+  async function withNoopAppStateSubscription(action: () => Promise<void>) {
+    expect(AppState.currentState).toBe("active");
+    await action();
+  }
   async function mount(
     destination: keyof Routes = "home",
     providerAudience: "client" | "admin" = audience,
@@ -140,6 +199,8 @@ export function businessNavigation(
     adminCommunityOrganizationsSeed: WorkspaceView["organizations"] | null = null,
     paginateAdminCommunity = false,
     clientFinanceRequestsLoading = false,
+    clientGrowRoundOverdue = true,
+    includeSecondPendingKycCase = false,
   ) {
     const platformAdmin =
       providerAudience === "admin" && adminRoleOverride === "platform_admin";
@@ -155,6 +216,24 @@ export function businessNavigation(
     let comparisonReadCount = 0;
     let subscriptionPaymentRequested = false;
     let subscriptionPaymentReviewed = false;
+    let adminKycQueueFailure = false;
+    let adminKycReadFailureSubjectId: string | null = null;
+    let currentKycQueueOrganizationId: string | null = null;
+    const ownKycSnapshot = (): KycView => ({
+      status: "not_submitted",
+      revision: ownKycRevision,
+      documents: ownKycDocuments,
+      organization_id: null,
+      document_set_type: null,
+      can_submit: ownKycDocuments.length > 0,
+      combined_sides_confirmed: false,
+      has_national_id_number: false,
+      has_passport_number: false,
+      kra_pin_status: "not_provided",
+      has_kra_pin_certificate: ownKycDocuments.some(
+        (document) => document.document_type === "kra_pin_certificate",
+      ),
+    });
     const subscriptionPaymentId = "00000000-0000-4000-8000-000000000718";
     const subscriptionObligationId = "00000000-0000-4000-8000-000000000723";
     const business: BusinessSessionResponse = {
@@ -288,6 +367,46 @@ export function businessNavigation(
       maturity_journal_id: null,
     };
     let fixedDepositPosted = false;
+    let fixedDepositMatured = false;
+    let fixedDepositRolloverState: "available" | "authorized" | "revoked" | "wallet" | "rolled_over" = "available";
+    let fixedDepositRolloverAuthorizeAttempts = 0;
+    let fixedDepositRolloverReadFailures = 0;
+    let settleRolloverToWalletOnRead = false;
+    let failFirstRolloverAuthorization = true;
+    let fixedDepositRolloverConflictNextAuthorize = false;
+    const fixedDepositRolloverKeys: string[] = [];
+    let holdNextClientTotpProof = false;
+    let releaseClientTotpProof: (() => void) | null = null;
+    const fixedDepositRolloverOfferDigest = "f".repeat(64);
+    const fixedDepositRolloverTerms = {
+      policy_version: 1, currency: "KES", principal_minor: "100493", term_days: 90,
+      annual_rate_basis_points: 200, interest_minor: "495", maturity_amount_minor: "100988",
+      early_withdrawal_allowed: false, maturity_destination: "source_wallet",
+      terms_digest: "d".repeat(64),
+    };
+    function fixedDepositRolloverView() {
+      const resolved = fixedDepositRolloverState === "revoked" || fixedDepositRolloverState === "wallet"
+        || fixedDepositRolloverState === "rolled_over";
+      return {
+        deposit_id: fixedDepositReceipt.deposit_id,
+        state: fixedDepositRolloverState,
+        authorization_expires_at: fixedDepositReceipt.matures_at,
+        offer_digest: fixedDepositRolloverOfferDigest,
+        next_terms: fixedDepositRolloverTerms,
+        authorized_at: fixedDepositRolloverState === "available" ? null : "2026-12-01T12:00:00Z",
+        resolved_at: resolved ? "2026-12-02T12:00:00Z" : null,
+        renewed_deposit_id: fixedDepositRolloverState === "rolled_over" ? "00000000-0000-4000-8000-000000000734" : null,
+        reason: null,
+      };
+    }
+    function fixedDepositHistoryView() {
+      return {
+        ...fixedDepositReceipt,
+        state: fixedDepositMatured ? "matured" : "funded",
+        matured_at: fixedDepositMatured ? "2027-02-27T12:40:01Z" : null,
+        maturity_journal_id: fixedDepositMatured ? "00000000-0000-4000-8000-000000000735" : null,
+      };
+    }
     const shareBranchId = "00000000-0000-4000-8000-000000000695";
     let sharePurchaseCount = 0;
     const sharePurchaseKeys: string[] = [];
@@ -314,12 +433,18 @@ export function businessNavigation(
     let growOrganizationParticipations: ParticipationPage["items"] = [];
     const growPrograms = growProgramSeed;
     const growProgramProposals: Record<string, unknown>[] = [];
+    const growPaymentRequests: Array<{ body: Record<string, unknown>; key: string; cycle_id: string }> = [];
+    const growPaymentEvents: string[] = [];
+    const acceptedGrowPaymentKeys = new Set<string>();
+    let growPaymentResponseStatuses: number[] = [];
     let remoteRevoked = false;
     let logoutFailure = false;
     let financeUnavailableNow = financeUnavailable;
     let unverifiedWithdrawalAt: "quote" | "request" | null = null;
     let denyWalletDebit = false;
     let subscriptionPolicy: CboSubscriptionPolicyView | null = null;
+    let subscriptionPolicyDraftFailures = 0;
+    const subscriptionPolicyDraftKeys: string[] = [];
     let debitPolicy: DebitLimitPolicyView | null = null;
     const subscriptionDefault: CboSubscriptionPolicyView = {
       policy_id: "00000000-0000-4000-8000-000000000500",
@@ -350,6 +475,7 @@ export function businessNavigation(
     const acceptedBranchTransfers = new Map<string, Record<string, unknown>>();
     const subjectId = "00000000-0000-4000-8000-000000000010";
     const assetId = "00000000-0000-4000-8000-000000000011";
+    const secondSubjectId = "00000000-0000-4000-8000-000000000012";
     let kycStatus = "pending_verification";
     let kycRevision = 2;
     const groupId = "00000000-0000-4000-8000-000000000020";
@@ -545,6 +671,28 @@ export function businessNavigation(
           expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${"B".repeat(43)}`);
           return new Response(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), { headers: { "Content-Type": "image/png" } });
         }
+        if (path === `/api/v1/kyc/${providerAudience}`)
+          return Response.json(ownKycSnapshot());
+        if (
+          path.startsWith(`/api/v1/kyc/${providerAudience}/documents/`) &&
+          init?.method === "PUT"
+        ) {
+          expect(url.searchParams.get("expected_revision")).toBe(String(ownKycRevision));
+          const documentType = path.split("/").at(-1) as KycView["documents"][number]["document_type"];
+          ownKycDocuments = [
+            ...ownKycDocuments.filter((document) => document.document_type !== documentType),
+            {
+              id: "00000000-0000-4000-8000-000000000011",
+              document_type: documentType,
+              media_type: "image/png",
+              byte_length: 8,
+              created_at: "2026-12-23T00:00:00Z",
+              page_count: null,
+            },
+          ];
+          ownKycRevision += 1;
+          return Response.json(ownKycSnapshot());
+        }
         if (path === "/api/v1/auth/session") return Response.json(businessSessionView);
         if (path === "/api/v1/auth/logout") {
           expect(init?.method).toBe("POST");
@@ -607,11 +755,19 @@ export function businessNavigation(
           remoteRevoked = true;
           return new Response(null, { status: 204 });
         }
-        if (path === `/api/v1/admin/kyc/${subjectId}`)
+        const requestedKycSubjectId = path.match(
+          /^\/api\/v1\/admin\/kyc\/([0-9a-f-]{36})$/i,
+        )?.[1];
+        if (requestedKycSubjectId === adminKycReadFailureSubjectId)
+          return Response.json(
+            { error: { code: "temporarily_unavailable", message: "Synthetic KYC case unavailable." } },
+            { status: 503 },
+          );
+        if (requestedKycSubjectId && [subjectId, secondSubjectId].includes(requestedKycSubjectId))
           return Response.json({
             status: kycStatus,
             revision: kycRevision,
-            organization_id: business.organization_id,
+            organization_id: currentKycQueueOrganizationId ?? business.organization_id,
             ...(seedKraPinReview ? {
               kra_pin: "A123456789B", kra_pin_status: "pending_verification", has_kra_pin_certificate: true,
             } : {}),
@@ -627,21 +783,43 @@ export function businessNavigation(
             ],
           });
         if (path === "/api/v1/admin/kyc/pending") {
-          expect(url.searchParams.get("organization_id")).toBe(
-            business.organization_id,
-          );
+          const requestedOrganizationId = url.searchParams.get("organization_id");
+          expect(requestedOrganizationId).toBeTruthy();
+          expect(
+            requestedOrganizationId === business.organization_id ||
+              adminCommunityOrganizationsSeed?.some(
+                (organization) => organization.id === requestedOrganizationId,
+              ),
+          ).toBe(true);
           expect(url.searchParams.get("limit")).toBe("50");
+          currentKycQueueOrganizationId = requestedOrganizationId;
+          if (adminKycQueueFailure)
+            return Response.json(
+              { error: { code: "temporarily_unavailable", message: "Synthetic queue unavailable." } },
+              { status: 503 },
+            );
+          const cases = [
+            {
+              subject_id: subjectId,
+              organization_id: requestedOrganizationId,
+              status: "pending_verification",
+              revision: 2,
+              document_count: 1,
+              updated_at: "2026-11-01T00:00:00Z",
+            },
+            ...(includeSecondPendingKycCase
+              ? [{
+                  subject_id: secondSubjectId,
+                  organization_id: requestedOrganizationId,
+                  status: "pending_verification",
+                  revision: 2,
+                  document_count: 1,
+                  updated_at: "2026-11-01T00:00:00Z",
+                }]
+              : []),
+          ];
           return Response.json({
-            cases: [
-              {
-                subject_id: subjectId,
-                organization_id: business.organization_id,
-                status: "pending_verification",
-                revision: 2,
-                document_count: 1,
-                updated_at: "2026-11-01T00:00:00Z",
-              },
-            ],
+            cases,
           });
         }
         if (path === "/api/v1/admin/audit") {
@@ -994,8 +1172,11 @@ export function businessNavigation(
           }
           return Response.json({ items: growPrograms });
         }
-        if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path))
-          return Response.json({ program_id: path.split("/").at(-1), title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000", due_at: "2026-11-20T00:00:00Z", is_overdue: true });
+        if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+$/.test(path)) {
+          const programId = path.split("/").at(-1);
+          const program = growPrograms.find((item) => item.program_id === programId);
+          return Response.json({ program_id: programId, title: "Group rotation", recurrence: "monthly", program_state: "active", program_version: 3, participation_state: "approved", cycle_number: 1, cycle_state: "active", round_number: 1, round_state: "collecting", recipient_membership_id: "00000000-0000-4000-8000-000000000070", assigned_minor: "5000", paid_minor: "1000", remaining_minor: "4000", target_minor: "10000", collected_minor: "6000", due_at: program?.due_at ?? "2026-11-20T00:00:00Z", is_overdue: clientGrowRoundOverdue });
+        }
         if (/^\/api\/v1\/client\/grow\/merry-go-rounds\/[0-9a-f-]+\/cycles$/.test(path)) {
           const pageNumber = new URL(String(input)).searchParams.has("before_cycle_number") ? 1 : 2;
           return Response.json({
@@ -1078,6 +1259,35 @@ export function businessNavigation(
         }
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/opt-out$/.test(path) && init?.method === "POST")
           return Response.json({ program_id: growPrograms[0]?.program_id, cycle_id: growPrograms[0]?.cycle_id, state: "enrolled" });
+        if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/payments$/.test(path) && init?.method === "POST") {
+          const key = new Headers(init.headers).get("Idempotency-Key") ?? "";
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          const cycleId = path.split("/").at(-2)!;
+          expect(key).toMatch(/^[0-9a-f-]{36}$/i);
+          growPaymentRequests.push({ body, key, cycle_id: cycleId });
+          growPaymentEvents.push("payment");
+          const status = growPaymentResponseStatuses.shift();
+          if (status === 401) {
+            return Response.json(
+              { error: { code: "wallet_pin_invalid", message: "The Wallet PIN was rejected." } },
+              { status },
+            );
+          }
+          if (status === 503) {
+            acceptedGrowPaymentKeys.add(key);
+            return Response.json(
+              { error: { code: "temporarily_unavailable", message: "The payment result is unknown." } },
+              { status },
+            );
+          }
+          acceptedGrowPaymentKeys.add(key);
+          if (goalPaymentIntentOnNextPost) {
+            const storageKey = [...secureStoreItems.keys()].find((candidate) => candidate.includes("goal-payment.v1"));
+            if (storageKey) secureStoreItems.set(storageKey, JSON.stringify(goalPaymentIntentOnNextPost));
+            goalPaymentIntentOnNextPost = null;
+          }
+          return Response.json({ cycle_id: cycleId, state: "posted", collected_minor: "1000", target_minor: "10000" });
+        }
         if (/^\/api\/v1\/client\/grow\/contribution-cycles\/[0-9a-f-]+\/closeout$/.test(path) && init?.method === "POST") {
           expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
           const body = JSON.parse(String(init.body)) as { request_type: "completion" | "end"; expected_cycle_version: number; reason: string };
@@ -1796,8 +2006,17 @@ export function businessNavigation(
           adminFinanceRequest = { ...adminFinanceRequest!, state: "approved", completed_approvals: 1 };
           return Response.json({ request: adminFinanceRequest, completed_approvals: 1 });
         }
-        if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST")
+        if (/^\/api\/v1\/security\/(client|admin)\/totp\/prove$/.test(path) && init?.method === "POST") {
+          if (path === "/api/v1/security/client/totp/prove") {
+            const body = JSON.parse(String(init?.body)) as { code: string };
+            growPaymentEvents.push(`proof:${body.code}`);
+            if (holdNextClientTotpProof) {
+              holdNextClientTotpProof = false;
+              await new Promise<void>((resolve) => { releaseClientTotpProof = resolve; });
+            }
+          }
           return Response.json({ verified: true });
+        }
         const branchEligibilityPath = `/api/v1/admin/finance/branches/${business.organization_id}/eligibility-policies`;
         if (path === branchEligibilityPath) {
           expect(adminRoleOverride).toBe("branch_admin");
@@ -1869,7 +2088,7 @@ export function businessNavigation(
         if (path === "/api/v1/client/finance/fixed-deposits") {
           expect(providerAudience).toBe("client");
           return Response.json({
-            items: fixedDepositPosted ? [fixedDepositReceipt] : [], next_before: null,
+            items: fixedDepositPosted ? [fixedDepositHistoryView()] : [], next_before: null,
           });
         }
         if (path === "/api/v1/client/finance/fixed-deposits/quotes") {
@@ -1885,6 +2104,48 @@ export function businessNavigation(
           expect(new Headers(init?.headers).get("Idempotency-Key")).toBeTruthy();
           fixedDepositPosted = true;
           return Response.json(fixedDepositReceipt, { status: 201 });
+        }
+        if (path === `/api/v1/client/finance/fixed-deposits/${fixedDepositReceipt.deposit_id}/rollover`) {
+          expect(providerAudience).toBe("client");
+          if (fixedDepositRolloverReadFailures > 0) {
+            fixedDepositRolloverReadFailures -= 1;
+            return Response.json({ error: { code: "finance_fixed_deposit_sandbox_unavailable" } }, { status: 503 });
+          }
+          if (settleRolloverToWalletOnRead && fixedDepositRolloverState === "authorized") {
+            fixedDepositRolloverState = "wallet";
+            fixedDepositMatured = true;
+            settleRolloverToWalletOnRead = false;
+          }
+          return Response.json(fixedDepositRolloverView());
+        }
+        if (path === `/api/v1/client/finance/fixed-deposits/${fixedDepositReceipt.deposit_id}/rollover/authorize`) {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            wallet_pin: "123456", offer_digest: fixedDepositRolloverOfferDigest, accept_terms: true,
+          });
+          const key = new Headers(init?.headers).get("Idempotency-Key");
+          expect(key).toBeTruthy();
+          fixedDepositRolloverKeys.push(key ?? "");
+          if (fixedDepositRolloverConflictNextAuthorize) {
+            fixedDepositRolloverConflictNextAuthorize = false;
+            return Response.json({ error: { code: "finance_fixed_deposit_terms_changed" } }, { status: 409 });
+          }
+          fixedDepositRolloverAuthorizeAttempts += 1;
+          if (failFirstRolloverAuthorization && fixedDepositRolloverAuthorizeAttempts === 1)
+            throw new TypeError("Synthetic interrupted response.");
+          fixedDepositRolloverState = "authorized";
+          return Response.json(fixedDepositRolloverView());
+        }
+        if (path === `/api/v1/client/finance/fixed-deposits/${fixedDepositReceipt.deposit_id}/rollover/revoke`) {
+          expect(providerAudience).toBe("client");
+          expect(JSON.parse(String(init?.body))).toEqual({
+            wallet_pin: "123456", offer_digest: fixedDepositRolloverOfferDigest,
+          });
+          const key = new Headers(init?.headers).get("Idempotency-Key");
+          expect(key).toBeTruthy();
+          fixedDepositRolloverKeys.push(key ?? "");
+          fixedDepositRolloverState = "revoked";
+          return Response.json(fixedDepositRolloverView());
         }
         if (path === "/api/v1/client/finance/personal-savings") {
           expect(providerAudience).toBe("client");
@@ -2201,6 +2462,9 @@ export function businessNavigation(
             subscriptionPaymentRequested = true;
             return Response.json(subscriptionPayment, { status: 201 });
           }
+          if (failSubscriptionPaymentReadAfterRequest && subscriptionPaymentRequested) {
+            return Response.json({ error: { code: "local_test_unavailable", message: "Synthetic read failure." } }, { status: 503 });
+          }
           return Response.json({
             amount_due_minor: "300000",
             held_minor: "0",
@@ -2267,7 +2531,9 @@ export function businessNavigation(
           });
         }
         if (path === `${subscriptionPoliciesPath}/drafts` && init?.method === "POST") {
-          expect(new Headers(init.headers).get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+          const idempotencyKey = new Headers(init.headers).get("Idempotency-Key");
+          expect(idempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
+          subscriptionPolicyDraftKeys.push(idempotencyKey ?? "");
           const body = JSON.parse(String(init.body));
           expect(body).toMatchObject({
             expected_version: 0,
@@ -2277,6 +2543,10 @@ export function businessNavigation(
             escalation_after_days: 15,
             rationale: "Update the notice timing",
           });
+          if (subscriptionPolicyDraftFailures > 0) {
+            subscriptionPolicyDraftFailures -= 1;
+            return Response.json({ detail: "temporarily unavailable" }, { status: 503 });
+          }
           subscriptionPolicy = {
             ...subscriptionDefault,
             policy_id: "00000000-0000-4000-8000-000000000501",
@@ -2366,7 +2636,20 @@ export function businessNavigation(
             members: [],
             next_cursor: null,
           });
-        if (path === "/api/v1/admin/community")
+        if (path === "/api/v1/admin/community") {
+          const assignedOrganizations = (
+            adminCommunityOrganizationsSeed ?? workspace.organizations
+          ).filter(
+            (organization) =>
+              url.searchParams.get("kind") === null ||
+              organization.kind === url.searchParams.get("kind"),
+          );
+          const hasCursor = url.searchParams.has("cursor");
+          const organizations = paginateAdminCommunity
+            ? hasCursor
+              ? assignedOrganizations.slice(1)
+              : assignedOrganizations.slice(0, 1)
+            : assignedOrganizations;
           return Response.json({
             role: adminRoleOverride as "platform_admin" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader",
             scope: platformAdmin ? null : {
@@ -2387,16 +2670,13 @@ export function businessNavigation(
               contact_phone: null,
               contact_public: false,
             },
-            organizations: (adminCommunityOrganizationsSeed ?? workspace.organizations).filter(
-              (organization) =>
-                url.searchParams.get("kind") === null ||
-                organization.kind === url.searchParams.get("kind"),
-            ),
+            organizations,
             next_cursor:
-              paginateAdminCommunity && !url.searchParams.has("cursor")
+              paginateAdminCommunity && !hasCursor && assignedOrganizations.length > 1
                 ? "00000000-0000-4000-8000-000000000098"
                 : null,
           });
+        }
         if (path === "/api/v1/admin/community/approvals") {
           const requestedOrganizationId = url.searchParams.get("organization_id");
           if (adminCommunityOrganizationsSeed) {
@@ -2518,6 +2798,7 @@ export function businessNavigation(
                 membership_id: "00000000-0000-4000-8000-000000000070",
                 display_name: "Nia Member",
                 cbo_id: business.organization_id,
+                cbo_name: adminRoleOverride === "cbo_admin" ? "Current CBO" : "Owned organization",
                 group_id: adminRoleOverride === "cbo_admin" ? "00000000-0000-4000-8000-000000000021" : null,
                 organization_name: adminRoleOverride === "cbo_admin" ? "Current Group" : "Owned organization",
                 state: membershipState,
@@ -2532,6 +2813,7 @@ export function businessNavigation(
                 membership_id: "00000000-0000-4000-8000-000000000071",
                 display_name: "Zeus Member",
                 cbo_id: business.organization_id,
+                cbo_name: "Owned CBO",
                 group_id: business.organization_id,
                 organization_name: "Owned organization",
                 state: "active",
@@ -2644,10 +2926,42 @@ export function businessNavigation(
       requests,
       savingsKeys,
       sharePurchaseKeys,
+      subscriptionPolicyDraftKeys,
+      setSubscriptionPolicyDraftFailures: (count: number) => {
+        subscriptionPolicyDraftFailures = count;
+      },
       queryStrings,
       recipientLookupRequests,
       growProgramProposals,
+      growPaymentRequests,
+      growPaymentEvents,
+      acceptedGrowPaymentCount: () => acceptedGrowPaymentKeys.size,
+      readGrowPaymentIntent: () => [...secureStoreItems.entries()].find(([key]) => key.includes("goal-payment.v1"))?.[1] ?? null,
+      setSecureStoreDeleteFailure: (failure: boolean) => {
+        secureStoreDeleteFailure = failure;
+      },
+      setIdempotencyKey: (key: string) => {
+        jest.mocked(randomUUID).mockImplementation(() => key);
+      },
+      setGoalPaymentIntentOnNextPost: (intent: Record<string, unknown>) => {
+        goalPaymentIntentOnNextPost = intent;
+      },
+      setGoalPaymentIntentOnNextRead: (intent: Record<string, unknown>) => {
+        goalPaymentIntentOnNextRead = intent;
+      },
       depositRequestKeys,
+      fixedDepositRolloverKeys,
+      fixedDepositRolloverReadCount: () => requests.filter((path) => path.endsWith("/rollover")).length,
+      seedFixedDeposit: () => { fixedDepositPosted = true; },
+      settleRolloverToWalletOnNextRead: () => { settleRolloverToWalletOnRead = true; },
+      skipFirstRolloverAuthorizationFailure: () => { failFirstRolloverAuthorization = false; },
+      failNextFixedDepositRolloverRead: () => { fixedDepositRolloverReadFailures += 1; },
+      conflictNextRolloverAuthorizationAndFailRead: () => {
+        fixedDepositRolloverConflictNextAuthorize = true;
+        fixedDepositRolloverReadFailures += 1;
+      },
+      holdNextClientTotpProof: () => { holdNextClientTotpProof = true; },
+      releaseClientTotpProof: () => { releaseClientTotpProof?.(); releaseClientTotpProof = null; },
       acceptedDepositCount: () => acceptedDeposits.size,
       financeMutationKeys,
       growReleaseApprovalKeys,
@@ -2655,6 +2969,12 @@ export function businessNavigation(
       approvalOrganizationIds,
       setLogoutFailure: (failure: boolean) => {
         logoutFailure = failure;
+      },
+      setAdminKycQueueFailure: (failure: boolean) => {
+        adminKycQueueFailure = failure;
+      },
+      setAdminKycReadFailure: (subject: string | null) => {
+        adminKycReadFailureSubjectId = subject;
       },
       setFinanceUnavailable: (unavailable: boolean) => {
         financeUnavailableNow = unavailable;
@@ -2668,6 +2988,12 @@ export function businessNavigation(
       },
       setFinanceTimeoutAfterAcceptance: (operation: "deposit" | "branch_transfer" | "client_request" | "contribution_request" | "grow_release") => {
         financeTimeoutAfterAcceptance = operation;
+      },
+      setGrowPaymentTimeoutAfterAcceptance: () => {
+        growPaymentResponseStatuses = [503];
+      },
+      setGrowPaymentResponseStatuses: (statuses: number[]) => {
+        growPaymentResponseStatuses = [...statuses];
       },
       setClientTransferPosted: (posted: boolean) => {
         clientTransferPosted = posted;
@@ -2690,6 +3016,10 @@ export function businessNavigation(
         await act(async () => {
           screen.rerender(content(name));
         });
+      },
+      remount: async () => {
+        screen.unmount();
+        return await render(content(destination));
       },
     };
   }
@@ -3238,7 +3568,259 @@ export function businessNavigation(
       expect(requests).toContain("/api/v1/client/grow/contribution-programs");
     });
 
-    it("reviews an overdue rotation contribution in shillings and preserves the exact amount", async () => {
+    it.each(["personal_goal", "organization_goal"] as const)(
+      "requires PIN and recent authenticator proof before paying a %s",
+      async (programType) => {
+        if (audience !== "client") return;
+        const program: ProgramView = {
+          program_id: "00000000-0000-4000-8000-000000000281",
+          scope_organization_id: "00000000-0000-4000-8000-000000000003",
+          program_type: programType,
+          funding_mode: "fixed_total",
+          title: programType === "personal_goal" ? "School fees" : "Community roof",
+          target_minor: "10000",
+          collected_minor: "0",
+          due_at: "2026-12-31T20:59:59Z",
+          state: "active",
+          version: 2,
+          cycle_id: "00000000-0000-4000-8000-000000000282",
+          cycle_state: "active",
+          participation_id: "00000000-0000-4000-8000-000000000283",
+          participation_state: "approved",
+          cycle_participation_state: "enrolled",
+        };
+        const { screen, requests, growPaymentRequests, growPaymentEvents } = await mount(
+          "grow",
+          "client",
+          false,
+          programType === "organization_goal" ? "cbo_admin" : "foundation_admin",
+          programType === "organization_goal" ? "chairperson" : null,
+          false,
+          false,
+          [],
+          [],
+          [program],
+        );
+        if (programType === "organization_goal") {
+          await fireEvent.press(screen.getByRole("tab", { name: "Programs" }));
+        }
+        await waitFor(() => expect(screen.getByText(program.title)).toBeTruthy());
+        await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+        await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+        await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+        expect(screen.getByText(`Pay KES 10.00 from your wallet toward ${program.title}?`)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Pay from my wallet" })).toBeDisabled();
+        await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+        await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+        await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+        await waitFor(() => expect(screen.getByText("Your contribution payment was posted.")).toBeTruthy());
+
+        expect(requests).toContain("/api/v1/security/client/totp/prove");
+        expect(growPaymentEvents).toEqual(["proof:654321", "payment"]);
+        expect(growPaymentRequests).toHaveLength(1);
+        expect(growPaymentRequests[0]?.body).toEqual({
+          participation_id: program.participation_id,
+          amount_minor: "1000",
+          wallet_pin: "123456",
+        });
+        expect(JSON.stringify(growPaymentRequests[0])).not.toContain("654321");
+      },
+    );
+
+    it("retries an ambiguous goal payment with a fresh PIN and proof but the same idempotency key", async () => {
+      if (audience !== "client") return;
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        title: "School fees",
+        target_minor: "10000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_state: "active",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+        cycle_participation_state: "enrolled",
+      };
+      const app = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program],
+      );
+      let screen = app.screen;
+      await fireEvent.press(await screen.findByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "111111");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      app.setGrowPaymentResponseStatuses([503, 401]);
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await waitFor(() => expect(screen.getByText(/could not confirm whether this payment was accepted/i)).toBeTruthy());
+      expect(screen.getByLabelText("Wallet PIN").props.value).toBe("");
+      expect(screen.getByLabelText("Authenticator code").props.value).toBe("");
+      expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+      const pendingRecord = JSON.parse(app.readGrowPaymentIntent() ?? "null") as Record<string, unknown>;
+      expect(pendingRecord).toMatchObject({
+        version: 1,
+        status: "pending",
+        user_id: "00000000-0000-4000-8000-000000000002",
+        membership_id: "00000000-0000-4000-8000-000000000004",
+        active_organization_id: "00000000-0000-4000-8000-000000000003",
+        session_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_scope_organization_id: program.scope_organization_id,
+        program_id: program.program_id,
+        program_type: "personal_goal",
+        cycle_id: program.cycle_id,
+        participation_id: program.participation_id,
+        amount_minor: "1000",
+      });
+      expect(JSON.stringify(pendingRecord)).not.toContain("111111");
+      expect(JSON.stringify(pendingRecord)).not.toContain("123456");
+
+      await app.navigate("home");
+      await app.navigate("grow");
+      screen = app.screen;
+      await fireEvent.press(await screen.findByRole("button", { name: "Review and retry the same payment" }));
+      expect(screen.getByText(`Pay KES 10.00 from your wallet toward ${program.title}?`)).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "222222");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Retry same payment" }));
+      await waitFor(() => expect(screen.getByText(/original payment is still unresolved/i)).toBeTruthy());
+      expect(screen.getByLabelText("Wallet PIN").props.value).toBe("");
+      expect(screen.getByLabelText("Authenticator code").props.value).toBe("");
+      expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "333333");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "765432");
+      app.setSecureStoreDeleteFailure(true);
+      await fireEvent.press(screen.getByRole("button", { name: "Retry same payment" }));
+      await waitFor(() => expect(screen.getByText(/payment accepted\. the saved confirmation needs cleanup/i)).toBeTruthy());
+
+      expect(app.growPaymentRequests).toHaveLength(3);
+      expect(app.growPaymentRequests.map((request) => request.key)).toEqual([
+        pendingRecord.key,
+        pendingRecord.key,
+        pendingRecord.key,
+      ]);
+      expect(app.growPaymentRequests.map((request) => request.cycle_id)).toEqual([
+        program.cycle_id,
+        program.cycle_id,
+        program.cycle_id,
+      ]);
+      expect(app.growPaymentRequests.map((request) => request.body)).toEqual([
+        { participation_id: program.participation_id, amount_minor: "1000", wallet_pin: "111111" },
+        { participation_id: program.participation_id, amount_minor: "1000", wallet_pin: "222222" },
+        { participation_id: program.participation_id, amount_minor: "1000", wallet_pin: "333333" },
+      ]);
+      expect(app.growPaymentEvents).toEqual([
+        "proof:123456", "payment", "proof:654321", "payment", "proof:765432", "payment",
+      ]);
+      expect(app.acceptedGrowPaymentCount()).toBe(1);
+      expect(JSON.stringify(app.growPaymentRequests)).not.toContain("123456");
+      expect(JSON.stringify(app.growPaymentRequests)).not.toContain("654321");
+      expect(JSON.stringify(app.growPaymentRequests)).not.toContain("765432");
+      expect(JSON.parse(app.readGrowPaymentIntent() ?? "null")).toMatchObject({ status: "confirmed", key: pendingRecord.key });
+      app.setSecureStoreDeleteFailure(false);
+      await fireEvent.press(screen.getByRole("button", { name: "Clear saved confirmation" }));
+      await waitFor(() => expect(app.readGrowPaymentIntent()).toBeNull());
+      expect(app.growPaymentRequests).toHaveLength(3);
+
+      app.setIdempotencyKey("10000000-0000-4000-8000-000000000002");
+      await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "444444");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "876543");
+      app.setGoalPaymentIntentOnNextPost({
+        ...pendingRecord,
+        key: "10000000-0000-4000-8000-000000000003",
+        amount_minor: "2000",
+      });
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await waitFor(() => expect(screen.getByText("Your contribution payment was posted.")).toBeTruthy());
+      expect(app.growPaymentRequests).toHaveLength(4);
+      expect(app.growPaymentRequests[3]?.key).not.toBe(pendingRecord.key);
+      expect(app.growPaymentRequests[3]?.body.amount_minor).toBe("1000");
+      expect(app.acceptedGrowPaymentCount()).toBe(2);
+      expect(JSON.parse(app.readGrowPaymentIntent() ?? "null")).toMatchObject({
+        status: "pending",
+        key: "10000000-0000-4000-8000-000000000003",
+        amount_minor: "2000",
+      });
+      expect(screen.getByRole("button", { name: "Review and retry the same payment" })).toBeTruthy();
+    });
+
+    it("retires a confirmed goal key after cleanup before another same-amount payment", async () => {
+      if (audience !== "client") return;
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "personal_goal",
+        funding_mode: "fixed_total",
+        title: "School fees",
+        target_minor: "10000",
+        collected_minor: "0",
+        due_at: "2026-12-31T20:59:59Z",
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_state: "active",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+        cycle_participation_state: "enrolled",
+      };
+      const app = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program],
+      );
+      const screen = app.screen;
+      await screen.findByRole("button", { name: "Contribute from my wallet" });
+      const acceptedKey = "10000000-0000-4000-8000-000000000009";
+      app.setGoalPaymentIntentOnNextRead({
+        version: 1,
+        status: "confirmed",
+        key: acceptedKey,
+        user_id: "00000000-0000-4000-8000-000000000002",
+        membership_id: "00000000-0000-4000-8000-000000000004",
+        active_organization_id: "00000000-0000-4000-8000-000000000003",
+        session_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_scope_organization_id: program.scope_organization_id,
+        program_id: program.program_id,
+        program_type: "personal_goal",
+        cycle_id: program.cycle_id,
+        participation_id: program.participation_id,
+        amount_minor: "1000",
+      });
+      await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "111111");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await screen.findByRole("button", { name: "Clear saved confirmation" });
+      expect(app.growPaymentRequests).toHaveLength(0);
+      expect(JSON.parse(app.readGrowPaymentIntent() ?? "null")).toMatchObject({
+        status: "confirmed",
+        key: acceptedKey,
+      });
+
+      await fireEvent.press(screen.getByRole("button", { name: "Clear saved confirmation" }));
+      await waitFor(() => expect(app.readGrowPaymentIntent()).toBeNull());
+      app.setIdempotencyKey("10000000-0000-4000-8000-000000000002");
+      await fireEvent.press(screen.getByRole("button", { name: "Contribute from my wallet" }));
+      await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "10.00");
+      await fireEvent.press(screen.getByRole("button", { name: "Review" }));
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "222222");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
+      await waitFor(() => expect(screen.getByText("Your contribution payment was posted.")).toBeTruthy());
+      expect(app.growPaymentRequests).toHaveLength(1);
+      expect(app.growPaymentRequests[0]?.key).toBe("10000000-0000-4000-8000-000000000002");
+      expect(app.growPaymentRequests[0]?.key).not.toBe(acceptedKey);
+    });
+
+    it("keeps overdue rotation status and history visible without offering payment", async () => {
       const program: ProgramView = {
         program_id: "00000000-0000-4000-8000-000000000281",
         scope_organization_id: "00000000-0000-4000-8000-000000000003",
@@ -3273,6 +3855,40 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
       await waitFor(() => expect(screen.getByText("Your rotation contribution is past due.")).toBeTruthy());
       expect(screen.getByText(/remaining KES 40.00/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Pay current rotation contribution" })).toBeNull();
+      expect(screen.queryByLabelText("Wallet PIN")).toBeNull();
+      expect(screen.getByRole("button", { name: "View cycle history" })).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "View cycle history" }));
+      await waitFor(() => expect(screen.getByText("Cycle 2 · completed")).toBeTruthy());
+      expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
+    });
+
+    it("reviews the exact in-window MGR balance and rejects an excessive amount before review", async () => {
+      const cycleDueAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const program: ProgramView = {
+        program_id: "00000000-0000-4000-8000-000000000281",
+        scope_organization_id: "00000000-0000-4000-8000-000000000003",
+        program_type: "merry_go_round",
+        funding_mode: "rotation",
+        recurrence: "monthly",
+        title: "Group rotation",
+        target_minor: "10000",
+        collected_minor: "6000",
+        due_at: cycleDueAt,
+        state: "active",
+        version: 2,
+        cycle_id: "00000000-0000-4000-8000-000000000282",
+        cycle_number: 1,
+        cycle_state: "active",
+        cycle_participation_state: "enrolled",
+        participation_id: "00000000-0000-4000-8000-000000000283",
+        participation_state: "approved",
+      };
+      const { screen, requests } = await mount(
+        "grow", "client", false, "foundation_admin", null, false, false, [], [], [program], [], false, null, false, false, false,
+      );
+      await fireEvent.press(screen.getByRole("tab", { name: "Rotations" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Pay current rotation contribution" })).toBeTruthy());
       await fireEvent.press(screen.getByRole("button", { name: "Pay current rotation contribution" }));
       expect(screen.getByLabelText("Contribution amount (KES)")).toHaveProp("value", "40.00");
       await fireEvent.press(screen.getByRole("button", { name: "Review" }));
@@ -3280,8 +3896,9 @@ export function businessNavigation(
       await fireEvent.press(screen.getByRole("button", { name: "Back" }));
       await fireEvent.changeText(screen.getByLabelText("Contribution amount (KES)"), "4000.00");
       await fireEvent.press(screen.getByRole("button", { name: "Review" }));
-      await fireEvent.press(screen.getByRole("button", { name: "Pay from my wallet" }));
       expect(screen.getByText("Enter up to KES 40.00 for this round.")).toBeTruthy();
+      expect(screen.queryByText("Pay KES 4,000.00 from your wallet toward Group rotation?")).toBeNull();
+      expect(screen.getByLabelText("Contribution amount (KES)").props.value).toBe("4000.00");
       expect(requests).not.toContain(`/api/v1/client/grow/contribution-cycles/${program.cycle_id}/payments`);
     });
 
@@ -4140,7 +4757,12 @@ export function businessNavigation(
 
   it("shows exact fixed-deposit maturity terms before PIN and MFA funding", async () => {
     if (audience !== "client") return;
-    const { screen } = await mount("finance", "client");
+    const {
+      screen,
+      fixedDepositRolloverKeys,
+      fixedDepositRolloverReadCount,
+      failNextFixedDepositRolloverRead,
+    } = await mount("finance", "client");
     await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
     await fireEvent.changeText(await screen.findByLabelText("Fixed deposit amount"), "1000");
     await fireEvent.press(screen.getByRole("button", { name: "Review deposit terms" }));
@@ -4154,6 +4776,115 @@ export function businessNavigation(
     expect(await screen.findByText("Fixed deposit funded")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Back to fixed deposits" }));
     expect(await screen.findByText("KES 1,000.00 · Locked until maturity")).toBeTruthy();
+    expect(fixedDepositRolloverReadCount()).toBe(0);
+    jest.mocked(randomUUID).mockReturnValueOnce("10000000-0000-4000-8000-000000000697");
+    await fireEvent.press(screen.getByRole("button", { name: "Manage rollover" }));
+    expect(await screen.findByText("Rollover available")).toBeTruthy();
+    expect(screen.getByText("New principal · KES 1,004.93")).toBeTruthy();
+    expect(screen.getByText("Projected interest · KES 4.95")).toBeTruthy();
+    expect(screen.getByText("Projected maturity amount · KES 1,009.88")).toBeTruthy();
+    expect(fixedDepositRolloverReadCount()).toBe(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Review rollover terms" }));
+    expect(screen.getByRole("button", { name: "Authorize rollover" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findByText(/outcome is uncertain/)).toBeTruthy();
+    failNextFixedDepositRolloverRead();
+    await fireEvent.press(screen.getByRole("button", { name: "Check rollover status" }));
+    expect(await screen.findByText("Fixed deposits are unavailable in this environment.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check rollover status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Back to rollover status" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Check rollover status" }));
+    expect(await screen.findByText(/No matching change was recorded/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987655");
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findByText("Rollover authorized · awaiting settlement")).toBeTruthy();
+    expect(fixedDepositRolloverKeys).toHaveLength(2);
+    expect(fixedDepositRolloverKeys[0]).toBe("10000000-0000-4000-8000-000000000697");
+    expect(fixedDepositRolloverKeys[1]).toBe(fixedDepositRolloverKeys[0]);
+
+    jest.mocked(randomUUID).mockReturnValueOnce("10000000-0000-4000-8000-000000000698");
+    await fireEvent.press(screen.getByRole("button", { name: "Review revocation" }));
+    expect(screen.getByText(/Revocation is irreversible for this term/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revoke rollover" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I understand this rollover instruction cannot be restored for this term." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987656");
+    await fireEvent.press(screen.getByRole("button", { name: "Revoke rollover" }));
+    expect(await screen.findByText("Rollover instruction revoked")).toBeTruthy();
+    expect(fixedDepositRolloverKeys).toHaveLength(3);
+    expect(fixedDepositRolloverKeys[2]).toBe("10000000-0000-4000-8000-000000000698");
+  });
+
+  it("does not post a fixed-deposit rollover after its membership-bound screen unmounts during TOTP", async () => {
+    if (audience !== "client") return;
+    const {
+      screen,
+      navigate,
+      requests,
+      seedFixedDeposit,
+      holdNextClientTotpProof,
+      releaseClientTotpProof,
+    } = await mount("home", "client");
+    seedFixedDeposit();
+    await navigate("finance");
+    await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Manage rollover" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Review rollover terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    holdNextClientTotpProof();
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    await waitFor(() => expect(requests).toContain("/api/v1/security/client/totp/prove"));
+    await navigate("home");
+    await act(async () => {
+      releaseClientTotpProof();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(requests.filter((path) => path.endsWith("/rollover/authorize"))).toHaveLength(0);
+  });
+
+  it("shows the current wallet settlement when an accepted rollover settles before reconciliation", async () => {
+    if (audience !== "client") return;
+    const { screen, navigate, seedFixedDeposit, settleRolloverToWalletOnNextRead, skipFirstRolloverAuthorizationFailure } =
+      await mount("home", "client");
+    seedFixedDeposit();
+    settleRolloverToWalletOnNextRead();
+    skipFirstRolloverAuthorizationFailure();
+    await navigate("finance");
+    await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Manage rollover" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Review rollover terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findByText("Maturity proceeds settled to your original wallet")).toBeTruthy();
+    expect(screen.queryByText("Rollover authorized · awaiting settlement")).toBeNull();
+  });
+
+  it("clears stale rollover terms when a conflict is followed by a failed refresh", async () => {
+    if (audience !== "client") return;
+    const { screen, navigate, seedFixedDeposit, conflictNextRolloverAuthorizationAndFailRead } =
+      await mount("home", "client");
+    seedFixedDeposit();
+    await navigate("finance");
+    await fireEvent.press(await screen.findByRole("button", { name: "View fixed deposits" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Manage rollover" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Review rollover terms" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I accept these exact rollover terms." }));
+    await fireEvent.changeText(screen.getByLabelText("Fixed deposit Wallet PIN"), "123456");
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "987654");
+    conflictNextRolloverAuthorizationAndFailRead();
+    await fireEvent.press(screen.getByRole("button", { name: "Authorize rollover" }));
+    expect(await screen.findAllByText("Fixed deposits are unavailable in this environment.")).not.toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Review rollover terms" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Retry rollover status" }));
+    expect(await screen.findByRole("button", { name: "Review rollover terms" })).toBeTruthy();
   });
 
   it("recovers the same personal savings funding receipt if the first response is lost", async () => {
@@ -4285,36 +5016,65 @@ export function businessNavigation(
 
   it("requests a partial subscription payment using wallet PIN and step-up", async () => {
     if (audience !== "admin") return;
+    await withNoopAppStateSubscription(async () => {
+      const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Payments for period 23" })).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Payments for period 23" }));
+      await waitFor(() => expect(screen.getByLabelText("Amount in KES")).toBeTruthy());
+      await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "3000.01");
+      expect(screen.getByRole("button", { name: "Review payment" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "1750");
+      await fireEvent.press(screen.getByRole("button", { name: "Review payment" }));
+      expect(screen.getByRole("button", { name: "Request payment" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Request payment" }));
+      await waitFor(() => expect(screen.getByText(/Awaiting Branch approval/)).toBeTruthy());
+      expect(screen.getByText(/Remaining to request · KES 1,250.00/)).toBeTruthy();
+      expect(requests).toContain("/api/v1/security/admin/totp/prove");
+      expect(requests).not.toContain("/api/v1/admin/finance/cbo-subscription-approvals");
+    });
+  });
+
+  it("keeps a reviewed subscription payment bound to its selected period", async () => {
+    if (audience !== "admin") return;
+    failSubscriptionPaymentReadAfterRequest = true;
     const { screen, requests } = await mount("finance", "admin", false, "cbo_admin");
+    const selectedObligationId = "00000000-0000-4000-8000-000000000723";
     await waitFor(() => expect(screen.getByRole("button", { name: "Payments for period 23" })).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Payments for period 23" }));
     await waitFor(() => expect(screen.getByLabelText("Amount in KES")).toBeTruthy());
-    await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "3000.01");
-    expect(screen.getByRole("button", { name: "Review payment" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Payments for period 22" })).toBeNull();
+    expect(screen.getByText("Period 23 · KES 3,000.00")).toBeTruthy();
+
     await fireEvent.changeText(screen.getByLabelText("Amount in KES"), "1750");
     await fireEvent.press(screen.getByRole("button", { name: "Review payment" }));
-    expect(screen.getByRole("button", { name: "Request payment" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Payments for period 22" })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("Wallet PIN"), "123456");
     await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
     await fireEvent.press(screen.getByRole("button", { name: "Request payment" }));
-    await waitFor(() => expect(screen.getByText(/Awaiting Branch approval/)).toBeTruthy());
-    expect(screen.getByText(/Remaining to request · KES 1,250.00/)).toBeTruthy();
-    expect(requests).toContain("/api/v1/security/admin/totp/prove");
-    expect(requests).not.toContain("/api/v1/admin/finance/cbo-subscription-approvals");
+    await waitFor(() => expect(screen.getByText("Subscription payments could not be loaded.")).toBeTruthy());
+    expect(screen.getByText("Payment sent for Branch approval.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Payments for period 22" })).toBeNull();
+    expect(requests).toContain(
+      `/api/v1/admin/finance/cbos/00000000-0000-4000-8000-000000000003/subscription-obligations/${selectedObligationId}/payments`,
+    );
   });
 
   it("lets a Branch reviewer hold a scoped CBO payment after fresh step-up", async () => {
     if (audience !== "admin") return;
-    seedSubscriptionApproval = true;
-    const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
-    await waitFor(() => expect(screen.getByText("Athens CBO · Period 23")).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Review approval" }));
-    expect(screen.getByRole("button", { name: "Approve payment" })).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
-    await fireEvent.press(screen.getByRole("button", { name: "Approve payment" }));
-    await waitFor(() => expect(screen.getByText("Approved and held")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("No subscription payments to review")).toBeTruthy());
-    expect(requests).toContain("/api/v1/security/admin/totp/prove");
+    await withNoopAppStateSubscription(async () => {
+      seedSubscriptionApproval = true;
+      const { screen, requests } = await mount("finance", "admin", false, "branch_admin");
+      await waitFor(() => expect(screen.getByText("Athens CBO · Period 23")).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Review approval" }));
+      expect(screen.getByRole("button", { name: "Approve payment" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Approve payment" }));
+      await waitFor(() => expect(screen.getByText("Approved and held")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("No subscription payments to review")).toBeTruthy());
+      expect(requests).toContain("/api/v1/security/admin/totp/prove");
+    });
   });
 
   it("claims and escalates a masked provider discrepancy with separate authenticator proofs", async () => {
@@ -4402,34 +5162,70 @@ export function businessNavigation(
 
   it("versions and publishes CBO subscription notice settings in the selected Foundation", async () => {
     if (audience !== "admin") return;
-    const { screen, requests } = await mount("finance", "admin");
-    await waitFor(() => expect(screen.getByText(/Current policy · KES 3,000.00 every 4 months/)).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Configure subscription policy" }));
-    expect(screen.getByLabelText("Reminder days after due").props.value).toBe("7");
-    expect(screen.getByLabelText("Escalation days after due").props.value).toBe("14");
-    await fireEvent.changeText(screen.getByLabelText("Reason for policy change"), "Update the notice timing");
-    await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "6");
-    await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
-    expect(screen.getByText(/set the reminder before escalation/)).toBeTruthy();
+    await withNoopAppStateSubscription(async () => {
+      const { screen, requests } = await mount("finance", "admin");
+      await waitFor(() => expect(screen.getByText(/Current policy · KES 3,000.00 every 4 months/)).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Configure subscription policy" }));
+      expect(screen.getByLabelText("Reminder days after due").props.value).toBe("7");
+      expect(screen.getByLabelText("Escalation days after due").props.value).toBe("14");
+      await fireEvent.changeText(screen.getByLabelText("Reason for policy change"), "Update the notice timing");
+      await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "6");
+      await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+      expect(screen.getByText(/set the reminder before escalation/)).toBeTruthy();
 
+      await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "15");
+      await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+      expect(screen.getByRole("button", { name: "Save subscription draft" })).toBeDisabled();
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Save subscription draft" }));
+      await waitFor(() => expect(screen.getByText("Subscription policy draft saved.")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Version 1 · draft/)).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Review publication" }));
+      expect(screen.getByText("Configured reminder at day 7 · escalation at day 15")).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+      await fireEvent.press(screen.getByRole("button", { name: "Publish subscription policy" }));
+      await waitFor(() => expect(screen.getByText("Subscription policy published.")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Version 1 · published/)).toBeTruthy());
+      expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
+
+      const branch = await mount("finance", "admin", false, "branch_admin");
+      expect(branch.screen.queryByText("CBO subscription policy")).toBeNull();
+      expect(branch.requests.some((path) => path.endsWith("/cbo-subscription-policies"))).toBe(false);
+    });
+  });
+
+  it("locks a policy confirmation during an uncertain draft and retries the same action key", async () => {
+    if (audience !== "admin") return;
+    const { screen, subscriptionPolicyDraftKeys, setSubscriptionPolicyDraftFailures } = await mount("finance", "admin");
+    setSubscriptionPolicyDraftFailures(1);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Configure subscription policy" })).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Configure subscription policy" }));
+    await fireEvent.changeText(screen.getByLabelText("Reason for policy change"), "Update the notice timing");
     await fireEvent.changeText(screen.getByLabelText("Escalation days after due"), "15");
     await fireEvent.press(screen.getByRole("button", { name: "Review draft" }));
+
     expect(screen.getByRole("button", { name: "Save subscription draft" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Configure subscription policy" })).toBeNull();
+    expect(screen.queryByLabelText("Reason for policy change")).toBeNull();
+    expect(screen.queryByLabelText("Billing period (months)")).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
     await fireEvent.press(screen.getByRole("button", { name: "Save subscription draft" }));
-    await waitFor(() => expect(screen.getByText("Subscription policy draft saved.")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText(/Version 1 · draft/)).toBeTruthy());
-    await fireEvent.press(screen.getByRole("button", { name: "Review publication" }));
-    expect(screen.getByText("Configured reminder at day 7 · escalation at day 15")).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
-    await fireEvent.press(screen.getByRole("button", { name: "Publish subscription policy" }));
-    await waitFor(() => expect(screen.getByText("Subscription policy published.")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText(/Version 1 · published/)).toBeTruthy());
-    expect(requests.filter((path) => path === "/api/v1/security/admin/totp/prove")).toHaveLength(2);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry policy change" })).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Configure subscription policy" })).toBeNull();
+    expect(screen.queryByLabelText("Reason for policy change")).toBeNull();
+    expect(screen.queryByLabelText("Billing period (months)")).toBeNull();
+    expect(screen.getByRole("button", { name: "Back to policy" })).toBeDisabled();
 
-    const branch = await mount("finance", "admin", false, "branch_admin");
-    expect(branch.screen.queryByText("CBO subscription policy")).toBeNull();
-    expect(branch.requests.some((path) => path.endsWith("/cbo-subscription-policies"))).toBe(false);
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "654321");
+    await fireEvent.press(screen.getByRole("button", { name: "Retry policy change" }));
+    await waitFor(() => expect(screen.getByText("Subscription policy draft saved.")).toBeTruthy());
+    expect(subscriptionPolicyDraftKeys).toHaveLength(2);
+    expect(subscriptionPolicyDraftKeys[0]).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(subscriptionPolicyDraftKeys[1]).toBe(subscriptionPolicyDraftKeys[0]);
   });
 
   it("creates scoped Branch organizations and saves real organization changes", async () => {
@@ -4704,12 +5500,39 @@ export function businessNavigation(
     await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
     expect(screen.getByText("Membership ID")).toBeTruthy();
     expect(screen.getByText("00000000-0000-4000-8000-000000000070")).toBeTruthy();
+    expect(screen.getByText("CBO")).toBeTruthy();
+    expect(screen.getAllByText("Owned organization").length).toBeGreaterThan(0);
+    expect(screen.getByText("No Group placement")).toBeTruthy();
+    expect(screen.queryByText("Organization")).toBeNull();
     expect(screen.getByText("Available updates")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "End membership" }));
     await fireEvent.press(screen.getByRole("button", { name: "Confirm end membership" }));
     await waitFor(() => expect(screen.getByText("revoked")).toBeTruthy());
     await fireEvent.press(screen.getByRole("button", { name: "Close bottom sheet" }));
     expect(screen.queryByText("Membership ID")).toBeNull();
+  });
+
+  it("shows canonical CBO and Group names for a grouped People member", async () => {
+    if (audience !== "admin") return;
+    const { screen } = await mount(
+      "community",
+      "admin",
+      false,
+      "cbo_admin",
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("tab", { name: "Members" }).length).toBeGreaterThan(0),
+    );
+    const membersTab = screen
+      .getAllByRole("tab", { name: "Members" })
+      .find((tab) => tab.props.accessibilityState?.selected === false);
+    if (membersTab) await fireEvent.press(membersTab);
+    await waitFor(() => expect(screen.getByText("Nia Member")).toBeTruthy());
+    await fireEvent.press(screen.getByRole("button", { name: "Open details for Nia Member" }));
+
+    expect(screen.getByText("Current CBO")).toBeTruthy();
+    expect(screen.getByText("Current Group")).toBeTruthy();
+    expect(screen.queryByText("00000000-0000-4000-8000-000000000021")).toBeNull();
   });
 
   it("suspends and reactivates a member while preserving access guidance", async () => {
@@ -6113,6 +6936,9 @@ export function businessNavigation(
       expect(screen.getByRole("tab", { name: "Settings" })).toBeTruthy(),
     );
     await waitFor(() => expect(screen.getByText("Grace Kamau")).toBeTruthy());
+    expect(
+      screen.getByRole("button", { name: "Open profile for Grace Kamau" }),
+    ).toBeTruthy();
     expect(screen.getByText("Workspace")).toBeTruthy();
     expect(screen.getByText("Account & security")).toBeTruthy();
     expect(screen.getByText("Appearance")).toBeTruthy();
@@ -6168,6 +6994,70 @@ export function businessNavigation(
       expect(screen.queryByTestId("bottom-sheet-large")).toBeNull(),
     );
     expect(screen.getByText("Nia W Member")).toBeTruthy();
+  });
+
+  it("keeps the inline Client KYC draft behind biometric reauthentication after the picker returns", async () => {
+    if (audience !== "client") return;
+    const listeners: Array<
+      (state: import("react-native").AppStateStatus) => void
+    > = [];
+    const listener = jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((type, callback) => {
+        if (type === "change") listeners.push(callback);
+        return { remove: jest.fn() };
+      });
+    jest.mocked(LocalAuthentication.authenticateAsync).mockResolvedValue({ success: true });
+    const pickedDocument = {
+      body: new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: "image/png" }),
+      contentType: "image/png",
+    } satisfies Awaited<ReturnType<typeof pickKycDocument>>;
+    let resolvePicker: ((value: Awaited<ReturnType<typeof pickKycDocument>>) => void) | undefined;
+    jest.mocked(pickKycDocument).mockImplementation(
+      () => new Promise((resolve) => { resolvePicker = resolve; }),
+    );
+    try {
+      const { screen, requests } = await mount("account", "client");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Manage identity documents" })).toBeEnabled(),
+      );
+      await fireEvent.press(screen.getByRole("button", { name: "Manage identity documents" }));
+      await waitFor(() => expect(screen.getByTestId("identity-document-card")).toBeTruthy());
+      expect(screen.queryByTestId("bottom-sheet-large")).toBeNull();
+      await fireEvent.changeText(screen.getByLabelText("National ID number"), "00123456");
+      await fireEvent.press(screen.getByRole("button", { name: "Continue to Add identity evidence" }));
+      await fireEvent.press(screen.getAllByRole("button", { name: "Camera" })[0]!);
+      await waitFor(() => expect(pickKycDocument).toHaveBeenCalled());
+      await act(async () => {
+        listeners.forEach((onChange) => onChange("background"));
+        listeners.forEach((onChange) => onChange("active"));
+      });
+      await waitFor(() => expect(screen.getByText("Session locked")).toBeTruthy());
+      expect(screen.queryByTestId("bottom-sheet-large")).toBeNull();
+      await act(async () => {
+        resolvePicker?.(pickedDocument);
+      });
+      await waitFor(() =>
+        expect(requests).toContain(
+          "/api/v1/kyc/client/documents/national_id_front",
+        ),
+      );
+      await waitFor(() => expect(screen.getByText("Session locked")).toBeTruthy());
+      expect(screen.queryByTestId("bottom-sheet-large")).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Unlock with biometrics" }));
+      await waitFor(() => expect(screen.queryByText("Session locked")).toBeNull());
+      expect(screen.getByText("Step 2 of 4 · Add identity evidence")).toBeTruthy();
+      await waitFor(() => expect(screen.getByText(/National ID front saved privately/)).toBeTruthy());
+
+      await fireEvent.press(screen.getByRole("button", { name: "Back to previous KYC step" }));
+      expect(screen.getByLabelText("National ID number").props.value).toBe("00123456");
+      const workspaceReads = requests.filter((path) => path === "/api/v1/client/home").length;
+      await fireEvent.press(screen.getByRole("button", { name: "Close KYC setup" }));
+      await waitFor(() => expect(screen.queryByTestId("identity-document-card")).toBeNull());
+      expect(requests.filter((path) => path === "/api/v1/client/home").length).toBeGreaterThan(workspaceReads);
+    } finally {
+      listener.mockRestore();
+    }
   });
 
   it("adds, removes and adds a private profile photo again after reopening the account", async () => {
@@ -6466,8 +7356,17 @@ export function businessNavigation(
         expect(screen.getByText("3 unread notifications")).toBeTruthy(),
       );
       expect(screen.getByText("Your authenticator was enabled.")).toBeTruthy();
+      expect(
+        screen.getByRole("header", {
+          name: "Authenticator enabled",
+        }),
+      ).toBeTruthy();
       expect(requests).toContain(`/api/v1/${audience}/notifications`);
-      await fireEvent.press(screen.getAllByRole("button", { name: "Mark as read" })[0]!);
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Mark Authenticator enabled as read",
+        }),
+      );
       await waitFor(() =>
         expect(screen.getByText("2 unread notifications")).toBeTruthy(),
       );
@@ -6475,9 +7374,17 @@ export function businessNavigation(
       await waitFor(() =>
         expect(screen.getByText("0 unread notifications")).toBeTruthy(),
       );
-      expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "Mark Authenticator enabled as read",
+        }),
+      ).toBeNull();
       expect(requests).toContain(`/api/v1/${audience}/notifications/read-all`);
-      await fireEvent.press(screen.getAllByRole("button", { name: "Archive" })[0]!);
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Archive Authenticator enabled",
+        }),
+      );
       await waitFor(() =>
         expect(screen.queryByText("Your authenticator was enabled.")).toBeNull(),
       );
@@ -6531,6 +7438,196 @@ export function businessNavigation(
       );
       expect(requests).not.toContain("/api/v1/admin/invitations");
     });
+
+    it("loads recursive review scopes a page at a time for an ancestor Branch Admin", () =>
+      withNoopAppStateSubscription(async () => {
+      const descendants: WorkspaceView["organizations"] = [
+        {
+          id: "00000000-0000-4000-8000-000000000030",
+          kind: "cbo",
+          name: "Ithaca CBO",
+          parent_id: "00000000-0000-4000-8000-000000000003",
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000031",
+          kind: "group",
+          name: "Ithaca Group",
+          parent_id: "00000000-0000-4000-8000-000000000030",
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
+        },
+      ];
+      const { screen, requests, queryStrings } = await mount(
+        "kyc-review",
+        "admin",
+        false,
+        "branch_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [],
+        [],
+        false,
+        descendants,
+        true,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /Test Foundation, branch/ })).toBeTruthy(),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", {
+            name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+          }),
+        ).toBeTruthy(),
+      );
+      expect(screen.queryByRole("button", { name: /Ithaca Group, group/ })).toBeNull();
+      expect(
+        queryStrings.some((query) =>
+          query.includes("organization_id=00000000-0000-4000-8000-000000000003"),
+        ),
+      ).toBe(true);
+      expect(requests.filter((path) => path === "/api/v1/admin/community")).toHaveLength(1);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Load more review scopes" }));
+      const nestedGroup = await screen.findByRole("button", { name: "Ithaca Group, group" });
+      expect(requests.filter((path) => path === "/api/v1/admin/community")).toHaveLength(2);
+      expect(
+        queryStrings.some((query) => query.includes("cursor=00000000-0000-4000-8000-000000000098")),
+      ).toBe(true);
+      await fireEvent.press(nestedGroup);
+      await waitFor(() =>
+        expect(
+          queryStrings.some((query) =>
+            query.includes("organization_id=00000000-0000-4000-8000-000000000031"),
+          ),
+        ).toBe(true),
+      );
+      expect(
+        screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        }),
+      ).toBeTruthy();
+      await fireEvent.press(
+        screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        }),
+      );
+      await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 2/)).toBeTruthy());
+      }));
+
+    it("clears the previous private review when the next case read fails", () =>
+      withNoopAppStateSubscription(async () => {
+      seedKraPinReview = true;
+      const secondSubjectId = "00000000-0000-4000-8000-000000000012";
+      const { screen, setAdminKycReadFailure } = await mount(
+        "kyc-review",
+        "admin",
+        false,
+        "foundation_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [],
+        [],
+        false,
+        null,
+        false,
+        false,
+        true,
+        true,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        })).toBeTruthy(),
+      );
+      await fireEvent.press(screen.getByRole("button", {
+        name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+      }));
+      await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 2/)).toBeTruthy());
+      await fireEvent.press(screen.getByRole("button", { name: "Show submitted identifiers" }));
+      await fireEvent.press(screen.getByRole("checkbox", {
+        name: "I compared the PIN and certificate with the official checker",
+      }));
+      expect(screen.getByRole("button", { name: "Verify KRA PIN" })).toBeEnabled();
+
+      setAdminKycReadFailure(secondSubjectId);
+      await fireEvent.press(screen.getByRole("button", {
+        name: `Open pending review for ${secondSubjectId}`,
+      }));
+      await waitFor(() => expect(screen.getByText("Synthetic KYC case unavailable.")).toBeTruthy());
+      expect(screen.queryByText(/Status: pending verification/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Verify KRA PIN" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Show submitted identifiers" })).toBeNull();
+      }));
+
+    it("does not show stale cases as empty when a newly selected organization queue fails", () =>
+      withNoopAppStateSubscription(async () => {
+      const descendants: WorkspaceView["organizations"] = [
+        {
+          id: "00000000-0000-4000-8000-000000000030",
+          kind: "cbo",
+          name: "Ithaca CBO",
+          parent_id: "00000000-0000-4000-8000-000000000003",
+          state: "active",
+          version: 1,
+          contact_name: null,
+          contact_email: null,
+          contact_phone: null,
+          contact_public: false,
+        },
+      ];
+      const { screen, setAdminKycQueueFailure } = await mount(
+        "kyc-review",
+        "admin",
+        false,
+        "branch_admin",
+        null,
+        false,
+        false,
+        [],
+        [],
+        [],
+        [],
+        false,
+        descendants,
+      );
+      const firstCase = screen.getByRole("button", {
+        name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+      });
+      await fireEvent.press(firstCase);
+      await waitFor(() => expect(screen.getByText(/Status: pending verification · revision 2/)).toBeTruthy());
+      setAdminKycQueueFailure(true);
+      await fireEvent.press(screen.getByRole("button", { name: "Ithaca CBO, cbo" }));
+      await waitFor(() => expect(screen.getByText("Synthetic queue unavailable.")).toBeTruthy());
+      expect(screen.queryByText(/Status: pending verification/)).toBeNull();
+      expect(screen.queryByRole("button", {
+        name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+      })).toBeNull();
+      expect(screen.queryByText("No pending reviews")).toBeNull();
+      setAdminKycQueueFailure(false);
+      await fireEvent.press(screen.getByRole("button", { name: "Retry pending reviews" }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", {
+          name: "Open pending review for 00000000-0000-4000-8000-000000000010",
+        })).toBeTruthy(),
+      );
+      }));
 
     it("uses the private Android renderer for each page of a reviewed PDF", async () => {
       seedKycPdf = true;

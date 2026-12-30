@@ -3,9 +3,7 @@ import type { MatchingClaimPage, MatchingClaimView, MatchingGrantView, MatchingM
 import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
-import { BottomSheet } from "@uvse/nativekit/components/overlays";
 import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
 import { GrowMatchingClaimForm } from "./grow-matching-claim-form";
 import { formatGrowKes } from "./grow-money";
 import { useMobileSession } from "./session";
@@ -110,11 +108,11 @@ function ClientGrowMatchingAccess() {
     <Surface style={{ gap: 8 }}>
       <NKText variant="label">Grow matching milestones</NKText>
       <NKText tone="muted">Check the matching terms published for your enrolled Grow programmes.</NKText>
-      <Button variant="secondary" onPress={openPanel}>View matching milestones</Button>
+      {!open ? <Button variant="secondary" onPress={openPanel}>View matching milestones</Button> : null}
       {open ? (
-        <BottomSheet visible size="large" title={selectedProgram?.title ?? "Grow matching milestones"}
-          onClose={closePanel} dismissible={!listLoading && !milestoneLoading}
-          footer={<Button variant="secondary" disabled={listLoading || milestoneLoading}
+        <Surface style={{ gap: 10 }}>
+          <NKText variant="subtitle">{selectedProgram?.title ?? "Grow matching milestones"}</NKText>
+          <Button variant="secondary" disabled={listLoading || milestoneLoading}
             onPress={() => {
               if (selectedProgramId) {
                 setSelectedProgramId(undefined);
@@ -123,51 +121,49 @@ function ClientGrowMatchingAccess() {
               } else closePanel();
             }}>
             {selectedProgramId ? "Back to programmes" : "Close"}
-          </Button>}>
-          <View style={{ gap: 10 }}>
-            {error ? <InlineAlert tone="danger" message={error} /> : null}
-            {selectedProgram ? (
-              <>
-                {milestoneLoading ? <StateCard state="loading" title="Loading published milestones" /> : null}
-                {submittedClaim ? (
-                  <InlineAlert tone="success" message="Your expense claim was submitted for independent CBO verification." />
-                ) : null}
-                {!milestoneLoading && milestones?.length === 0 ? <StateCard state="empty" title="No matching milestones for this programme" /> : null}
-                {milestones?.map((item) => (
-                  <Surface key={item.milestone_id} style={{ gap: 6 }}>
-                    <NKText variant="label">{title(item.code)}</NKText>
-                    <NKText>Matching window: {localDate(item.opens_at)} to {localDate(item.closes_at)}</NKText>
-                    <NKText>Match cap: {(item.cap_bps / 100).toString()}% of verified eligible expenses</NKText>
-                    <NKText>Maximum award: {formatGrowKes(String(item.maximum_award_minor))}</NKText>
-                    {claimDraft === item.milestone_id ? (
-                      <GrowMatchingClaimForm key={item.terms_sha256} milestone={item}
-                        onSubmitted={(claim) => { setSubmittedClaim(claim); setClaimDraft(undefined); }} />
-                    ) : !claimDraft && submittedClaim?.milestone_id !== item.milestone_id &&
-                      Date.parse(item.opens_at) <= Date.now() && Date.now() < Date.parse(item.closes_at) ? (
-                      <Button variant="secondary" onPress={() => setClaimDraft(item.milestone_id)}>Start expense claim</Button>
-                    ) : null}
-                  </Surface>
-                ))}
-                <OwnMatchingClaims key={`${selectedProgram.program_id}:${submittedClaim?.claim_id ?? ""}`}
-                  programId={selectedProgram.program_id} milestones={milestones ?? []} />
-              </>
-            ) : (
-              <>
-                {listLoading ? <StateCard state="loading" title="Loading enrolled programmes" /> : null}
-                {!listLoading && programs.length === 0 ? <StateCard state="empty" title="No enrolled Grow programmes" /> : null}
-                {programs.map((program) => (
-                  <Surface key={program.program_id} style={{ gap: 6 }}>
-                    <NKText variant="label">{program.title}</NKText>
-                    <Button variant="secondary" disabled={listLoading}
-                      onPress={() => setSelectedProgramId(program.program_id)}>View programme milestones</Button>
-                  </Surface>
-                ))}
-                {error ? <Button variant="secondary" disabled={listLoading}
-                  onPress={() => setReload((value) => value + 1)}>Retry</Button> : null}
-              </>
-            )}
-          </View>
-        </BottomSheet>
+          </Button>
+          {error ? <InlineAlert tone="danger" message={error} /> : null}
+          {selectedProgram ? (
+            <>
+              {milestoneLoading ? <StateCard state="loading" title="Loading published milestones" /> : null}
+              {submittedClaim ? (
+                <InlineAlert tone="success" message="Your expense claim was submitted for independent CBO verification." />
+              ) : null}
+              {!milestoneLoading && milestones?.length === 0 ? <StateCard state="empty" title="No matching milestones for this programme" /> : null}
+              {milestones?.map((item) => (
+                <Surface key={item.milestone_id} style={{ gap: 6 }}>
+                  <NKText variant="label">{title(item.code)}</NKText>
+                  <NKText>Matching window: {localDate(item.opens_at)} to {localDate(item.closes_at)}</NKText>
+                  <NKText>Match cap: {(item.cap_bps / 100).toString()}% of verified eligible expenses</NKText>
+                  <NKText>Maximum award: {formatGrowKes(String(item.maximum_award_minor))}</NKText>
+                  {claimDraft === item.milestone_id ? (
+                    <GrowMatchingClaimForm key={item.terms_sha256} milestone={item}
+                      onSubmitted={(claim) => { setSubmittedClaim(claim); setClaimDraft(undefined); }} />
+                  ) : !claimDraft && submittedClaim?.milestone_id !== item.milestone_id &&
+                    Date.parse(item.opens_at) <= Date.now() && Date.now() < Date.parse(item.closes_at) ? (
+                    <Button variant="secondary" onPress={() => setClaimDraft(item.milestone_id)}>Start expense claim</Button>
+                  ) : null}
+                </Surface>
+              ))}
+              <OwnMatchingClaims key={`${selectedProgram.program_id}:${submittedClaim?.claim_id ?? ""}`}
+                programId={selectedProgram.program_id} milestones={milestones ?? []} />
+            </>
+          ) : (
+            <>
+              {listLoading ? <StateCard state="loading" title="Loading enrolled programmes" /> : null}
+              {!listLoading && programs.length === 0 ? <StateCard state="empty" title="No enrolled Grow programmes" /> : null}
+              {programs.map((program) => (
+                <Surface key={program.program_id} style={{ gap: 6 }}>
+                  <NKText variant="label">{program.title}</NKText>
+                  <Button variant="secondary" disabled={listLoading}
+                    onPress={() => setSelectedProgramId(program.program_id)}>View programme milestones</Button>
+                </Surface>
+              ))}
+              {error ? <Button variant="secondary" disabled={listLoading}
+                onPress={() => setReload((value) => value + 1)}>Retry</Button> : null}
+            </>
+          )}
+        </Surface>
       ) : null}
     </Surface>
   );

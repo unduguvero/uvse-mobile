@@ -52,6 +52,15 @@ function sessionFor(
   const listMembershipTransfers = jest.fn(async () => ({ items: [transfer], next_after: null }));
   const reviewMembershipTransfer = jest.fn(async () => ({ ...transfer, state: "approved" as const }));
   const readCommunity = jest.fn(async () => community);
+  const sessionId = "00000000-0000-4000-8000-000000000010";
+  const userId = "00000000-0000-4000-8000-000000000011";
+  const accessToken = "test-admin-access-token";
+  const credential = { accessToken, revision: Symbol("admin-test"), assertCurrent: jest.fn() };
+  const proveBusinessTotp = jest.fn(async (): Promise<{ verified: boolean } | undefined> => ({ verified: true }));
+  const sessionManager = { get: jest.fn(async () => ({
+    audience: "admin", purpose: "business", session_id: sessionId, user_id: userId,
+    access_token: accessToken,
+  })) };
   const disputeId = "00000000-0000-4000-8000-000000000050";
   let disputeReview: TransferDisputeReviewView = {
     dispute_id: disputeId,
@@ -113,8 +122,8 @@ function sessionFor(
       kind: "business",
       audience: "admin",
       session: {
-        session_id: "00000000-0000-4000-8000-000000000010",
-        user_id: "00000000-0000-4000-8000-000000000011",
+        session_id: sessionId,
+        user_id: userId,
         audience: "admin",
         purpose: "business",
         expires_at: "2099-01-01T00:00:00Z",
@@ -127,11 +136,17 @@ function sessionFor(
         capabilities,
       },
     },
-    proveBusinessTotp: jest.fn(async () => undefined),
+    proveBusinessTotp,
     readCommunity,
-    services: { releaseAdminCases },
+    services: {
+      credentialLifecycle: { getRequestCredential: jest.fn(async () => credential) },
+      sessionManager,
+      releaseAdminCases,
+    },
   };
-  return { readMembershipTransfer, listMembershipTransfers, reviewMembershipTransfer, readCommunity, releaseAdminCases };
+  return Object.assign({ readMembershipTransfer, listMembershipTransfers, reviewMembershipTransfer, readCommunity, releaseAdminCases }, {
+    proveBusinessTotp, sessionManager, credential,
+  });
 }
 
 describe("Release Admin case queues", () => {
@@ -225,6 +240,7 @@ describe("Release Admin case queues", () => {
       next_review_number: 1,
       current_status: "resolution_required",
       checklist_sha256: digest,
+      completion: null,
     };
     api.releaseAdminCases.listBranchExitCases = jest.fn(async () => ({ items: [exitReceipt], next_after: null }));
     api.releaseAdminCases.readBranchExitCase = jest.fn(async () => exitStatus);
@@ -234,12 +250,45 @@ describe("Release Admin case queues", () => {
         <ReleaseAdminCases />
       </MobileAppearanceProvider>,
     );
-    await waitFor(() => expect(api.releaseAdminCases.listBranchExitCases).toHaveBeenCalledWith(branchId, undefined));
-    await fireEvent.press(screen.getByRole("button", { name: "Load current preflight" }));
-    await waitFor(() => expect(api.releaseAdminCases.readBranchExitCase).toHaveBeenCalledWith(branchId, exitCaseId));
+    await waitFor(() => expect(api.releaseAdminCases.listBranchExitCases).toHaveBeenCalledWith(branchId, undefined, 20, expect.anything()));
+    await fireEvent.press(screen.getByRole("button", { name: "Read current exit status" }));
+    await waitFor(() => expect(api.releaseAdminCases.readBranchExitCase).toHaveBeenCalledWith(branchId, exitCaseId, expect.anything()));
     expect(screen.getByText("Current checks found items needing resolution.")).toBeTruthy();
     expect(screen.getByLabelText("Authenticator code")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /settle|pay out/i })).toBeNull();
+  });
+
+  it("does not submit a Branch exit review when a stale TOTP proof returns undefined", async () => {
+    const api = sessionFor("branch_admin", ["finance.contribution.manage"]);
+    const exitCaseId = "00000000-0000-4000-8000-000000000022";
+    const exitReceipt: ExitReceipt = {
+      case_id: exitCaseId,
+      membership_id: "00000000-0000-4000-8000-000000000023",
+      branch_id: branchId,
+      requested_at: "2026-12-18T10:00:00Z",
+    };
+    const exitStatus: ExitStatus = {
+      ...exitReceipt,
+      latest_review: null,
+      next_review_number: 1,
+      current_status: "resolution_required",
+      checklist_sha256: digest,
+      completion: null,
+    };
+    api.releaseAdminCases.listBranchExitCases = jest.fn(async () => ({ items: [exitReceipt], next_after: null }));
+    api.releaseAdminCases.readBranchExitCase = jest.fn(async () => exitStatus);
+    api.releaseAdminCases.reviewMemberExit = jest.fn();
+    api.proveBusinessTotp.mockResolvedValueOnce(undefined);
+    const screen = await render(<MobileAppearanceProvider><ReleaseAdminCases /></MobileAppearanceProvider>);
+    await fireEvent.press(screen.getByRole("button", { name: "Member exits" }));
+    await waitFor(() => expect(api.releaseAdminCases.listBranchExitCases).toHaveBeenCalledWith(branchId, undefined, 20, expect.anything()));
+    await fireEvent.press(screen.getByRole("button", { name: "Read current exit status" }));
+    await waitFor(() => expect(screen.getByText("Current checks found items needing resolution.")).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText("Authenticator code"), "123456");
+    await fireEvent.press(screen.getByRole("button", { name: "Record preflight review" }));
+    await waitFor(() => expect(api.proveBusinessTotp).toHaveBeenCalled());
+    expect(api.releaseAdminCases.reviewMemberExit).not.toHaveBeenCalled();
+    expect(screen.getByText("Authenticator verification could not be completed.")).toBeTruthy();
   });
 
   it("lets a Foundation choose a scoped Branch while keeping succession evidence private", async () => {

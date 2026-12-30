@@ -32,6 +32,7 @@ import { Icon } from "@uvse/nativekit-icons";
 import { useNativeKitTheme } from "@uvse/nativekit/providers";
 import { ApiError } from "@undugu/api";
 import type { MobileBusinessDestination } from "./business-home";
+import { getAdminPeoplePlacementNames } from "./community-membership-display";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 import { SessionTextField as TextField } from "./session-activity";
@@ -806,6 +807,9 @@ function AdminCommunityContent({
   const selectedPerson = scopedPeoplePage?.memberships.find(
     (membership) => membership.membership_id === selectedPersonId,
   ) ?? null;
+  const selectedPersonPlacement = selectedPerson
+    ? getAdminPeoplePlacementNames(selectedPerson)
+    : null;
   const personActionBusy = selectedPerson !== null && (
     endingMembership === selectedPerson.membership_id ||
     changingMembershipLifecycle === selectedPerson.membership_id ||
@@ -1779,16 +1783,12 @@ function AdminCommunityContent({
                     <NKText>{selectedPerson.state}</NKText>
                   </View>
                   <View style={{ gap: 4 }}>
-                    <NKText variant="caption" tone="muted">Organization</NKText>
-                    <NKText>{selectedPerson.organization_name}</NKText>
-                  </View>
-                  <View style={{ gap: 4 }}>
-                    <NKText variant="caption" tone="muted">CBO ID</NKText>
-                    <NKText>{selectedPerson.cbo_id}</NKText>
+                    <NKText variant="caption" tone="muted">CBO</NKText>
+                    <NKText>{selectedPersonPlacement?.cboName ?? "CBO name unavailable"}</NKText>
                   </View>
                   <View style={{ gap: 4 }}>
                     <NKText variant="caption" tone="muted">Group</NKText>
-                    <NKText>{selectedPerson.group_id ?? "No Group placement"}</NKText>
+                    <NKText>{selectedPersonPlacement?.groupName ?? "No Group placement"}</NKText>
                   </View>
                   <View style={{ gap: 4 }}>
                     <NKText variant="caption" tone="muted">Member since</NKText>

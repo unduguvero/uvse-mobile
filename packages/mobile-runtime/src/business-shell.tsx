@@ -32,7 +32,8 @@ export type MobileBusinessShellDestination =
   | "kyc-review"
   | "audit"
   | "invite-member"
-  | "workspace-switcher";
+  | "workspace-switcher"
+  | "support";
 
 const clientTabs = [
   { key: "home", label: "Home", icon: Home },

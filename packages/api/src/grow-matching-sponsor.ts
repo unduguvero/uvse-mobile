@@ -35,7 +35,9 @@ const grant: z.ZodType<MatchingGrantView> = z.strictObject({
   claim_id: uuid, approval_id: uuid, approval_sha256: digest, amount_minor: money, currency: z.literal("KES"),
   state: z.enum(["approved", "expired", "posted"]), expires_at: dateTime,
   journal_batch_id: uuid.nullable(), posted_at: dateTime.nullable(),
-});
+}).refine((item) => item.state === "posted"
+  ? item.journal_batch_id !== null && item.posted_at !== null
+  : item.journal_batch_id === null && item.posted_at === null);
 const budget: z.ZodType<MatchingBudgetView> = z.strictObject({
   budget_id: uuid, terms_sha256: digest, sponsorship_organization_id: uuid, currency: z.literal("KES"),
   ceiling_minor: money, funded_minor: money, reserved_funding_minor: money,
@@ -45,7 +47,9 @@ const intent = z.strictObject({
   state: z.enum(["pending", "funded", "declined", "expired"]),
   approvals_required: z.number().int().positive(), approvals_recorded: z.number().int().nonnegative(),
   expires_at: dateTime, journal_batch_id: uuid.nullable(),
-}) satisfies z.ZodType<MatchingBudgetIntentView>;
+}).refine((item) => item.state === "funded"
+  ? item.journal_batch_id !== null
+  : item.journal_batch_id === null) satisfies z.ZodType<MatchingBudgetIntentView>;
 const fundingPage = z.strictObject({
   items: z.array(intent.extend({ can_decide: z.boolean() })).max(20), next_after: uuid.nullable(),
 }) satisfies z.ZodType<MatchingBudgetFundingQueuePage>;

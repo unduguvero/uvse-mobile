@@ -11,6 +11,8 @@ const fundingEvidence = {
   funding_evidence_id: "00000000-0000-4000-8000-000000000017",
   funding_evidence_sha256: "c".repeat(64),
 };
+const issuerId = "00000000-0000-4000-8000-000000000013";
+const issuerName = "Undugu Vero Foundation";
 
 function quote(state: "branch_review" | "foundation_review" | "funding_pending" | "settled" = "branch_review") {
   return {
@@ -133,6 +135,44 @@ describe("Admin share capital review transport", () => {
       fetchImpl: vi.fn<typeof fetch>(async () => Response.json({ ...funding(), amount_minor: "55000" })),
     }));
     await expect(api.readFunding(branchId, quoteId, "50000")).rejects.toMatchObject({ code: "response_invalid" });
+  });
+
+  it("reads the canonical issuer name without caching and binds the issuer id to the selected quote", async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      expect(String(input)).toBe(
+        `https://api.example/api/v1/admin/finance/share-capital/issuers/${branchId}/redemptions/${quoteId}/issuer`,
+      );
+      expect(init?.cache).toBe("no-store");
+      expect(init?.signal).toBe(controller.signal);
+      return Response.json({ issuer_id: issuerId, issuer_name: issuerName });
+    });
+    const api = createReleaseAdminCapitalApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+
+    await expect(api.readRedemptionIssuer(branchId, quoteId, issuerId, controller.signal)).resolves.toEqual({
+      issuer_id: issuerId,
+      issuer_name: issuerName,
+    });
+    expect(() => api.readRedemptionIssuer("not-a-uuid", quoteId, issuerId)).toThrow(
+      "Invalid share issuer Branch identifier.",
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an issuer view that does not match the selected quote or is malformed", async () => {
+    for (const response of [
+      { issuer_id: "00000000-0000-4000-8000-000000000099", issuer_name: issuerName },
+      { issuer_id: issuerId, issuer_name: "   " },
+      { issuer_id: issuerId, issuer_name: issuerName, organization_id: branchId },
+    ]) {
+      const api = createReleaseAdminCapitalApi(createApiClient({
+        baseUrl: "https://api.example",
+        fetchImpl: vi.fn<typeof fetch>(async () => Response.json(response)),
+      }));
+      await expect(api.readRedemptionIssuer(branchId, quoteId, issuerId)).rejects.toMatchObject({
+        code: "response_invalid",
+      });
+    }
   });
 
   it.each([{ request_sha256: "d".repeat(64) }, { amount_minor: "55000" }])(

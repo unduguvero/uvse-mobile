@@ -53,6 +53,7 @@ it("binds the upload and retries an uncertain claim with the same terms, amount 
   const onSubmitted = jest.fn();
   const screen = await render(<GrowMatchingClaimForm milestone={milestone} onSubmitted={onSubmitted} />);
   await fireEvent.changeText(screen.getByLabelText("Total expense in KES"), "10.01");
+  expect(screen.getByLabelText("Total expense in KES").props["aria-label"]).toBe("Total expense in KES");
   await fireEvent.press(screen.getByRole("button", { name: "Choose evidence image" }));
   await fireEvent.press(screen.getByRole("button", { name: "Review expense claim" }));
   expect(uploadClientClaimEvidence).not.toHaveBeenCalled();

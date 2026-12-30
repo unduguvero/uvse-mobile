@@ -1,3 +1,5 @@
+import { ApiError } from "@undugu/api";
+import type { RequestCredential } from "@undugu/api";
 import type {
   ExitBlocker,
   ExitReceipt,
@@ -15,7 +17,7 @@ import { Button } from "@uvse/nativekit/components/buttons";
 import { InlineAlert, StateCard } from "@uvse/nativekit/components/feedback";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
 import { BottomSheet } from "@uvse/nativekit/components/overlays";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { OnboardingCheckbox } from "./onboarding-chrome";
@@ -28,6 +30,7 @@ import { useMobileSession } from "./session";
 
 type TransferCancellation = { item: TransferView };
 type ExitWithdrawal = { item: ExitReceipt; status: OwnerExitStatus; key: string };
+type ExitCompletion = { status: OwnerExitStatus; key: string };
 type TransferLeg = {
   destination_wallet_id: string;
   account_number: string;
@@ -483,8 +486,16 @@ function MembershipTransferHistory() {
 }
 
 function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
-  const { services, proveBusinessTotp, state } = useMobileSession();
+  const { audience, services, proveBusinessTotp, state } = useMobileSession();
   const session = state.kind === "business" ? state.session : null;
+  const snapshot = audience === "client" && session?.purpose === "business" ? JSON.stringify([
+    audience, session.session_id, session.user_id, session.assignment_id, session.membership_id,
+    session.organization_id, session.role, [...session.capabilities].sort(),
+  ]) : "inactive";
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const mounted = useRef(false);
+  const operationLock = useRef<symbol | null>(null);
   const [context, setContext] = useState<MembershipActionContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -498,25 +509,93 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function isCurrentIntent(expected: string) {
+    return mounted.current && expected !== "inactive" && snapshotRef.current === expected;
+  }
+
+  async function captureCredential(expected: string): Promise<RequestCredential | null> {
+    if (!isCurrentIntent(expected)) return null;
+    const credential = await services.credentialLifecycle.getRequestCredential();
+    if (!credential || !isCurrentIntent(expected)) return null;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return null;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "client"
+      || saved.session_id !== session?.session_id || saved.user_id !== session?.user_id
+      || saved.access_token !== credential.accessToken) return null;
+    credential.assertCurrent();
+    return credential;
+  }
+
+  async function guardCredential(expected: string, credential: RequestCredential) {
+    if (!isCurrentIntent(expected)) return false;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return false;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "client"
+      || saved.session_id !== session?.session_id || saved.user_id !== session?.user_id
+      || saved.access_token !== credential.accessToken) return false;
+    try { credential.assertCurrent(); } catch { return false; }
+    return isCurrentIntent(expected);
+  }
+
+  function acquireOperation() {
+    if (operationLock.current) return null;
+    const token = Symbol("member-exit-request");
+    operationLock.current = token;
+    return token;
+  }
+
+  function releaseOperation(token: symbol) {
+    if (operationLock.current !== token) return;
+    operationLock.current = null;
+    if (mounted.current) setBusy(false);
+  }
+
+  useEffect(() => {
+    operationLock.current = null;
+    setContext(null);
+    setLoading(true);
+    setLoadFailed(false);
+    setOpen(false);
+    setKey(null);
+    setConfirmed(false);
+    setCode("");
+    setBusy(false);
+    setStale(false);
+    setError(null);
+    setNotice(null);
+  }, [snapshot]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadFailed(false);
-    void services.releaseClientCases.readMembershipContext().then((current) => {
-      if (!active) return;
-      if (current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
-        setLoadFailed(true);
-        return;
+    const intent = snapshot;
+    void (async () => {
+      try {
+        const credential = await captureCredential(intent);
+        if (!credential || !isCurrentIntent(intent)) return;
+        const current = await services.releaseClientCases.readMembershipContext(undefined, undefined, 20, credential);
+        if (!active || !(await guardCredential(intent, credential))) return;
+        if (current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
+          setLoadFailed(true);
+          return;
+        }
+        setContext(current);
+      } catch {
+        if (active && isCurrentIntent(intent)) setLoadFailed(true);
+      } finally {
+        if (active && isCurrentIntent(intent)) setLoading(false);
       }
-      setContext(current);
-    }).catch(() => {
-      if (active) setLoadFailed(true);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
+    })();
     return () => { active = false; };
-  }, [services, session?.membership_id, session?.organization_id]);
+  }, [services, session?.membership_id, session?.organization_id, snapshot]);
 
   function beginRequest() {
+    if (!isCurrentIntent(snapshot) || operationLock.current) return;
     setKey(createMobileIdempotencyKey());
     setConfirmed(false);
     setCode("");
@@ -526,25 +605,57 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
   }
 
   async function submitRequest() {
-    if (!context || !key || !confirmed || busy || stale || !/^\d{6}$/.test(code)) return;
+    const actionContext = context;
+    const actionKey = key;
+    const codeAtStart = code;
+    const operation = acquireOperation();
+    if (!actionContext || !actionKey || !confirmed || !operation || busy || stale || !/^\d{6}$/.test(codeAtStart)) {
+      if (operation) releaseOperation(operation);
+      return;
+    }
+    const intent = snapshot;
     setBusy(true);
     setError(null);
     let proved = false;
+    let credential: RequestCredential | null = null;
     try {
-      const current = await services.releaseClientCases.readMembershipContext();
-      if (!sameMembershipRevision(current, context)
+      credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      const current = await services.releaseClientCases.readMembershipContext(undefined, undefined, 20, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (!sameMembershipRevision(current, actionContext)
         || current.membership_id !== session?.membership_id || current.source_cbo_id !== session?.organization_id) {
-        setContext(current);
+        const sameOwnerScope = current.membership_id === session?.membership_id
+          && current.source_cbo_id === session?.organization_id;
+        if (sameOwnerScope)
+          setContext(current);
+        else {
+          setContext(null);
+          setOpen(false);
+          setLoadFailed(true);
+        }
         setStale(true);
         setError("Your membership revision changed. Refresh your exit preflight and review the request again.");
         return;
       }
-      await proveBusinessTotp(code);
+      const proof = await proveBusinessTotp(codeAtStart);
+      if (proof?.verified !== true || !(await guardCredential(intent, credential))) {
+        if (proof?.verified !== true && await guardCredential(intent, credential))
+          setError("Authenticator verification could not be completed.");
+        return;
+      }
       proved = true;
       const receipt = await services.releaseClientCases.requestMemberExit({
-        expected_membership_version: context.membership_version,
+        expected_membership_version: actionContext.membership_version,
         confirm_voluntary_exit: true,
-      }, key);
+      }, actionKey, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (receipt.membership_id !== actionContext.membership_id
+        || !receipt.case_id || !Number.isFinite(Date.parse(receipt.requested_at))) {
+        setStale(true);
+        setError("The exit request receipt did not match your current membership. Refresh exit history before continuing.");
+        return;
+      }
       setNotice(`Exit request ${shortId(receipt.case_id)} sent for Branch preflight. This starts review; it does not settle or pay out funds.`);
       setOpen(false);
       setKey(null);
@@ -552,14 +663,15 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
       setCode("");
       onRequested();
     } catch (failure) {
+      if (!isCurrentIntent(intent)) return;
       if (!proved) setError("Authenticator verification could not be completed.");
       else if (isCurrentRevisionConflict(failure)) {
         setStale(true);
         setError("The membership revision or exit scope changed. Refresh and review the request again.");
       } else setError("The request could not be confirmed. Retry this exact membership revision, or refresh exit history to check its status.");
     } finally {
-      setCode("");
-      setBusy(false);
+      if (isCurrentIntent(intent)) setCode("");
+      releaseOperation(operation);
     }
   }
 
@@ -573,10 +685,24 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
       setContext(null);
       setLoading(true);
       setLoadFailed(false);
-      void services.releaseClientCases.readMembershipContext().then((current) => {
-        if (current.membership_id === session?.membership_id && current.source_cbo_id === session?.organization_id) setContext(current);
-        else setLoadFailed(true);
-      }).catch(() => setLoadFailed(true)).finally(() => setLoading(false));
+      const intent = snapshot;
+      void (async () => {
+        try {
+          const credential = await captureCredential(intent);
+          if (!credential || !(await guardCredential(intent, credential))) return;
+          const current = await services.releaseClientCases.readMembershipContext(undefined, undefined, 20, credential);
+          if (!(await guardCredential(intent, credential))) return;
+          if (current.membership_id === session?.membership_id && current.source_cbo_id === session?.organization_id) {
+            setContext(current);
+            setStale(false);
+            setError(null);
+          } else setLoadFailed(true);
+        } catch {
+          if (isCurrentIntent(intent)) setLoadFailed(true);
+        } finally {
+          if (isCurrentIntent(intent)) setLoading(false);
+        }
+      })();
     }
   }
 
@@ -588,7 +714,7 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
       {loadFailed ? <InlineAlert tone="danger" message="A fresh active membership revision could not be verified." /> : null}
       {notice ? <InlineAlert tone="success" message={notice} /> : null}
       {error && !open ? <InlineAlert tone="danger" message={error} /> : null}
-      <Button variant="secondary" disabled={!context || loading || busy} onPress={beginRequest}>Request voluntary exit</Button>
+      <Button variant="secondary" disabled={!context || loading || busy || stale} onPress={beginRequest}>Request voluntary exit</Button>
       {open && context ? (
         <BottomSheet visible title="Request voluntary exit" size="large" dismissible={!busy} onClose={close}
           footer={<Button loading={busy} disabled={busy || stale || !confirmed || !/^\d{6}$/.test(code)} onPress={() => void submitRequest()}>
@@ -611,38 +737,150 @@ function MemberExitRequestAction({ onRequested }: { onRequested(): void }) {
 }
 
 function ClientExitPreflight() {
-  const { services, proveBusinessTotp } = useMobileSession();
+  const { audience, state, services, proveBusinessTotp, clearLocal } = useMobileSession();
+  const business = state.kind === "business" ? state.session : null;
+  const active = audience === "client" && business?.purpose === "business" && !!business.membership_id;
+  const snapshot = active && business ? JSON.stringify([
+    audience, business.session_id, business.user_id, business.assignment_id,
+    business.membership_id, business.organization_id, business.role,
+    [...business.capabilities].sort(),
+  ]) : "inactive";
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const mounted = useRef(false);
+  const operationLock = useRef<symbol | null>(null);
   const [inventory, setInventory] = useState<FinanceExitInventoryView | null>(null);
   const [cases, setCases] = useState<ExitReceipt[] | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [selected, setSelected] = useState<OwnerExitStatus | null>(null);
   const [withdraw, setWithdraw] = useState<ExitWithdrawal | null>(null);
+  const [completion, setCompletion] = useState<ExitCompletion | null>(null);
   const [code, setCode] = useState("");
+  const [confirmCompletion, setConfirmCompletion] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function isCurrentIntent(expected: string) {
+    return mounted.current && expected !== "inactive" && snapshotRef.current === expected;
+  }
+
+  async function captureCredential(expected: string): Promise<RequestCredential | null> {
+    if (!isCurrentIntent(expected)) return null;
+    const credential = await services.credentialLifecycle.getRequestCredential();
+    if (!credential || !isCurrentIntent(expected)) return null;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return null;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "client"
+      || saved.session_id !== business?.session_id || saved.user_id !== business?.user_id
+      || saved.access_token !== credential.accessToken) return null;
+    credential.assertCurrent();
+    return credential;
+  }
+
+  async function guardCredential(expected: string, credential: RequestCredential) {
+    if (!isCurrentIntent(expected)) return false;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected)) return false;
+    if (!saved || saved.purpose !== "business" || saved.audience !== "client"
+      || saved.session_id !== business?.session_id || saved.user_id !== business?.user_id
+      || saved.access_token !== credential.accessToken) return false;
+    try { credential.assertCurrent(); } catch { return false; }
+    return isCurrentIntent(expected);
+  }
+
+  async function clearMatchingSession(expected: string, credential: RequestCredential) {
+    if (!(await guardCredential(expected, credential))) return false;
+    const saved = await services.sessionManager.get();
+    if (!isCurrentIntent(expected) || !saved || saved.purpose !== "business"
+      || saved.audience !== "client" || saved.session_id !== business?.session_id
+      || saved.user_id !== business?.user_id || saved.access_token !== credential.accessToken) return false;
+    await clearLocal();
+    return true;
+  }
+
+  function exactCase(status: OwnerExitStatus, receipt: ExitReceipt) {
+    return status.case_id === receipt.case_id && status.membership_id === receipt.membership_id
+      && status.branch_id === receipt.branch_id && status.requested_at === receipt.requested_at
+      && status.membership_id === business?.membership_id;
+  }
+
+  function sameExitScope(current: OwnerExitStatus, original: OwnerExitStatus) {
+    return current.case_id === original.case_id && current.membership_id === original.membership_id
+      && current.branch_id === original.branch_id && current.requested_at === original.requested_at
+      && current.membership_id === business?.membership_id;
+  }
+
+  function acquireOperation() {
+    if (operationLock.current) return null;
+    const token = Symbol("member-exit-operation");
+    operationLock.current = token;
+    return token;
+  }
+
+  function releaseOperation(token: symbol, isOpening: boolean) {
+    if (operationLock.current !== token) return;
+    operationLock.current = null;
+    if (!mounted.current) return;
+    if (isOpening) setOpening(false);
+    else setBusy(false);
+  }
+
+  useEffect(() => {
+    operationLock.current = null;
+    setCases(null);
+    setInventory(null);
+    setLoading(true);
+    setLoadFailed(false);
+    setSelected(null);
+    setWithdraw(null);
+    setCompletion(null);
+    setCode("");
+    setConfirmCompletion(false);
+    setBusy(false);
+    setOpening(false);
+    setStale(false);
+    setError(null);
+    setNotice(null);
+  }, [snapshot]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadFailed(false);
-    void Promise.all([
-      services.releaseClientCases.readExitInventory(),
-      services.releaseClientCases.listOwnExitCases(),
-    ]).then(([nextInventory, page]) => {
-      if (!active) return;
-      setInventory(nextInventory);
-      setCases(page.items);
-    }).catch(() => {
-      if (active) setLoadFailed(true);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
+    const intent = snapshot;
+    void (async () => {
+      try {
+        const credential = await captureCredential(intent);
+        if (!credential || !isCurrentIntent(intent)) return;
+        const [nextInventory, page] = await Promise.all([
+          services.releaseClientCases.readExitInventory(credential),
+          services.releaseClientCases.listOwnExitCases(undefined, 20, credential),
+        ]);
+        if (!active || !(await guardCredential(intent, credential))) return;
+        if (page.items.some((item) => item.membership_id !== business?.membership_id)) {
+          setLoadFailed(true);
+          return;
+        }
+        setInventory(nextInventory);
+        setCases(page.items);
+      } catch {
+        if (active && isCurrentIntent(intent)) setLoadFailed(true);
+      } finally {
+        if (active && isCurrentIntent(intent)) setLoading(false);
+      }
+    })();
     return () => { active = false; };
-  }, [refresh, services]);
+  }, [refresh, services, snapshot]);
 
   function reload() {
     setSelected(null);
@@ -652,24 +890,49 @@ function ClientExitPreflight() {
   }
 
   async function openCase(item: ExitReceipt) {
+    const operation = acquireOperation();
+    if (!operation) return;
+    const intent = snapshot;
+    setOpening(true);
     setError(null);
     try {
-      const status = await services.releaseClientCases.readOwnExitCase(item.case_id);
-      if (status.case_id !== item.case_id || status.membership_id !== item.membership_id) {
+      const credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      if (item.membership_id !== business?.membership_id) throw new Error("Case is outside this membership.");
+      const status = await services.releaseClientCases.readOwnExitCase(item.case_id, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (!exactCase(status, item)) {
         setError("The exit case could not be matched to your request.");
         reload();
         return;
       }
       setSelected(status);
     } catch {
-      setError("Your current exit status could not be loaded. Refresh and retry.");
+      if (isCurrentIntent(intent)) setError("Your current exit status could not be loaded. Refresh and retry.");
+    } finally {
+      releaseOperation(operation, true);
     }
   }
 
   async function beginWithdraw() {
-    if (!selected || selected.next_review_number === null || selected.current_status === "withdrawn") return;
+    const original = selected;
+    const operation = acquireOperation();
+    if (!operation || !original || original.next_review_number === null || original.current_status === "withdrawn") {
+      if (operation) releaseOperation(operation, true);
+      return;
+    }
+    const intent = snapshot;
+    setOpening(true);
     try {
-      const current = await services.releaseClientCases.readOwnExitCase(selected.case_id);
+      const credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      const current = await services.releaseClientCases.readOwnExitCase(original.case_id, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (!sameExitScope(current, original)) {
+        setStale(true);
+        setError("The exit case or membership scope changed. Refresh before continuing.");
+        return;
+      }
       if (current.next_review_number === null || current.current_status === "withdrawn") {
         setError("This exit request can no longer be withdrawn. Refresh its current status.");
         setSelected(current);
@@ -683,35 +946,190 @@ function ClientExitPreflight() {
       setCode("");
       setError(null);
     } catch {
-      setError("The current exit request could not be refreshed.");
+      if (isCurrentIntent(intent)) setError("The current exit request could not be refreshed.");
+    } finally {
+      releaseOperation(operation, true);
     }
   }
 
   async function confirmWithdraw() {
-    if (!withdraw || busy || stale || !/^\d{6}$/.test(code)) return;
+    const action = withdraw;
+    const codeAtStart = code;
+    const operation = acquireOperation();
+    if (!action || !operation || stale || !/^\d{6}$/.test(codeAtStart)) {
+      if (operation) releaseOperation(operation, false);
+      return;
+    }
+    const intent = snapshot;
     setBusy(true);
     setError(null);
     let proved = false;
     try {
-      await proveBusinessTotp(code);
+      const credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      const proof = await proveBusinessTotp(codeAtStart);
+      if (proof?.verified !== true || !(await guardCredential(intent, credential))) {
+        if (proof?.verified !== true && await guardCredential(intent, credential))
+          setError("Authenticator verification could not be completed.");
+        return;
+      }
       proved = true;
-      await services.releaseClientCases.withdrawMemberExit(withdraw.item.case_id, {
-        expected_review_number: withdraw.status.next_review_number!,
-      }, withdraw.key);
+      const result = await services.releaseClientCases.withdrawMemberExit(action.item.case_id, {
+        expected_review_number: action.status.next_review_number!,
+      }, action.key, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (result.case_id !== action.item.case_id || result.review_number !== action.status.next_review_number
+        || result.outcome !== "withdrawn") {
+        setStale(true);
+        setError("The withdrawal receipt did not match this exit case. Refresh and check its current status.");
+        return;
+      }
       setNotice("Your exit request was withdrawn. This does not settle or pay out funds.");
       setWithdraw(null);
       setSelected(null);
       reload();
     } catch (failure) {
+      if (!isCurrentIntent(intent)) return;
       if (!proved) setError("Authenticator verification could not be completed.");
       else if (isCurrentRevisionConflict(failure)) {
         setStale(true);
         setError("The request or its current review revision changed. Refresh before continuing.");
       } else setError("The withdrawal could not be confirmed. Refresh your exit history to check its current state.");
     } finally {
-      setCode("");
-      setBusy(false);
+      if (isCurrentIntent(intent)) setCode("");
+      releaseOperation(operation, false);
     }
+  }
+
+  async function beginCompletion() {
+    const original = selected;
+    const operation = acquireOperation();
+    if (!operation || !original) {
+      if (operation) releaseOperation(operation, true);
+      return;
+    }
+    const intent = snapshot;
+    setOpening(true);
+    setError(null);
+    try {
+      const credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      const current = await services.releaseClientCases.readOwnExitCase(original.case_id, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (!sameExitScope(current, original) || !isCompletableExit(current)) {
+        if (sameExitScope(current, original)) setSelected(current);
+        else {
+          setSelected(null);
+          reload();
+        }
+        setError("The current Branch approval or checklist changed. Review the latest status before continuing.");
+        return;
+      }
+      setCompletion({ status: current, key: createMobileIdempotencyKey() });
+      setCode("");
+      setConfirmCompletion(false);
+      setStale(false);
+    } catch {
+      if (isCurrentIntent(intent)) setError("The current Branch approval could not be refreshed.");
+    } finally {
+      releaseOperation(operation, true);
+    }
+  }
+
+  async function confirmCompletionRequest() {
+    const action = completion;
+    const codeAtStart = code;
+    const confirmed = confirmCompletion;
+    const operation = acquireOperation();
+    if (!action || !operation || stale || !confirmed || !/^[0-9]{6}$/.test(codeAtStart)) {
+      if (operation) releaseOperation(operation, false);
+      return;
+    }
+    const intent = snapshot;
+    setBusy(true);
+    setError(null);
+    let proved = false;
+    let credential: RequestCredential | null = null;
+    try {
+      credential = await captureCredential(intent);
+      if (!credential || !(await guardCredential(intent, credential))) return;
+      const current = await services.releaseClientCases.readOwnExitCase(action.status.case_id, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      const reviewed = action.status.latest_review;
+      if (!sameExitScope(current, action.status)) {
+        setSelected(null);
+        setStale(true);
+        setError("The membership or Branch scope changed. Refresh the current exit status.");
+        reload();
+        return;
+      }
+      if (!isCompletableExit(current) || !reviewed || !current.latest_review
+        || current.latest_review.review_number !== reviewed.review_number
+        || current.latest_review.checklist_sha256 !== reviewed.checklist_sha256) {
+        setSelected(current);
+        setStale(true);
+        setError("The Branch approval or current checklist changed. Review the updated exit status.");
+        return;
+      }
+      const proof = await proveBusinessTotp(codeAtStart);
+      if (proof?.verified !== true || !(await guardCredential(intent, credential))) {
+        if (proof?.verified !== true && await guardCredential(intent, credential))
+          setError("Authenticator verification could not be completed.");
+        return;
+      }
+      proved = true;
+      const receipt = await services.releaseClientCases.completeMemberExit(action.status.case_id, {
+        expected_review_number: reviewed.review_number,
+        expected_checklist_sha256: reviewed.checklist_sha256,
+        confirm_permanent_exit: true,
+      }, action.key, credential);
+      if (!(await guardCredential(intent, credential))) return;
+      if (receipt.case_id !== action.status.case_id || receipt.review_number !== reviewed.review_number) {
+        setError("The closure receipt did not match this membership review. The matching session will be closed; check the case again after signing in.");
+        await clearMatchingSession(intent, credential);
+        return;
+      }
+      setCompletion(null);
+      await clearMatchingSession(intent, credential);
+    } catch (failure) {
+      if (!isCurrentIntent(intent)) return;
+      if (!proved) {
+        setError("Authenticator verification could not be completed.");
+      } else if (failure instanceof ApiError
+        && failure.status < 500 && failure.status !== 401 && failure.status !== 403) {
+        if (failure.status === 409) {
+          setStale(true);
+          if (credential && await guardCredential(intent, credential)) {
+            void services.releaseClientCases.readOwnExitCase(action.status.case_id, credential)
+              .then(async (latest) => {
+                if (credential && await guardCredential(intent, credential)
+                  && latest.case_id === action.status.case_id
+                  && latest.membership_id === action.status.membership_id
+                  && latest.branch_id === action.status.branch_id) setSelected(latest);
+              })
+              .catch(() => undefined);
+          }
+          setError("The case is no longer ready for permanent exit. Refresh the latest status.");
+        } else {
+          setError("Permanent exit could not be confirmed. Review the current case status before retrying.");
+        }
+      } else {
+        if (credential) await clearMatchingSession(intent, credential);
+      }
+    } finally {
+      if (isCurrentIntent(intent)) setCode("");
+      releaseOperation(operation, false);
+    }
+  }
+
+  function closeCompletion() {
+    if (busy) return;
+    setCompletion(null);
+    setConfirmCompletion(false);
+    setCode("");
+    setError(null);
+    if (stale) reload();
+    setStale(false);
   }
 
   function closeWithdraw() {
@@ -727,35 +1145,57 @@ function ClientExitPreflight() {
     <View style={{ gap: 10 }}>
       <NKText variant="label">Voluntary exit preflight</NKText>
       <NKText variant="caption">This inventory supports review; it is not a complete settlement decision. Review every source and any uncovered or truncated evidence before continuing.</NKText>
-      <Button variant="secondary" disabled={loading} onPress={reload}>Refresh exit inventory</Button>
+      <Button variant="secondary" disabled={loading || opening || busy} onPress={reload}>Refresh exit inventory</Button>
       {loading ? <NKText tone="muted">Loading your exit inventory…</NKText> : null}
       {loadFailed ? <InlineAlert tone="danger" message="Your current exit inventory and request history could not be loaded." /> : null}
       {inventory ? <ExitInventorySummary inventory={inventory} /> : null}
       <MemberExitRequestAction onRequested={reload} />
       <NKText variant="label">Your exit requests</NKText>
       {notice ? <InlineAlert tone="success" message={notice} /> : null}
-      {error && !withdraw ? <InlineAlert tone="danger" message={error} /> : null}
+      {error && !withdraw && !completion ? <InlineAlert tone="danger" message={error} /> : null}
       {cases?.length === 0 ? <StateCard state="empty" title="No voluntary exit requests" /> : null}
       {cases?.map((item) => (
         <Surface key={item.case_id} style={{ gap: 5 }}>
           <NKText variant="label">Exit request {shortId(item.case_id)}</NKText>
           <NKText variant="caption">{`Requested ${caseDate(item.requested_at)}`}</NKText>
-          <Button variant="secondary" disabled={loading || busy} onPress={() => void openCase(item)}>Read current exit preflight</Button>
+          <Button variant="secondary" disabled={loading || opening || busy} onPress={() => void openCase(item)}>Read current exit preflight</Button>
         </Surface>
       ))}
-      {selected ? <ExitCaseDetails status={selected} onWithdraw={() => void beginWithdraw()} disabled={busy} /> : null}
+      {selected ? <ExitCaseDetails status={selected} onWithdraw={() => void beginWithdraw()}
+        onComplete={() => void beginCompletion()} disabled={busy || opening} /> : null}
       {withdraw ? (
-        <BottomSheet visible title="Withdraw voluntary exit" size="large" dismissible={!busy} onClose={closeWithdraw}
-          footer={<Button loading={busy} disabled={busy || stale || !/^\d{6}$/.test(code)} onPress={() => void confirmWithdraw()}>
+        <BottomSheet visible title="Withdraw voluntary exit" size="large" dismissible={!busy && !opening} onClose={closeWithdraw}
+          footer={<Button loading={busy} disabled={busy || opening || stale || !/^\d{6}$/.test(code)} onPress={() => void confirmWithdraw()}>
             Confirm withdrawal
           </Button>}>
           <View style={{ gap: 12 }}>
             <NKText variant="label">{`Exit request ${shortId(withdraw.item.case_id)}`}</NKText>
             <NKText>Withdraw this exit request. It does not return, move, or settle money.</NKText>
             <NKText variant="caption">{`Review revision ${withdraw.status.next_review_number}`}</NKText>
-            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || stale} />
+            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || opening || stale} />
             {error ? <InlineAlert tone="danger" message={error} /> : null}
             {stale ? <Button variant="secondary" onPress={closeWithdraw}>Refresh exit history</Button> : null}
+          </View>
+        </BottomSheet>
+      ) : null}
+      {completion ? (
+        <BottomSheet visible title="Confirm permanent exit" size="large" dismissible={!busy && !opening} onClose={closeCompletion}
+          footer={<Button loading={busy} disabled={busy || opening || stale || !confirmCompletion || !/^[0-9]{6}$/.test(code)}
+            onPress={() => void confirmCompletionRequest()}>
+            Confirm and close membership
+          </Button>}>
+          <View style={{ gap: 12 }}>
+            <NKText variant="label">Exit request {shortId(completion.status.case_id)}</NKText>
+            <NKText>This Branch approval recorded no known blockers at the time of review. Current checks will run again before closure.</NKText>
+            <NKText variant="caption">Approved review {completion.status.latest_review?.review_number ?? "unavailable"} · {
+              caseDate(completion.status.latest_review?.reviewed_at ?? "")
+            }</NKText>
+            <OnboardingCheckbox checked={confirmCompletion} disabled={busy || opening || stale}
+              onChange={setConfirmCompletion}
+              label="I accept permanent closure of this membership. The API will recheck current obligations and sign me out if the closure completes." />
+            <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy || opening || stale} />
+            {error ? <InlineAlert tone="danger" message={error} /> : null}
+            {stale ? <Button variant="secondary" onPress={closeCompletion}>Refresh exit status</Button> : null}
           </View>
         </BottomSheet>
       ) : null}
@@ -784,7 +1224,22 @@ function ExitInventorySummary({ inventory }: { inventory: FinanceExitInventoryVi
   );
 }
 
-function ExitCaseDetails({ status, onWithdraw, disabled }: { status: OwnerExitStatus; onWithdraw(): void; disabled: boolean }) {
+function isCompletableExit(status: OwnerExitStatus) {
+  return status.current_status === "no_known_blockers"
+    && status.latest_review?.case_id === status.case_id
+    && status.current_blockers.length === 0
+    && status.latest_review?.outcome === "reviewed_clear"
+    && status.latest_review_blockers.length === 0
+    && status.next_review_number !== null
+    && status.completion === null;
+}
+
+function ExitCaseDetails({ status, onWithdraw, onComplete, disabled }: {
+  status: OwnerExitStatus;
+  onWithdraw(): void;
+  onComplete(): void;
+  disabled: boolean;
+}) {
   const blockers = status.current_blockers;
   return (
     <Surface style={{ gap: 6 }}>
@@ -796,6 +1251,12 @@ function ExitCaseDetails({ status, onWithdraw, disabled }: { status: OwnerExitSt
       {status.latest_review ? <NKText variant="caption">
         {`Last Branch review · ${friendlyState(status.latest_review.outcome)} · ${caseDate(status.latest_review.reviewed_at)}`}
       </NKText> : <NKText variant="caption">Waiting for the first Branch review.</NKText>}
+      {status.current_status === "completed" && status.completion ? <NKText variant="caption">
+        Membership closed {caseDate(status.completion.completed_at)} after Branch review {status.completion.review_number}.
+      </NKText> : null}
+      {isCompletableExit(status) ? <Button variant="secondary" disabled={disabled} onPress={onComplete}>
+        Review and confirm permanent exit
+      </Button> : null}
       {status.next_review_number !== null && status.current_status !== "withdrawn" && status.current_status !== "scope_changed"
         ? <Button variant="secondary" disabled={disabled} onPress={onWithdraw}>Withdraw this exit request</Button> : null}
     </Surface>

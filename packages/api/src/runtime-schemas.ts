@@ -2,6 +2,7 @@ import type {
   AdditionalAdminAssignmentResponse,
   DepositView,
   FixedDepositPage,
+  FixedDepositRolloverView,
   FixedDepositTermsView,
   FixedDepositView,
   ShareCapitalPositionView,
@@ -897,6 +898,39 @@ export const FixedDepositPageSchema = z.strictObject({
   items: z.array(FixedDepositSchema).max(50),
   next_before: uuidSchema.nullable(),
 }).refine((page) => page.next_before === null || page.next_before === page.items.at(-1)?.deposit_id) satisfies z.ZodType<FixedDepositPage>;
+
+export const FixedDepositRolloverSchema = z.strictObject({
+  deposit_id: uuidSchema,
+  state: z.enum(["available", "closed", "authorized", "revoked", "wallet", "rolled_over"]),
+  authorization_expires_at: dateTimeSchema,
+  offer_digest: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+  next_terms: FixedDepositTermsSchema.nullable(),
+  authorized_at: dateTimeSchema.nullable(),
+  resolved_at: dateTimeSchema.nullable(),
+  renewed_deposit_id: uuidSchema.nullable(),
+  reason: z.string().min(1).max(80).nullable(),
+}).refine((rollover) => {
+  const hasOffer = rollover.offer_digest !== null && rollover.next_terms !== null;
+  if ((rollover.offer_digest === null) !== (rollover.next_terms === null)) return false;
+  switch (rollover.state) {
+    case "available":
+      return hasOffer && rollover.authorized_at === null && rollover.resolved_at === null
+        && rollover.renewed_deposit_id === null;
+    case "authorized":
+      return hasOffer && rollover.authorized_at !== null && rollover.resolved_at === null
+        && rollover.renewed_deposit_id === null;
+    case "closed":
+      return !hasOffer && rollover.authorized_at === null && rollover.resolved_at === null
+        && rollover.renewed_deposit_id === null;
+    case "revoked":
+    case "wallet":
+      return hasOffer && rollover.authorized_at !== null && rollover.resolved_at !== null
+        && rollover.renewed_deposit_id === null;
+    case "rolled_over":
+      return hasOffer && rollover.authorized_at !== null && rollover.resolved_at !== null
+        && rollover.renewed_deposit_id !== null;
+  }
+}) satisfies z.ZodType<FixedDepositRolloverView>;
 
 const personalSavingsReceiptFields = {
   journal_batch_id: uuidSchema,

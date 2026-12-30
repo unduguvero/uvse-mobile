@@ -40,7 +40,8 @@ export type MobileBusinessScreenName =
   | "kyc-review"
   | "audit"
   | "invite-member"
-  | "workspace-switcher";
+  | "workspace-switcher"
+  | "support";
 export type MobileBusinessDestination =
   MobileBusinessScreenName;
 

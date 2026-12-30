@@ -11,9 +11,8 @@ import {
   SessionTOTPInput as TOTPInput,
 } from "./session-activity";
 import { NKText, Surface } from "@uvse/nativekit/components/layouts";
-import { BottomSheet } from "@uvse/nativekit/components/overlays";
-import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, View } from "react-native";
 import { createMobileIdempotencyKey } from "./idempotency";
 import { useMobileSession } from "./session";
 
@@ -58,7 +57,14 @@ function FoundationPolicy({
   formatAmount: (minor: string) => string;
   parseAmount: (kes: string) => number | null;
 }) {
-  const { services, proveBusinessTotp } = useMobileSession();
+  const session = useMobileSession();
+  const { services, proveBusinessTotp } = session;
+  const sessionId = session.state.kind === "business" ? session.state.session?.session_id : undefined;
+  const activeSession = useRef(sessionId);
+  activeSession.current = sessionId;
+  const active = useRef(AppState.currentState === "active");
+  const foregroundGeneration = useRef(0);
+  const mounted = useRef(true);
   const [history, setHistory] = useState<CboSubscriptionPolicyHistoryResponse | null>(null);
   const [readVersion, setReadVersion] = useState(0);
   const [readError, setReadError] = useState(false);
@@ -75,6 +81,27 @@ function FoundationPolicy({
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const actionRef = useRef<ConfirmAction | null>(null);
+
+  function replaceAction(next: ConfirmAction | null) {
+    actionRef.current = next;
+    setAction(next);
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      active.current = nextState === "active";
+      if (!active.current) {
+        foregroundGeneration.current += 1;
+        setCode("");
+      }
+    });
+    return () => {
+      mounted.current = false;
+      subscription.remove();
+    };
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -94,6 +121,7 @@ function FoundationPolicy({
   const policies = history?.items.filter((item) => item.foundation_organization_id === foundationId) ?? [];
 
   function startDraft(policy: CboSubscriptionPolicyView) {
+    if (actionRef.current || uncertain) return;
     const minor = BigInt(policy.amount_minor);
     setAmount(`${minor / 100n}.${String(minor % 100n).padStart(2, "0")}`);
     setPeriod(String(policy.period_months));
@@ -103,10 +131,13 @@ function FoundationPolicy({
     setRationale("");
     setNotice(null);
     setError(null);
+    setCode("");
+    setUncertain(false);
     setEdit(true);
   }
 
   function reviewDraft() {
+    if (actionRef.current) return;
     const minor = parseAmount(amount);
     const months = integer(period);
     const reminderDays = reminder.trim() ? integer(reminder) : null;
@@ -125,7 +156,10 @@ function FoundationPolicy({
       return;
     }
     setError(null);
-    setAction({
+    setCode("");
+    setUncertain(false);
+    setEdit(false);
+    replaceAction({
       kind: "draft",
       key: createMobileIdempotencyKey(),
       payload: {
@@ -141,44 +175,65 @@ function FoundationPolicy({
   }
 
   async function confirm() {
-    if (!action || !/^\d{6}$/.test(code)) return;
+    const confirmedAction = action;
+    if (!confirmedAction || actionRef.current !== confirmedAction || !/^\d{6}$/.test(code) ||
+        !active.current || !mounted.current) return;
+    const expectedSession = sessionId;
+    const expectedForegroundGeneration = foregroundGeneration.current;
     setBusy(true);
     setError(null);
     let sent = false;
     try {
-      await proveBusinessTotp(code);
+      const proof = await proveBusinessTotp(code);
+      if (proof?.verified !== true) throw new Error("subscription_authenticator_proof_denied");
+      if (!mounted.current || !active.current || activeSession.current !== expectedSession ||
+          foregroundGeneration.current !== expectedForegroundGeneration || actionRef.current !== confirmedAction) return;
       sent = true;
-      if (action.kind === "draft")
-        await services.finance.createCboSubscriptionPolicyDraft(foundationId, action.payload, action.key);
+      if (confirmedAction.kind === "draft")
+        await services.finance.createCboSubscriptionPolicyDraft(foundationId, confirmedAction.payload, confirmedAction.key);
       else
         await services.finance.publishCboSubscriptionPolicy(
-          foundationId, action.policy.policy_id, action.policy.version, action.key,
+          foundationId, confirmedAction.policy.policy_id, confirmedAction.policy.version, confirmedAction.key,
         );
-      setNotice(action.kind === "draft" ? "Subscription policy draft saved." : "Subscription policy published.");
-      setAction(null);
+      if (!mounted.current || actionRef.current !== confirmedAction) return;
+      setNotice(confirmedAction.kind === "draft" ? "Subscription policy draft saved." : "Subscription policy published.");
       setEdit(false);
       setHistory(null);
       setReadVersion((version) => version + 1);
-    } catch (failure) {
-      const rejected = failure instanceof ApiError && failure.status >= 400 && failure.status < 500 && failure.status !== 408;
-      if (sent && !rejected) {
-        setUncertain(true);
-        setError("The result could not be confirmed. Retry the same policy change.");
-      } else {
-        if (sent && rejected) setUncertain(false);
-        setError(failure instanceof ApiError ? failure.message : "Authenticator verification could not be completed.");
-      }
-    } finally {
       setCode("");
       setBusy(false);
+      setUncertain(false);
+      replaceAction(null);
+    } catch (failure) {
+      const rejected = failure instanceof ApiError && failure.status >= 400 && failure.status < 500 && failure.status !== 408;
+      if (mounted.current && actionRef.current === confirmedAction) {
+        if (sent && !rejected) {
+          setUncertain(true);
+          setError("The result could not be confirmed. Retry the same policy change.");
+        } else {
+          if (sent && rejected) setUncertain(false);
+          const invalidSchedule = failure instanceof ApiError &&
+            failure.code === "finance_cbo_subscription_policy_invalid";
+          setError(invalidSchedule
+            ? "This billing period cannot be scheduled on the calendar. Choose a shorter period."
+            : failure instanceof ApiError ? failure.message : "Authenticator verification could not be completed.");
+        }
+      }
+    } finally {
+      if (mounted.current && actionRef.current === confirmedAction) {
+        setCode("");
+        setBusy(false);
+      }
     }
   }
 
   function closeConfirmation() {
     if (busy || uncertain) return;
-    setAction(null);
+    const returnToDraft = action?.kind === "draft";
+    replaceAction(null);
     setCode("");
     setError(null);
+    setEdit(returnToDraft);
   }
 
   const effective = history?.effective_policy;
@@ -186,16 +241,16 @@ function FoundationPolicy({
   return (
     <Surface style={{ gap: 12 }}>
       <NKText variant="label">CBO subscription policy</NKText>
-      {readError ? (
+      {!action && readError ? (
         <>
           <InlineAlert message="Subscription policy history could not be loaded." tone="danger" />
           <Button variant="secondary" onPress={() => setReadVersion((version) => version + 1)}>Retry history</Button>
         </>
-      ) : effective ? (
+      ) : !action && effective ? (
         <>
           <NKText>Current policy · {formatAmount(effective.amount_minor)} every {effective.period_months} months</NKText>
           <NKText tone="muted">{noticeSchedule(effective.reminder_after_days, effective.escalation_after_days)}</NKText>
-          <NKText tone="muted" variant="caption">Automatic delivery of overdue notices is pending.</NKText>
+          <NKText tone="muted" variant="caption">When the overdue worker runs, configured reminders go to the CBO Admin inbox and escalations go to the Branch Admin inbox.</NKText>
           {policies.map((policy) => (
             <View key={policy.policy_id} style={{ gap: 6 }}>
               <NKText>Version {policy.version} · {policy.state} · Effective {policy.effective_at.slice(0, 10)} UTC</NKText>
@@ -204,8 +259,10 @@ function FoundationPolicy({
                 <Button variant="secondary" disabled={edit} onPress={() => {
                   setNotice(null);
                   setError(null);
+                  setCode("");
                   setUncertain(false);
-                  setAction({ kind: "publish", policy, key: createMobileIdempotencyKey() });
+                  setEdit(false);
+                  replaceAction({ kind: "publish", policy, key: createMobileIdempotencyKey() });
                 }}>Review publication</Button>
               ) : null}
             </View>
@@ -225,32 +282,24 @@ function FoundationPolicy({
             </>
           )}
         </>
-      ) : <NKText tone="muted">Loading subscription policy…</NKText>}
+      ) : !action ? <NKText tone="muted">Loading subscription policy…</NKText> : null}
       {!action && error ? <InlineAlert message={error} tone="danger" /> : null}
       {notice ? <InlineAlert message={notice} tone="success" /> : null}
-      <BottomSheet
-        title={action?.kind === "publish" ? "Confirm policy publication" : "Confirm subscription policy draft"}
-        visible={action !== null}
-        size="large"
-        dismissible={!busy && !uncertain}
-        onClose={closeConfirmation}
-        footer={(
-          <Button disabled={busy || !/^\d{6}$/.test(code)} loading={busy} onPress={() => void confirm()}>
-            {uncertain ? "Retry policy change" : action?.kind === "publish" ? "Publish subscription policy" : "Save subscription draft"}
-          </Button>
-        )}
-      >
-        {confirmation ? (
-          <View style={{ gap: 12 }}>
+      {confirmation ? (
+        <Surface style={{ gap: 12 }}>
+            <NKText variant="subtitle">{action?.kind === "publish" ? "Confirm policy publication" : "Confirm subscription policy draft"}</NKText>
             <NKText>{formatAmount(String(confirmation.amount_minor))} every {confirmation.period_months} months</NKText>
             <NKText>{noticeSchedule(confirmation.reminder_after_days, confirmation.escalation_after_days)}</NKText>
             <NKText>Effective {confirmation.effective_at.slice(0, 10)} UTC</NKText>
             <NKText>{confirmation.rationale}</NKText>
             <TOTPInput label="Authenticator code" value={code} onChange={setCode} length={6} disabled={busy} />
+            <Button disabled={busy || !/^\d{6}$/.test(code)} loading={busy} onPress={() => void confirm()}>
+              {uncertain ? "Retry policy change" : action?.kind === "publish" ? "Publish subscription policy" : "Save subscription draft"}
+            </Button>
+            <Button variant="secondary" disabled={busy || uncertain} onPress={closeConfirmation}>Back to policy</Button>
             {error ? <InlineAlert message={error} tone="danger" /> : null}
-          </View>
-        ) : null}
-      </BottomSheet>
+        </Surface>
+      ) : null}
     </Surface>
   );
 }

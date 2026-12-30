@@ -182,6 +182,7 @@ export type AdminPeopleMemberView = {
   executive_appointment_id: string | null;
   executive_office: ExecutiveOffice | null;
   executive_version: number | null;
+  cbo_name: string;
 };
 
 export type AdminPeopleResponse = {
@@ -925,6 +926,16 @@ export type ContributionSubscriptionView = {
   member_remaining_minor: string | null;
 };
 
+export type CorrectionJournalLine = {
+  account_id: string;
+  direction: "debit" | "credit";
+  amount_minor: string;
+};
+
+export type CorrectionKind = "payout_reversal" | "terminal_failure_hold_release" | "duplicate_internal_posting";
+
+export type CorrectionState = "ready" | "proposed" | "applied" | "rejected";
+
 export type CreateInvitationRequest = {
   recipient_email: string;
   target_role: "member" | "foundation_admin" | "branch_admin" | "cbo_admin" | "group_leader";
@@ -1498,14 +1509,15 @@ export type ExitShareCapitalView = {
 };
 
 export type ExitStatus = {
-  case_id: string;
-  membership_id: string;
   branch_id: string;
-  requested_at: string;
-  latest_review: ExitReviewReceipt | null;
-  next_review_number: number | null;
-  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn";
+  case_id: string;
   checklist_sha256: uvse_api__api__journeys__finance_member_exit__Digest | null;
+  completion: ExitCompletionReceipt | null;
+  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn" | "completed";
+  latest_review: ExitReviewReceipt | null;
+  membership_id: string;
+  next_review_number: number | null;
+  requested_at: string;
 };
 
 export type ExitWalletView = {
@@ -1990,6 +2002,38 @@ export type FixedDepositView = {
   maturity_journal_id: string | null;
 };
 
+export type FormerMemberReceipts = {
+  items: Array<FinanceStatementItem>;
+  next_cursor?: string | null;
+};
+
+export type FormerMemberSessionView = {
+  session_id: string;
+  purpose?: "former_member";
+  access_token: string;
+  expires_at: string;
+};
+
+export type FormerMemberTransferDispute = {
+  dispute_id: string;
+  amount_minor: string;
+  currency?: "KES";
+  opened_at: string;
+  state: "pending" | "closed" | "settled";
+};
+
+export type FormerMemberReceiptDisputeRequest = {
+  reason: DisputeReason;
+};
+
+export type FormerMemberTransferDisputeIntake = {
+  amount_minor: string;
+  currency?: "KES";
+  dispute_id: string;
+  opened_at: string;
+  state?: "submitted";
+};
+
 export type FoundationEvidenceReview = {
   terms_sha256: uvse_api__api__journeys__finance_succession__Digest;
   outcome: FoundationOutcome;
@@ -2323,6 +2367,29 @@ export type GrowMatchingCboQueueItem = {
 export type GrowMatchingCboQueuePage = {
   items: Array<GrowMatchingCboQueueItem>;
   next_after: string | null;
+};
+
+export type GrowMatchingCboReviewQueueItem = {
+  program_id: string;
+  member_id: string;
+  claim: MatchingClaimView;
+  verification_context: GrowMatchingCboVerificationContext;
+};
+
+export type GrowMatchingCboReviewQueuePage = {
+  items: Array<GrowMatchingCboReviewQueueItem>;
+  next_after: string | null;
+};
+
+export type GrowMatchingCboVerificationContext = {
+  program_title: string;
+  program_version: number;
+  eligibility: string;
+  milestone_code: string;
+  milestone_opens_at: string;
+  milestone_closes_at: string;
+  match_cap_bps: number;
+  maximum_award_minor: string;
 };
 
 export type GrowProgramCatalogueAdminPage = {
@@ -3766,16 +3833,17 @@ export type OwnSessionResponse = {
 };
 
 export type OwnerExitStatus = {
-  case_id: string;
-  membership_id: string;
   branch_id: string;
-  requested_at: string;
-  latest_review: ExitReviewReceipt | null;
-  next_review_number: number | null;
-  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn";
+  case_id: string;
   checklist_sha256: uvse_api__api__journeys__finance_member_exit__Digest | null;
+  completion: ExitCompletionReceipt | null;
   current_blockers: Array<ExitBlocker>;
+  current_status: "resolution_required" | "no_known_blockers" | "scope_changed" | "withdrawn" | "completed";
+  latest_review: ExitReviewReceipt | null;
   latest_review_blockers: Array<ExitBlocker>;
+  membership_id: string;
+  next_review_number: number | null;
+  requested_at: string;
 };
 
 export type ParticipantTransferDisputePage = {
@@ -4013,6 +4081,44 @@ export type ProposeRotationTerms = {
   rotation_number: number;
   amount_minor: number;
   recurrence: Cadence;
+};
+
+export type ProviderCorrectionCommand = {
+  action: "propose" | "approve" | "reject";
+  expected_version: number;
+  terms_sha256: string;
+};
+
+export type ProviderCorrectionEvidenceUnavailable = {
+  kind: "duplicate_internal_posting" | "provider_charge_correction";
+  reason: "duplicate_posting_proof_unavailable" | "provider_charge_reversal_proof_unavailable";
+};
+
+export type ProviderCorrectionPage = {
+  items: Array<ProviderCorrectionView>;
+  next_before: string | null;
+  evidence_unavailable?: Array<ProviderCorrectionEvidenceUnavailable>;
+};
+
+export type ProviderCorrectionView = {
+  correction_id: string;
+  kind: CorrectionKind;
+  state: CorrectionState;
+  version: number;
+  request_id: string;
+  evidence_id: string;
+  evidence_sha256: string;
+  terms_sha256: string;
+  amount_minor: string;
+  platform_fee_minor: string;
+  currency?: "KES";
+  journal_lines: Array<CorrectionJournalLine>;
+  hold_id: string | null;
+  wallet_account_id: string;
+  proposed_by_id: string | null;
+  decided_by_id: string | null;
+  journal_batch_id: string | null;
+  created_at: string;
 };
 
 export type ProviderPayoutCostPost = {
@@ -4748,6 +4854,66 @@ export type SuccessionIntake = {
 
 export type SuccessionOutcome = "verified" | "unable_to_verify" | "evidence_reviewed" | "insufficient_evidence" | "needs_legal_review";
 
+export type SupportCaseCreate = {
+  subject: string;
+  body: string;
+};
+
+export type SupportCaseList = {
+  items: Array<SupportCaseListItem>;
+  next_cursor: string | null;
+};
+
+export type SupportCaseListItem = {
+  case_id: string;
+  subject: string;
+  state: "open" | "closed";
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SupportCaseQueue = {
+  items: Array<SupportCaseQueueItem>;
+  next_cursor: string | null;
+};
+
+export type SupportCaseQueueItem = {
+  case_id: string;
+  state: "open" | "closed";
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SupportCaseStatusChange = {
+  state: "open" | "closed";
+  expected_version: number;
+};
+
+export type SupportCaseView = {
+  case_id: string;
+  subject: string;
+  state: "open" | "closed";
+  version: number;
+  created_at: string;
+  updated_at: string;
+  messages: Array<SupportMessageView>;
+  messages_next_cursor: string | null;
+};
+
+export type SupportMessageCreate = {
+  body: string;
+  expected_version: number;
+};
+
+export type SupportMessageView = {
+  message_id: string;
+  sender: "member" | "support";
+  body: string;
+  created_at: string;
+};
+
 export type TermsApprovalRequest = {
   terms_sha256: string;
 };
@@ -4946,7 +5112,7 @@ export type WelfareClientFundDiscoveryItem = {
   residual_handling?: "case_specific_hold";
   residual_disposition: "pay_verified_beneficiary" | null;
   approval_roles?: Array<unknown>;
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   beneficiary_verified: boolean;
 };
 
@@ -4970,7 +5136,7 @@ export type WelfareContributionDisclosure = {
   residual_handling?: "case_specific_hold";
   residual_disposition: "pay_verified_beneficiary" | null;
   approval_roles?: Array<unknown>;
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareContributionReceipt = {
@@ -4978,20 +5144,20 @@ export type WelfareContributionReceipt = {
   fund_id: string;
   amount_minor: string;
   currency?: "KES";
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   journal_batch_id: string;
   posted_at: string;
 };
 
 export type WelfareContributionRequest = {
   amount_minor: number;
-  disclosure_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  disclosure_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   wallet_pin: string;
 };
 
 export type WelfareEvidenceView = {
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   media_type: EvidenceMediaType;
   byte_size: number;
 };
@@ -5027,7 +5193,7 @@ export type WelfareFundProposalRequest = {
   allow_partial_before_target: boolean;
   allow_residual_beneficiary_payout?: boolean;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareFundProposalView = {
@@ -5039,22 +5205,22 @@ export type WelfareFundProposalView = {
   allow_partial_before_target: boolean;
   allow_residual_beneficiary_payout?: boolean;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   proposal_id: string;
   group_id: string;
   cbo_id: string;
   branch_id: string;
-  terms_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  terms_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   proposed_at: string;
   state?: "proposed";
   residual_handling?: "case_specific_hold";
-  residual_terms_sha256?: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest | null;
+  residual_terms_sha256?: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest | null;
 };
 
 export type WelfareFundView = {
   proposal_id: string;
   group_id: string;
-  terms_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  terms_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   state: "open" | "closed";
   currency?: "KES";
   target_minor: string;
@@ -5074,7 +5240,7 @@ export type WelfareReviewQueueItem = {
   group_id: string;
   kind: UseKind;
   amount_minor: string;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   state?: "pending";
   requested_at: string;
   purpose: "medical" | "bereavement" | "disaster" | "education" | "other";
@@ -5104,7 +5270,7 @@ export type WelfareSettlementQueueItem = {
   group_id: string;
   kind: UseKind;
   amount_minor: string;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   requested_at: string;
 };
 
@@ -5118,7 +5284,7 @@ export type WelfareSettlementReceipt = {
   case_id: string;
   proposal_id: string;
   kind: UseKind;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   amount_minor: string;
   currency?: "KES";
   state?: "posted";
@@ -5127,11 +5293,11 @@ export type WelfareSettlementReceipt = {
 };
 
 export type WelfareSettlementRequest = {
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareUseDecisionRequest = {
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   decision: "approved" | "declined";
 };
 
@@ -5139,18 +5305,18 @@ export type WelfareUseRequest = {
   kind: UseKind;
   amount_minor: string;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
 };
 
 export type WelfareUseView = {
   kind: UseKind;
   amount_minor: string;
   evidence_id: string;
-  evidence_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   case_id: string;
   proposal_id: string;
   beneficiary_id: string;
-  case_sha256: uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest;
+  case_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
   state: UseStatus;
   cbo_decision: "approved" | "declined" | null;
   branch_decision: "approved" | "declined" | null;
@@ -5263,8 +5429,6 @@ export type uvse_api__api__journeys__finance_transfer_dispute_review__Digest = s
 
 export type uvse_api__api__journeys__finance_transfer_disputes__EvidenceDigest = string;
 
-export type uvse_api__api__journeys__finance_welfare_funds__EvidenceDigest = string;
-
 export type uvse_api__api__journeys__security__EnrollmentView = {
   enrollment_id: string;
   expires_at: string;
@@ -5275,6 +5439,132 @@ export type uvse_api__api__journeys__security__EnrollmentView = {
 export type uvse_api__domains__compliance__kyc__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
 
 export type uvse_api__domains__iam__onboarding__contracts__KycStatus = "not_submitted" | "skipped" | "submitted" | "pending_verification" | "verified" | "needs_changes" | "rejected";
+
+export type LateExitPayoutDigest = string;
+
+export type LateExitPayoutState = "pending_review" | "approved_awaiting_settlement" | "declined" | "superseded" | "settled" | "needs_reconciliation" | "failed_hold_released";
+
+export type LatePayoutDecision = "approved" | "declined";
+
+export type LatePayoutPage = {
+  items: Array<LatePayoutView>;
+  next_after?: string | null;
+};
+
+export type LatePayoutQuoteRequest = {
+  previously_verified_phone: string;
+};
+
+export type LatePayoutReviewRequest = {
+  decision: LatePayoutDecision;
+  terms_sha256: LateExitPayoutDigest;
+};
+
+export type LatePayoutSubmission = {
+  previously_verified_phone: string;
+  terms_sha256: LateExitPayoutDigest;
+  wallet_pin: string;
+};
+
+export type LatePayoutTerms = {
+  credit_entry_id: string;
+  currency?: "KES";
+  destination_last_four: string;
+  fee_minor: string;
+  gross_minor: string;
+  principal_minor: string;
+  terms_sha256: LateExitPayoutDigest;
+};
+
+export type LatePayoutView = {
+  case_id: string;
+  credit_entry_id: string;
+  currency?: "KES";
+  decided_at?: string | null;
+  destination_last_four: string;
+  fee_minor: string;
+  gross_minor: string;
+  principal_minor: string;
+  replaces_case_id?: string | null;
+  requested_at: string;
+  state: LateExitPayoutState;
+  terms_sha256: LateExitPayoutDigest;
+};
+
+export type FormerMemberTransferDisputeRequest = {
+  destination_wallet_id: string;
+  reason: DisputeReason;
+};
+
+export type ExitCompletionRequest = {
+  confirm_permanent_exit: boolean;
+  expected_checklist_sha256: uvse_api__api__journeys__finance_member_exit__Digest;
+  expected_review_number: number;
+};
+
+export type ExitCompletionReceipt = {
+  case_id: string;
+  completed_at: string;
+  review_number: number;
+};
+
+export type ImageMediaType = "image/jpeg" | "image/png";
+
+export type WelfareProposalBeneficiaryPage = {
+  items: Array<WelfareProposalBeneficiaryView>;
+  next_cursor: string | null;
+};
+
+export type WelfareProposalBeneficiaryView = {
+  beneficiary_id: string;
+  beneficiary_membership_id: string;
+  display_name: string;
+};
+
+export type WelfareProposalEvidenceView = {
+  evidence_id: string;
+  evidence_sha256: uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest;
+  media_type: ImageMediaType;
+  byte_size: number;
+};
+
+export type uvse_api__api__journeys__finance_welfare_proposal_evidence__EvidenceDigest = string;
+
+export type MemberSavingsContributionPage = {
+  items: Array<MemberSavingsContributionReceipt>;
+  next_before: string | null;
+};
+
+export type MemberRedemptionHistory = {
+  items: Array<MemberRedemptionQuoteView>;
+  next_after: string | null;
+};
+
+export type MemberRedemptionQuoteView = {
+  quote_id: string;
+  issuer_id: string;
+  custody_branch_id: string;
+  issuer_terms_id: string;
+  class_code: string;
+  units: number;
+  price_minor: string;
+  gross_minor: string;
+  deductions_minor?: "0";
+  net_minor: string;
+  currency?: "KES";
+  opened_at: string;
+  expires_at: string;
+  settled_at?: string | null;
+  quote_sha256: string;
+  state: RedemptionState;
+  lots: Array<RedemptionLotView>;
+  issuer_name: string;
+};
+
+export type CapitalRedemptionIssuerView = {
+  issuer_id: string;
+  issuer_name: string;
+};
 
 export interface OpenApiOperations {
   "/health/live": {
@@ -7674,6 +7964,54 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/provider-corrections": {
+    get: {
+  operationId: "read_provider_corrections_api_v1_admin_finance_provider_corrections_get";
+  requestBody: never;
+  responses: {
+    "200": ProviderCorrectionPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-corrections/duplicate-withdrawals/{payment_id}/evidence": {
+    post: {
+  operationId: "derive_duplicate_withdrawal_evidence_api_v1_admin_finance_provider_corrections_duplicate_withdrawals__payment_id__evidence_post";
+  requestBody: never;
+  responses: {
+    "200": ProviderCorrectionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/provider-corrections/{correction_id}/actions": {
+    post: {
+  operationId: "change_provider_correction_api_v1_admin_finance_provider_corrections__correction_id__actions_post";
+  requestBody: ProviderCorrectionCommand;
+  responses: {
+    "200": ProviderCorrectionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/client/finance/personal-savings": {
     get: {
   operationId: "read_member_personal_savings_api_v1_client_finance_personal_savings_get";
@@ -8041,6 +8379,20 @@ export interface OpenApiOperations {
     "503": ErrorResponse;
   };
 };
+    get: {
+  operationId: "list_own_collective_savings_contributions_api_v1_client_finance_organization_savings__organization_id__member_contributions_get";
+  requestBody: never;
+  responses: {
+    "200": MemberSavingsContributionPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
   };
   "/api/v1/client/finance/organization-savings/{organization_id}/member-contributions/{receipt_id}": {
     get: {
@@ -8064,6 +8416,20 @@ export interface OpenApiOperations {
   requestBody: PersonalSavingsMovementRequest;
   responses: {
     "201": uvse_api__api__journeys__finance_organization_savings_wallet_funding__FundingView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_own_organization_wallet_funding_api_v1_client_finance_organization_savings__organization_id___movement__requests_get";
+  requestBody: never;
+  responses: {
+    "200": FundingQueue;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -8348,6 +8714,98 @@ export interface OpenApiOperations {
   requestBody: ExitWithdrawalRequest;
   responses: {
     "200": ExitReviewReceipt;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/login": {
+    post: {
+  operationId: "begin_former_member_login_api_v1_auth_former_member_login_post";
+  requestBody: LoginRequest;
+  responses: {
+    "200": LoginChallengeResponse;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/login/totp": {
+    post: {
+  operationId: "confirm_former_member_login_api_v1_auth_former_member_login_totp_post";
+  requestBody: LoginTotpRequest;
+  responses: {
+    "200": FormerMemberSessionView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/logout": {
+    post: {
+  operationId: "logout_former_member_api_v1_auth_former_member_logout_post";
+  requestBody: never;
+  responses: {
+    "204": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/receipts": {
+    get: {
+  operationId: "read_former_member_receipts_api_v1_client_former_member_receipts_get";
+  requestBody: never;
+  responses: {
+    "200": FormerMemberReceipts;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/transfer-disputes/{dispute_id}": {
+    get: {
+  operationId: "read_former_member_transfer_dispute_api_v1_client_former_member_transfer_disputes__dispute_id__get";
+  requestBody: never;
+  responses: {
+    "200": FormerMemberTransferDispute;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute": {
+    post: {
+  operationId: "open_former_member_receipt_dispute_api_v1_client_former_member_receipts__entry_id__transfer_dispute_post";
+  requestBody: FormerMemberReceiptDisputeRequest;
+  responses: {
+    "200": FormerMemberTransferDisputeIntake;
+    "201": FormerMemberTransferDisputeIntake;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -9156,7 +9614,21 @@ export interface OpenApiOperations {
   operationId: "quote_capital_redemption_api_v1_client_finance_share_capital_redemptions_post";
   requestBody: RedemptionQuoteRequest;
   responses: {
-    "201": RedemptionQuoteView;
+    "201": MemberRedemptionQuoteView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_own_capital_redemptions_api_v1_client_finance_share_capital_redemptions_get";
+  requestBody: never;
+  responses: {
+    "200": MemberRedemptionHistory;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -9172,7 +9644,7 @@ export interface OpenApiOperations {
   operationId: "read_own_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__get";
   requestBody: never;
   responses: {
-    "200": RedemptionQuoteView;
+    "200": MemberRedemptionQuoteView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -9188,7 +9660,7 @@ export interface OpenApiOperations {
   operationId: "accept_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__accept_post";
   requestBody: RedemptionAcceptanceRequest;
   responses: {
-    "200": RedemptionQuoteView;
+    "200": MemberRedemptionQuoteView;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -9811,6 +10283,22 @@ export interface OpenApiOperations {
   requestBody: never;
   responses: {
     "200": GrowMatchingCboQueuePage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/grow/matching-claims/review": {
+    get: {
+  operationId: "list_matching_claims_for_selected_cbo_review_api_v1_admin_grow_matching_claims_review_get";
+  requestBody: never;
+  responses: {
+    "200": GrowMatchingCboReviewQueuePage;
     "401": ErrorResponse;
     "403": ErrorResponse;
     "404": ErrorResponse;
@@ -12210,6 +12698,132 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/client/support/cases": {
+    post: {
+  operationId: "create_client_case_api_v1_client_support_cases_post";
+  requestBody: SupportCaseCreate;
+  responses: {
+    "201": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    get: {
+  operationId: "list_client_cases_api_v1_client_support_cases_get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseList;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/support/cases/{case_id}": {
+    get: {
+  operationId: "read_client_case_api_v1_client_support_cases__case_id__get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/support/cases/{case_id}/messages": {
+    post: {
+  operationId: "add_client_message_api_v1_client_support_cases__case_id__messages_post";
+  requestBody: SupportMessageCreate;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases": {
+    get: {
+  operationId: "list_admin_cases_api_v1_admin_support_cases_get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseQueue;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases/{case_id}": {
+    get: {
+  operationId: "read_admin_case_api_v1_admin_support_cases__case_id__get";
+  requestBody: never;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases/{case_id}/messages": {
+    post: {
+  operationId: "add_admin_message_api_v1_admin_support_cases__case_id__messages_post";
+  requestBody: SupportMessageCreate;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/support/cases/{case_id}/status": {
+    post: {
+  operationId: "change_admin_case_status_api_v1_admin_support_cases__case_id__status_post";
+  requestBody: SupportCaseStatusChange;
+  responses: {
+    "200": SupportCaseView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
   "/api/v1/admin/organizations/{organization_id}/restore": {
     post: {
   operationId: "restore_org_api_v1_admin_organizations__organization_id__restore_post";
@@ -13104,6 +13718,213 @@ export interface OpenApiOperations {
   };
 };
   };
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts": {
+    get: {
+  operationId: "list_branch_payouts_api_v1_admin_finance_branches__branch_id__former_member_late_payouts_get";
+  requestBody: never;
+  responses: {
+    "200": LatePayoutPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts/{case_id}/review": {
+    post: {
+  operationId: "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post";
+  requestBody: LatePayoutReviewRequest;
+  responses: {
+    "200": LatePayoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout": {
+    get: {
+  operationId: "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get";
+  requestBody: never;
+  responses: {
+    "200": LatePayoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+    post: {
+  operationId: "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post";
+  requestBody: LatePayoutSubmission;
+  responses: {
+    "200": LatePayoutView;
+    "201": LatePayoutView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote": {
+    post: {
+  operationId: "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post";
+  requestBody: LatePayoutQuoteRequest;
+  responses: {
+    "200": LatePayoutTerms;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/password-reset/confirm": {
+    post: {
+  operationId: "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post";
+  requestBody: PasswordResetConfirmRequest;
+  responses: {
+    "204": void;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/auth/former-member/password-reset/start": {
+    post: {
+  operationId: "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post";
+  requestBody: PasswordResetStartRequest;
+  responses: {
+    "202": PasswordResetStartResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/former-member/requests/{transfer_id}/disputes": {
+    post: {
+  operationId: "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post";
+  requestBody: FormerMemberTransferDisputeRequest;
+  responses: {
+    "200": FormerMemberTransferDisputeIntake;
+    "201": FormerMemberTransferDisputeIntake;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/client/finance/exit-requests/{case_id}/complete": {
+    post: {
+  operationId: "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post";
+  requestBody: ExitCompletionRequest;
+  responses: {
+    "200": ExitCompletionReceipt;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries": {
+    get: {
+  operationId: "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get";
+  requestBody: never;
+  responses: {
+    "200": WelfareProposalBeneficiaryPage;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence": {
+    post: {
+  operationId: "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post";
+  requestBody: never;
+  responses: {
+    "201": WelfareProposalEvidenceView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "408": ErrorResponse;
+    "409": ErrorResponse;
+    "413": ErrorResponse;
+    "415": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence": {
+    get: {
+  operationId: "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get";
+  requestBody: never;
+  responses: {
+    "200": void;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/issuer": {
+    get: {
+  operationId: "read_admin_capital_redemption_issuer_api_v1_admin_finance_share_capital_issuers__branch_id__redemptions__quote_id__issuer_get";
+  requestBody: never;
+  responses: {
+    "200": CapitalRedemptionIssuerView;
+    "401": ErrorResponse;
+    "403": ErrorResponse;
+    "404": ErrorResponse;
+    "409": ErrorResponse;
+    "422": ErrorResponse;
+    "429": ErrorResponse;
+    "503": ErrorResponse;
+  };
+};
+  };
 }
 
 export const openApiPaths = [
@@ -13249,6 +14070,9 @@ export const openApiPaths = [
   "/api/v1/admin/finance/provider-statements/{batch_id}/payout-costs/{line_id}/post",
   "/api/v1/admin/finance/provider-statement-cases",
   "/api/v1/admin/finance/provider-statement-cases/{finding_id}/actions",
+  "/api/v1/admin/finance/provider-corrections",
+  "/api/v1/admin/finance/provider-corrections/duplicate-withdrawals/{payment_id}/evidence",
+  "/api/v1/admin/finance/provider-corrections/{correction_id}/actions",
   "/api/v1/client/finance/personal-savings",
   "/api/v1/client/finance/personal-savings/funding",
   "/api/v1/client/finance/personal-savings/withdrawals",
@@ -13289,6 +14113,12 @@ export const openApiPaths = [
   "/api/v1/admin/finance/branches/{branch_id}/exit-requests/{case_id}",
   "/api/v1/admin/finance/branches/{branch_id}/exit-requests/{case_id}/reviews",
   "/api/v1/client/finance/exit-requests/{case_id}/withdraw",
+  "/api/v1/auth/former-member/login",
+  "/api/v1/auth/former-member/login/totp",
+  "/api/v1/auth/former-member/logout",
+  "/api/v1/client/former-member/receipts",
+  "/api/v1/client/former-member/transfer-disputes/{dispute_id}",
+  "/api/v1/client/former-member/receipts/{entry_id}/transfer-dispute",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}",
   "/api/v1/admin/finance/succession/branches/{branch_id}/claims/{claim_id}/branch-verification",
@@ -13373,6 +14203,7 @@ export const openApiPaths = [
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/evidence",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/verification",
   "/api/v1/admin/grow/matching-claims",
+  "/api/v1/admin/grow/matching-claims/review",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-offer",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-approval",
   "/api/v1/admin/grow/programs/{program_id}/matching-claims/{claim_id}/grant-settlement",
@@ -13511,6 +14342,13 @@ export const openApiPaths = [
   "/api/v1/auth/sessions",
   "/api/v1/auth/sessions/logout-all",
   "/api/v1/auth/sessions/{session_id}/revoke",
+  "/api/v1/client/support/cases",
+  "/api/v1/client/support/cases/{case_id}",
+  "/api/v1/client/support/cases/{case_id}/messages",
+  "/api/v1/admin/support/cases",
+  "/api/v1/admin/support/cases/{case_id}",
+  "/api/v1/admin/support/cases/{case_id}/messages",
+  "/api/v1/admin/support/cases/{case_id}/status",
   "/api/v1/admin/organizations/{organization_id}/restore",
   "/api/v1/client/home",
   "/api/v1/admin/workspace",
@@ -13563,7 +14401,19 @@ export const openApiPaths = [
   "/api/v1/admin/profile/avatar",
   "/api/v1/admin/profile/avatar/{avatar_id}",
   "/api/v1/admin/profile/avatar/{avatar_id}/source",
-  "/api/v1/integrations/notifications/resend/webhook"
+  "/api/v1/integrations/notifications/resend/webhook",
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts",
+  "/api/v1/admin/finance/branches/{branch_id}/former-member-late-payouts/{case_id}/review",
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout",
+  "/api/v1/client/former-member/receipts/{entry_id}/late-payout/quote",
+  "/api/v1/auth/former-member/password-reset/confirm",
+  "/api/v1/auth/former-member/password-reset/start",
+  "/api/v1/client/former-member/requests/{transfer_id}/disputes",
+  "/api/v1/client/finance/exit-requests/{case_id}/complete",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/beneficiaries",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/evidence",
+  "/api/v1/admin/finance/groups/{group_id}/welfare-fund-proposals/{proposal_id}/evidence",
+  "/api/v1/admin/finance/share-capital/issuers/{branch_id}/redemptions/{quote_id}/issuer"
 ] as const;
 
 export type OpenApiPath = (typeof openApiPaths)[number];
@@ -13721,6 +14571,9 @@ export const openApiOperationIds = [
   "post_provider_payout_cost_api_v1_admin_finance_provider_statements__batch_id__payout_costs__line_id__post_post",
   "read_provider_statement_cases_api_v1_admin_finance_provider_statement_cases_get",
   "change_provider_statement_case_api_v1_admin_finance_provider_statement_cases__finding_id__actions_post",
+  "read_provider_corrections_api_v1_admin_finance_provider_corrections_get",
+  "derive_duplicate_withdrawal_evidence_api_v1_admin_finance_provider_corrections_duplicate_withdrawals__payment_id__evidence_post",
+  "change_provider_correction_api_v1_admin_finance_provider_corrections__correction_id__actions_post",
   "read_member_personal_savings_api_v1_client_finance_personal_savings_get",
   "fund_member_personal_savings_api_v1_client_finance_personal_savings_funding_post",
   "withdraw_member_personal_savings_api_v1_client_finance_personal_savings_withdrawals_post",
@@ -13744,8 +14597,10 @@ export const openApiOperationIds = [
   "read_admin_organization_savings_api_v1_admin_finance_organizations__organization_id__savings_get",
   "read_collective_savings_funding_terms_api_v1_client_finance_organization_savings__organization_id__member_funding_get",
   "contribute_to_collective_savings_api_v1_client_finance_organization_savings__organization_id__member_contributions_post",
+  "list_own_collective_savings_contributions_api_v1_client_finance_organization_savings__organization_id__member_contributions_get",
   "read_own_collective_savings_contribution_api_v1_client_finance_organization_savings__organization_id__member_contributions__receipt_id__get",
   "request_organization_wallet_funding_api_v1_client_finance_organization_savings__organization_id___movement__requests_post",
+  "list_own_organization_wallet_funding_api_v1_client_finance_organization_savings__organization_id___movement__requests_get",
   "review_organization_wallet_funding_api_v1_admin_finance_organization_savings__organization_id___movement__requests__funding_id__decisions_post",
   "list_organization_wallet_funding_api_v1_admin_finance_organization_savings__organization_id___movement__requests_get",
   "read_or_cancel_own_wallet_funding_api_v1_client_finance_organization_savings__organization_id___movement__requests__funding_id__cancel_post",
@@ -13764,6 +14619,12 @@ export const openApiOperationIds = [
   "read_branch_exit_case_api_v1_admin_finance_branches__branch_id__exit_requests__case_id__get",
   "review_member_exit_api_v1_admin_finance_branches__branch_id__exit_requests__case_id__reviews_post",
   "withdraw_member_exit_api_v1_client_finance_exit_requests__case_id__withdraw_post",
+  "begin_former_member_login_api_v1_auth_former_member_login_post",
+  "confirm_former_member_login_api_v1_auth_former_member_login_totp_post",
+  "logout_former_member_api_v1_auth_former_member_logout_post",
+  "read_former_member_receipts_api_v1_client_former_member_receipts_get",
+  "read_former_member_transfer_dispute_api_v1_client_former_member_transfer_disputes__dispute_id__get",
+  "open_former_member_receipt_dispute_api_v1_client_former_member_receipts__entry_id__transfer_dispute_post",
   "file_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims_post",
   "list_succession_claims_api_v1_admin_finance_succession_branches__branch_id__claims_get",
   "read_succession_claim_api_v1_admin_finance_succession_branches__branch_id__claims__claim_id__get",
@@ -13815,6 +14676,7 @@ export const openApiOperationIds = [
   "read_capital_issuer_terms_api_v1_admin_finance_share_capital_issuers__branch_id__terms__terms_id__get",
   "approve_capital_issuer_terms_api_v1_admin_finance_share_capital_issuers__branch_id__terms__terms_id__approve_post",
   "quote_capital_redemption_api_v1_client_finance_share_capital_redemptions_post",
+  "list_own_capital_redemptions_api_v1_client_finance_share_capital_redemptions_get",
   "read_own_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__get",
   "accept_capital_redemption_api_v1_client_finance_share_capital_redemptions__quote_id__accept_post",
   "list_admin_capital_redemptions_api_v1_admin_finance_share_capital_issuers__branch_id__redemptions_get",
@@ -13856,6 +14718,7 @@ export const openApiOperationIds = [
   "read_matching_claim_evidence_for_review_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__evidence_get",
   "verify_matching_claim_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__verification_put",
   "list_matching_claims_for_selected_cbo_api_v1_admin_grow_matching_claims_get",
+  "list_matching_claims_for_selected_cbo_review_api_v1_admin_grow_matching_claims_review_get",
   "read_matching_grant_offer_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_offer_get",
   "approve_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_approval_put",
   "settle_matching_grant_api_v1_admin_grow_programs__program_id__matching_claims__claim_id__grant_settlement_post",
@@ -14011,6 +14874,14 @@ export const openApiOperationIds = [
   "own_sessions_api_v1_auth_sessions_get",
   "logout_all_api_v1_auth_sessions_logout_all_post",
   "revoke_session_api_v1_auth_sessions__session_id__revoke_post",
+  "create_client_case_api_v1_client_support_cases_post",
+  "list_client_cases_api_v1_client_support_cases_get",
+  "read_client_case_api_v1_client_support_cases__case_id__get",
+  "add_client_message_api_v1_client_support_cases__case_id__messages_post",
+  "list_admin_cases_api_v1_admin_support_cases_get",
+  "read_admin_case_api_v1_admin_support_cases__case_id__get",
+  "add_admin_message_api_v1_admin_support_cases__case_id__messages_post",
+  "change_admin_case_status_api_v1_admin_support_cases__case_id__status_post",
   "restore_org_api_v1_admin_organizations__organization_id__restore_post",
   "client_home_api_v1_client_home_get",
   "admin_workspace_api_v1_admin_workspace_get",
@@ -14069,7 +14940,20 @@ export const openApiOperationIds = [
   "delete_admin_avatar_api_v1_admin_profile_avatar_delete",
   "get_admin_avatar_api_v1_admin_profile_avatar__avatar_id__get",
   "get_admin_avatar_source_api_v1_admin_profile_avatar__avatar_id__source_get",
-  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post"
+  "resend_webhook_api_v1_integrations_notifications_resend_webhook_post",
+  "list_branch_payouts_api_v1_admin_finance_branches__branch_id__former_member_late_payouts_get",
+  "review_branch_payout_api_v1_admin_finance_branches__branch_id__former_member_late_payouts__case_id__review_post",
+  "read_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_get",
+  "request_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_post",
+  "quote_late_payout_api_v1_client_former_member_receipts__entry_id__late_payout_quote_post",
+  "confirm_former_member_password_reset_api_v1_auth_former_member_password_reset_confirm_post",
+  "start_former_member_password_reset_api_v1_auth_former_member_password_reset_start_post",
+  "open_former_member_transfer_dispute_api_v1_client_former_member_requests__transfer_id__disputes_post",
+  "complete_member_exit_api_v1_client_finance_exit_requests__case_id__complete_post",
+  "list_welfare_proposal_beneficiaries_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_beneficiaries_get",
+  "upload_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals_evidence_post",
+  "read_welfare_proposal_evidence_api_v1_admin_finance_groups__group_id__welfare_fund_proposals__proposal_id__evidence_get",
+  "read_admin_capital_redemption_issuer_api_v1_admin_finance_share_capital_issuers__branch_id__redemptions__quote_id__issuer_get"
 ] as const;
 
 export type OpenApiOperationId = (typeof openApiOperationIds)[number];

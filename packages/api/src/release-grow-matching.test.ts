@@ -5,6 +5,8 @@ import { createReleaseGrowMatchingApi } from "./release-grow-matching";
 const programId = "00000000-0000-4000-8000-000000000201";
 const otherProgramId = "00000000-0000-4000-8000-000000000202";
 const milestoneId = "00000000-0000-4000-8000-000000000203";
+const claimId = "00000000-0000-4000-8000-000000000205";
+const memberId = "00000000-0000-4000-8000-000000000206";
 
 function milestone(program = programId) {
   return {
@@ -69,5 +71,64 @@ describe("Grow matching milestone transport", () => {
     expect(() => api.readClientClaims(programId, "unknown-cursor")).toThrow();
     await expect(api.readClientClaims(programId, cursor)).resolves.toEqual({ items: [], next_after: null });
     expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Grow CBO matching claim review transport", () => {
+  const verificationContext = {
+    program_title: "Enterprise pilot",
+    program_version: 1,
+    eligibility: "Active members of the sponsoring Branch",
+    milestone_code: "equipment",
+    milestone_opens_at: "2026-12-01T00:00:00Z",
+    milestone_closes_at: "2026-12-31T00:00:00Z",
+    match_cap_bps: 5000,
+    maximum_award_minor: "50000",
+  };
+  const baseItem = {
+    program_id: programId,
+    member_id: memberId,
+    claim: {
+      claim_id: claimId,
+      milestone_id: milestoneId,
+      expense_minor: "1000",
+      evidence_id: "00000000-0000-4000-8000-000000000208",
+      evidence_sha256: "a".repeat(64),
+      claim_sha256: "b".repeat(64),
+      state: "submitted",
+      eligible_minor: null,
+      maximum_match_minor: null,
+      submitted_at: "2026-12-23T09:00:00Z",
+    },
+  };
+  const page = (verification_context: unknown) => ({
+    items: [{ ...baseItem, verification_context }],
+    next_after: null,
+  });
+
+  it("uses the contextual private queue without changing the legacy queue", async () => {
+    const signal = new AbortController().signal;
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const target = new URL(String(input));
+      expect(target.pathname).toBe("/api/v1/admin/grow/matching-claims/review");
+      expect(target.searchParams.get("limit")).toBe("20");
+      expect(target.searchParams.get("after")).toBe(claimId);
+      expect(init?.cache).toBe("no-store");
+      return Response.json(page(verificationContext));
+    });
+    const api = createReleaseGrowMatchingApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+
+    await expect(api.readCboReviewQueue(claimId, signal)).resolves.toEqual(page(verificationContext));
+  });
+
+  it.each([
+    ["missing context", undefined],
+    ["contradictory milestone window", { ...verificationContext, milestone_closes_at: "2026-11-30T00:00:00Z" }],
+  ])("rejects %s", async (_reason, context) => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json(page(context)));
+    const api = createReleaseGrowMatchingApi(createApiClient({ baseUrl: "https://api.example", fetchImpl }));
+
+    await expect(api.readCboReviewQueue(undefined, new AbortController().signal))
+      .rejects.toMatchObject({ code: "response_invalid" });
   });
 });
